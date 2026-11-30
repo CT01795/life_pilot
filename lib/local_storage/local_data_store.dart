@@ -475,6 +475,10 @@ class LocalDataStore {
     final value = await _settings
         .record('${owner.toLowerCase()}::preferred_location')
         .get(await _db);
+    return _storedLocation(value);
+  }
+
+  DataStorageLocation? _storedLocation(Map<String, Object?>? value) {
     final name = parseOptionalStringValue(value?['value']);
     for (final location in DataStorageLocation.values) {
       if (location.name == name) return location;
@@ -482,14 +486,45 @@ class LocalDataStore {
     return null;
   }
 
+  /// The existence check and write must share one transaction, including on web.
+  Future<DataStorageLocation> initializePreferredLocation(
+    String owner,
+    DataStorageLocation fallback, {
+    required bool Function() isCurrent,
+  }) async {
+    final db = await _db;
+    return db.transaction((transaction) async {
+      final record = _settings.record(
+        '${owner.toLowerCase()}::preferred_location',
+      );
+      final existing = _storedLocation(await record.get(transaction));
+      if (existing != null) return existing;
+      if (isCurrent()) {
+        await record.put(transaction, {
+          'value': fallback.name,
+          'updated_at': DateTime.now().toIso8601String(),
+        });
+      }
+      return fallback;
+    });
+  }
+
   Future<void> setPreferredLocation(
     String owner,
-    DataStorageLocation location,
-  ) async {
-    await _settings.record('${owner.toLowerCase()}::preferred_location').put(
-      await _db,
-      {'value': location.name, 'updated_at': DateTime.now().toIso8601String()},
-    );
+    DataStorageLocation location, {
+    bool Function()? isCurrent,
+  }) async {
+    final db = await _db;
+    await db.transaction((transaction) async {
+      if (isCurrent?.call() == false) return;
+      await _settings.record('${owner.toLowerCase()}::preferred_location').put(
+        transaction,
+        {
+          'value': location.name,
+          'updated_at': DateTime.now().toIso8601String(),
+        },
+      );
+    });
   }
 
   Future<void> put({

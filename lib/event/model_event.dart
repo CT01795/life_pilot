@@ -9,7 +9,6 @@ import 'package:life_pilot/utils/date_time.dart';
 
 class ModelEvent {
   List<EventItem> _events = [];
-  bool isInitialized = false;
   bool _disposed = false;
   //--------------------------- event ---------------------------
   final _searchFilter = SearchFilter();

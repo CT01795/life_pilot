@@ -46,6 +46,7 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
   bool _eventSelectionError = false;
   final Set<String> _selectedEventIds = {};
   final Set<String> _expandedSentInvitationIds = {};
+  final _sentEventReads = <String, Future<List<SharedCalendarEvent>>>{};
 
   @override
   void initState() {
@@ -64,9 +65,16 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
   }
 
   Future<CalendarSharingState> _loadState() async {
+    final auth = context.read<ControllerAuth>();
+    final account = auth.currentAccount;
+    final revision = auth.personalDataRevision;
     final state = await widget.service.load(
       visibleEvents: widget.visibleEvents,
     );
+    if (auth.currentAccount != account ||
+        auth.personalDataRevision != revision) {
+      throw StateError('Calendar sharing account changed.');
+    }
     if (mounted) {
       // Sharing can be accepted, declined, or stopped on another device.
       // Refresh the cached quota whenever this dialog reads server state.
@@ -83,6 +91,7 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
   void _reload() {
     final nextState = _loadState();
     setState(() {
+      _sentEventReads.clear();
       _state = nextState;
     });
   }
@@ -94,6 +103,7 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
       final nextState = await _loadState();
       if (!mounted) return;
       setState(() {
+        _sentEventReads.clear();
         _state = Future.value(nextState);
       });
     } catch (_) {
@@ -107,7 +117,7 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
     Future<void> Function() action, {
     String? successMessage,
   }) async {
-    if (_submitting) return;
+    if (_submitting || _silentlyRefreshing) return;
     setState(() => _submitting = true);
     try {
       await action();
@@ -330,12 +340,7 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
                           _emptySection(context, loc.noData)
                         else
                           for (final invitation in sent)
-                            _sentInvitationTile(
-                              context,
-                              loc,
-                              state,
-                              invitation,
-                            ),
+                            _sentInvitationTile(context, loc, invitation),
                       ],
                     ),
                     Gaps.h16,
@@ -537,7 +542,6 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
   Widget _sentInvitationTile(
     BuildContext context,
     AppLocalizations loc,
-    CalendarSharingState state,
     CalendarShareInvitation item,
   ) {
     final canManage = item.isPending || item.isAccepted;
@@ -558,9 +562,6 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
       );
     }
     final isExpanded = _expandedSentInvitationIds.contains(item.id);
-    final sharedEvents = isExpanded
-        ? state.eventsForInvitation(item.id)
-        : const <SharedCalendarEvent>[];
     return ExpansionTile(
       key: PageStorageKey('calendar-share-${item.id}'),
       tilePadding: const EdgeInsetsDirectional.only(start: 12, end: 8),
@@ -569,7 +570,21 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
       title: Text(item.invitedEmail, overflow: TextOverflow.ellipsis),
       subtitle: Align(
         alignment: AlignmentDirectional.centerStart,
-        child: _statusChip(context, loc, item.status),
+        child: Wrap(
+          spacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            _statusChip(context, loc, item.status),
+            Tooltip(
+              message: loc.calendarShareEvents,
+              child: Text(
+                MaterialLocalizations.of(
+                  context,
+                ).formatDecimal(item.eventCount),
+              ),
+            ),
+          ],
+        ),
       ),
       onExpansionChanged: (expanded) => setState(() {
         if (expanded) {
@@ -580,47 +595,7 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
       }),
       children: isExpanded
           ? [
-              if (sharedEvents.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text(loc.calendarNoSharedEvents),
-                ),
-              if (sharedEvents.isNotEmpty)
-                for (final event in sharedEvents)
-                  Builder(
-                    builder: (context) {
-                      final date = event.startDate == null
-                          ? ''
-                          : MaterialLocalizations.of(
-                              context,
-                            ).formatShortDate(event.startDate!.toLocal());
-                      return ListTile(
-                        dense: true,
-                        title: Text(
-                          event.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: date.isEmpty ? null : Text(date),
-                        trailing: IconButton(
-                          tooltip: loc.calendarCancelSingleShare,
-                          onPressed: _submitting
-                              ? null
-                              : () => _confirmAndRun(
-                                  context: context,
-                                  title: loc.calendarCancelSingleShare,
-                                  subject: event.name,
-                                  action: () =>
-                                      widget.service.removeSharedEvent(
-                                        invitationId: item.id,
-                                        eventId: event.eventId,
-                                      ),
-                                ),
-                          icon: const Icon(Icons.remove_circle_outline),
-                        ),
-                      );
-                    },
-                  ),
+              _sentInvitationEvents(loc, item),
               Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: TextButton.icon(
@@ -638,6 +613,69 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
               ),
             ]
           : const [],
+    );
+  }
+
+  Widget _sentInvitationEvents(
+    AppLocalizations loc,
+    CalendarShareInvitation item,
+  ) {
+    final empty = Padding(
+      padding: const EdgeInsets.all(12),
+      child: Text(loc.calendarNoSharedEvents),
+    );
+    if (item.eventCount == 0) return empty;
+    return FutureBuilder<List<SharedCalendarEvent>>(
+      future: _sentEventReads.putIfAbsent(
+        item.id,
+        () => widget.service.loadSentInvitationEvents(item.id),
+      ),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const LinearProgressIndicator();
+        }
+        if (snapshot.hasError) {
+          return TextButton.icon(
+            onPressed: () => setState(() => _sentEventReads.remove(item.id)),
+            icon: const Icon(Icons.refresh),
+            label: Text(loc.retry),
+          );
+        }
+        final events = snapshot.data ?? const [];
+        if (events.isEmpty) return empty;
+        final dates = MaterialLocalizations.of(context);
+        return Column(
+          children: [
+            for (final event in events)
+              ListTile(
+                dense: true,
+                title: Text(
+                  event.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: event.startDate == null
+                    ? null
+                    : Text(dates.formatShortDate(event.startDate!.toLocal())),
+                trailing: IconButton(
+                  tooltip: loc.calendarCancelSingleShare,
+                  onPressed: _submitting || _silentlyRefreshing
+                      ? null
+                      : () => _confirmAndRun(
+                          context: context,
+                          title: loc.calendarCancelSingleShare,
+                          subject: event.name,
+                          action: () => widget.service.removeSharedEvent(
+                            invitationId: item.id,
+                            eventId: event.eventId,
+                          ),
+                        ),
+                  icon: const Icon(Icons.remove_circle_outline),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 

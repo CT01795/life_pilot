@@ -181,6 +181,24 @@ void main() {
         },
       );
 
+      test('queued refresh cannot reload after changing account', () async {
+        final initial = c.loadEvents(isGetPublicEvents: false);
+        final queued = c.loadEvents(isGetPublicEvents: false, force: true);
+        final old = service.reads.single;
+        auth.account = 'new@example.com';
+        auth.notifyListeners();
+        final fresh = c.loadEvents(isGetPublicEvents: false);
+        expect(service.reads, hasLength(2));
+        service.reads.last.done.complete(rows('fresh'));
+        await fresh;
+        old.done.complete(rows('old'));
+        await initial;
+        await queued;
+        expect(service.reads, hasLength(2));
+        expect(c.findEventById('fresh-0'), isNotNull);
+        expect(c.findEventById('old-0'), isNull);
+      });
+
       for (final fails in [false, true]) {
         for (final finishesFirst in [false, true]) {
           test(

@@ -117,6 +117,8 @@ class _GenericEventPageState extends State<GenericEventPage> {
       exportService: context.read<ServiceExportPlatform>(),
       excelService: context.read<ServiceExportExcel>(),
       tableName: widget.controllerEvent.fromTableName,
+      refreshAfterImport: () =>
+          _controller.loadEvents(isGetPublicEvents: false, force: true),
     );
 
     // ✅ 只在第一次建立時執行

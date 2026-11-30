@@ -18,6 +18,7 @@ import 'package:life_pilot/utils/extension.dart';
 import 'package:life_pilot/utils/logger.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
+import 'package:life_pilot/event/model_event_import.dart';
 import 'package:life_pilot/utils/text_normalization.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/utils/repository_cloud_gateway.dart';
@@ -465,6 +466,81 @@ class ServiceEvent {
       parseStringValue(rows.first[EventFields.startDate]),
       toLocal: true,
     );
+  }
+
+  Future<void> importEvents({
+    required String account,
+    required String tableName,
+    required DataStorageLocation storage,
+    required Iterable<EventItem> rows,
+    required Set<String> sourceIds,
+    required bool Function() isCurrent,
+  }) async {
+    void checkScope() {
+      if (!isCurrent()) throw StateError('Event import scope changed');
+    }
+
+    final parents = groupImportedEvents(rows);
+    final ids = parents
+        .map((event) => event.id)
+        .where(sourceIds.contains)
+        .toSet();
+    checkScope();
+    final existing = await findExistingImportIds(
+      account: account,
+      tableName: tableName,
+      storage: storage,
+      ids: ids,
+      isCurrent: isCurrent,
+    );
+    final saved = <String>{...existing};
+    for (final parent in parents) {
+      checkScope();
+      await saveEvent(
+        currentAccount: account,
+        tableName: tableName,
+        event: parent,
+        isNew: !saved.contains(parent.id),
+      );
+      saved.add(parent.id);
+    }
+  }
+
+  Future<Set<String>> findExistingImportIds({
+    required String account,
+    required String tableName,
+    required DataStorageLocation storage,
+    required Set<String> ids,
+    required bool Function() isCurrent,
+  }) async {
+    if (ids.isEmpty) return {};
+    final existing = <String>{};
+    final pending = ids.toList(growable: false);
+    final local = await _usesLocalStorage(tableName, account, storage);
+    const batchSize = 100;
+    for (var offset = 0; offset < pending.length; offset += batchSize) {
+      if (!isCurrent()) throw StateError('Event import scope changed');
+      final batch = pending.skip(offset).take(batchSize);
+      if (local) {
+        for (final id in batch) {
+          if (!isCurrent()) throw StateError('Event import scope changed');
+          if (await LocalDataStore.instance.contains(
+            owner: account,
+            resource: tableName,
+            id: id,
+          )) {
+            existing.add(id);
+          }
+        }
+      } else {
+        final result = await supabase
+            .from(tableName)
+            .select(Fields.id)
+            .inFilter(Fields.id, batch.toList(growable: false));
+        existing.addAll(result.map((row) => row[Fields.id].toString()));
+      }
+    }
+    return existing;
   }
 
   // 💾 儲存（新增或更新）事件 + 排程通知

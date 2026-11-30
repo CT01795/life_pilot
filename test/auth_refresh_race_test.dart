@@ -33,13 +33,15 @@ Future<void> _flush() => Future<void>.delayed(Duration.zero);
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late ControllerAuth auth;
+  late LocalDataStore store;
+  late SupabaseClient client;
   late List<Completer<bool>> checks;
   late List<Completer<({int status, Object body})>> usages;
 
   setUp(() async {
     checks = [];
     usages = [];
-    final client = SupabaseClient(
+    client = SupabaseClient(
       'https://example.supabase.co',
       'test-key',
       httpClient: MockClient((request) async {
@@ -48,7 +50,7 @@ void main() {
         Object body;
         switch (endpoint) {
           case 'user':
-            body = _user;
+            body = client.auth.currentUser!.toJson();
           case 'is_my_life_pilot_account_disabled':
             final gate = Completer<bool>();
             checks.add(gate);
@@ -79,7 +81,8 @@ void main() {
       }),
     );
     final db = await databaseFactoryMemory.openDatabase('auth-refresh');
-    auth = ControllerAuth(localStore: LocalDataStore.withDatabase(db));
+    store = LocalDataStore.withDatabase(db);
+    auth = ControllerAuth(localStore: store);
     addTearDown(() async {
       auth.dispose();
       await client.dispose();
@@ -93,6 +96,71 @@ void main() {
     }
     expect(done(), isTrue);
   }
+
+  for (final existingCloud in [false, true]) {
+    test(
+      'local metadata persists only when no choice exists (saved=$existingCloud)',
+      () async {
+        final email = _user['email']!;
+        if (existingCloud)
+          await store.setPreferredLocation(email, DataStorageLocation.cloud);
+        await client.auth.setInitialSession(
+          jsonEncode({
+            'access_token': 'local-default',
+            'token_type': 'bearer',
+            'user': {
+              ..._user,
+              'app_metadata': {'default_storage': 'local'},
+            },
+          }),
+        );
+        final startup = auth.checkLoginStatus();
+        await until(() => checks.isNotEmpty);
+        final expected = existingCloud
+            ? DataStorageLocation.cloud
+            : DataStorageLocation.local;
+        expect(auth.preferredStorage, expected);
+        expect(await store.preferredLocation(email), expected);
+        checks.single.complete(false);
+        await startup;
+        await until(() => usages.isNotEmpty);
+        usages.single.complete((status: 200, body: _usage(1)));
+        await _flush();
+      },
+    );
+  }
+
+  test(
+    'a pending storage switch cannot override a newly signed-in account',
+    () async {
+      final startup = auth.checkLoginStatus();
+      await until(() => checks.length == 1);
+      checks.first.complete(false);
+      await startup;
+      await until(() => usages.length == 1);
+      usages.first.complete((status: 200, body: _usage(1)));
+      await _flush();
+      final switching = auth.setPreferredStorage(DataStorageLocation.local);
+      await client.auth.setInitialSession(
+        jsonEncode({
+          'access_token': 'other-token',
+          'token_type': 'bearer',
+          'user': {..._user, 'id': 'other', 'email': 'other@example.com'},
+        }),
+      );
+      final newLogin = auth.checkLoginStatus();
+      await until(() => checks.length == 2);
+      checks.last.complete(false);
+      await newLogin;
+      await switching;
+      expect(auth.currentAccount, 'other@example.com');
+      expect(auth.preferredStorage, DataStorageLocation.cloud);
+      expect(await store.preferredLocation('other@example.com'), isNull);
+      await until(() => usages.length == 2);
+      usages.last.complete((status: 200, body: _usage(2)));
+      await _flush();
+    },
+  );
 
   test(
     'queued verification blocks startup until the follow-up succeeds',

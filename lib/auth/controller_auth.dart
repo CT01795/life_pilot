@@ -38,6 +38,9 @@ class ControllerAuth extends SafeChangeNotifier {
   Future<AccountValidationResult>? _queuedAccountValidation;
   int _accountValidationScope = 0;
   int _subscriptionRequest = 0;
+  int _loginStateRevision = 0;
+  int _storageChangeRevision = 0;
+  bool _calendarStartupPending = false;
   Future<void>? _invalidAccountSignOutInFlight;
   final LocalDataStore _localStore;
   ControllerAuth({
@@ -510,7 +513,24 @@ class ControllerAuth extends SafeChangeNotifier {
   Future<void> setPreferredStorage(DataStorageLocation location) async {
     final account = _currentAccount;
     if (account == null || _isAnonymous) return;
-    await _localStore.setPreferredLocation(account, location);
+    final user = supabase.auth.currentUser;
+    if (user == null || normalizeText(user.email) != normalizeText(account)) {
+      return;
+    }
+    final scope = _accountValidationScope;
+    final revision = ++_storageChangeRevision;
+    bool current() =>
+        !notifierDisposed &&
+        _currentAccount == account &&
+        _accountValidationScope == scope &&
+        _storageChangeRevision == revision &&
+        supabase.auth.currentUser?.id == user.id;
+    await _localStore.setPreferredLocation(
+      account,
+      location,
+      isCurrent: current,
+    );
+    if (!current()) return;
     _preferredStorage = location;
     _personalDataRevision++;
     _markSubscriptionUnverified(pending: true);
@@ -519,7 +539,10 @@ class ControllerAuth extends SafeChangeNotifier {
       includeCloudShares: location == DataStorageLocation.cloud,
     );
     notifyListeners();
+    if (!current()) return;
     await refreshSubscriptionUsage();
+    if (!current()) return;
+    _calendarStartupPending = false;
     controllerCalendar?.clearAll();
     try {
       await Future.wait<void>([
@@ -531,6 +554,7 @@ class ControllerAuth extends SafeChangeNotifier {
           controllerCalendar!.loadCalendarEvents(month: DateTime.now()),
       ]);
     } catch (error, stackTrace) {
+      if (!current()) return;
       logger.e(
         'Failed to refresh data after changing storage location',
         error: error,
@@ -580,6 +604,9 @@ class ControllerAuth extends SafeChangeNotifier {
   }
 
   void _handleSignedOut() {
+    _loginStateRevision++;
+    _storageChangeRevision++;
+    _calendarStartupPending = false;
     if (!_isLoggedIn && _currentAccount == null && !_isLoading) return;
     final signedOutAccount = _currentAccount;
     if (_currentAccount != null && !_isAnonymous) {
@@ -839,18 +866,48 @@ class ControllerAuth extends SafeChangeNotifier {
   // =========================================================
   // 🧩 檢查登入狀態
   Future<void> checkLoginStatus() async {
+    if (notifierDisposed) return;
+    final revision = ++_loginStateRevision;
+    final storageRevision = _storageChangeRevision;
+    final user = supabase.auth.currentUser;
+    bool current() =>
+        !notifierDisposed &&
+        revision == _loginStateRevision &&
+        supabase.auth.currentUser?.id == user?.id &&
+        supabase.auth.currentUser?.email == user?.email;
     _update(() => _isLoading = true, notify: false);
 
     try {
-      final user = supabase.auth.currentUser;
-      final oldAccount = _currentAccount; // 👈 比對用
+      final anonymous = user?.isAnonymous ?? false;
+      final account = anonymous ? AuthConstants.guest : user?.email;
+      final accountType = user?.userMetadata?['account_type'] == 'vendor'
+          ? 'vendor'
+          : 'personal';
+      var location = DataStorageLocation.cloud;
+      if (!anonymous && account != null) {
+        location =
+            accountType == 'personal' &&
+                user?.appMetadata['default_storage'] == 'local'
+            ? await _localStore.initializePreferredLocation(
+                account,
+                DataStorageLocation.local,
+                isCurrent: () =>
+                    current() && storageRevision == _storageChangeRevision,
+              )
+            : await _localStore.preferredLocation(account) ??
+                  DataStorageLocation.cloud;
+        if (!current()) return;
+      }
+      final oldAccount = _currentAccount;
+      final accountChanged = oldAccount != account;
+      if (accountChanged) _calendarStartupPending = user != null;
 
       // 有時在剛登入／註冊完畢會延遲更新；
       _update(() {
         _isLoggedIn = user != null;
-        _isAnonymous = user?.isAnonymous ?? false;
-        _currentAccount = _isAnonymous ? AuthConstants.guest : user?.email;
-        if (oldAccount != _currentAccount) {
+        _isAnonymous = anonymous;
+        _currentAccount = account;
+        if (accountChanged) {
           _lastAccountValidationAt = null;
           _lastAccountValidationResult = null;
           _accountValidationInFlight = null;
@@ -858,30 +915,21 @@ class ControllerAuth extends SafeChangeNotifier {
           _accountValidationScope++;
           _subscriptionRequest++;
         }
-        _accountType = user?.userMetadata?['account_type'] == 'vendor'
-            ? 'vendor'
-            : 'personal';
+        _accountType = accountType;
+        if (accountChanged || storageRevision == _storageChangeRevision) {
+          _preferredStorage = location;
+        }
         if (_currentPage != AuthPage.resetPassword) {
           _currentPage = _isLoggedIn ? AuthPage.pageMain : AuthPage.login;
         }
       }, notify: false);
 
-      if (_isLoggedIn && !_isAnonymous) {
-        final storedLocation = await _localStore.preferredLocation(
-          _currentAccount!,
-        );
-        _preferredStorage =
-            storedLocation ??
-            (_accountType == 'personal' &&
-                    user?.appMetadata['default_storage'] == 'local'
-                ? DataStorageLocation.local
-                : DataStorageLocation.cloud);
-        if (_preferredStorage == DataStorageLocation.local) {
-          _localStore.setCreateAllowed(_currentAccount!, false);
-        }
+      if (accountChanged &&
+          account != null &&
+          !anonymous &&
+          storesNewDataLocally) {
+        _localStore.setCreateAllowed(account, false);
       }
-
-      final accountChanged = _currentAccount != oldAccount;
 
       // Change the local scope immediately, but do not start protected reads
       // until the recovered session has been verified.
@@ -901,13 +949,17 @@ class ControllerAuth extends SafeChangeNotifier {
           _markSubscriptionUnverified(pending: true);
         }
         final validation = await validateCurrentAccount(force: true);
-        if (validation != AccountValidationResult.valid) return;
+        if (!current() || validation != AccountValidationResult.valid) return;
       }
 
-      if (_isLoggedIn && accountChanged) {
+      if (_isLoggedIn &&
+          _calendarStartupPending &&
+          storageRevision == _storageChangeRevision) {
         if (_preferredStorage == DataStorageLocation.cloud) {
           await controllerCalendar?.syncCompletedEventReminders();
+          if (!current() || storageRevision != _storageChangeRevision) return;
         }
+        _calendarStartupPending = false;
         unawaited(_loadCalendarAfterLogin());
       }
 
@@ -915,13 +967,14 @@ class ControllerAuth extends SafeChangeNotifier {
         unawaited(_refreshSubscriptionAfterStartup());
       }
     } catch (error, stackTrace) {
+      if (!current()) return;
       logger.e(
         'Failed to restore login state',
         error: error,
         stackTrace: stackTrace,
       );
     } finally {
-      _update(() => _isLoading = false);
+      if (current()) _update(() => _isLoading = false);
     }
   }
 
@@ -955,6 +1008,7 @@ class ControllerAuth extends SafeChangeNotifier {
   // =========================================================
   // 🔐 通用登入邏輯（登入/匿名登入/註冊共用）
   Future<String?> _authenticate(Future<String?> Function() action) async {
+    final loginRevision = _loginStateRevision;
     _update(() => _isLoading = true, notify: false);
     try {
       final error = await action();
@@ -965,7 +1019,9 @@ class ControllerAuth extends SafeChangeNotifier {
       logger.e('Auth Error: $e\n$st');
       return ErrorFields.loginError;
     } finally {
-      _update(() => _isLoading = false, notify: false);
+      if (!notifierDisposed && loginRevision == _loginStateRevision) {
+        _update(() => _isLoading = false, notify: false);
+      }
     }
   }
 
@@ -1006,8 +1062,6 @@ class ControllerAuth extends SafeChangeNotifier {
     goToPage(AuthPage.register, email: email);
   }
 
-  void goToResetPassword({String? email}) =>
-      goToPage(AuthPage.resetPassword, email: email);
   void goBackToLogin({String? email}) => goToPage(AuthPage.login, email: email);
 
   @override

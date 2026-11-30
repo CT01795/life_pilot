@@ -86,6 +86,8 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
       exportService: context.read<ServiceExportPlatform>(),
       excelService: context.read<ServiceExportExcel>(),
       tableName: widget.controllerEvent.fromTableName,
+      refreshAfterImport: () =>
+          _controller.loadEvents(isGetPublicEvents: false, force: true),
     );
 
     // ✅ 只在第一次建立時執行

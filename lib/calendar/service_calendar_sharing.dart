@@ -22,6 +22,9 @@ class ServiceCalendarSharing {
       throw StateError('User must be signed in.');
     }
     final storage = await _localStore.preferredLocation(email);
+    if (normalizeText(supabase.auth.currentUser?.email) != email) {
+      throw StateError('Calendar sharing account changed.');
+    }
     if (storage == DataStorageLocation.local) {
       throw StateError('Calendar sharing is unavailable in local mode.');
     }
@@ -34,24 +37,40 @@ class ServiceCalendarSharing {
     final currentEmail = await _requireCloudMode();
 
     final response = Map<String, dynamic>.from(
-      await supabase.rpc('get_my_calendar_sharing_bootstrap') as Map,
+      await supabase.rpc('get_my_calendar_sharing_summary') as Map,
     );
+    if (normalizeText(supabase.auth.currentUser?.email) != currentEmail) {
+      throw StateError('Calendar sharing account changed.');
+    }
     final invitations = (response['invitations'] as List? ?? const [])
         .map(
           (row) =>
               CalendarShareInvitation.fromJson(Map<String, dynamic>.from(row)),
         )
         .toList();
-    final sharedEvents = (response['shared_events'] as List? ?? const [])
-        .map(
-          (row) => SharedCalendarEvent.fromJson(Map<String, dynamic>.from(row)),
-        )
-        .toList();
     return CalendarSharingState.fromData(
       currentEmail: currentEmail,
       invitations: invitations,
       visibleEvents: visibleEvents,
-      sharedEvents: sharedEvents,
+      sharedEvents: const [],
+    );
+  }
+
+  Future<List<SharedCalendarEvent>> loadSentInvitationEvents(String id) async {
+    final email = await _requireCloudMode();
+    final rows =
+        await supabase.rpc(
+              'get_my_sent_calendar_share_events',
+              params: {'p_invitation_id': id},
+            )
+            as List;
+    if (normalizeText(supabase.auth.currentUser?.email) != email) {
+      throw StateError('Calendar sharing account changed.');
+    }
+    return List.unmodifiable(
+      rows.map(
+        (row) => SharedCalendarEvent.fromJson(Map<String, dynamic>.from(row)),
+      ),
     );
   }
 

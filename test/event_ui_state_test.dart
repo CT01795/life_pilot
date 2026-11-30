@@ -70,6 +70,7 @@ void main() {
           exportService: _UnusedExport(),
           excelService: ServiceExportExcel(),
           tableName: table,
+          refreshAfterImport: () async {},
         );
         var updates = 0;
         actions.addListener(() => updates++);
