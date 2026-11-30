@@ -42,7 +42,6 @@ class _Sharing extends ServiceCalendarSharing {
           ]
         : const [],
     received: const [],
-    sharedEvents: const [],
     shareableEvents: List.generate(
       25,
       (index) => CalendarShareableEvent(

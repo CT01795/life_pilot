@@ -124,4 +124,15 @@ void main() {
     expect(rows.single.name, 'New');
     expect(rows.single.priceMin, 25);
   });
+
+  test('cloud export uses only the dedicated lightweight RPC', () async {
+    final events = await service.loadExcelExport(
+      tableName: TableNames.recommendEvents,
+      account: 'test@example.com',
+      storage: DataStorageLocation.cloud,
+    );
+    expect(reads.single.pathSegments.last, 'get_event_excel_export');
+    expect(events.single.id, 'existing');
+    expect(events.single.masterGraphUrl, isNull);
+  });
 }

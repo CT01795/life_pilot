@@ -65,8 +65,12 @@ void main() {
     );
     supabase = client;
 
-    final pending = ServiceFeedback().downloadScreenshots(
-      List.generate(5, (index) => 'owner/$index.png'),
+    final service = ServiceFeedback();
+    final pending = Future.wait(
+      List.generate(
+        5,
+        (index) => service.downloadScreenshot('owner/$index.png'),
+      ),
     );
     await firstBatchStarted.future.timeout(const Duration(seconds: 2));
     expect(downloads, 3);
@@ -116,11 +120,14 @@ void main() {
     );
     supabase = client;
 
-    final images = await ServiceFeedback().downloadScreenshots([
-      'owner/a.png',
-      'owner/a.png',
-      'owner/b.png',
-    ]);
+    final service = ServiceFeedback();
+    final images = await Future.wait(
+      [
+        'owner/a.png',
+        'owner/a.png',
+        'owner/b.png',
+      ].map(service.downloadScreenshot),
+    );
 
     expect(images, hasLength(3));
     expect(downloads, 2);

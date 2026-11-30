@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -9,6 +10,7 @@ import 'package:life_pilot/feedback/service_feedback.dart';
 import 'package:life_pilot/feedback/model_feedback_page.dart';
 import 'package:life_pilot/feedback/page_feedback_admin.dart';
 import 'package:life_pilot/feedback/widgets_feedback_image_loader.dart';
+import 'package:life_pilot/feedback/widgets_feedback_screenshots.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 
 class _Auth extends ControllerAuth {
@@ -25,8 +27,9 @@ class _Auth extends ControllerAuth {
 
 class _Service extends ServiceFeedback {
   int images = 0, metadata = 0, id = 1;
-  bool fail = false;
-  Completer<List<String>>? gate;
+  bool fail = false, hasPaths = true, legacy = false;
+  Completer<Uint8List>? gate;
+  final downloads = <String>[];
   @override
   Future<FeedbackPage> loadFeedbackPage({
     required Set<String> statuses,
@@ -45,17 +48,22 @@ class _Service extends ServiceFeedback {
   }
 
   @override
-  Future<List<String>> downloadScreenshots(List<String> paths) async {
+  Future<Uint8List> downloadScreenshot(String path) async {
     images++;
-    if (fail) throw StateError('offline');
-    return gate?.future ?? [];
+    downloads.add(path);
+    return gate?.future ?? Uint8List.fromList([1]);
   }
 
   @override
-  Future<FeedbackDetail> loadDetail(int id) async => const FeedbackDetail(
-    content: 'Full feedback text',
-    screenshotPaths: ['owner/image.png'],
-  );
+  Future<FeedbackDetail> loadDetail(int id) async {
+    if (fail) throw StateError('offline');
+    return FeedbackDetail(
+      content: 'Full feedback text',
+      screenshotPaths: [
+        if (hasPaths) legacy ? 'owner/image.png' : 'owner/image.original.png',
+      ],
+    );
+  }
 }
 
 void main() {
@@ -126,14 +134,15 @@ void main() {
       await tester.tap(find.text(loc.viewFeedbackScreenshots));
       await tester.pumpAndSettle();
       expect(service.images, 1);
-      expect(find.text(loc.noFeedbackScreenshots), findsOneWidget);
+      expect(service.downloads, ['owner/image.thumb.png']);
+      expect(find.byType(WidgetsFeedbackScreenshots), findsOneWidget);
       await tester.tap(find.text(loc.close));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Feedback 1'));
       await tester.pumpAndSettle();
       expect(service.images, 1);
       expect(service.metadata, reads);
-      expect(find.text(loc.noFeedbackScreenshots), findsOneWidget);
+      expect(find.byType(WidgetsFeedbackScreenshots), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -144,27 +153,28 @@ void main() {
     service.fail = true;
     await tester.tap(find.text(loc.viewFeedbackScreenshots));
     await tester.pumpAndSettle();
-    expect(service.images, 1);
+    expect(service.images, 0);
     expect(find.text(loc.retry), findsOneWidget);
     expect(controller.feedbackList.single.screenshotsLoaded, isFalse);
     service.fail = false;
     await tester.tap(find.text(loc.retry));
     await tester.pumpAndSettle();
-    expect(service.images, 2);
-    expect(find.text(loc.noFeedbackScreenshots), findsOneWidget);
+    expect(service.images, 1);
+    expect(find.byType(WidgetsFeedbackScreenshots), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
   testWidgets(
     'pending image request hides its trigger and cannot send duplicates',
     (tester) async {
       final loc = await mount(tester);
-      service.gate = Completer<List<String>>();
+      service.gate = Completer<Uint8List>();
       await tester.tap(find.text(loc.viewFeedbackScreenshots));
+      await tester.pump();
       await tester.pump();
       expect(service.images, 1);
       expect(find.text(loc.viewFeedbackScreenshots), findsNothing);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      service.gate!.complete([]);
+      service.gate!.complete(Uint8List.fromList([1]));
       await tester.pumpAndSettle();
       expect(service.images, 1);
       expect(tester.takeException(), isNull);
@@ -175,12 +185,13 @@ void main() {
     (tester) async {
       final row = controller.feedbackList.single;
       final loc = await mount(tester);
-      service.gate = Completer<List<String>>();
+      service.gate = Completer<Uint8List>();
       await tester.tap(find.text(loc.viewFeedbackScreenshots));
+      await tester.pump();
       await tester.pump();
       auth.change();
       await tester.pump();
-      service.gate!.complete(['old-private-image']);
+      service.gate!.complete(Uint8List.fromList([1]));
       await tester.pumpAndSettle();
       expect(row.screenshotsLoaded, isFalse);
       expect(row.screenshot, isNull);
@@ -194,8 +205,9 @@ void main() {
     'closing during download handles later failure without view errors',
     (tester) async {
       final loc = await mount(tester);
-      service.gate = Completer<List<String>>();
+      service.gate = Completer<Uint8List>();
       await tester.tap(find.text(loc.viewFeedbackScreenshots));
+      await tester.pump();
       await tester.pump();
       await tester.pumpWidget(const SizedBox());
       service.gate!.completeError(StateError('late'));
@@ -226,17 +238,40 @@ void main() {
     () async {
       final stale = controller.feedbackList.single;
       await controller.loadFeedback();
-      await expectLater(controller.loadScreenshots(stale), throwsStateError);
+      await expectLater(
+        controller.readScreenshot(stale, 0, preview: true),
+        throwsStateError,
+      );
       final unknown = ModelFeedback(
         id: 999,
         subject: 'unknown',
         content: 'x',
         createdAt: DateTime(2026),
       );
-      await expectLater(controller.loadScreenshots(unknown), throwsStateError);
+      await expectLater(
+        controller.readScreenshot(unknown, 0, preview: true),
+        throwsStateError,
+      );
       expect(service.images, 0);
     },
   );
+  for (final legacy in [false, true]) {
+    testWidgets('only the tapped original is requested (legacy=$legacy)', (
+      tester,
+    ) async {
+      service.legacy = legacy;
+      final loc = await mount(tester);
+      await tester.tap(find.text(loc.viewFeedbackScreenshots));
+      await tester.pumpAndSettle();
+      expect(service.downloads, legacy ? [] : ['owner/image.thumb.png']);
+      await tester.tap(find.byKey(const ValueKey('feedback-screenshot-0')));
+      await tester.pumpAndSettle();
+      expect(
+        service.downloads.last,
+        legacy ? 'owner/image.png' : 'owner/image.original.png',
+      );
+    });
+  }
   for (final language in ['zh', 'en', 'ja', 'ko']) {
     testWidgets(
       '$language: demand button and empty message fit narrow screens',
@@ -245,6 +280,7 @@ void main() {
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
+        service.hasPaths = false;
         final loc = await mount(tester, language: language);
         expect(service.images, 0);
         await tester.tap(find.text(loc.viewFeedbackScreenshots));

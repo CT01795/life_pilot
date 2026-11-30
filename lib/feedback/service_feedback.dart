@@ -1,4 +1,5 @@
-import 'dart:convert';
+import 'dart:async';
+import 'dart:collection';
 import 'dart:typed_data';
 import 'package:life_pilot/feedback/model_feedback.dart';
 import 'package:life_pilot/utils/supabase.dart';
@@ -6,8 +7,32 @@ import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/repository_session_reads.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/feedback/model_feedback_page.dart';
+import 'package:life_pilot/feedback/model_feedback_thumbnail.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
+
+class _ScreenshotDownloadQueue {
+  final _pending = Queue<Completer<void>>();
+  int _active = 0;
+  Future<T> run<T>(Future<T> Function() action) async {
+    if (_active >= 3) {
+      final next = Completer<void>();
+      _pending.add(next);
+      await next.future;
+    } else {
+      _active++;
+    }
+    try {
+      return await action();
+    } finally {
+      if (_pending.isEmpty) {
+        _active--;
+      } else {
+        _pending.removeFirst().complete();
+      }
+    }
+  }
+}
 
 class ServiceFeedback {
   Future<FeedbackPage> loadFeedbackPage({
@@ -87,11 +112,23 @@ class ServiceFeedback {
     final userId = client.auth.currentUser?.id;
     if (userId == null) throw StateError('Authentication required');
     final paths = <String>[];
+    final uploaded = <String>[];
     final reads = RepositorySessionReads(client);
     reads.invalidate('feedback');
     try {
       for (final bytes in screenshots ?? const <Uint8List>[]) {
-        final path = '$userId/${const Uuid().v4()}.png';
+        Uint8List? thumbnail;
+        try {
+          thumbnail = await ModelFeedbackThumbnail.encode(bytes);
+        } catch (_) {
+          // An un-decodable preview must not make the original unavailable.
+        }
+        final suffix = thumbnail == null
+            ? '.png'
+            : ModelFeedbackThumbnail.originalSuffix;
+        final path = '$userId/${const Uuid().v4()}$suffix';
+        if (client.auth.currentUser?.id != userId)
+          throw StateError('Feedback account changed');
         await client.storage
             .from('feedback-screenshots')
             .uploadBinary(
@@ -99,7 +136,25 @@ class ServiceFeedback {
               bytes,
               fileOptions: const FileOptions(contentType: 'image/png'),
             );
+        uploaded.add(path);
+        if (thumbnail != null) {
+          if (client.auth.currentUser?.id != userId) {
+            throw StateError('Feedback account changed');
+          }
+          final previewPath = ModelFeedbackThumbnail.pathFor(path)!;
+          await client.storage
+              .from('feedback-screenshots')
+              .uploadBinary(
+                previewPath,
+                thumbnail,
+                fileOptions: const FileOptions(contentType: 'image/png'),
+              );
+          uploaded.add(previewPath);
+        }
         paths.add(path);
+      }
+      if (client.auth.currentUser?.id != userId) {
+        throw StateError('Feedback account changed');
       }
       await client.from(TableNames.feedback).insert({
         'subject': subject,
@@ -111,9 +166,9 @@ class ServiceFeedback {
         'is_ok': false,
       });
     } catch (_) {
-      if (paths.isNotEmpty) {
+      if (uploaded.isNotEmpty) {
         try {
-          await client.storage.from('feedback-screenshots').remove(paths);
+          await client.storage.from('feedback-screenshots').remove(uploaded);
         } catch (_) {}
       }
       rethrow;
@@ -122,35 +177,21 @@ class ServiceFeedback {
     }
   }
 
-  Future<List<String>> downloadScreenshots(List<String> paths) async {
-    if (paths.isEmpty) return const [];
+  static final _downloadQueues = Expando<_ScreenshotDownloadQueue>();
+  Future<Uint8List> downloadScreenshot(String path) {
     final client = supabase;
-    final owner = client.auth.currentUser?.id;
-    if (owner == null) throw StateError('Authentication required');
-    final reads = RepositorySessionReads(client);
-    const concurrentDownloads = 3;
-    final images = <String>[];
-    for (var offset = 0; offset < paths.length; offset += concurrentDownloads) {
-      final candidateEnd = offset + concurrentDownloads;
-      final end = candidateEnd < paths.length ? candidateEnd : paths.length;
-      images.addAll(
-        await Future.wait([
-          for (final path in paths.sublist(offset, end))
-            reads.read(
-              'feedback-screenshot',
-              path,
-              () => client.storage
-                  .from('feedback-screenshots')
-                  .download(path)
-                  .then(base64Encode),
-            ),
-        ]),
-      );
-      if (client.auth.currentUser?.id != owner) {
-        throw StateError('Feedback account changed');
-      }
-    }
-    return List.unmodifiable(images);
+    final scope = client.auth.currentSession?.accessToken;
+    final queue = _downloadQueues[client] ??= _ScreenshotDownloadQueue();
+    return RepositorySessionReads(client).read(
+      'feedback-screenshot-bytes',
+      path,
+      () => queue.run(() {
+        if (scope == null || client.auth.currentSession?.accessToken != scope) {
+          throw StateError('Feedback account changed');
+        }
+        return client.storage.from('feedback-screenshots').download(path);
+      }),
+    );
   }
 
   Future<void> updateFeedback({required ModelFeedback feedback}) async {

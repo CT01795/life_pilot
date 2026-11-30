@@ -89,11 +89,11 @@ class ControllerRecordStatistics extends SafeChangeNotifier {
       if (notifierDisposed || !identical(loads, _loads)) {
         return Future<void>.value();
       }
-      return _load(now, knownTotal: knownTotal);
+      return _load(now);
     }, force: force);
   }
 
-  Future<void> _load(DateTime now, {num? knownTotal}) async {
+  Future<void> _load(DateTime now) async {
     if (notifierDisposed ||
         accountId.isEmpty ||
         _owner == null ||

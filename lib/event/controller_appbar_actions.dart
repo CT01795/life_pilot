@@ -136,11 +136,21 @@ class ControllerAppBarActions extends SafeChangeNotifier {
     if (_isExporting) return loc.exportInProgress;
     _setState(exporting: true);
     try {
-      final events = await _serviceEvent.getEvents(
+      final account = auth.currentAccount;
+      final revision = auth.personalDataRevision;
+      final storage = auth.preferredStorage;
+      final events = await _serviceEvent.loadExcelExport(
         tableName: _tableName,
-        inputUser: auth.currentAccount,
+        account: account,
+        storage: storage,
       );
-      if (events == null || events.isEmpty) {
+      if (_disposed ||
+          auth.currentAccount != account ||
+          auth.personalDataRevision != revision ||
+          auth.preferredStorage != storage) {
+        return loc.exportFailed;
+      }
+      if (events.isEmpty) {
         return loc.noEventsToExport;
       }
       final bytes = _excelService.buildExcelBytes(events, loc);

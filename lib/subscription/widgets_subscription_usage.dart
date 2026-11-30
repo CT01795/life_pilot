@@ -2,18 +2,24 @@ import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/subscription/service_subscription.dart';
+import 'package:life_pilot/subscription/model_subscription_usage.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:provider/provider.dart';
 
 class SubscriptionUsageBanner extends StatelessWidget {
-  const SubscriptionUsageBanner({super.key, required this.resource});
+  const SubscriptionUsageBanner({super.key, required String this.resource})
+    : _providedUsage = null;
+  const SubscriptionUsageBanner.fromUsage(this._providedUsage, {super.key})
+    : resource = null;
 
-  final String resource;
+  final String? resource;
+  final SubscriptionUsage? _providedUsage;
 
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<ControllerAuth>();
-    final usage = auth.subscription[resource];
+    final key = resource;
+    final usage = key == null ? _providedUsage : auth.subscription[key];
     if (auth.isSysAdmin || usage == null) return const SizedBox.shrink();
     final loc = AppLocalizations.of(context)!;
     final full = usage.isFull;

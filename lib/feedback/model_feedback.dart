@@ -14,6 +14,7 @@ class ModelFeedback {
   List<String>? screenshot; // base64
   List<String>? screenshotPaths;
   bool screenshotsLoaded;
+  bool screenshotGalleryOpened = false;
   final String? createdBy;
   final DateTime createdAt;
   final _screenshotDecodeFutures =

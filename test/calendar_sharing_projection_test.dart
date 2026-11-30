@@ -14,13 +14,6 @@ CalendarShareInvitation invitation(
   invitedEmail: recipient,
   status: status,
 );
-SharedCalendarEvent shared(String invitationId, String eventId) =>
-    SharedCalendarEvent(
-      invitationId: invitationId,
-      eventId: eventId,
-      name: eventId,
-      startDate: null,
-    );
 EventItem event(
   String id,
   DateTime? date, {
@@ -34,7 +27,6 @@ void main() {
     final state = CalendarSharingState.fromData(
       currentEmail: owner,
       invitations: [],
-      sharedEvents: [],
       visibleEvents: [
         missing,
         missing,
@@ -60,7 +52,6 @@ void main() {
           ),
           invitation('closed', owner, 'other@example.com', 'rejected'),
         ],
-        sharedEvents: [shared('sent', 'detail'), shared('closed', 'old')],
         visibleEvents: [
           for (var i = 0; i < 1000; i++)
             event(
@@ -75,7 +66,6 @@ void main() {
       expect(state.received.map((e) => e.id), ['received']);
       expect(state.shareableEvents.length, 1000);
       expect(state.shareableEvents.any((e) => e.id == 'foreign'), isFalse);
-      expect(state.sharedEvents.map((e) => e.eventId), ['detail']);
     },
   );
 
@@ -93,7 +83,6 @@ void main() {
           CalendarSharingState.fromData(
             currentEmail: email,
             invitations: invitations,
-            sharedEvents: [shared('share', 'one')],
             visibleEvents: rows,
           );
       final first = project(owner);
@@ -103,7 +92,6 @@ void main() {
       expect(second.sent, isEmpty);
       expect(second.received, hasLength(1));
       expect(second.shareableEvents.single.id, 'two');
-      expect(second.sharedEvents, isEmpty);
     },
   );
 
@@ -114,7 +102,6 @@ void main() {
       CalendarSharingState project() => CalendarSharingState.fromData(
         currentEmail: owner,
         invitations: [],
-        sharedEvents: [],
         visibleEvents: [row],
       );
       expect(project().shareableEvents, hasLength(1));
@@ -129,13 +116,11 @@ void main() {
     final state = CalendarSharingState.fromData(
       currentEmail: owner,
       invitations: [],
-      sharedEvents: [],
       visibleEvents: [],
     );
     expect(state.sent, isEmpty);
     expect(state.received, isEmpty);
     expect(state.shareableEvents, isEmpty);
-    expect(state.eventsForInvitation('missing'), isEmpty);
   });
   test(
     'active invitation classification retains response order and normalization',
@@ -156,41 +141,11 @@ void main() {
       final state = CalendarSharingState.fromData(
         currentEmail: owner,
         invitations: rows,
-        sharedEvents: [],
         visibleEvents: [],
       );
       expect(state.sent.map((e) => e.id), ['sent1', 'sent2']);
       expect(state.received.map((e) => e.id), ['received']);
       expect(rows, hasLength(6));
-    },
-  );
-  test(
-    'shared details retain only active sent invitation IDs and source order',
-    () {
-      final rows = [
-        shared('pending', 'p1'),
-        shared('received', 'r1'),
-        shared('old', 'old'),
-        shared('accepted', 'a1'),
-        shared('pending', 'p2'),
-      ];
-      final state = CalendarSharingState.fromData(
-        currentEmail: owner,
-        invitations: [
-          invitation('pending', owner, 'two@example.com', 'pending'),
-          invitation('accepted', owner, 'two@example.com', 'accepted'),
-          invitation('received', 'two@example.com', owner, 'accepted'),
-          invitation('old', owner, 'two@example.com', 'rejected'),
-        ],
-        sharedEvents: rows,
-        visibleEvents: [],
-      );
-      expect(state.sharedEvents.map((e) => e.eventId), ['p1', 'a1', 'p2']);
-      expect(state.eventsForInvitation('pending').map((e) => e.eventId), [
-        'p1',
-        'p2',
-      ]);
-      expect(rows, hasLength(5));
     },
   );
   test(
@@ -207,7 +162,6 @@ void main() {
       final state = CalendarSharingState.fromData(
         currentEmail: owner,
         invitations: [],
-        sharedEvents: [],
         visibleEvents: rows,
       );
       expect(state.shareableEvents.map((e) => e.id), [
@@ -224,7 +178,6 @@ void main() {
     final state = CalendarSharingState.fromData(
       currentEmail: owner,
       invitations: [],
-      sharedEvents: [],
       visibleEvents: [
         event('same', DateTime(2026), name: 'keep'),
         event('same', null, name: 'no date'),
@@ -248,7 +201,6 @@ void main() {
     final state = CalendarSharingState.fromData(
       currentEmail: owner,
       invitations: invitations(),
-      sharedEvents: [],
       visibleEvents: events(),
     );
     expect(state.sent, hasLength(1));

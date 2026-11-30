@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:life_pilot/calendar/service_calendar_sharing.dart';
 import 'package:life_pilot/event/model_event_item.dart';
@@ -74,11 +72,6 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
     if (auth.currentAccount != account ||
         auth.personalDataRevision != revision) {
       throw StateError('Calendar sharing account changed.');
-    }
-    if (mounted) {
-      // Sharing can be accepted, declined, or stopped on another device.
-      // Refresh the cached quota whenever this dialog reads server state.
-      unawaited(context.read<ControllerAuth>().refreshSubscriptionUsage());
     }
     if (mounted &&
         _emailsController.text.trim().isEmpty &&
@@ -292,9 +285,7 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
                   padding: const EdgeInsetsDirectional.only(end: 10),
                   children: [
                     if (auth.preferredStorage == DataStorageLocation.cloud)
-                      const SubscriptionUsageBanner(
-                        resource: 'calendar_shares',
-                      ),
+                      SubscriptionUsageBanner.fromUsage(state.shareUsage),
                     if (_submitting) ...[
                       const LinearProgressIndicator(),
                       Gaps.h16,

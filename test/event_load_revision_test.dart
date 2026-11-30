@@ -74,7 +74,6 @@ class _Service extends ServiceEvent {
     DataStorageLocation? storageLocation,
     int? limit,
     int offset = 0,
-    void Function(List<EventItem>)? onPartialEvents,
     bool Function()? shouldContinue,
   }) {
     final read = _Read(offset, shouldContinue);
