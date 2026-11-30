@@ -95,7 +95,7 @@ class ServiceStock {
   /// remain exclusive to the normal startup workflow.
   Future<bool> runSelectedDate(DateTime selected) async {
     final day = DateTime.utc(selected.year, selected.month, selected.day);
-    if ((await _predictionsRepository.readDate(day)).isNotEmpty) return true;
+    if (await _predictionsRepository.hasPredictionForDate(day)) return true;
     await _loadDateInputs(day);
     await quantitativeCalculation(500, day, runModel: false);
     final dayKey = DateFormat('yyyy-MM-dd').format(day);
@@ -534,14 +534,14 @@ class ServiceStock {
   }
 
   Future<List<ModelFuture>> selectFutures(DateTime date) async {
-    final result = await _futuresRepository.readDate(date);
-    if (result.isEmpty) return [];
-    final result2 = await _futuresRepository.readPreviousDate(
+    final rows = await _futuresRepository.readComparison(
       date,
       lookbackDays: _maxFuturesLookbackDays,
     );
-
-    return ModelStockFutures.project(current: result, previous: result2);
+    return ModelStockFutures.project(
+      current: rows.current,
+      previous: rows.previous,
+    );
   }
 
   Future<bool> isDataExist(DateTime date, String type) async {

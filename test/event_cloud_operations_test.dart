@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/event/event_delete_exception.dart';
 import 'package:life_pilot/event/service_event.dart';
 import 'package:life_pilot/utils/repository_cloud_gateway.dart';
 import 'package:life_pilot/utils/repository_event_cloud_operations.dart';
@@ -54,13 +55,46 @@ void main() {
           ),
           throwsA(isA<PostgrestException>()),
         );
-        expect(requests.single.method, 'GET');
+        expect(requests.single.method, 'POST');
         expect(
-          requests.single.url.queryParameters['select'],
-          'is_approved,was_approved',
+          requests.single.url.path,
+          '/rest/v1/rpc/delete_my_recommended_content',
         );
+        expect(jsonDecode(requests.single.body), {
+          'p_kind': table == 'recommended_events' ? 'event' : 'place',
+          'p_id': 'event',
+          'p_expected_account': 'owner@example.com',
+        });
       },
     );
+  }
+
+  for (final error in EventDeleteError.values) {
+    test('atomic delete maps the server approval rule: $error', () async {
+      supabase = client;
+      status = 400;
+      response = {
+        'code': 'P0001',
+        'message': error == EventDeleteError.published
+            ? 'recommended_content_published'
+            : 'recommended_content_previously_published',
+      };
+      await expectLater(
+        ServiceEvent().deleteEvent(
+          currentAccount: 'owner@example.com',
+          event: EventItem(id: 'event', name: 'Draft'),
+          tableName: 'recommended_events',
+        ),
+        throwsA(
+          isA<EventDeleteException>().having(
+            (value) => value.error,
+            'error',
+            error,
+          ),
+        ),
+      );
+      expect(requests, hasLength(1));
+    });
   }
 
   for (final cached in [

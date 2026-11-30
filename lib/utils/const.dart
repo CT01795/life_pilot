@@ -61,7 +61,6 @@ class TableNames {
   static const userModule = "user_module";
   static const calendarEvents = "calendar_events";
   static const recommendEvents = "recommended_events";
-  static const recommendEventsDeleted = "recommended_events_deleted";
   static const recommendEventsFavor = "recommended_events_favor";
   static const recommendEventUrl = "recommended_event_url";
   static const recommendPlaces = "recommended_attractions";

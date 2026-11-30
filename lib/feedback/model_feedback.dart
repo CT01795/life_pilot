@@ -6,7 +6,6 @@ class ModelFeedback {
   final String subject;
   String content;
   bool contentLoaded;
-  final List<String>? cc;
   List<String>? screenshotPaths;
   bool screenshotGalleryOpened = false;
   final String? createdBy;
@@ -21,7 +20,6 @@ class ModelFeedback {
     required this.subject,
     required this.content,
     this.contentLoaded = true,
-    this.cc,
     this.screenshotPaths,
     this.createdBy,
     required this.createdAt,
@@ -37,7 +35,6 @@ class ModelFeedback {
       subject: parseStringValue(map['subject']),
       content: parseStringValue(map['content']),
       contentLoaded: map['content_loaded'] != false,
-      cc: (map['cc'] as List<dynamic>?)?.map(parseStringValue).toList(),
       createdBy: parseStringValue(map[Fields.createdBy]),
       createdAt: tryParseDateTimeValue(map[Fields.createdAt]) ?? DateTime.now(),
       isOk: map['is_ok'] is bool
@@ -69,7 +66,6 @@ class ModelFeedback {
         subject: subject,
         content: content,
         contentLoaded: contentLoaded,
-        cc: cc,
         screenshotPaths: screenshotPaths,
         createdBy: createdBy,
         createdAt: createdAt,

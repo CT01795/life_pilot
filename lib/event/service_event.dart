@@ -589,7 +589,6 @@ class ServiceEvent {
     required String tableName,
   }) async {
     try {
-      final data = event.toJson();
       final isPersonalLocalResource =
           tableName == TableNames.calendarEvents ||
           tableName == TableNames.memoryTrace;
@@ -617,37 +616,35 @@ class ServiceEvent {
       final isRecommendedContent =
           tableName == TableNames.recommendEvents ||
           tableName == TableNames.recommendPlaces;
-      if (isRecommendedContent && !_isCurrentUserAdmin) {
-        final reviewState = await supabase
-            .from(tableName)
-            .select('is_approved,was_approved')
-            .eq(Fields.id, event.id)
-            .eq(Fields.account, currentAccount)
-            .maybeSingle();
-        if (reviewState?[EventFields.isApproved] == true) {
-          throw const EventDeleteException(EventDeleteError.published);
-        }
-        if (reviewState?['was_approved'] == true) {
-          throw const EventDeleteException(
-            EventDeleteError.previouslyPublished,
+      if (isRecommendedContent) {
+        try {
+          await supabase.rpc(
+            'delete_my_recommended_content',
+            params: {
+              'p_kind': tableName == TableNames.recommendEvents
+                  ? 'event'
+                  : 'place',
+              'p_id': event.id,
+              'p_expected_account': currentAccount,
+            },
           );
+        } on PostgrestException catch (error) {
+          if (error.code == 'P0001') {
+            switch (error.message) {
+              case 'recommended_content_published':
+                throw const EventDeleteException(EventDeleteError.published);
+              case 'recommended_content_previously_published':
+                throw const EventDeleteException(
+                  EventDeleteError.previouslyPublished,
+                );
+            }
+          }
+          rethrow;
         }
-        if (reviewState == null ||
-            reviewState['was_approved'] != false ||
-            !reviewState.containsKey(EventFields.isApproved) ||
-            (reviewState[EventFields.isApproved] != null &&
-                reviewState[EventFields.isApproved] != false)) {
-          throw StateError('Unable to verify submission review history');
-        }
-      }
-      if (tableName == TableNames.recommendEvents) {
-        await supabase.from(TableNames.recommendEventsDeleted).insert([data]);
+        return;
       }
 
-      var query = supabase
-          .from(tableName)
-          .delete()
-          .eq(Fields.id, data[Fields.id]);
+      var query = supabase.from(tableName).delete().eq(Fields.id, event.id);
 
       // 非系統管理員只能刪自己的事件
       if (!_isCurrentUserAdmin) {
