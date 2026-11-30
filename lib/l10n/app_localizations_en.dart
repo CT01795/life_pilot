@@ -12,6 +12,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get subscriptionLocalFreeName => 'Free device plan';
 
   @override
+  String get subscriptionLocalFreeFeature => 'You can add or edit device data for free. It does not automatically sync to other devices.';
+
+  @override
   String get registrationLocalFreeExplanation => 'New personal accounts start on the free device plan. Personal records stay on this device and do not sync. Cloud storage supports access on other devices; cloud features follow your cloud plan limits.';
 
   @override
@@ -193,7 +196,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get localImagesDeviceOnly => 'Device images use device storage; cloud image capacity is not included.';
 
   @override
-  String get cloudSubmissionExplanation => 'Event and place quotas count unexpired cloud submissions. Unlimited device data does not increase these quotas.';
+  String get cloudSubmissionExplanation => 'Even when you use device storage, event and place submissions go to the cloud. Your cloud plan sets the limit, and only unexpired submissions count.';
+
+  @override
+  String get localFreeCloudSubmissionExplanation => 'If you have no other active cloud entitlement, the limits of the applicable free cloud plan apply.';
+
+  @override
+  String get cloudPlanSubmissionQuotaExplanation => 'Events and places have separate submission limits. Only unexpired submissions count.';
 
   @override
   String get activeEventSubmissions => 'Unexpired event submissions';
@@ -220,7 +229,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get quotaNotLimited => 'No limit';
 
   @override
-  String get subscriptionLocalRequiresActiveSubscription => 'An active Device plan subscription is required to add or edit device data';
+  String get subscriptionLocalPaidExpiryFallback => 'When your paid plan ends, you can still add or edit device data under an applicable free device plan.';
 
   @override
   String get subscriptionCurrentLocalInactive => 'Current storage: This device (no active Device plan)';
@@ -1793,7 +1802,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get subscriptionLocalPaidFeature => 'While subscribed, records and photos on this device have no limit; data does not automatically appear on other devices';
 
   @override
-  String get subscriptionLocalPublicSubmissionTitle => 'Public submission limits';
+  String get subscriptionLocalPublicSubmissionTitle => 'Free cloud plan submission limits';
 
   @override
   String subscriptionLocalPublicSubmissionQuota(int events, int attractions) {
@@ -2347,7 +2356,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vendorAnalyticsCardClicks => 'Navigation clicks';
 
   @override
-  String get vendorAnalyticsDays => 'Analytics days';
+  String get vendorAnalyticsDays => 'Analytics days (0 = none)';
 
   @override
   String vendorAnalyticsDescription(int days) {
@@ -3193,6 +3202,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
     return 'Analytics for the latest $countString days';
   }
+
+  @override
+  String get vendorPlanAnalyticsUnavailable => 'Analytics are not included in this plan';
 
   @override
   String get vendorPlanCustomName => 'Custom plan';

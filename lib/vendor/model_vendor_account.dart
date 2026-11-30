@@ -27,6 +27,7 @@ class VendorPricingPlan {
   final int attractionQuota;
   final int imageMegabytes;
   final int analyticsDays;
+  bool get includesAnalytics => analyticsDays > 0;
 
   factory VendorPricingPlan.fromJson(Map<String, dynamic> json) =>
       VendorPricingPlan(

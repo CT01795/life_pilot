@@ -99,31 +99,37 @@ abstract class AppLocalizations {
     Locale('zh')
   ];
 
-  /// No description provided for @subscriptionLocalFreeName.
+  /// Name of the free device plan
   ///
   /// In en, this message translates to:
   /// **'Free device plan'**
   String get subscriptionLocalFreeName;
 
-  /// No description provided for @registrationLocalFreeExplanation.
+  /// Description of the free device plan
+  ///
+  /// In en, this message translates to:
+  /// **'You can add or edit device data for free. It does not automatically sync to other devices.'**
+  String get subscriptionLocalFreeFeature;
+
+  /// Explanation of the free device plan for new personal accounts
   ///
   /// In en, this message translates to:
   /// **'New personal accounts start on the free device plan. Personal records stay on this device and do not sync. Cloud storage supports access on other devices; cloud features follow your cloud plan limits.'**
   String get registrationLocalFreeExplanation;
 
-  /// No description provided for @homeUnfinishedPastSchedules.
+  /// Label for homeUnfinishedPastSchedules
   ///
   /// In en, this message translates to:
   /// **'Unfinished events from the past 3 days'**
   String get homeUnfinishedPastSchedules;
 
-  /// No description provided for @stockRunSelectedDate.
+  /// Label for stockRunSelectedDate
   ///
   /// In en, this message translates to:
   /// **'Run for selected date'**
   String get stockRunSelectedDate;
 
-  /// No description provided for @stockRunSelectedDateHint.
+  /// Hint for stockRunSelectedDate
   ///
   /// In en, this message translates to:
   /// **'Only the selected date is processed. Other dates are not deleted.'**
@@ -456,8 +462,20 @@ abstract class AppLocalizations {
   /// Label for cloudSubmissionExplanation
   ///
   /// In en, this message translates to:
-  /// **'Event and place quotas count unexpired cloud submissions. Unlimited device data does not increase these quotas.'**
+  /// **'Even when you use device storage, event and place submissions go to the cloud. Your cloud plan sets the limit, and only unexpired submissions count.'**
   String get cloudSubmissionExplanation;
+
+  /// Label for localFreeCloudSubmissionExplanation
+  ///
+  /// In en, this message translates to:
+  /// **'If you have no other active cloud entitlement, the limits of the applicable free cloud plan apply.'**
+  String get localFreeCloudSubmissionExplanation;
+
+  /// No description provided for @cloudPlanSubmissionQuotaExplanation.
+  ///
+  /// In en, this message translates to:
+  /// **'Events and places have separate submission limits. Only unexpired submissions count.'**
+  String get cloudPlanSubmissionQuotaExplanation;
 
   /// Label for activeEventSubmissions
   ///
@@ -507,11 +525,11 @@ abstract class AppLocalizations {
   /// **'No limit'**
   String get quotaNotLimited;
 
-  /// Reminder that the Device plan requires an active subscription
+  /// What happens to device editing after the paid plan expires
   ///
   /// In en, this message translates to:
-  /// **'An active Device plan subscription is required to add or edit device data'**
-  String get subscriptionLocalRequiresActiveSubscription;
+  /// **'When your paid plan ends, you can still add or edit device data under an applicable free device plan.'**
+  String get subscriptionLocalPaidExpiryFallback;
 
   /// Local storage is selected without an active Device plan
   ///
@@ -3504,7 +3522,7 @@ abstract class AppLocalizations {
   /// Public submission quotas while using local storage
   ///
   /// In en, this message translates to:
-  /// **'Public submission limits'**
+  /// **'Free cloud plan submission limits'**
   String get subscriptionLocalPublicSubmissionTitle;
 
   /// No description provided for @subscriptionLocalPublicSubmissionQuota.
@@ -4410,7 +4428,7 @@ abstract class AppLocalizations {
   /// Label for vendor analytics days
   ///
   /// In en, this message translates to:
-  /// **'Analytics days'**
+  /// **'Analytics days (0 = none)'**
   String get vendorAnalyticsDays;
 
   /// No description provided for @vendorAnalyticsDescription.
@@ -6014,6 +6032,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Analytics for the latest {count} days'**
   String vendorPlanAnalyticsDays(int count);
+
+  /// No description provided for @vendorPlanAnalyticsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Analytics are not included in this plan'**
+  String get vendorPlanAnalyticsUnavailable;
 
   /// Label for vendor custom plan
   ///

@@ -86,6 +86,9 @@ class _PageContentPerformanceState extends State<PageContentPerformance> {
           child: AnimatedBuilder(
             animation: controller,
             builder: (context, _) {
+              if (controller.error is VendorAnalyticsUnavailable) {
+                return Center(child: Text(loc.vendorPlanAnalyticsUnavailable));
+              }
               final data = controller.data;
               final month = controller.selectedMonth;
               return ListView.builder(

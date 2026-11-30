@@ -12,6 +12,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get subscriptionLocalFreeName => '기기 저장 무료 요금제';
 
   @override
+  String get subscriptionLocalFreeFeature => '기기 데이터를 무료로 추가하거나 수정할 수 있으며, 다른 기기로 자동 동기화되지는 않습니다.';
+
+  @override
   String get registrationLocalFreeExplanation => '새 개인 계정은 기기 저장 무료 요금제로 시작합니다. 개인 데이터는 이 기기에만 저장되며 동기화되지 않습니다. 클라우드 저장은 다른 기기에서도 이용할 수 있으며 클라우드 기능은 해당 요금제의 한도를 따릅니다.';
 
   @override
@@ -193,7 +196,13 @@ class AppLocalizationsKo extends AppLocalizations {
   String get localImagesDeviceOnly => '기기 이미지는 기기 저장 공간을 사용하며 클라우드 이미지 용량은 포함되지 않습니다.';
 
   @override
-  String get cloudSubmissionExplanation => '활동·장소 한도는 만료되지 않은 클라우드 게시물 수입니다. 기기 데이터 무제한과 별도로 계산됩니다.';
+  String get cloudSubmissionExplanation => '기기에 저장하도록 설정해도 활동과 장소는 클라우드에 제출됩니다. 제출 한도는 클라우드 요금제에 따라 정해지며, 만료되지 않은 제출만 집계됩니다.';
+
+  @override
+  String get localFreeCloudSubmissionExplanation => '다른 유효한 클라우드 이용 권한이 없으면 적용 가능한 클라우드 무료 요금제의 한도를 따릅니다.';
+
+  @override
+  String get cloudPlanSubmissionQuotaExplanation => '활동과 장소는 제출 한도를 각각 적용하며, 만료되지 않은 제출만 집계됩니다.';
 
   @override
   String get activeEventSubmissions => '만료되지 않은 활동 게시물';
@@ -220,7 +229,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get quotaNotLimited => '제한 없음';
 
   @override
-  String get subscriptionLocalRequiresActiveSubscription => '기기 데이터를 추가하거나 수정하려면 활성 기기 요금제 구독이 필요합니다';
+  String get subscriptionLocalPaidExpiryFallback => '유료 요금제가 끝나도 적용 가능한 기기 저장 무료 요금제가 있으면 해당 요금제로 기기 데이터를 추가하거나 수정할 수 있습니다.';
 
   @override
   String get subscriptionCurrentLocalInactive => '현재 저장 위치: 이 기기(기기 요금제 미구독)';
@@ -1793,7 +1802,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get subscriptionLocalPaidFeature => '구독 기간에는 이 기기의 기록과 이미지 수에 제한이 없으며 다른 기기에 자동 표시되지 않습니다';
 
   @override
-  String get subscriptionLocalPublicSubmissionTitle => '공개 게시 한도';
+  String get subscriptionLocalPublicSubmissionTitle => '클라우드 무료 요금제의 제출 한도';
 
   @override
   String subscriptionLocalPublicSubmissionQuota(int events, int attractions) {
@@ -2347,7 +2356,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get vendorAnalyticsCardClicks => '길찾기 클릭';
 
   @override
-  String get vendorAnalyticsDays => '분석 일수';
+  String get vendorAnalyticsDays => '분석 일수 (0 = 미제공)';
 
   @override
   String vendorAnalyticsDescription(int days) {
@@ -3193,6 +3202,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
     return '최근 $countString일 분석';
   }
+
+  @override
+  String get vendorPlanAnalyticsUnavailable => '이 요금제에는 성과 통계가 제공되지 않습니다';
 
   @override
   String get vendorPlanCustomName => '맞춤 요금제';

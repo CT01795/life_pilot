@@ -12,6 +12,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get subscriptionLocalFreeName => '端末無料プラン';
 
   @override
+  String get subscriptionLocalFreeFeature => '端末のデータは無料で追加・編集できます。他の端末には自動で同期されません。';
+
+  @override
   String get registrationLocalFreeExplanation => '新規の個人アカウントは端末無料プランから始まります。個人データはこの端末にのみ保存され、同期されません。クラウドでは他の端末からも利用でき、機能はクラウドプランの利用上限に従います。';
 
   @override
@@ -193,7 +196,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get localImagesDeviceOnly => '端末の画像は端末容量を使用します。クラウド画像容量は含まれません。';
 
   @override
-  String get cloudSubmissionExplanation => 'イベント・スポットの上限は期限前のクラウド投稿数です。端末データの無制限とは別に計算します。';
+  String get cloudSubmissionExplanation => '端末保存を選んでも、イベントやスポットはクラウドに投稿されます。投稿件数の上限はクラウドプランによって決まり、期限が切れていない投稿だけを数えます。';
+
+  @override
+  String get localFreeCloudSubmissionExplanation => 'ほかに有効なクラウド利用権がない場合は、適用されるクラウド無料プランの上限に従います。';
+
+  @override
+  String get cloudPlanSubmissionQuotaExplanation => 'イベントとスポットには別々の投稿上限があり、期限が切れていない投稿だけを数えます。';
 
   @override
   String get activeEventSubmissions => '期限前のイベント投稿';
@@ -220,7 +229,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get quotaNotLimited => '制限なし';
 
   @override
-  String get subscriptionLocalRequiresActiveSubscription => '本機データを追加・変更するには、有効なローカルプランの契約が必要です';
+  String get subscriptionLocalPaidExpiryFallback => '有料プランの終了後も、適用できる端末無料プランがあれば、そのプランで端末データを追加・編集できます。';
 
   @override
   String get subscriptionCurrentLocalInactive => '現在の保存先：この端末（ローカルプラン未契約）';
@@ -1793,7 +1802,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get subscriptionLocalPaidFeature => '契約期間中、この端末の記録と画像は数量制限なし。他の端末には自動表示されません';
 
   @override
-  String get subscriptionLocalPublicSubmissionTitle => '公開投稿の上限';
+  String get subscriptionLocalPublicSubmissionTitle => 'クラウド無料プランの投稿上限';
 
   @override
   String subscriptionLocalPublicSubmissionQuota(int events, int attractions) {
@@ -2347,7 +2356,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get vendorAnalyticsCardClicks => 'ナビクリック';
 
   @override
-  String get vendorAnalyticsDays => '分析日数';
+  String get vendorAnalyticsDays => '分析日数（0＝提供なし）';
 
   @override
   String vendorAnalyticsDescription(int days) {
@@ -3193,6 +3202,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
     return '直近 $countString 日間の分析';
   }
+
+  @override
+  String get vendorPlanAnalyticsUnavailable => 'このプランには効果分析が含まれません';
 
   @override
   String get vendorPlanCustomName => 'カスタムプラン';

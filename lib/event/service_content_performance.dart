@@ -2,6 +2,11 @@ import 'dart:async';
 import 'package:life_pilot/event/model_content_performance.dart';
 import 'package:life_pilot/event/model_content_performance_period.dart';
 import 'package:life_pilot/utils/supabase.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+class VendorAnalyticsUnavailable implements Exception {
+  const VendorAnalyticsUnavailable();
+}
 
 class ServiceContentPerformance {
   final Duration pageTimeout;
@@ -45,26 +50,35 @@ class ServiceContentPerformance {
       throw StateError('Account scope changed');
     }
     final month = period.month;
-    final result = await client
-        .rpc(
-          'get_my_content_performance_page',
-          params: {
-            'p_attractions': attractions,
-            'p_keyword': keyword.trim(),
-            'p_unexpired': month == null,
-            'p_from': (month ?? period.today).toUtc().toIso8601String(),
-            'p_to': month == null
-                ? null
-                : DateTime(
-                    month.year,
-                    month.month + 1,
-                  ).toUtc().toIso8601String(),
-            'p_offset': offset,
-            'p_limit': 20,
-            'p_include_totals': offset == 0,
-          },
-        )
-        .timeout(pageTimeout < totalTimeout ? pageTimeout : totalTimeout);
+    final Object? result;
+    try {
+      result = await client
+          .rpc(
+            'get_my_content_performance_page',
+            params: {
+              'p_attractions': attractions,
+              'p_keyword': keyword.trim(),
+              'p_unexpired': month == null,
+              'p_from': (month ?? period.today).toUtc().toIso8601String(),
+              'p_to': month == null
+                  ? null
+                  : DateTime(
+                      month.year,
+                      month.month + 1,
+                    ).toUtc().toIso8601String(),
+              'p_offset': offset,
+              'p_limit': 20,
+              'p_include_totals': offset == 0,
+            },
+          )
+          .timeout(pageTimeout < totalTimeout ? pageTimeout : totalTimeout);
+    } on PostgrestException catch (error) {
+      if (error.code == '42501' &&
+          error.message == 'vendor_analytics_unavailable') {
+        throw const VendorAnalyticsUnavailable();
+      }
+      rethrow;
+    }
     if (shouldContinue?.call() == false) return null;
     if (client.auth.currentUser?.email?.toLowerCase() != owner.toLowerCase()) {
       throw StateError('Account scope changed');
