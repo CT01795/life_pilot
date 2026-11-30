@@ -43,18 +43,8 @@ class _PagePlanEditorState extends State<PagePlanEditor> {
     });
   }
 
-  Future<void> goToRoot() async {
-    final c = context.read<ControllerBusinessPlan>();
-
-    await c.loadPlans();
-
-    if (!mounted) return;
-
-    Navigator.pop(context);
-    /*Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const PageBusinessPlan()),
-      (route) => false,
-    );*/
+  void _returnToPlans() {
+    if (mounted) Navigator.pop(context);
   }
 
   @override
@@ -79,7 +69,7 @@ class _PagePlanEditorState extends State<PagePlanEditor> {
         final html = await _htmlController.getText();
         await c.commitCurrentAnswer(html);
 
-        goToRoot(); // 手動返回
+        _returnToPlans(); // 手動返回
       },
       child: Scaffold(
         appBar: AppBar(
@@ -165,7 +155,7 @@ class _PagePlanEditorState extends State<PagePlanEditor> {
                       await c.commitCurrentAnswer(html);
                       final hasNext = c.next();
                       if (!hasNext) {
-                        goToRoot();
+                        _returnToPlans();
                       } else {
                         _loadCurrentAnswer();
                       }

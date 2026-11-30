@@ -4,23 +4,18 @@ import 'package:life_pilot/stock/repository_stock_futures.dart';
 
 class _Repository extends RepositoryStockFutures {
   List<Map<String, dynamic>> current = [], previous = [];
-  int currentReads = 0, previousReads = 0;
+  int reads = 0;
   Object? failure;
-  @override
-  Future<List<Map<String, dynamic>>> readDate(DateTime date) async {
-    currentReads++;
-    return current;
-  }
 
   @override
-  Future<List<Map<String, dynamic>>> readPreviousDate(
-    DateTime date, {
-    required int lookbackDays,
-  }) async {
-    previousReads++;
+  Future<
+    ({List<Map<String, dynamic>> current, List<Map<String, dynamic>> previous})
+  >
+  readComparison(DateTime date, {required int lookbackDays}) async {
+    reads++;
     expect(lookbackDays, 14);
     if (failure != null) throw failure!;
-    return previous;
+    return (current: current, previous: previous);
   }
 }
 
@@ -33,14 +28,13 @@ void main() {
     'oi_short_qty': 300,
     'oi_net_qty': qty,
   };
-  test('empty current day skips all historical queries', () async {
+  test('empty current day stays empty with one comparison request', () async {
     final repo = _Repository();
     expect(
       await ServiceStock(futuresRepository: repo).selectFutures(date),
       isEmpty,
     );
-    expect(repo.currentReads, 1);
-    expect(repo.previousReads, 0);
+    expect(repo.reads, 1);
   });
   test('missing history does not create a false position change', () async {
     final repo = _Repository()..current = [row(500)];
@@ -48,7 +42,7 @@ void main() {
       futuresRepository: repo,
     ).selectFutures(date);
     expect(rows.single.oiNetQtyDiff, 0);
-    expect(repo.previousReads, 1);
+    expect(repo.reads, 1);
   });
   test('nearest historical result supplies the comparison values', () async {
     final repo = _Repository()
@@ -58,8 +52,7 @@ void main() {
       futuresRepository: repo,
     ).selectFutures(date);
     expect(rows.single.oiNetQtyDiff, 300);
-    expect(repo.currentReads, 1);
-    expect(repo.previousReads, 1);
+    expect(repo.reads, 1);
   });
   test('historical query errors are not disguised as zero change', () async {
     final repo = _Repository()
