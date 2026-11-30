@@ -52,8 +52,9 @@ class ControllerAppBarActions extends SafeChangeNotifier {
   }
 
   // ✅ 切換搜尋面板顯示/隱藏
-  void toggleSearchPanel(AppLocalizations loc) {
-    _modelEvent.toggleSearchPanel(!_modelEvent.showSearchPanel, loc);
+  void toggleSearchPanel() {
+    if (_disposed) return;
+    _modelEvent.setSearchPanelVisible(!_modelEvent.showSearchPanel);
     _notifyDebounced();
   }
 

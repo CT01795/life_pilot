@@ -105,7 +105,7 @@ List<Widget> _buildActions({
       IconButton(
         icon: const Icon(Icons.search),
         tooltip: loc.search,
-        onPressed: () => handler.toggleSearchPanel(loc),
+        onPressed: handler.toggleSearchPanel,
       ),
     );
     menuActions.add(

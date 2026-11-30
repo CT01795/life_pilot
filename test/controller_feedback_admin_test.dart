@@ -111,6 +111,33 @@ void main() {
     expect(controller.isLoadingMore, isFalse);
     expect(controller.loadMoreError, isNull);
   });
+  for (final switchAccount in [false, true]) {
+    test(
+      'manual refresh waits for status write (switch=$switchAccount)',
+      () async {
+        await controller.loadFeedback();
+        final write = service.updating = Completer<void>();
+        final saving = controller.updateStatus(
+          controller.feedbackList.single,
+          'completed',
+          auth.account,
+        );
+        final refresh = controller.refresh();
+        expect(controller.refresh(), same(refresh));
+        expect(service.loads, 1);
+        service.rows = [row(2)];
+        if (switchAccount) auth.switchAccount();
+        write.complete();
+        await saving;
+        await refresh;
+        expect(service.loads, switchAccount ? 1 : 2);
+        expect(
+          controller.feedbackList.map((row) => row.id),
+          switchAccount ? [] : [2],
+        );
+      },
+    );
+  }
   test(
     'initial failure is retryable and refresh failure retains records',
     () async {

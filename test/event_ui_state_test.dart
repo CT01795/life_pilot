@@ -1,12 +1,23 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/event/controller_appbar_actions.dart';
 import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/event/model_event.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/service_event.dart';
 import 'package:life_pilot/l10n/app_localizations_en.dart';
 import 'package:life_pilot/utils/const.dart';
+import 'package:life_pilot/utils/service/export/service_export_excel.dart';
+import 'package:life_pilot/utils/service/export/service_export_platform.dart';
 import 'package:life_pilot/utils/service/service_weather.dart';
+
+class _UnusedExport implements ServiceExportPlatform {
+  @override
+  Future<String> exportFile(String filename, Uint8List bytes) =>
+      throw UnimplementedError();
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -49,12 +60,30 @@ void main() {
         controller.toggleEventSelection('a', false);
         expect(notifications, 2);
       });
-      test('repeated search-panel state does not rebuild', () {
-        controller.toggleSearchPanel(false, loc);
-        controller.toggleSearchPanel(true, loc);
-        controller.toggleSearchPanel(true, loc);
-        expect(notifications, 1);
+      testWidgets('search button batches notifications and preserves filters', (
+        tester,
+      ) async {
+        final actions = ControllerAppBarActions(
+          auth: auth,
+          serviceEvent: ServiceEvent(),
+          modelEvent: model,
+          exportService: _UnusedExport(),
+          excelService: ServiceExportExcel(),
+          tableName: table,
+        );
+        var updates = 0;
+        actions.addListener(() => updates++);
+        model.updateSearchKeywords('kept');
+        actions.toggleSearchPanel();
+        actions.toggleSearchPanel();
+        actions.toggleSearchPanel();
         expect(controller.showSearchPanel, isTrue);
+        await tester.pump(const Duration(milliseconds: 180));
+        expect(updates, 1);
+        actions.dispose();
+        actions.toggleSearchPanel();
+        expect(controller.showSearchPanel, isTrue);
+        expect(model.searchFilter.keywords, 'kept');
       });
       test('equal dates retain revision and filtered snapshot', () {
         final day = DateTime(2026, 10, 29);
@@ -78,7 +107,6 @@ void main() {
       test('disposed controller cannot mutate selection or date filters', () {
         controller.dispose();
         controller.toggleEventSelection('a', true);
-        controller.toggleSearchPanel(true, loc);
         controller.updateStartDate(DateTime(2026, 10, 29));
         controller.updateEndDate(DateTime(2026, 10, 30));
         expect(model.selectedEventIds, isEmpty);

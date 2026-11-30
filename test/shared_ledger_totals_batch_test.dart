@@ -9,6 +9,67 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('manual detail refresh starts a new combined read', () async {
+    final reads = <Completer<http.Response>>[];
+    final requests = <http.Request>[];
+    final client = SupabaseClient(
+      'https://example.supabase.co',
+      'key',
+      httpClient: MockClient((request) {
+        expect(
+          request.url.pathSegments.last,
+          'get_my_shared_ledger_detail_first_page',
+        );
+        final response = Completer<http.Response>();
+        requests.add(request);
+        reads.add(response);
+        return response.future;
+      }),
+    );
+    addTearDown(client.dispose);
+    await client.auth.setInitialSession(
+      jsonEncode({
+        'access_token': 'token-test',
+        'token_type': 'bearer',
+        'user': {
+          'id': 'test',
+          'aud': 'authenticated',
+          'created_at': '2026-01-01T00:00:00Z',
+        },
+      }),
+    );
+    final sharing = ServiceLedgerSharing(client: client);
+    Future<List<Object>> result(SharedLedgerDetailReads read) =>
+        Future.wait<Object>([read.canPropose, read.totals, read.entries]);
+    final old = result(sharing.detailFirstPage('a'));
+    final oldJoined = result(sharing.detailFirstPage('a'));
+    final fresh = result(sharing.detailFirstPage('a', fresh: true));
+    final freshJoined = result(sharing.detailFirstPage('a'));
+    await Future<void>.delayed(Duration.zero);
+    expect(reads, hasLength(2));
+    http.Response response(
+      int total,
+      bool allowed,
+      http.Request request,
+    ) => http.Response(
+      '{"can_propose":$allowed,"totals":{"total":$total},"entries":[{"id":"$total"}]}',
+      200,
+      headers: {'content-type': 'application/json'},
+      request: request,
+    );
+    reads.last.complete(response(12, false, requests.last));
+    expect(await fresh, [
+      false,
+      {'total': 12},
+      [
+        {'id': '12'},
+      ],
+    ]);
+    expect(await freshJoined, await fresh);
+    reads.first.complete(response(1, true, requests.first));
+    expect(await oldJoined, await old);
+    expect((await old)[0], isTrue);
+  });
   test(
     'foreground proposal counts share a fresh read, not the old one',
     () async {

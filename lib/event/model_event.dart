@@ -73,12 +73,8 @@ class ModelEvent {
     }
   }
 
-  void toggleSearchPanel(bool value, AppLocalizations loc) {
+  void setSearchPanelVisible(bool value) {
     showSearchPanel = value;
-    /*if (!value) {
-      clearSearchAll();
-      getFilteredEvents(loc);
-    }*/
   }
 
   void clearSearchAll() {

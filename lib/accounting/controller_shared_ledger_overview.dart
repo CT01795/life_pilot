@@ -9,21 +9,14 @@ class ControllerSharedLedgerOverview {
   final LedgerKind kind;
   final ServiceLedgerSharing _service;
 
-  Future<List<Map<String, dynamic>>> refresh(int visibleLimit) async {
-    final rows = <Map<String, dynamic>>[];
-    while (rows.length <= visibleLimit) {
-      final limit = (visibleLimit + 1 - rows.length).clamp(1, 100);
-      final page = await _service.overviewPage(
-        kind,
-        rows.length,
-        limit: limit,
-        visibleLimit: (visibleLimit - rows.length).clamp(0, limit),
-      );
-      rows.addAll(page);
-      if (page.length < limit) break;
-    }
-    return List.unmodifiable(rows);
-  }
+  /// Discard previously opened pages. They may contain revoked shares and
+  /// should only be shown again after an authorized read of the new page.
+  Future<List<Map<String, dynamic>>> refresh() => _service.overviewPage(
+    kind,
+    0,
+    limit: pageSize + 1,
+    visibleLimit: pageSize,
+  );
 
   Future<List<Map<String, dynamic>>> next(
     List<Map<String, dynamic>> current,

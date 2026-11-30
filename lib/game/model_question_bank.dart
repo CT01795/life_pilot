@@ -136,3 +136,8 @@ class MySocialQuestionPage {
   final int totalCount;
   final bool? hasMore;
 }
+
+typedef MySocialQuestionManagementPage = ({
+  MySocialQuestionPage page,
+  List<String> categories,
+});

@@ -77,6 +77,7 @@ class PageFeedbackAdmin extends StatelessWidget {
                                 ),
                               Wrap(
                                 spacing: 8,
+                                crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
                                   for (final entry in {
                                     'in_progress': loc.statusInProgress,
@@ -90,6 +91,11 @@ class PageFeedbackAdmin extends StatelessWidget {
                                       onSelected: (_) =>
                                           controller.toggleStatus(entry.key),
                                     ),
+                                  IconButton(
+                                    tooltip: loc.refreshList,
+                                    onPressed: controller.refresh,
+                                    icon: const Icon(Icons.refresh),
+                                  ),
                                 ],
                               ),
                             ],

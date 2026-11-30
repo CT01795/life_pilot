@@ -136,7 +136,7 @@ class ServiceLedgerSharing {
     });
   }
 
-  SharedLedgerDetailReads detailFirstPage(String id) {
+  SharedLedgerDetailReads detailFirstPage(String id, {bool fresh = false}) {
     const rpc = 'get_my_shared_ledger_detail_first_page';
     final db = _db;
     final now = DateTime.now();
@@ -159,6 +159,7 @@ class ServiceLedgerSharing {
             )
             as Map;
       },
+      fresh: fresh,
     );
     return (
       canPropose: snapshot.then((row) => row['can_propose'] == true),
