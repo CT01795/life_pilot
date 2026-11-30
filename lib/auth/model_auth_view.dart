@@ -49,8 +49,6 @@ class ModelAuthView extends SafeChangeNotifier {
 
   void goToRegister(String? email, {String accountType = 'personal'}) =>
       _auth.goToRegister(email: email, accountType: accountType);
-  void goToResetPassword(String? email) =>
-      _auth.goToResetPassword(email: email);
   void goBackToLogin(String email) => _auth.goBackToLogin(email: email);
 
   // 登入錯誤顯示

@@ -50,11 +50,13 @@ class CalendarShareInvitation {
     required this.sharedBy,
     required this.invitedEmail,
     required this.status,
+    this.eventCount = 0,
   });
   final String id;
   final String sharedBy;
   final String invitedEmail;
   final String status;
+  final int eventCount;
   bool get isPending => status == 'pending';
   bool get isAccepted => status == 'accepted';
   factory CalendarShareInvitation.fromJson(Map<String, dynamic> json) =>
@@ -63,6 +65,7 @@ class CalendarShareInvitation {
         sharedBy: parseStringValue(json['shared_by']),
         invitedEmail: parseStringValue(json['invited_email']),
         status: parseStringValue(json['status'], fallback: 'pending'),
+        eventCount: parseIntValue(json['event_count']),
       );
 }
 

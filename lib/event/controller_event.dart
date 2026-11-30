@@ -609,10 +609,11 @@ class ControllerEvent extends SafeChangeNotifier {
     if (_disposed) return Future<void>.value();
     _handleAuthChange();
     if (force && _eventLoads.isRunning) _eventLoadRevision++;
-    return _eventLoads.run(
-      () => _loadEvents(isGetPublicEvents: isGetPublicEvents),
-      force: force,
-    );
+    final generation = _dataScopeGeneration;
+    return _eventLoads.run(() async {
+      if (!_isCurrentDataScope(generation)) return;
+      await _loadEvents(isGetPublicEvents: isGetPublicEvents);
+    }, force: force);
   }
 
   Future<void> _loadEvents({required bool isGetPublicEvents}) async {

@@ -18,6 +18,9 @@ class _Auth extends ControllerAuth {
 }
 
 class _Sharing extends ServiceCalendarSharing {
+  _Sharing({this.showSent = false});
+  final bool showSent;
+  final detailReads = <String>[];
   final submitted = Completer<void>();
   int calls = 0;
   List<String> emails = [];
@@ -27,7 +30,17 @@ class _Sharing extends ServiceCalendarSharing {
   Future<CalendarSharingState> load({
     required Iterable<EventItem> visibleEvents,
   }) async => CalendarSharingState(
-    sent: const [],
+    sent: showSent
+        ? const [
+            CalendarShareInvitation(
+              id: 'sent',
+              sharedBy: 'owner@example.com',
+              invitedEmail: 'reader@example.com',
+              status: 'accepted',
+              eventCount: 1,
+            ),
+          ]
+        : const [],
     received: const [],
     sharedEvents: const [],
     shareableEvents: List.generate(
@@ -39,6 +52,19 @@ class _Sharing extends ServiceCalendarSharing {
       ),
     ),
   );
+
+  @override
+  Future<List<SharedCalendarEvent>> loadSentInvitationEvents(String id) async {
+    detailReads.add(id);
+    return const [
+      SharedCalendarEvent(
+        invitationId: 'sent',
+        eventId: 'event',
+        name: 'Loaded on expansion',
+        startDate: null,
+      ),
+    ];
+  }
 
   @override
   Future<void> inviteAll(
@@ -53,6 +79,46 @@ class _Sharing extends ServiceCalendarSharing {
 }
 
 void main() {
+  testWidgets('sent event details only load when the invitation is expanded', (
+    tester,
+  ) async {
+    final auth = _Auth();
+    final service = _Sharing(showSent: true);
+    addTearDown(auth.dispose);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<ControllerAuth>.value(
+        value: auth,
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: CalendarSharingDialog(
+              service: service,
+              visibleEvents: const [],
+              onSharingChanged: () async {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(service.detailReads, isEmpty);
+    final loc = AppLocalizations.of(
+      tester.element(find.byType(CalendarSharingDialog)),
+    )!;
+    await tester.ensureVisible(find.text(loc.calendarSentInvitations));
+    await tester.tap(find.text(loc.calendarSentInvitations));
+    await tester.pumpAndSettle();
+    expect(service.detailReads, isEmpty);
+    final recipient = find.text('reader@example.com');
+    await tester.ensureVisible(recipient.last);
+    await tester.tap(recipient.last);
+    await tester.pumpAndSettle();
+    expect(service.detailReads, ['sent']);
+    expect(find.text('Loaded on expansion'), findsOneWidget);
+  });
+
   for (final language in ['zh', 'en', 'ja', 'ko']) {
     for (final size in [const Size(320, 740), const Size(1024, 768)]) {
       testWidgets(

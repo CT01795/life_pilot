@@ -14,6 +14,7 @@ void main() {
   late SupabaseClient client;
   late ServiceCalendarSharing service;
   late List<Map<String, dynamic>> requests;
+  late List<String> endpoints;
   void Function()? onRequest;
   var failure = false;
   setUp(() async {
@@ -24,21 +25,46 @@ void main() {
       DataStorageLocation.cloud,
     );
     requests = [];
+    endpoints = [];
     onRequest = null;
     failure = false;
     client = SupabaseClient(
       'https://example.supabase.co',
       'test-key',
       httpClient: MockClient((request) async {
+        final endpoint = request.url.pathSegments.last;
+        endpoints.add(endpoint);
         requests.add(
-          Map<String, dynamic>.from(jsonDecode(request.body) as Map),
+          Map<String, dynamic>.from(
+            (jsonDecode(request.body) as Map?) ?? const {},
+          ),
         );
         onRequest?.call();
         return http.Response(
           jsonEncode(
             failure
                 ? {'code': 'P0001', 'message': 'DUPLICATE_INVITATION'}
-                : {'ok': true},
+                : switch (endpoint) {
+                    'get_my_calendar_sharing_summary' => {
+                      'invitations': [
+                        {
+                          'id': 'one',
+                          'shared_by': 'one@example.com',
+                          'invited_email': 'two@example.com',
+                          'status': 'accepted',
+                          'event_count': 2,
+                        },
+                      ],
+                    },
+                    'get_my_sent_calendar_share_events' => [
+                      {
+                        'invitation_id': 'one',
+                        'event_id': 'e1',
+                        'event_name': 'One',
+                      },
+                    ],
+                    _ => {'ok': true},
+                  },
           ),
           failure ? 400 : 200,
           headers: {'content-type': 'application/json'},
@@ -67,6 +93,20 @@ void main() {
     await client.dispose();
     await database.close();
   });
+  test(
+    'sharing summary only reads counts; details are scoped to one invitation',
+    () async {
+      final state = await service.load(visibleEvents: []);
+      expect(endpoints, ['get_my_calendar_sharing_summary']);
+      expect(state.sent.single.eventCount, 2);
+      final events = await service.loadSentInvitationEvents(
+        state.sent.single.id,
+      );
+      expect(endpoints.last, 'get_my_sent_calendar_share_events');
+      expect(requests.last, {'p_invitation_id': 'one'});
+      expect(events.single.eventId, 'e1');
+    },
+  );
   test(
     'event IDs are enumerated once and reused across all recipients',
     () async {

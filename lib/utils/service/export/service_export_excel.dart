@@ -87,283 +87,119 @@ class ServiceExportExcel {
 
   TextCellValue _textCell(String value) => TextCellValue(value);
 
-  List<EventItem> parseCsv(String csvText, AppLocalizations loc) {
-    final rows = const CsvToListConverter().convert(csvText);
-    if (rows.length <= 1) return [];
+  List<EventItem> parseCsv(
+    String csvText,
+    AppLocalizations loc, {
+    Set<String>? sourceIds,
+  }) => _parseRows(
+    const CsvToListConverter(
+      shouldParseNumbers: false,
+    ).convert<String>(csvText),
+    loc,
+    sourceIds: sourceIds,
+  );
 
-    List<EventItem> events = [];
-    final headerRow = rows[0];
-    Map<String, int> colsToDetail = {};
-    for (int i = 0; i < headerRow.length; i++) {
-      final tmp = parseStringValue(headerRow[i]);
-      if (tmp.contains(loc.activityName)) {
-        colsToDetail["name"] = i;
-      } else if (tmp.contains(loc.keywords)) {
-        colsToDetail["type"] = i;
-      } else if (tmp.contains(loc.city)) {
-        colsToDetail["city"] = i;
-      } else if (tmp.contains(loc.location)) {
-        colsToDetail["location"] = i;
-      } else if (tmp.contains(loc.startDate)) {
-        colsToDetail["startDate"] = i;
-      } else if (tmp.contains(loc.startTime)) {
-        colsToDetail["startTime"] = i;
-      } else if (tmp.contains(loc.endDate)) {
-        colsToDetail["endDate"] = i;
-      } else if (tmp.contains(loc.endTime)) {
-        colsToDetail["endTime"] = i;
-      } else if (tmp.contains(loc.description)) {
-        colsToDetail["description"] = i;
-      } else if (tmp.contains(loc.sponsor)) {
-        colsToDetail["unit"] = i;
-      } else if (tmp.contains(loc.ageMin)) {
-        colsToDetail["ageMin"] = i;
-      } else if (tmp.contains(loc.ageMax)) {
-        colsToDetail["ageMax"] = i;
-      } else if (tmp.contains(loc.fee)) {
-        colsToDetail["isFree"] = i;
-      } else if (tmp.contains(loc.priceMin)) {
-        colsToDetail["priceMin"] = i;
-      } else if (tmp.contains(loc.priceMax)) {
-        colsToDetail["priceMax"] = i;
-      } else if (tmp.contains(loc.outdoor)) {
-        colsToDetail["isOutdoor"] = i;
-      } else if (tmp.contains(loc.excelColumnHeaderId)) {
-        colsToDetail["id"] = i;
-      } else if (tmp.contains(loc.excelColumnHeaderMasterUrl)) {
-        colsToDetail["masterUrl"] = i;
+  List<EventItem> parseExcel(
+    Sheet sheet,
+    AppLocalizations loc, {
+    Set<String>? sourceIds,
+  }) => _parseRows(
+    sheet.rows.map((row) => row.map((cell) => cell?.value).toList()),
+    loc,
+    sourceIds: sourceIds,
+  );
+
+  List<EventItem> _parseRows(
+    Iterable<List<Object?>> rows,
+    AppLocalizations loc, {
+    Set<String>? sourceIds,
+  }) {
+    final input = rows.iterator;
+    if (!input.moveNext()) return [];
+    final headers = input.current
+        .map((cell) => parseStringValue(cell).trim())
+        .toList();
+    final labels = {
+      'name': [loc.excelColumnHeaderActivityName, loc.activityName],
+      'type': [loc.excelColumnHeaderKeywords, loc.keywords],
+      'city': [loc.excelColumnHeaderCity, loc.city],
+      'location': [loc.excelColumnHeaderLocation, loc.location],
+      'startDate': [loc.excelColumnHeaderStartDate, loc.startDate],
+      'startTime': [loc.excelColumnHeaderStartTime, loc.startTime],
+      'endDate': [loc.excelColumnHeaderEndDate, loc.endDate],
+      'endTime': [loc.excelColumnHeaderEndTime, loc.endTime],
+      'description': [loc.excelColumnHeaderDescription, loc.description],
+      'unit': [loc.excelColumnHeaderSponsor, loc.sponsor],
+      'ageMin': [loc.excelColumnHeaderAgeMin, loc.ageMin],
+      'ageMax': [loc.excelColumnHeaderAgeMax, loc.ageMax],
+      'isFree': [loc.excelColumnHeaderIsFree, loc.fee, loc.free],
+      'priceMin': [loc.excelColumnHeaderPriceMin, loc.priceMin],
+      'priceMax': [loc.excelColumnHeaderPriceMax, loc.priceMax],
+      'isOutdoor': [loc.excelColumnHeaderIsOutdoor, loc.outdoor],
+      'id': [loc.excelColumnHeaderId],
+      'masterUrl': [loc.excelColumnHeaderMasterUrl],
+    };
+    final columns = <String, int>{};
+    final matched = <int>{};
+    for (final entry in labels.entries) {
+      final index = headers.indexOf(entry.value.first);
+      if (index >= 0) {
+        columns[entry.key] = index;
+        matched.add(index);
       }
     }
-    // 假設第 1 列是 header
-    for (int i = 1; i < rows.length; i++) {
-      final row = rows[i];
-      if (row.isEmpty || row.length <= 17) continue;
-      events.add(
-        EventItem(
-          name: parseStringValue(row[colsToDetail["name"] ?? 99]),
-          type: parseStringValue(row[colsToDetail["type"] ?? 99]),
-          city: parseStringValue(row[colsToDetail["city"] ?? 99]),
-          location: parseStringValue(row[colsToDetail["location"] ?? 99]),
-          //fee: row[?]?.toString(),
-          startDate: tryParseDateTimeValue(
-            parseStringValue(row[colsToDetail["startDate"] ?? 99]),
-          ),
-          startTime: EventDateTimeParser.parseTime(
-            parseStringValue(row[colsToDetail["startTime"] ?? 99]),
-          ),
-          endDate: tryParseDateTimeValue(
-            parseStringValue(row[colsToDetail["endDate"] ?? 99]),
-          ),
-          endTime: EventDateTimeParser.parseTime(
-            parseStringValue(row[colsToDetail["endTime"] ?? 99]),
-          ),
-          description: parseStringValue(row[colsToDetail["description"] ?? 99]),
-          unit: parseStringValue(row[colsToDetail["unit"] ?? 99]),
-          ageMin:
-              parseStringValue(
-                row[colsToDetail["ageMin"] ?? 99],
-              ).trim().isNotEmpty
-              ? parseNumValue(
-                  parseStringValue(
-                    row[colsToDetail["ageMin"] ?? 99]!.value,
-                  ).trim(),
-                )
-              : null,
-          ageMax:
-              parseStringValue(
-                row[colsToDetail["ageMax"] ?? 99],
-              ).trim().isNotEmpty
-              ? parseNumValue(
-                  parseStringValue(
-                    row[colsToDetail["ageMax"] ?? 99]!.value,
-                  ).trim(),
-                )
-              : null,
-          isFree:
-              parseStringValue(
-                row[colsToDetail["isFree"] ?? 99],
-              ).trim().isNotEmpty
-              ? parseStringValue(
-                  row[colsToDetail["isFree"] ?? 99],
-                ).contains(loc.free)
-              : null,
-          priceMin:
-              parseStringValue(
-                row[colsToDetail["priceMin"] ?? 99],
-              ).trim().isNotEmpty
-              ? parseNumValue(
-                  parseStringValue(
-                    row[colsToDetail["priceMin"] ?? 99]!.value,
-                  ).trim(),
-                )
-              : null,
-          priceMax:
-              parseStringValue(
-                row[colsToDetail["priceMax"] ?? 99],
-              ).trim().isNotEmpty
-              ? parseNumValue(
-                  parseStringValue(
-                    row[colsToDetail["priceMax"] ?? 99]!.value,
-                  ).trim(),
-                )
-              : null,
-          isOutdoor:
-              parseStringValue(
-                row[colsToDetail["isOutdoor"] ?? 99],
-              ).trim().isNotEmpty
-              ? parseStringValue(
-                  row[colsToDetail["isOutdoor"] ?? 99],
-                ).contains(loc.outdoor)
-              : null,
-          id: parseOptionalStringValue(row[colsToDetail["id"] ?? 99]),
-          masterUrl: parseOptionalStringValue(
-            row[colsToDetail["masterUrl"] ?? 99],
-          ),
-          subEvents: [],
-        ),
-      );
-    }
-    return events;
-  }
-
-  List<EventItem> parseExcel(Sheet sheet, AppLocalizations loc) {
-    if (sheet.rows.length <= 1) return [];
-
-    List<EventItem> events = [];
-    final headerRow = sheet.rows[0];
-    Map<String, int> colsToDetail = {};
-    for (int i = 0; i < headerRow.length; i++) {
-      final tmp = parseOptionalStringValue(headerRow[i]?.value);
-      if (tmp == null) {
-        continue;
-      } else if (tmp.contains(loc.activityName)) {
-        colsToDetail["name"] = i;
-      } else if (tmp.contains(loc.keywords)) {
-        colsToDetail["type"] = i;
-      } else if (tmp.contains(loc.city)) {
-        colsToDetail["city"] = i;
-      } else if (tmp.contains(loc.location)) {
-        colsToDetail["location"] = i;
-      } else if (tmp.contains(loc.startDate)) {
-        colsToDetail["startDate"] = i;
-      } else if (tmp.contains(loc.startTime)) {
-        colsToDetail["startTime"] = i;
-      } else if (tmp.contains(loc.endDate)) {
-        colsToDetail["endDate"] = i;
-      } else if (tmp.contains(loc.endTime)) {
-        colsToDetail["endTime"] = i;
-      } else if (tmp.contains(loc.description)) {
-        colsToDetail["description"] = i;
-      } else if (tmp.contains(loc.sponsor)) {
-        colsToDetail["unit"] = i;
-      } else if (tmp.contains(loc.ageMin)) {
-        colsToDetail["ageMin"] = i;
-      } else if (tmp.contains(loc.ageMax)) {
-        colsToDetail["ageMax"] = i;
-      } else if (tmp.contains(loc.free)) {
-        colsToDetail["isFree"] = i;
-      } else if (tmp.contains(loc.priceMin)) {
-        colsToDetail["priceMin"] = i;
-      } else if (tmp.contains(loc.priceMax)) {
-        colsToDetail["priceMax"] = i;
-      } else if (tmp.contains(loc.outdoor)) {
-        colsToDetail["isOutdoor"] = i;
-      } else if (tmp.contains(loc.excelColumnHeaderId)) {
-        colsToDetail["id"] = i;
-      } else if (tmp.contains(loc.excelColumnHeaderMasterUrl)) {
-        colsToDetail["masterUrl"] = i;
+    // Accept older translated headers, without matching a column twice.
+    for (final entry in labels.entries) {
+      if (columns.containsKey(entry.key)) continue;
+      for (var i = 0; i < headers.length; i++) {
+        if (!matched.contains(i) && entry.value.any(headers[i].contains)) {
+          columns[entry.key] = i;
+          matched.add(i);
+          break;
+        }
       }
     }
-    // 假設第 1 列是 header
-    for (int i = 1; i < sheet.rows.length; i++) {
-      final row = sheet.rows[i];
-      if (row.isEmpty || row.length <= 17) continue;
+    if (!columns.containsKey('name')) return [];
+
+    final events = <EventItem>[];
+    while (input.moveNext()) {
+      final row = input.current;
+      String value(String field) {
+        final index = columns[field];
+        return index == null || index >= row.length
+            ? ''
+            : parseStringValue(row[index]);
+      }
+
+      final name = value('name');
+      if (name.trim().isEmpty) continue;
+      final id = value('id').trim();
+      if (id.isNotEmpty) sourceIds?.add(id);
+      final free = value('isFree');
+      final outdoor = value('isOutdoor');
+      final url = value('masterUrl');
       events.add(
         EventItem(
-          name: parseStringValue(row[colsToDetail["name"] ?? 99]?.value),
-          type: parseStringValue(row[colsToDetail["type"] ?? 99]?.value),
-          city: parseStringValue(row[colsToDetail["city"] ?? 99]?.value),
-          location: parseStringValue(
-            row[colsToDetail["location"] ?? 99]?.value,
-          ),
-          //fee: row[?]?.value?.toString(),
-          startDate: tryParseDateTimeValue(
-            parseStringValue(row[colsToDetail["startDate"] ?? 99]?.value),
-          ),
-          startTime: EventDateTimeParser.parseTime(
-            parseStringValue(row[colsToDetail["startTime"] ?? 99]?.value),
-          ),
-          endDate: tryParseDateTimeValue(
-            parseStringValue(row[colsToDetail["endDate"] ?? 99]?.value),
-          ),
-          endTime: EventDateTimeParser.parseTime(
-            parseStringValue(row[colsToDetail["endTime"] ?? 99]?.value),
-          ),
-          description: parseStringValue(
-            row[colsToDetail["description"] ?? 99]?.value,
-          ),
-          unit: parseStringValue(row[colsToDetail["unit"] ?? 99]?.value),
-          ageMin:
-              parseStringValue(
-                row[colsToDetail["ageMin"] ?? 99]?.value,
-              ).trim().isNotEmpty
-              ? parseNumValue(
-                  parseStringValue(
-                    row[colsToDetail["ageMin"] ?? 99]!.value,
-                  ).trim(),
-                )
-              : null,
-          ageMax:
-              parseStringValue(
-                row[colsToDetail["ageMax"] ?? 99]?.value,
-              ).trim().isNotEmpty
-              ? parseNumValue(
-                  parseStringValue(
-                    row[colsToDetail["ageMax"] ?? 99]!.value,
-                  ).trim(),
-                )
-              : null,
-          isFree:
-              parseStringValue(
-                row[colsToDetail["isFree"] ?? 99]?.value,
-              ).trim().isNotEmpty
-              ? parseStringValue(
-                  row[colsToDetail["isFree"] ?? 99]?.value,
-                ).contains(loc.free)
-              : null,
-          priceMin:
-              parseStringValue(
-                row[colsToDetail["priceMin"] ?? 99]?.value,
-              ).trim().isNotEmpty
-              ? parseNumValue(
-                  parseStringValue(
-                    row[colsToDetail["priceMin"] ?? 99]!.value,
-                  ).trim(),
-                )
-              : null,
-          priceMax:
-              parseStringValue(
-                row[colsToDetail["priceMax"] ?? 99]?.value,
-              ).trim().isNotEmpty
-              ? parseNumValue(
-                  parseStringValue(
-                    row[colsToDetail["priceMax"] ?? 99]!.value,
-                  ).trim(),
-                )
-              : null,
-          isOutdoor:
-              parseStringValue(
-                row[colsToDetail["isOutdoor"] ?? 99]?.value,
-              ).trim().isNotEmpty
-              ? row[colsToDetail["isOutdoor"] ?? 99]?.value
-                    ?.toString()
-                    .contains(loc.outdoor)
-              : null,
-          id: parseOptionalStringValue(row[colsToDetail["id"] ?? 99]?.value),
-          masterUrl: parseOptionalStringValue(
-            row[colsToDetail["masterUrl"] ?? 99]?.value,
-          ),
-          subEvents: [],
+          id: id.isEmpty ? null : id,
+          name: name,
+          type: value('type'),
+          city: value('city'),
+          location: value('location'),
+          startDate: tryParseDateTimeValue(value('startDate')),
+          startTime: EventDateTimeParser.parseTime(value('startTime')),
+          endDate: tryParseDateTimeValue(value('endDate')),
+          endTime: EventDateTimeParser.parseTime(value('endTime')),
+          description: value('description'),
+          unit: value('unit'),
+          ageMin: tryParseNumValue(value('ageMin')),
+          ageMax: tryParseNumValue(value('ageMax')),
+          isFree: free.trim().isEmpty ? null : free.contains(loc.free),
+          priceMin: tryParseNumValue(value('priceMin')),
+          priceMax: tryParseNumValue(value('priceMax')),
+          isOutdoor: outdoor.trim().isEmpty
+              ? null
+              : outdoor.contains(loc.outdoor),
+          masterUrl: url.isEmpty ? null : url,
         ),
       );
     }

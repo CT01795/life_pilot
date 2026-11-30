@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/subscription/service_subscription.dart';
+import 'package:life_pilot/subscription/controller_admin_quota_free_periods.dart';
 import 'package:life_pilot/utils/app_navigator.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/widgets/widgets_adaptive_button.dart';
@@ -21,18 +22,26 @@ class _AdminQuotaFreePeriodState extends State<AdminQuotaFreePeriod> {
   final _nameController = TextEditingController();
   final _reminderDaysController = TextEditingController();
   final _targetAccountsController = TextEditingController();
-  List<QuotaFreePeriod> _periods = const [];
+  late final _list = ControllerAdminQuotaFreePeriods(
+    _service.fetchQuotaFreePeriods,
+  );
   String? _editingId;
   DateTime _startsAt = DateTime.now();
   DateTime _endsAt = DateTime.now().add(const Duration(days: 30));
   bool _enabled = true;
-  bool _loading = false;
-  bool _loaded = false;
-  bool _loadFailed = false;
   bool _saving = false;
 
   @override
+  void initState() {
+    super.initState();
+    _list.addListener(_onListChanged);
+  }
+
+  void _onListChanged() => setState(() {});
+
+  @override
   void dispose() {
+    _list.dispose();
     _nameController.dispose();
     _reminderDaysController.dispose();
     _targetAccountsController.dispose();
@@ -47,29 +56,6 @@ class _AdminQuotaFreePeriodState extends State<AdminQuotaFreePeriod> {
     _startsAt = DateTime.now();
     _endsAt = DateTime.now().add(const Duration(days: 30));
     _enabled = true;
-  }
-
-  Future<void> _load() async {
-    if (_loading) return;
-    setState(() {
-      _loading = true;
-      _loadFailed = false;
-    });
-    try {
-      final periods = await _service.fetchQuotaFreePeriods();
-      if (!mounted) return;
-      setState(() {
-        _periods = periods;
-        _loaded = true;
-        _loading = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _loadFailed = true;
-      });
-    }
   }
 
   void _edit(QuotaFreePeriod period) {
@@ -101,6 +87,7 @@ class _AdminQuotaFreePeriodState extends State<AdminQuotaFreePeriod> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     final loc = AppLocalizations.of(context)!;
     if (!_endsAt.isAfter(_startsAt)) {
       AppNavigator.showSnackBar(loc.quotaFreePeriodInvalidRange);
@@ -131,7 +118,7 @@ class _AdminQuotaFreePeriodState extends State<AdminQuotaFreePeriod> {
       );
       if (!mounted) return;
       _resetForm();
-      await _load();
+      await _list.load(force: true);
       if (!mounted) return;
       AppNavigator.showSnackBar(loc.quotaFreePeriodSaved);
     } catch (error) {
@@ -163,13 +150,13 @@ class _AdminQuotaFreePeriodState extends State<AdminQuotaFreePeriod> {
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (!mounted || _saving || confirmed != true) return;
     setState(() => _saving = true);
     try {
       await _service.deleteQuotaFreePeriodAsAdmin(period.id);
       if (!mounted) return;
       if (_editingId == period.id) _resetForm();
-      await _load();
+      await _list.load(force: true);
       if (!mounted) return;
       AppNavigator.showSnackBar(loc.quotaFreePeriodCleared);
     } catch (error) {
@@ -202,7 +189,7 @@ class _AdminQuotaFreePeriodState extends State<AdminQuotaFreePeriod> {
         title: Text(loc.quotaFreePeriodTitle),
         subtitle: Text(loc.quotaFreePeriodDescription),
         onExpansionChanged: (open) {
-          if (open && !_loaded) _load();
+          if (open && !_list.loaded) _list.load();
         },
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         children: [
@@ -210,25 +197,27 @@ class _AdminQuotaFreePeriodState extends State<AdminQuotaFreePeriod> {
             alignment: AlignmentDirectional.centerEnd,
             child: IconButton(
               tooltip: loc.refreshList,
-              onPressed: _loading || _saving ? null : _load,
+              onPressed: _list.loading || _saving
+                  ? null
+                  : () => _list.load(force: true),
               icon: const Icon(Icons.refresh),
             ),
           ),
-          if (_loadFailed) Text(loc.dashboardLoadFailed),
-          if (_loading)
+          if (_list.failed) Text(loc.dashboardLoadFailed),
+          if (_list.loading)
             const Padding(
               padding: EdgeInsets.all(16),
               child: CircularProgressIndicator(),
             )
           else ...[
-            if (_periods.isEmpty)
+            if (_list.periods.isEmpty)
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.event_busy_outlined),
                 title: Text(loc.quotaFreePeriodEmpty),
               )
             else
-              for (final period in _periods)
+              for (final period in _list.periods)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(

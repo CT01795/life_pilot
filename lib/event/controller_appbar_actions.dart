@@ -13,7 +13,6 @@ import 'package:life_pilot/utils/service/export/service_export_excel.dart';
 import 'package:life_pilot/utils/service/export/service_export_platform.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:charset/charset.dart';
-import 'package:uuid/uuid.dart';
 import 'package:excel/excel.dart';
 
 class ControllerAppBarActions extends SafeChangeNotifier {
@@ -23,6 +22,7 @@ class ControllerAppBarActions extends SafeChangeNotifier {
   final ServiceExportPlatform _exportService;
   final ServiceExportExcel _excelService;
   final String _tableName;
+  final Future<void> Function() _refreshAfterImport;
 
   ControllerAppBarActions({
     required this.auth,
@@ -31,10 +31,8 @@ class ControllerAppBarActions extends SafeChangeNotifier {
     required this._exportService,
     required this._excelService,
     required this._tableName,
+    required this._refreshAfterImport,
   });
-
-  bool _isLoading = false;
-  bool get isLoading => _isLoading;
 
   bool _isExporting = false;
 
@@ -58,31 +56,20 @@ class ControllerAppBarActions extends SafeChangeNotifier {
     _notifyDebounced();
   }
 
-  // ✅ 重新整理事件資料
-  Future<bool> refreshEvents() async {
-    if (_isLoading || _disposed) return false;
-    _setState(loading: true);
-
-    try {
-      final list = await _serviceEvent.getEvents(
-        tableName: _tableName,
-        inputUser: auth.currentAccount,
-      );
-      _modelEvent.setEvents(list ?? []);
-
-      logger.i('✅ Events refreshed successfully');
-      return true;
-    } catch (e, s) {
-      logger.e('❌ refreshEvents error: $e', stackTrace: s);
-      return false;
-    } finally {
-      if (!_disposed) _setState(loading: false);
-    }
-  }
-
   // ✅ 使用Excel 上傳事件
   Future<String> uploadEvents(AppLocalizations loc) async {
     if (_isUploading) return loc.exportInProgress;
+    final account = auth.currentAccount;
+    final revision = auth.personalDataRevision;
+    final storage = auth.preferredStorage;
+    bool current() =>
+        !_disposed &&
+        account != null &&
+        account.isNotEmpty &&
+        auth.currentAccount == account &&
+        auth.personalDataRevision == revision &&
+        auth.preferredStorage == storage;
+    if (!current() || account == null) return loc.uploadFailed;
     _setState(uploading: true);
     try {
       final result = await FilePicker.platform.pickFiles(
@@ -104,6 +91,7 @@ class ControllerAppBarActions extends SafeChangeNotifier {
 
       final filename = file.name.toLowerCase();
       List<EventItem> events = [];
+      final sourceIds = <String>{};
       if (filename.endsWith('.csv')) {
         String csv;
         try {
@@ -112,47 +100,28 @@ class ControllerAppBarActions extends SafeChangeNotifier {
           logger.e('❌ utf8 decode error: $e', stackTrace: s);
           csv = Charset.getByName('big5')!.decode(bytes);
         }
-        events = _excelService.parseCsv(csv, loc);
+        events = _excelService.parseCsv(csv, loc, sourceIds: sourceIds);
       } else if (filename.endsWith('.xlsx')) {
         final excel = Excel.decodeBytes(bytes);
         if (excel.tables.isEmpty) return loc.noEventsToUpload;
         final sheet = excel.tables.values.first;
-        events = _excelService.parseExcel(sheet, loc);
+        events = _excelService.parseExcel(sheet, loc, sourceIds: sourceIds);
       }
 
       if (events.isEmpty) {
         return loc.noEventsToUpload;
       }
 
-      // 3. 更新 / 新增
-      EventItem? tmpMaster;
-      List<EventItem>? eventList;
-      for (final event in events) {
-        if (!event.name.startsWith("  └")) {
-          tmpMaster = event;
-          eventList = await _serviceEvent.getEvents(
-            tableName: _tableName,
-            id: event.id.isNotEmpty ? event.id : null,
-          );
-          await _serviceEvent.saveEvent(
-            currentAccount: auth.currentAccount ?? '',
-            event: event,
-            isNew: eventList == null || eventList.isEmpty,
-            tableName: _tableName,
-          );
-        } else {
-          event.name = event.name.replaceAll("  └ ", "");
-          event.id = event.id.isNotEmpty ? event.id : Uuid().v4();
-          tmpMaster!.subEvents.add(event);
-          await _serviceEvent.saveEvent(
-            currentAccount: auth.currentAccount ?? '',
-            event: tmpMaster,
-            isNew: false,
-            tableName: _tableName,
-          );
-        }
-      }
-      await refreshEvents();
+      await _serviceEvent.importEvents(
+        account: account,
+        tableName: _tableName,
+        storage: storage,
+        rows: events,
+        sourceIds: sourceIds,
+        isCurrent: current,
+      );
+      if (!current()) return loc.uploadFailed;
+      await _refreshAfterImport();
       return loc.uploadSuccess;
     } catch (e, s) {
       logger.e('❌ uploadEventsFromExcel error: $e', stackTrace: s);
@@ -188,14 +157,10 @@ class ControllerAppBarActions extends SafeChangeNotifier {
   }
 
   // --- 狀態管理 ---
-  void _setState({bool? loading, bool? exporting, bool? uploading}) {
+  void _setState({bool? exporting, bool? uploading}) {
     if (_disposed) return;
     bool changed = false;
 
-    if (loading != null && loading != _isLoading) {
-      _isLoading = loading;
-      changed = true;
-    }
     if (exporting != null && exporting != _isExporting) {
       _isExporting = exporting;
       changed = true;
