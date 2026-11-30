@@ -514,6 +514,7 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
                   .where(
                     (version) =>
                         version.storagePlan == SubscriptionStoragePlan.local &&
+                        version.priceTwd > 0 &&
                         version.billingCycle == _billingCycle,
                   )
                   .firstOrNull;
@@ -528,7 +529,7 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
                   ? null
                   : Padding(
                       padding: const EdgeInsets.only(bottom: 16),
-                      child: _PricingVersionCard(
+                      child: _PaidPricingVersionCard(
                         version: latestCloud,
                         effectiveDate: formatDate(latestCloud.effectiveAt)!,
                         canUsePoints: canUsePoints,
@@ -539,7 +540,7 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
                   ? null
                   : Padding(
                       padding: const EdgeInsets.only(bottom: 16),
-                      child: _PricingVersionCard(
+                      child: _PaidPricingVersionCard(
                         version: latestLocal,
                         effectiveDate: formatDate(latestLocal.effectiveAt)!,
                         canUsePoints: canUsePoints,
@@ -579,9 +580,13 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
                       title: loc.subscriptionLocalFreeName,
                       price: billingPriceLabel(loc, 0, BillingCycle.month),
                       features: [
+                        ..._versionFeatures(
+                          loc,
+                          _latestFreeLocalVersion!,
+                          canUsePoints: canUsePoints,
+                          canUseGame: canUseGame,
+                        ),
                         loc.dataStorageLocalWarning,
-                        loc.localImagesDeviceOnly,
-                        loc.cloudSubmissionExplanation,
                       ],
                       selected:
                           localStorageSelected &&
@@ -625,16 +630,14 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
                         _latestLocalVersion!.billingCycle,
                       ),
                       features: [
-                        loc.subscriptionLocalRequiresActiveSubscription,
+                        loc.subscriptionLocalPaidExpiryFallback,
                         loc.subscriptionLocalPaidFeature,
                         loc.localImagesDeviceOnly,
                         loc.cloudSubmissionExplanation,
                         if (canUseGame) loc.subscriptionLocalAnswerHistory,
                         if (_latestFreeCloudVersion case final freeVersion?)
-                          loc.subscriptionLocalPublicSubmissionQuota(
-                            freeVersion.quotas['recommended_events'] ?? 0,
-                            freeVersion.quotas['recommended_attractions'] ?? 0,
-                          ),
+                          '${loc.subscriptionLocalPublicSubmissionTitle}：'
+                              '${loc.subscriptionLocalPublicSubmissionQuota(freeVersion.quotas['recommended_events'] ?? 0, freeVersion.quotas['recommended_attractions'] ?? 0)}',
                       ],
                       selected:
                           !auth.isSysAdmin &&
@@ -721,17 +724,23 @@ List<String> _versionFeatures(
   required bool canUseGame,
 }) {
   if (version.storagePlan == SubscriptionStoragePlan.local) {
+    final isFree = version.priceTwd == 0;
     return [
-      loc.subscriptionLocalRequiresActiveSubscription,
-      loc.subscriptionLocalPaidFeature,
+      if (isFree)
+        loc.subscriptionLocalFreeFeature
+      else ...[
+        loc.subscriptionLocalPaidExpiryFallback,
+        loc.subscriptionLocalPaidFeature,
+      ],
       loc.localImagesDeviceOnly,
       loc.cloudSubmissionExplanation,
+      if (isFree) loc.localFreeCloudSubmissionExplanation,
       if (canUseGame) loc.subscriptionLocalAnswerHistory,
     ];
   }
   return [
     canUsePoints ? loc.coreQuotaExplanation : loc.coreQuotaWithoutPoints,
-    loc.cloudSubmissionExplanation,
+    loc.cloudPlanSubmissionQuotaExplanation,
     for (final entry in version.quotas.entries)
       if (entry.key != SubscriptionResource.answerHistoryDays &&
           shouldShowSubscriptionResource(
@@ -747,8 +756,8 @@ List<String> _versionFeatures(
   ];
 }
 
-class _PricingVersionCard extends StatelessWidget {
-  const _PricingVersionCard({
+class _PaidPricingVersionCard extends StatelessWidget {
+  const _PaidPricingVersionCard({
     required this.version,
     required this.effectiveDate,
     required this.canUsePoints,
@@ -786,7 +795,7 @@ class _PricingVersionCard extends StatelessWidget {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.verified_user_outlined),
-                title: Text(loc.subscriptionLocalRequiresActiveSubscription),
+                title: Text(loc.subscriptionLocalPaidExpiryFallback),
               ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -815,7 +824,9 @@ class _PricingVersionCard extends StatelessWidget {
                   ),
                 ),
               ],
-            ] else
+            ] else ...[
+              Text(loc.cloudPlanSubmissionQuotaExplanation),
+              Gaps.h8,
               ...version.quotas.entries
                   .where(
                     (entry) =>
@@ -846,6 +857,7 @@ class _PricingVersionCard extends StatelessWidget {
                       ),
                     );
                   }),
+            ],
           ],
         ),
       ),

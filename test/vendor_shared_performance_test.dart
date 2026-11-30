@@ -11,6 +11,8 @@ import 'package:provider/provider.dart';
 import 'record_statistics_test.dart' show StatisticsTestAuth;
 
 class _Performance extends ServiceContentPerformance {
+  _Performance({this.unavailable = false});
+  final bool unavailable;
   final calls = <(String, bool)>[];
   @override
   Future<ModelContentPerformance> read({
@@ -21,6 +23,7 @@ class _Performance extends ServiceContentPerformance {
     bool Function()? shouldContinue,
   }) async {
     calls.add((owner, attractions));
+    if (unavailable) throw const VendorAnalyticsUnavailable();
     return ModelContentPerformance([
       {
         'id': attractions ? 'place' : 'event',
@@ -41,6 +44,31 @@ class _Performance extends ServiceContentPerformance {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'unavailable analytics shows the plan message instead of charts',
+    (tester) async {
+      final auth = StatisticsTestAuth();
+      addTearDown(auth.dispose);
+      await tester.pumpWidget(
+        ChangeNotifierProvider<ControllerAuth>.value(
+          value: auth,
+          child: MaterialApp(
+            locale: const Locale('zh'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: PageContentPerformance(
+              attractions: false,
+              service: _Performance(unavailable: true),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('此方案不提供成效統計'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+    },
+  );
 
   for (final language in ['zh', 'en', 'ja', 'ko']) {
     for (final attractions in [false, true]) {

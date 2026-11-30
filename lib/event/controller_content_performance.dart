@@ -124,11 +124,13 @@ class ControllerContentPerformance extends SafeChangeNotifier {
     } catch (failure, stack) {
       if (_isCurrentRequest(request)) {
         error = failure;
-        logger.w(
-          'Content performance query failed (${attractions ? 'attractions' : 'events'})',
-          error: failure,
-          stackTrace: stack,
-        );
+        if (failure is! VendorAnalyticsUnavailable) {
+          logger.w(
+            'Content performance query failed (${attractions ? 'attractions' : 'events'})',
+            error: failure,
+            stackTrace: stack,
+          );
+        }
       }
     } finally {
       // Future.timeout does not abort the underlying HTTP request. Stop its
@@ -187,7 +189,15 @@ class ControllerContentPerformance extends SafeChangeNotifier {
       }
       data = current.appendPage(page);
     } catch (failure) {
-      if (_isCurrentRequest(request)) moreError = failure;
+      if (_isCurrentRequest(request)) {
+        if (failure is VendorAnalyticsUnavailable) {
+          data = null;
+          _loadedPeriod = null;
+          error = failure;
+        } else {
+          moreError = failure;
+        }
+      }
     } finally {
       if (_isCurrentRequest(request)) {
         loadingMore = false;

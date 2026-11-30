@@ -164,11 +164,13 @@ void main() {
     late SupabaseClient client;
     late List<http.Request> requests;
     var active = true, expireOnResponse = false, missing = false;
+    var analyticsUnavailable = false;
     setUp(() async {
       requests = [];
       active = true;
       expireOnResponse = false;
       missing = false;
+      analyticsUnavailable = false;
       client = SupabaseClient(
         'https://example.supabase.co',
         'test-key',
@@ -177,7 +179,9 @@ void main() {
           if (expireOnResponse) active = false;
           return http.Response(
             jsonEncode(
-              missing
+              analyticsUnavailable
+                  ? {'code': '42501', 'message': 'vendor_analytics_unavailable'}
+                  : missing
                   ? {'code': 'PGRST202', 'message': 'missing'}
                   : {
                       'items': [
@@ -187,7 +191,11 @@ void main() {
                       'next_offset': 20,
                     },
             ),
-            missing ? 404 : 200,
+            analyticsUnavailable
+                ? 403
+                : missing
+                ? 404
+                : 200,
             request: request,
             headers: {'content-type': 'application/json'},
           );
@@ -219,6 +227,21 @@ void main() {
       expect(data.items, isEmpty);
       expect(requests, isEmpty);
     });
+    test(
+      'zero-day entitlement is reported as unavailable, not an empty result',
+      () async {
+        analyticsUnavailable = true;
+        await expectLater(
+          ServiceContentPerformance().read(
+            owner: 'one@example.com',
+            attractions: false,
+            period: ContentPerformancePeriod(now: now),
+          ),
+          throwsA(isA<VendorAnalyticsUnavailable>()),
+        );
+        expect(requests, hasLength(1));
+      },
+    );
     for (final attractions in [false, true]) {
       for (final month in [
         null,

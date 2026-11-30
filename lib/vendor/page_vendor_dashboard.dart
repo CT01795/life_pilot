@@ -220,7 +220,15 @@ class _PageVendorDashboardState extends State<PageVendorDashboard> {
           ),
         ),
         Gaps.h12,
-        _engagementSection(loc, data),
+        if (isAdmin || status.plan.includesAnalytics)
+          _engagementSection(loc, data)
+        else
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.lock_outline),
+              title: Text(loc.vendorPlanAnalyticsUnavailable),
+            ),
+          ),
         Gaps.h12,
         _nextStep(loc, data),
         Gaps.h24,
@@ -882,7 +890,11 @@ class _VendorPlanCard extends StatelessWidget {
               Text(loc.vendorPlanActivityQuota(plan.eventQuota)),
               Text(loc.vendorPlanAttractionQuota(plan.attractionQuota)),
               Text(loc.vendorPlanImageQuota(plan.imageMegabytes)),
-              Text(loc.vendorPlanAnalyticsDays(plan.analyticsDays)),
+              Text(
+                plan.includesAnalytics
+                    ? loc.vendorPlanAnalyticsDays(plan.analyticsDays)
+                    : loc.vendorPlanAnalyticsUnavailable,
+              ),
             ],
           ),
         ),

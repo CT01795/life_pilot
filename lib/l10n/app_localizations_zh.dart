@@ -12,6 +12,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get subscriptionLocalFreeName => '本機免費版';
 
   @override
+  String get subscriptionLocalFreeFeature => '可免費新增或修改本機資料，資料不會自動同步到其他裝置。';
+
+  @override
   String get registrationLocalFreeExplanation => '新個人帳號預設使用本機免費版。個人資料只存在此裝置，不會同步；雲端儲存可跨裝置使用，雲端功能依雲端方案額度提供。';
 
   @override
@@ -193,7 +196,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get localImagesDeviceOnly => '本機圖片使用裝置空間；不含雲端圖片容量。';
 
   @override
-  String get cloudSubmissionExplanation => '活動／景點額度指尚未到期的雲端投稿數，不受本機資料不限量影響。';
+  String get cloudSubmissionExplanation => '即使選擇本機儲存，推薦活動與景點仍是雲端投稿。可投稿的筆數依你的雲端方案而定，只計算尚未到期的投稿。';
+
+  @override
+  String get localFreeCloudSubmissionExplanation => '沒有其他有效的雲端權益時，依適用的雲端免費版額度計算。';
+
+  @override
+  String get cloudPlanSubmissionQuotaExplanation => '推薦活動與景點各有投稿上限，只計算尚未到期的投稿。';
 
   @override
   String get activeEventSubmissions => '尚未到期的活動投稿';
@@ -220,7 +229,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get quotaNotLimited => '不限制';
 
   @override
-  String get subscriptionLocalRequiresActiveSubscription => '需維持有效的本機方案訂閱，才能新增或修改本機資料';
+  String get subscriptionLocalPaidExpiryFallback => '付費方案到期後，若有適用的本機免費版，仍可依免費版新增或修改本機資料。';
 
   @override
   String get subscriptionCurrentLocalInactive => '目前儲存位置：此裝置（未訂閱本機方案）';
@@ -1793,7 +1802,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get subscriptionLocalPaidFeature => '有效訂閱期間，此裝置上的紀錄與圖片不限制數量；資料不會自動出現在其他裝置';
 
   @override
-  String get subscriptionLocalPublicSubmissionTitle => '公開投稿額度';
+  String get subscriptionLocalPublicSubmissionTitle => '雲端免費版投稿額度';
 
   @override
   String subscriptionLocalPublicSubmissionQuota(int events, int attractions) {
@@ -2347,7 +2356,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get vendorAnalyticsCardClicks => '導航點擊';
 
   @override
-  String get vendorAnalyticsDays => '成效統計天數';
+  String get vendorAnalyticsDays => '成效天數（0＝不提供）';
 
   @override
   String vendorAnalyticsDescription(int days) {
@@ -3193,6 +3202,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
     return '最近 $countString 天成效統計';
   }
+
+  @override
+  String get vendorPlanAnalyticsUnavailable => '此方案不提供成效統計';
 
   @override
   String get vendorPlanCustomName => '自訂方案';
