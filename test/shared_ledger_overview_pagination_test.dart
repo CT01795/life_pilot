@@ -30,7 +30,7 @@ void main() {
       LedgerKind.accounting,
       service: service,
     );
-    final initial = await controller.refresh(6);
+    final initial = await controller.refresh();
     expect(initial.last['share_id'], isNull);
     final second = await controller.next(initial);
     expect(second.take(12), service.rows.take(12));
@@ -45,11 +45,28 @@ void main() {
       LedgerKind.accounting,
       service: service,
     );
-    final initial = await controller.refresh(6);
+    final initial = await controller.refresh();
     final second = await controller.next(initial);
     final last = await controller.next(second);
     expect(service.requests, [(0, 7), (7, 6), (13, 6)]);
     expect(second, service.rows.take(13));
     expect(last, service.rows);
+  });
+  test('refresh reads only the first page and drops revoked shares', () async {
+    final service = _FakeSharing(marker: true);
+    final controller = ControllerSharedLedgerOverview(
+      LedgerKind.points,
+      service: service,
+    );
+    final first = await controller.refresh();
+    final expanded = await controller.next(first);
+    expect(expanded.any((row) => row['share_id'] == '8'), isTrue);
+    service.rows.removeWhere((row) => ['0', '8'].contains(row['share_id']));
+    service.requests.clear();
+    final refreshed = await controller.refresh();
+    expect(service.requests, [(0, 7)]);
+    expect(refreshed.any((row) => row['share_id'] == '0'), isFalse);
+    final next = await controller.next(refreshed);
+    expect(next.any((row) => row['share_id'] == '8'), isFalse);
   });
 }

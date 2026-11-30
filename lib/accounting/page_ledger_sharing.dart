@@ -348,7 +348,13 @@ class _SharedLedgerOverviewState extends State<SharedLedgerOverview> {
   final _declining = <String>{};
   late Future<List<Map<String, dynamic>>> _rows = _load();
 
-  Future<List<Map<String, dynamic>>> _load() => _controller.refresh(_limit);
+  Future<List<Map<String, dynamic>>> _load() => _controller.refresh();
+
+  void _reloadFirstPage() {
+    _revision++;
+    _limit = ControllerSharedLedgerOverview.pageSize;
+    _rows = _load();
+  }
 
   Future<void> _loadMore(List<Map<String, dynamic>> current) async {
     if (_loadingMore || _declining.isNotEmpty) return;
@@ -392,7 +398,7 @@ class _SharedLedgerOverviewState extends State<SharedLedgerOverview> {
       if (!mounted) return;
       setState(() {
         _declined.add(id);
-        _rows = _load();
+        _reloadFirstPage();
       });
     } catch (error) {
       if (mounted) {
@@ -413,9 +419,7 @@ class _SharedLedgerOverviewState extends State<SharedLedgerOverview> {
       future: _rows,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return WidgetsLoadError(
-            onRetry: () => setState(() => _rows = _load()),
-          );
+          return WidgetsLoadError(onRetry: () => setState(_reloadFirstPage));
         }
         final rows = snapshot.data
             ?.where(
@@ -440,13 +444,14 @@ class _SharedLedgerOverviewState extends State<SharedLedgerOverview> {
                 showRefresh: identical(row, rows.first),
                 onRefresh:
                     _loadingMore ||
+                        _declining.isNotEmpty ||
                         snapshot.connectionState != ConnectionState.done
                     ? null
-                    : () => setState(() {
-                        _revision++;
-                        _rows = _load();
-                      }),
-                onDecline: _loadingMore || _declining.contains(row['share_id'])
+                    : () => setState(_reloadFirstPage),
+                onDecline:
+                    _loadingMore ||
+                        _declining.contains(row['share_id']) ||
+                        snapshot.connectionState != ConnectionState.done
                     ? null
                     : () => _decline(row['share_id'] as String),
               ),
@@ -1033,8 +1038,11 @@ class _SharedLedgerEntriesPageState extends State<_SharedLedgerEntriesPage> {
     if (widget.proposeOnOpen) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!mounted) return;
+        final request = _capability;
         try {
-          if (await _capability && mounted) await _propose('insert');
+          if (await request && mounted && identical(request, _capability)) {
+            await _propose('insert');
+          }
         } catch (_) {
           // Keep the details readable when the proposal permission lookup fails.
         }
@@ -1044,8 +1052,8 @@ class _SharedLedgerEntriesPageState extends State<_SharedLedgerEntriesPage> {
 
   Future<bool> _loadCapability() => widget.service.canPropose(widget.shareId);
 
-  void _loadFirstPage() {
-    final reads = widget.service.detailFirstPage(widget.shareId);
+  void _loadFirstPage({bool fresh = false}) {
+    final reads = widget.service.detailFirstPage(widget.shareId, fresh: fresh);
     _capability = reads.canPropose;
     _summary = reads.totals;
     _firstEntries = reads.entries;
@@ -1190,7 +1198,7 @@ class _SharedLedgerEntriesPageState extends State<_SharedLedgerEntriesPage> {
                 onPressed: _sending
                     ? null
                     : () {
-                        setState(_loadFirstPage);
+                        setState(() => _loadFirstPage(fresh: true));
                         _entriesKey.currentState?.load(reset: true);
                       },
                 icon: const Icon(Icons.refresh),

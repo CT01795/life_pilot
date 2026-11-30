@@ -11,55 +11,62 @@ import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:provider/provider.dart';
 
 void main() {
-  testWidgets('question search applies only after submit and combines category',
-      (tester) async {
-    final service = _FakeGameService(groups: const ['grammar']);
-    await tester.pumpWidget(_app(
-      PageGameMyQuestions(
-        gameName: 'English RPG Adventure',
-        initialLevel: 4,
-        service: service,
-      ),
-    ));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'question search applies only after submit and combines category',
+    (tester) async {
+      final service = _FakeGameService(groups: const ['grammar']);
+      await tester.pumpWidget(
+        _app(
+          PageGameMyQuestions(
+            gameName: 'English RPG Adventure',
+            initialLevel: 4,
+            service: service,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField), 'We are young');
-    await tester.pump();
-    expect(service.lastKeyword, '');
+      await tester.enterText(find.byType(TextField), 'We are young');
+      await tester.pump();
+      expect(service.lastKeyword, '');
 
-    await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.pumpAndSettle();
-    expect(service.lastKeyword, 'We are young');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(service.lastKeyword, 'We are young');
 
-    await tester.tap(find.byType(DropdownButtonFormField<String>).first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('grammar').last);
-    await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('grammar').last);
+      await tester.pumpAndSettle();
 
-    expect(service.lastKeyword, 'We are young');
-    expect(service.lastGroup, 'grammar');
-    expect(find.text('新增題目'), findsOneWidget);
-  });
+      expect(service.lastKeyword, 'We are young');
+      expect(service.lastGroup, 'grammar');
+      expect(find.text('新增題目'), findsOneWidget);
+    },
+  );
 
-  testWidgets('successful question creation reloads with carried filters',
-      (tester) async {
+  testWidgets('successful question creation reloads with carried filters', (
+    tester,
+  ) async {
     final service = _FakeGameService(groups: const ['grammar']);
     String? carriedQuestion;
     String? carriedGroup;
     int? carriedLevel;
-    await tester.pumpWidget(_app(
-      PageGameMyQuestions(
-        gameName: 'English RPG Adventure',
-        initialLevel: 4,
-        service: service,
-        createPageBuilder: (question, group, level) {
-          carriedQuestion = question;
-          carriedGroup = group;
-          carriedLevel = level;
-          return const _SuccessfulCreatePage();
-        },
+    await tester.pumpWidget(
+      _app(
+        PageGameMyQuestions(
+          gameName: 'English RPG Adventure',
+          initialLevel: 4,
+          service: service,
+          createPageBuilder: (question, group, level) {
+            carriedQuestion = question;
+            carriedGroup = group;
+            carriedLevel = level;
+            return const _SuccessfulCreatePage();
+          },
+        ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'We are young');
     await tester.testTextInput.receiveAction(TextInputAction.search);
@@ -81,12 +88,11 @@ void main() {
     expect(service.questionPageCalls, greaterThan(callsBeforeAdd));
   });
 
-  testWidgets('Social search applies only after submit and combines category',
-      (tester) async {
+  testWidgets('Social search applies only after submit and combines category', (
+    tester,
+  ) async {
     final service = _FakeGameService(categories: const ['friendship']);
-    await tester.pumpWidget(
-      _app(PageGameSocialQuestions(service: service)),
-    );
+    await tester.pumpWidget(_app(PageGameSocialQuestions(service: service)));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField), '朋友吵架');
@@ -105,19 +111,24 @@ void main() {
     expect(find.text('新增題目'), findsOneWidget);
   });
 
-  testWidgets('successful Social creation reloads with carried filters',
-      (tester) async {
+  testWidgets('successful Social creation reloads with carried filters', (
+    tester,
+  ) async {
     final service = _FakeGameService(categories: const ['friendship']);
     String? carriedTitle;
     String? carriedCategory;
-    await tester.pumpWidget(_app(PageGameSocialQuestions(
-      service: service,
-      createPageBuilder: (title, category) {
-        carriedTitle = title;
-        carriedCategory = category;
-        return const _SuccessfulCreatePage();
-      },
-    )));
+    await tester.pumpWidget(
+      _app(
+        PageGameSocialQuestions(
+          service: service,
+          createPageBuilder: (title, category) {
+            carriedTitle = title;
+            carriedCategory = category;
+            return const _SuccessfulCreatePage();
+          },
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '朋友吵架');
     await tester.testTextInput.receiveAction(TextInputAction.search);
@@ -158,19 +169,19 @@ void main() {
 }
 
 Widget _app(Widget home) => ChangeNotifierProvider<ControllerAuth>(
-      create: (_) => _FakeControllerAuth(),
-      child: MaterialApp(
-        locale: const Locale('zh'),
-        localizationsDelegates: const [
-          AppLocalizations.delegate,
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: home,
-      ),
-    );
+  create: (_) => _FakeControllerAuth(),
+  child: MaterialApp(
+    locale: const Locale('zh'),
+    localizationsDelegates: const [
+      AppLocalizations.delegate,
+      GlobalMaterialLocalizations.delegate,
+      GlobalWidgetsLocalizations.delegate,
+      GlobalCupertinoLocalizations.delegate,
+    ],
+    supportedLocales: AppLocalizations.supportedLocales,
+    home: home,
+  ),
+);
 
 class _FakeGameService extends ServiceGame {
   _FakeGameService({this.groups = const [], this.categories = const []});
@@ -202,8 +213,7 @@ class _FakeGameService extends ServiceGame {
   @override
   Future<List<String>> fetchMyQuestionGroupsForManagement({
     required String gameName,
-  }) async =>
-      groups;
+  }) async => groups;
 
   @override
   Future<MyGameQuestionManagementPage> fetchMyQuestionManagementPage({
@@ -240,6 +250,29 @@ class _FakeGameService extends ServiceGame {
   }
 
   @override
+  Future<MySocialQuestionManagementPage> fetchMySocialQuestionManagementPage({
+    String keyword = '',
+    String? category,
+    String status = 'all',
+    int limit = 20,
+  }) async {
+    final results = await Future.wait<Object>([
+      Future<MySocialQuestionPage>.sync(
+        () => fetchMySocialQuestions(
+          keyword: keyword,
+          category: category,
+          status: status,
+          limit: limit,
+        ),
+      ),
+      Future<List<String>>.sync(fetchMySocialQuestionCategories),
+    ], eagerError: true);
+    return (
+      page: results[0] as MySocialQuestionPage,
+      categories: results[1] as List<String>,
+    );
+  }
+
   Future<List<String>> fetchMySocialQuestionCategories() async => categories;
 }
 
@@ -248,13 +281,13 @@ class _SuccessfulCreatePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        body: Center(
-          child: FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('完成新增'),
-          ),
-        ),
-      );
+    body: Center(
+      child: FilledButton(
+        onPressed: () => Navigator.pop(context, true),
+        child: const Text('完成新增'),
+      ),
+    ),
+  );
 }
 
 class _FakeControllerAuth extends ControllerAuth {

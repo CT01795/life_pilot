@@ -415,6 +415,13 @@ void main() {
       final loc = AppLocalizations.of(
         tester.element(find.byType(PageFeedbackAdmin)),
       )!;
+      await tester.tap(find.byTooltip(loc.refreshList));
+      await tester.pumpAndSettle();
+      expect(requests, hasLength(2));
+      expect(
+        (jsonDecode(requests.last.body) as Map<String, dynamic>)['p_before_id'],
+        isNull,
+      );
       await tester.scrollUntilVisible(
         find.text(loc.clickHereToSeeMore),
         500,
@@ -422,7 +429,7 @@ void main() {
       );
       await tester.tap(find.text(loc.clickHereToSeeMore));
       await tester.pumpAndSettle();
-      expect(requests, hasLength(2));
+      expect(requests, hasLength(3));
       expect(
         (jsonDecode(requests.last.body) as Map<String, dynamic>)['p_before_id'],
         71,

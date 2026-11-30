@@ -46,6 +46,7 @@ class RepositorySessionReads {
     Object key,
     Future<T> Function() fetch, {
     Duration? timeout = const Duration(seconds: 30),
+    bool fresh = false,
   }) async {
     final scope = _scope;
     if (scope == null) throw StateError('Authentication required');
@@ -53,12 +54,17 @@ class RepositorySessionReads {
     final reads = state.groups.putIfAbsent(group, _ReadGroup.new);
     final revision = reads.revision;
     bool current() => _scope == scope && reads.revision == revision;
-    final result = await reads.pool.read((scope, key), () async {
-      if (!current()) throw StateError('Read scope changed');
-      final value = await fetch();
-      if (!current()) throw StateError('Read scope changed');
-      return value;
-    }, timeout: timeout);
+    final result = await reads.pool.read(
+      (scope, key),
+      () async {
+        if (!current()) throw StateError('Read scope changed');
+        final value = await fetch();
+        if (!current()) throw StateError('Read scope changed');
+        return value;
+      },
+      timeout: timeout,
+      fresh: fresh,
+    );
     if (!current()) throw StateError('Read scope changed');
     return result as T;
   }

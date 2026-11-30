@@ -579,6 +579,24 @@ class ServiceGame {
       );
     }
     final localRows = await _localQuestions(TableNames.gameSocialScenarios);
+    return _localSocialQuestionPage(
+      localRows,
+      keyword,
+      category,
+      status,
+      offset,
+      limit,
+    );
+  }
+
+  MySocialQuestionPage _localSocialQuestionPage(
+    List<Map<String, dynamic>> localRows,
+    String keyword,
+    String? category,
+    String status,
+    int offset,
+    int limit,
+  ) {
     final normalizedKeyword = normalizeStringValue(keyword);
     final localQuestions = localRows
         .where((row) {
@@ -603,26 +621,72 @@ class ServiceGame {
     );
   }
 
-  Future<List<String>> fetchMySocialQuestionCategories() async {
-    final localMode = await _storesLocally;
-    final rows = localMode
-        ? <dynamic>[]
-        : await supabase.rpc('get_my_social_question_categories')
-              as List<dynamic>;
-    final categories = rows
-        .map(
-          (row) => parseStringValue((row as Map<String, dynamic>)['category']),
-        )
-        .where((category) => category.isNotEmpty)
-        .toSet();
-    if (localMode) {
-      categories.addAll(
-        (await _localQuestions(TableNames.gameSocialScenarios))
-            .map((row) => parseStringValue(row['category']))
-            .where((value) => value.isNotEmpty),
+  Future<MySocialQuestionManagementPage> fetchMySocialQuestionManagementPage({
+    String keyword = '',
+    String? category,
+    String status = 'all',
+    int limit = 20,
+  }) async {
+    if (limit < 1 || limit > 50) {
+      throw ArgumentError('Invalid question page limit');
+    }
+    List<String> categories(Iterable<dynamic> values) =>
+        values
+            .map(parseStringValue)
+            .where((value) => value.isNotEmpty)
+            .toSet()
+            .toList()
+          ..sort();
+    if (await _storesLocally) {
+      final rows = await _localQuestions(TableNames.gameSocialScenarios);
+      return (
+        page: _localSocialQuestionPage(
+          rows,
+          keyword,
+          category,
+          status,
+          0,
+          limit,
+        ),
+        categories: categories(rows.map((row) => row['category'])),
       );
     }
-    return categories.toList()..sort();
+    final response = await supabase.rpc(
+      'get_my_social_question_management_page',
+      params: {
+        'p_keyword': keyword.trim(),
+        'p_category': category,
+        'p_status': status,
+        'p_limit': limit,
+      },
+    );
+    if (response is! Map ||
+        response['rows'] is! List ||
+        response['categories'] is! List ||
+        response['has_more'] is! bool) {
+      throw const FormatException('Invalid social question management page');
+    }
+    final rows = (response['rows'] as List).cast<Map>();
+    final visible = rows.take(limit);
+    final hasMore = response['has_more'] as bool;
+    return (
+      page: MySocialQuestionPage(
+        questions: visible
+            .map(
+              (row) => MySocialQuestion.fromJson(
+                Map<String, dynamic>.from(row),
+                sortChoicesByScore: true,
+              ),
+            )
+            .toList(),
+        totalCount: max(
+          visible.length + (hasMore ? 1 : 0),
+          rows.isEmpty ? 0 : tryParseIntValue(rows.first['total_count']) ?? 0,
+        ),
+        hasMore: hasMore,
+      ),
+      categories: categories(response['categories'] as List),
+    );
   }
 
   Future<void> createGameLevel({

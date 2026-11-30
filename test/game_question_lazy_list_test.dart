@@ -222,6 +222,29 @@ class _PagedSocialQuestions extends ServiceGame {
   }
 
   @override
+  Future<MySocialQuestionManagementPage> fetchMySocialQuestionManagementPage({
+    String keyword = '',
+    String? category,
+    String status = 'all',
+    int limit = 20,
+  }) async {
+    final results = await Future.wait<Object>([
+      Future<MySocialQuestionPage>.sync(
+        () => fetchMySocialQuestions(
+          keyword: keyword,
+          category: category,
+          status: status,
+          limit: limit,
+        ),
+      ),
+      Future<List<String>>.sync(fetchMySocialQuestionCategories),
+    ], eagerError: true);
+    return (
+      page: results[0] as MySocialQuestionPage,
+      categories: results[1] as List<String>,
+    );
+  }
+
   Future<List<String>> fetchMySocialQuestionCategories() async {
     categoryCalls++;
     return ['friends'];

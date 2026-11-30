@@ -107,29 +107,30 @@ class ControllerGameSocialQuestions extends SafeChangeNotifier {
     notifyListeners();
     try {
       if (notifierDisposed || generation != _generation) return null;
-      final results = await Future.wait<Object>([
-        Future<MySocialQuestionPage>.sync(
-          () => _service.fetchMySocialQuestions(
-            keyword: query.keyword,
-            category: query.category,
-            status: query.status.name,
-            offset: offset,
-          ),
-        ),
-        fetchCategories
-            ? Future<List<String>>.sync(
-                _service.fetchMySocialQuestionCategories,
-              )
-            : Future.value(_categories),
-      ], eagerError: true).timeout(requestTimeout);
+      final results =
+          await (fetchCategories
+                  ? _service.fetchMySocialQuestionManagementPage(
+                      keyword: query.keyword,
+                      category: query.category,
+                      status: query.status.name,
+                    )
+                  : _service
+                        .fetchMySocialQuestions(
+                          keyword: query.keyword,
+                          category: query.category,
+                          status: query.status.name,
+                          offset: offset,
+                        )
+                        .then((page) => (page: page, categories: _categories)))
+              .timeout(requestTimeout);
       if (notifierDisposed || generation != _generation) return null;
-      final page = results[0] as MySocialQuestionPage;
+      final page = results.page;
       _questions = List.unmodifiable(
         append ? _questions.followedBy(page.questions) : page.questions,
       );
       _totalCount = page.totalCount;
       _pageHasMore = page.hasMore;
-      final categories = results[1] as List<String>;
+      final categories = results.categories;
       if (!identical(categories, _categories)) {
         _categories = List.unmodifiable(categories);
       }

@@ -3,6 +3,26 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('vendor catalog is constructed only after the revision changes', () {
+    final sql = File(
+      'supabase/migrations/20261130000300_vendor_catalog_revision_before_payload.sql',
+    ).readAsStringSync();
+    expect(sql, contains('p_day_start, p_force_refresh, false'));
+    expect(sql, contains('stable security definer'));
+    expect(sql, contains('after insert or update or delete'));
+    expect(sql, contains('after truncate'));
+    expect(sql, contains('old.billing_cycle'));
+    expect(sql, contains('new.analytics_days'));
+    expect(sql, isNot(contains('old.was_used')));
+    expect(
+      sql,
+      contains(
+        "if v_version is distinct from p_known_version then\n    v_plans := coalesce(public.get_pricing_catalog(true)",
+      ),
+    );
+    expect(sql, isNot(contains('drop function')));
+  });
+
   test('matching vendor catalog version omits only plans', () {
     final sql = File(
       'supabase/migrations/20261127000300_vendor_dashboard_catalog_revision.sql',

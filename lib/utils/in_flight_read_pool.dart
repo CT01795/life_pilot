@@ -5,9 +5,16 @@ import 'dart:async';
 class InFlightReadPool<K, T> {
   final _pending = <K, Future<T>>{};
 
-  Future<T> read(K key, Future<T> Function() fetch, {Duration? timeout}) {
+  /// A fresh read replaces only this key. Existing callers can still finish;
+  /// callers that publish UI state must ignore superseded responses.
+  Future<T> read(
+    K key,
+    Future<T> Function() fetch, {
+    Duration? timeout,
+    bool fresh = false,
+  }) {
     final active = _pending[key];
-    if (active != null) return active;
+    if (!fresh && active != null) return active;
     final completion = Completer<T>();
     final request = completion.future;
     // Register before any callback: fetch may synchronously re-enter read.

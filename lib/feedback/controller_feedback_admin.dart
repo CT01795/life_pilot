@@ -26,6 +26,7 @@ class ControllerFeedbackAdmin extends SafeChangeNotifier {
   FeedbackCursor? _cursor;
   int _revision = 0;
   final Set<int> _updating = {};
+  Completer<void>? _queuedRefresh;
   final _imageLoads = <int, Future<void>>{};
   final _contentLoads = <int, Future<void>>{};
 
@@ -105,6 +106,7 @@ class ControllerFeedbackAdmin extends SafeChangeNotifier {
     if (_account == auth.currentAccount) return;
     _account = auth.currentAccount;
     _revision++;
+    _cancelQueuedRefresh();
     _feedbackList = const [];
     _visibleCache = null;
     _cursor = null;
@@ -126,6 +128,7 @@ class ControllerFeedbackAdmin extends SafeChangeNotifier {
   @override
   void dispose() {
     auth.removeListener(_onAccountChanged);
+    _cancelQueuedRefresh();
     super.dispose();
   }
 
@@ -144,6 +147,32 @@ class ControllerFeedbackAdmin extends SafeChangeNotifier {
   Future<void> loadFeedback() async {
     if (notifierDisposed || isLoading || _updating.isNotEmpty) return;
     return _loadPaged(replace: true);
+  }
+
+  Future<void> refresh() {
+    if (notifierDisposed) return Future.value();
+    final queued = _queuedRefresh ??= Completer<void>();
+    _runQueuedRefresh();
+    return queued.future;
+  }
+
+  void _cancelQueuedRefresh() {
+    final queued = _queuedRefresh;
+    _queuedRefresh = null;
+    queued?.complete();
+  }
+
+  void _runQueuedRefresh() {
+    final queued = _queuedRefresh;
+    if (queued == null ||
+        notifierDisposed ||
+        isLoading ||
+        isLoadingMore ||
+        _updating.isNotEmpty) {
+      return;
+    }
+    _queuedRefresh = null;
+    queued.complete(_loadPaged(replace: true));
   }
 
   List<ModelFeedback> get visibleFeedback =>
@@ -191,6 +220,7 @@ class ControllerFeedbackAdmin extends SafeChangeNotifier {
       hasMore = false;
       isLoading = false;
       notifyListeners();
+      _runQueuedRefresh();
       return;
     }
     if (replace) {
@@ -226,6 +256,7 @@ class ControllerFeedbackAdmin extends SafeChangeNotifier {
         isLoading = false;
         isLoadingMore = false;
         notifyListeners();
+        _runQueuedRefresh();
       }
     }
   }
@@ -265,6 +296,7 @@ class ControllerFeedbackAdmin extends SafeChangeNotifier {
       if (_active(revision)) {
         _updating.remove(feedback.id);
         notifyListeners();
+        _runQueuedRefresh();
       }
     }
   }

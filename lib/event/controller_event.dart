@@ -467,12 +467,6 @@ class ControllerEvent extends SafeChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  void toggleSearchPanel(bool value, AppLocalizations loc) {
-    if (_disposed || _modelEvent.showSearchPanel == value) return;
-    _modelEvent.toggleSearchPanel(value, loc);
-    if (!_disposed) notifyListeners();
-  }
-
   void updateKeywords(String? keywords) {
     _searchDebounce?.cancel();
     _searchDebounce = null;

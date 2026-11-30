@@ -17,4 +17,17 @@ void main() {
     expect(sql, contains('from public, anon'));
     expect(sql, contains('to authenticated, service_role'));
   });
+
+  test('social management keeps question order and checks more server-side', () {
+    final sql = File(
+      'supabase/migrations/20261130000200_social_question_management_bootstrap.sql',
+    ).readAsStringSync();
+    expect(sql, contains('security invoker'));
+    expect(sql, contains('auth.uid() is null'));
+    expect(sql, contains('order by q.ordinality'));
+    expect(sql, contains("'total_count')::bigint > p_limit"));
+    expect(sql, contains('public.get_my_social_question_categories()'));
+    expect(sql, contains('jsonb_agg(c.category order by c.category)'));
+    expect(sql, contains("'has_more', v_has_more"));
+  });
 }
