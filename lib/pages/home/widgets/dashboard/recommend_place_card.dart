@@ -46,26 +46,27 @@ class RecommendPlaceCard extends StatelessWidget {
         sourceDate: DateTime.now(),
         sourceTime: place.startTime,
       );
-      if (schedule == null) return;
+      if (schedule == null || !context.mounted) return;
 
-      final isDuplicate = await calendar.existsRecommendedPlaceToCal(
+      var addedEvent = await calendar.addRecommendedPlaceToCal(
         account: account,
         place: place,
-        scheduledDate: schedule.date,
-      );
-      if (isDuplicate) {
-        final confirmed = await confirmRecommendationDuplicate(loc: loc);
-        if (!confirmed) return;
-      }
-
-      final addedEvent = await calendar.addRecommendedPlaceToCal(
-        account: account,
-        place: place,
-        id: null,
         scheduledDate: schedule.date,
         scheduledTime: schedule.time,
       );
       if (!context.mounted) return;
+      if (addedEvent == null) {
+        if (!await confirmRecommendationDuplicate(loc: loc) || !context.mounted)
+          return;
+        addedEvent = await calendar.addRecommendedPlaceToCal(
+          account: account,
+          place: place,
+          scheduledDate: schedule.date,
+          scheduledTime: schedule.time,
+          allowDuplicate: true,
+        );
+      }
+      if (addedEvent == null || !context.mounted) return;
       publishAddedCalendarEvent(
         context: context,
         event: addedEvent,

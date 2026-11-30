@@ -40,28 +40,33 @@ class RecommendEventCard extends StatelessWidget {
     final calendar = context.read<CalendarService>();
     final tracking = context.read<EventTrackingService>();
     try {
-      final isDuplicate = await calendar.existsRecommendedEventToCal(
-        account: account,
-        event: event,
-      );
-      if (!context.mounted) return;
       final schedule = await chooseRecommendationSchedule(
         context: context,
         title: event.name,
         sourceDate: event.startDate,
         sourceTime: event.startTime,
-        description: isDuplicate ? loc.scheduleDuplicateConfirmation : null,
       );
-      if (schedule == null) return;
+      if (schedule == null || !context.mounted) return;
 
-      final addedEvent = await calendar.addRecommendedEventToCal(
+      var addedEvent = await calendar.addRecommendedEventToCal(
         account: account,
         event: event,
-        id: isDuplicate ? null : event.id,
         scheduledDate: schedule.date,
         scheduledTime: schedule.time,
       );
       if (!context.mounted) return;
+      if (addedEvent == null) {
+        if (!await confirmRecommendationDuplicate(loc: loc) || !context.mounted)
+          return;
+        addedEvent = await calendar.addRecommendedEventToCal(
+          account: account,
+          event: event,
+          scheduledDate: schedule.date,
+          scheduledTime: schedule.time,
+          allowDuplicate: true,
+        );
+      }
+      if (addedEvent == null || !context.mounted) return;
       publishAddedCalendarEvent(
         context: context,
         event: addedEvent,

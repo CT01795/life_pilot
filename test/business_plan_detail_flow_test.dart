@@ -51,7 +51,7 @@ class _Service extends ServiceBusinessPlan {
   }
 
   @override
-  Future<void> createPlanFromTemplate({
+  Future<ModelBusinessPlan> createPlanFromTemplate({
     required String user,
     required String planId,
     required String title,
@@ -60,6 +60,7 @@ class _Service extends ServiceBusinessPlan {
     creates.add((user, planId, title));
     if (pendingCreate != null) await pendingCreate!.future;
     if (failCreate) throw StateError('create failed');
+    return planFactory(planId);
   }
 
   @override
@@ -288,7 +289,7 @@ void main() {
       await tester.tap(find.text(loc.create));
       await tester.pumpAndSettle();
       expect(service.creates, hasLength(1));
-      expect(service.reads, hasLength(1));
+      expect(service.reads, isEmpty);
       expect(find.byType(PagePlanPreview), findsOneWidget);
       expect(find.text(loc.noData), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -374,7 +375,7 @@ void main() {
       expect(c.currentPlanId, service.creates.single.$2);
       expect(c.plans.single.id, service.creates.single.$2);
       await c.loadPlanDetailIfNeeded(c.currentPlanId!);
-      expect(service.reads, hasLength(1));
+      expect(service.reads, isEmpty);
       expect(c.isCreatingPlan, false);
     },
   );

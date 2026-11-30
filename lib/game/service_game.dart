@@ -831,25 +831,11 @@ class ServiceGame {
     final userId = supabase.auth.currentUser?.id;
     if (userId == null) throw StateError('User must be signed in');
     final normalizedName = gameName.toLowerCase();
-    final bankOwnerId = questionBank == 'admin'
-        ? AuthConstants.systemQuestionBankOwnerId
-        : userId;
     if (normalizedName == 'social') {
       final localMode = await _storesLocally;
-      final rows = localMode
-          ? <dynamic>[]
-          : await supabase
-                .from(TableNames.gameSocialScenarios)
-                .select('id, ${TableNames.gameSocialChoices}(id)')
-                .eq('owner_id', bankOwnerId)
-                .eq('is_active', true)
-                .lte('level', level);
-      var completeQuestionCount = rows.where((row) {
-        final choices = row[TableNames.gameSocialChoices] as List<dynamic>?;
-        return (choices?.length ?? 0) >= 3;
-      }).length;
+      final int completeQuestionCount;
       if (localMode) {
-        completeQuestionCount +=
+        completeQuestionCount =
             (await _localQuestions(TableNames.gameSocialScenarios)).where((
               row,
             ) {
@@ -857,6 +843,17 @@ class ServiceGame {
               return GameQuestionRowRules.isPlayableAtLevel(row, level) &&
                   (choices?.length ?? 0) >= 3;
             }).length;
+      } else {
+        final result = await supabase.rpc(
+          'count_playable_social_questions',
+          params: {
+            'p_level': level,
+            'p_question_bank': questionBank == 'admin' ? 'admin' : 'mine',
+          },
+        );
+        completeQuestionCount =
+            tryParseIntValue(result) ??
+            (throw const FormatException('Invalid social question count'));
       }
       return QuestionBankAvailability.forGame(
         gameName: gameName,
@@ -948,33 +945,54 @@ class ServiceGame {
         hasMore: page.hasMore,
       );
     }
-    final localRows = await _localQuestions(tableName);
-    final normalizedKeyword = normalizeStringValue(keyword);
-    final matchingLocal = localRows
-        .where((row) {
-          final matchesGame = _groupMatchesGame(
-            gameName,
-            parseStringValue(row['group']),
-          );
-          final matchesKeyword =
-              normalizedKeyword.isEmpty ||
-              normalizeStringValue(
-                row['question'],
-              ).contains(normalizedKeyword) ||
-              normalizeStringValue(row['answer']).contains(normalizedKeyword);
-          final matchesGroup = group == null || row['group'] == group;
-          final matchesStatus = GameQuestionRowRules.matchesStatus(
-            row['is_active'],
-            status,
-          );
-          return matchesGame && matchesKeyword && matchesGroup && matchesStatus;
-        })
-        .map((row) => MyGameQuestion.fromJson(row, groupField: 'group'))
-        .toList();
-    return MyGameQuestionPage(
-      questions: matchingLocal.skip(offset).take(limit).toList(),
-      totalCount: matchingLocal.length,
-      hasMore: offset + limit < matchingLocal.length,
+    return _localQuestionManagement(
+      await _localQuestions(tableName),
+      gameName: gameName,
+      keyword: keyword,
+      group: group,
+      status: status,
+      offset: offset,
+      limit: limit,
+    ).page;
+  }
+
+  MyGameQuestionManagementPage _localQuestionManagement(
+    List<Map<String, dynamic>> rows, {
+    required String gameName,
+    required String keyword,
+    required String? group,
+    required String status,
+    required int offset,
+    required int limit,
+    bool includeGroups = false,
+  }) {
+    final search = normalizeStringValue(keyword);
+    final groups = <String>{};
+    final questions = <MyGameQuestion>[];
+    var count = 0;
+    for (final row in rows) {
+      final rowGroup = parseStringValue(row['group']);
+      if (!_groupMatchesGame(gameName, rowGroup)) continue;
+      if (includeGroups && rowGroup.isNotEmpty) groups.add(rowGroup);
+      if (group != null && row['group'] != group) continue;
+      if (!GameQuestionRowRules.matchesStatus(row['is_active'], status))
+        continue;
+      if (search.isNotEmpty &&
+          !normalizeStringValue(row['question']).contains(search) &&
+          !normalizeStringValue(row['answer']).contains(search))
+        continue;
+      if (count >= offset && questions.length < limit) {
+        questions.add(MyGameQuestion.fromJson(row, groupField: 'group'));
+      }
+      count++;
+    }
+    return MyGameQuestionManagementPage(
+      page: MyGameQuestionPage(
+        questions: questions,
+        totalCount: count,
+        hasMore: offset + questions.length < count,
+      ),
+      groups: groups.toList()..sort(),
     );
   }
 
@@ -995,20 +1013,15 @@ class ServiceGame {
       throw ArgumentError('Invalid question page range');
     }
     if (await _storesLocally) {
-      final results = await Future.wait<Object>([
-        fetchMyQuestions(
-          gameName: gameName,
-          keyword: keyword,
-          group: group,
-          status: status,
-          offset: offset,
-          limit: limit,
-        ),
-        fetchMyQuestionGroupsForManagement(gameName: gameName),
-      ], eagerError: true);
-      return MyGameQuestionManagementPage(
-        page: results[0] as MyGameQuestionPage,
-        groups: results[1] as List<String>,
+      return _localQuestionManagement(
+        await _localQuestions(_questionTableForGame(gameName)),
+        gameName: gameName,
+        keyword: keyword,
+        group: group,
+        status: status,
+        offset: offset,
+        limit: limit,
+        includeGroups: true,
       );
     }
 
@@ -1059,41 +1072,6 @@ class ServiceGame {
       ),
       groups: groups,
     );
-  }
-
-  Future<List<String>> fetchMyQuestionGroupsForManagement({
-    required String gameName,
-  }) async {
-    if (supabase.auth.currentUser == null) {
-      throw StateError('User must be signed in');
-    }
-    final localMode = await _storesLocally;
-    final rows = localMode
-        ? <dynamic>[]
-        : await supabase.rpc(
-                'get_my_question_groups_for_management',
-                params: {'p_table_name': _questionTableForGame(gameName)},
-              )
-              as List<dynamic>;
-    final groups = rows
-        .map(
-          (row) =>
-              parseStringValue((row as Map<String, dynamic>)['question_group']),
-        )
-        .where(
-          (group) => group.isNotEmpty && _groupMatchesGame(gameName, group),
-        )
-        .toSet();
-    if (localMode) {
-      groups.addAll(
-        (await _localQuestions(_questionTableForGame(gameName)))
-            .map((row) => parseStringValue(row['group']))
-            .where(
-              (group) => group.isNotEmpty && _groupMatchesGame(gameName, group),
-            ),
-      );
-    }
-    return groups.toList()..sort();
   }
 
   Future<List<String>> fetchMyQuestionGroups({required String gameName}) async {

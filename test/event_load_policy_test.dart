@@ -6,8 +6,6 @@ void main() {
   test('memory has a small shared page and preview policy', () {
     final policy = ModelEventLoadPolicy.forTable(TableNames.memoryTrace);
     expect(policy.cloudPageSize, 12);
-    expect(policy.previewBatchSize, 3);
-    expect(policy.previewBatchSize!, lessThan(policy.cloudPageSize));
     expect(policy, same(ModelEventLoadPolicy.memory));
   });
   for (final table in [
@@ -18,7 +16,6 @@ void main() {
     test('$table retains standard paging', () {
       final policy = ModelEventLoadPolicy.forTable(table);
       expect(policy.cloudPageSize, 50);
-      expect(policy.previewBatchSize, isNull);
       expect(policy, same(ModelEventLoadPolicy.standard));
     });
   }

@@ -477,14 +477,12 @@ class ControllerBusinessPlan extends SafeChangeNotifier {
     safeNotify();
     try {
       if (notifierDisposed || generation != _accountGeneration) return false;
-      await _service.createPlanFromTemplate(
+      final plan = await _service.createPlanFromTemplate(
         user: user,
         planId: planId,
         title: title.trim(),
         templateId: templateId,
       );
-      if (notifierDisposed || generation != _accountGeneration) return false;
-      final plan = await _service.fetchPlanDetail(planId: planId);
       if (notifierDisposed || generation != _accountGeneration) return false;
       _detailSelectionRevision++;
       currentPlan = plan;

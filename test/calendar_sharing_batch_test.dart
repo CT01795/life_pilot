@@ -45,7 +45,8 @@ void main() {
             failure
                 ? {'code': 'P0001', 'message': 'DUPLICATE_INVITATION'}
                 : switch (endpoint) {
-                    'get_my_calendar_sharing_summary' => {
+                    'get_my_calendar_sharing_panel' => {
+                      'share_usage': {'used': 0, 'quota': 10},
                       'invitations': [
                         {
                           'id': 'one',
@@ -97,7 +98,9 @@ void main() {
     'sharing summary only reads counts; details are scoped to one invitation',
     () async {
       final state = await service.load(visibleEvents: []);
-      expect(endpoints, ['get_my_calendar_sharing_summary']);
+      expect(endpoints, ['get_my_calendar_sharing_panel']);
+      expect(state.shareUsage?.used, 0);
+      expect(state.shareUsage?.quota, 10);
       expect(state.sent.single.eventCount, 2);
       final events = await service.loadSentInvitationEvents(
         state.sent.single.id,

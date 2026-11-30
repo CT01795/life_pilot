@@ -6,6 +6,7 @@ import 'package:life_pilot/calendar/model_calendar_sharing_failure.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:life_pilot/utils/text_normalization.dart';
 import 'package:life_pilot/utils/value_parser.dart';
+import 'package:life_pilot/subscription/model_subscription_usage.dart';
 
 // Keep existing imports source-compatible while models live outside Service.
 export 'package:life_pilot/calendar/model_calendar_sharing.dart';
@@ -37,7 +38,7 @@ class ServiceCalendarSharing {
     final currentEmail = await _requireCloudMode();
 
     final response = Map<String, dynamic>.from(
-      await supabase.rpc('get_my_calendar_sharing_summary') as Map,
+      await supabase.rpc('get_my_calendar_sharing_panel') as Map,
     );
     if (normalizeText(supabase.auth.currentUser?.email) != currentEmail) {
       throw StateError('Calendar sharing account changed.');
@@ -48,11 +49,20 @@ class ServiceCalendarSharing {
               CalendarShareInvitation.fromJson(Map<String, dynamic>.from(row)),
         )
         .toList();
+    final rawUsage = response['share_usage'];
+    final used = rawUsage is Map ? tryParseIntValue(rawUsage['used']) : null;
+    final quota = rawUsage is Map ? tryParseIntValue(rawUsage['quota']) : null;
     return CalendarSharingState.fromData(
       currentEmail: currentEmail,
       invitations: invitations,
       visibleEvents: visibleEvents,
-      sharedEvents: const [],
+      shareUsage: used == null || quota == null
+          ? null
+          : SubscriptionUsage(
+              resource: 'calendar_shares',
+              used: used,
+              quota: quota,
+            ),
     );
   }
 

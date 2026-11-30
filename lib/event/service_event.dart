@@ -6,7 +6,6 @@ import 'package:life_pilot/event/event_save_exception.dart';
 import 'package:life_pilot/event/event_delete_exception.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/model_memory_initial_window.dart';
-import 'package:life_pilot/event/model_event_load_policy.dart';
 import 'package:life_pilot/event/model_local_event_query.dart';
 import 'package:life_pilot/utils/api.dart';
 import 'package:life_pilot/utils/supabase.dart';
@@ -215,11 +214,9 @@ class ServiceEvent {
     DataStorageLocation? storageLocation,
     int? limit,
     int offset = 0,
-    void Function(List<EventItem> events)? onPartialEvents,
     bool Function()? shouldContinue,
   }) async {
     if (shouldContinue?.call() == false) return [];
-    final loadPolicy = ModelEventLoadPolicy.forTable(tableName);
     final today = DateTimeFormatter.dateOnly(DateTime.now());
     if (tableName == TableNames.recommendEvents) {
       unawaited(_cleanupRecommendedEventsOncePerDay(today));
@@ -287,25 +284,8 @@ class ServiceEvent {
         limit: limit,
         shouldContinue: shouldContinue,
       );
-      if (onPartialEvents == null) {
-        final events = selected.toList();
-        if (shouldContinue?.call() == false) return [];
-        return events;
-      }
-      final events = <EventItem>[];
-      for (final event in selected) {
-        if (shouldContinue?.call() == false) return [];
-        events.add(event);
-        if (events.length == loadPolicy.previewBatchSize) {
-          onPartialEvents(List<EventItem>.unmodifiable(events));
-          // Let the first cards render before decoding the remaining history.
-          await Future<void>.delayed(Duration.zero);
-        } else if (events.length % 100 == 0) {
-          await Future<void>.delayed(Duration.zero);
-        }
-      }
-      if (shouldContinue?.call() == false) return [];
-      return events;
+      final events = selected.toList();
+      return shouldContinue?.call() == false ? [] : events;
     }
 
     try {
@@ -336,14 +316,6 @@ class ServiceEvent {
         return response as List<dynamic>;
       }
 
-      final decoded = <EventItem>[];
-      void publishRows(List<dynamic> rows) {
-        for (final row in rows.skip(decoded.length)) {
-          decoded.add(_decodeEventRow(row as Map<String, dynamic>));
-        }
-        onPartialEvents?.call(List<EventItem>.unmodifiable(decoded));
-      }
-
       final response = limit == null
           ? await supabase.rpc(
               'get_filtered_$tableName',
@@ -353,24 +325,13 @@ class ServiceEvent {
               fetch: fetchRows,
               offset: offset,
               limit: limit,
-              initialBatchSize:
-                  tableName == TableNames.memoryTrace &&
-                      onPartialEvents != null &&
-                      offset == 0
-                  ? loadPolicy.previewBatchSize
-                  : null,
-              onProgress: onPartialEvents == null ? null : publishRows,
               shouldContinue: shouldContinue,
             );
       if (shouldContinue?.call() == false) return [];
 
-      final events = onPartialEvents != null && limit != null
-          ? decoded
-          : (response as List)
-                .map((row) => _decodeEventRow(row as Map<String, dynamic>))
-                .toList();
-
-      return events;
+      return (response as List)
+          .map((row) => _decodeEventRow(row as Map<String, dynamic>))
+          .toList();
     } catch (ex, st) {
       logger.e(ex, stackTrace: st);
       rethrow;
@@ -466,6 +427,47 @@ class ServiceEvent {
       parseStringValue(rows.first[EventFields.startDate]),
       toLocal: true,
     );
+  }
+
+  Future<List<EventItem>> loadExcelExport({
+    required String tableName,
+    required String? account,
+    required DataStorageLocation storage,
+  }) async {
+    if (await _usesLocalStorage(tableName, account, storage)) {
+      return await getEvents(
+            tableName: tableName,
+            inputUser: account,
+            storageLocation: storage,
+          ) ??
+          const [];
+    }
+    final today = DateTimeFormatter.dateOnly(DateTime.now());
+    final start = tableName == TableNames.memoryTrace
+        ? today.subtract(const Duration(days: 29))
+        : today;
+    final response = await supabase.rpc(
+      'get_event_excel_export',
+      params: {
+        'p_table': tableName,
+        'p_payload': {
+          'table_name': tableName,
+          'inputid': null,
+          'inputdates': start.formatDateString(),
+          'inputdatee': DateTime(
+            today.year + 2,
+            today.month,
+            today.day,
+          ).formatDateString(),
+          if (tableName != TableNames.recommendEvents &&
+              tableName != TableNames.recommendPlaces)
+            'inputuser': account,
+        },
+      },
+    );
+    return (response as List)
+        .map((row) => _decodeEventRow(Map<String, dynamic>.from(row as Map)))
+        .toList(growable: false);
   }
 
   Future<void> importEvents({

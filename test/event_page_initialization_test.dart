@@ -45,7 +45,6 @@ class _Events extends ServiceEvent {
     DataStorageLocation? storageLocation,
     int? limit,
     int offset = 0,
-    void Function(List<EventItem>)? onPartialEvents,
     bool Function()? shouldContinue,
   }) async {
     calls.add((limit: limit, offset: offset));

@@ -58,14 +58,14 @@ class _Service extends ServiceBusinessPlan {
   }
 
   @override
-  Future<void> createPlanFromTemplate({
+  Future<ModelBusinessPlan> createPlanFromTemplate({
     required String user,
     required String planId,
     required String title,
     required String templateId,
   }) {
     creates++;
-    return createGate.future;
+    return createGate.future.then((_) => _plan(planId));
   }
 }
 
@@ -244,24 +244,18 @@ void main() {
       });
     }
   }
-  testWidgets(
-    'read deadlines do not time out a creation write or its confirmation read',
-    (tester) async {
-      final pending = c.createPlanFromTemplate(title: 'New', templateId: 't');
-      await tester.pump(const Duration(milliseconds: 21));
-      expect(c.isCreatingPlan, isTrue);
-      expect(service.creates, 1);
-      expect(service.details, isEmpty);
-      service.createGate.complete();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 21));
-      expect(c.isCreatingPlan, isTrue);
-      expect(service.creates, 1);
-      final detail = service.details.single;
-      detail.done.complete(_plan(detail.id));
-      await tester.pump();
-      expect(await pending, isTrue);
-      expect(c.isCreatingPlan, isFalse);
-    },
-  );
+  testWidgets('read deadlines do not time out the atomic creation response', (
+    tester,
+  ) async {
+    final pending = c.createPlanFromTemplate(title: 'New', templateId: 't');
+    await tester.pump(const Duration(milliseconds: 21));
+    expect(c.isCreatingPlan, isTrue);
+    expect(service.creates, 1);
+    expect(service.details, isEmpty);
+    service.createGate.complete();
+    await tester.pump();
+    expect(await pending, isTrue);
+    expect(service.details, isEmpty);
+    expect(c.isCreatingPlan, isFalse);
+  });
 }

@@ -1,4 +1,5 @@
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/subscription/model_subscription_usage.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/text_normalization.dart';
 import 'package:life_pilot/utils/value_parser.dart';
@@ -75,14 +76,14 @@ class CalendarSharingState {
     required this.sent,
     required this.received,
     required this.shareableEvents,
-    required this.sharedEvents,
-  }) : _sharedEventsByInvitation = _groupSharedEvents(sharedEvents);
+    this.shareUsage,
+  });
 
   factory CalendarSharingState.fromData({
     required String currentEmail,
     required Iterable<CalendarShareInvitation> invitations,
-    required Iterable<SharedCalendarEvent> sharedEvents,
     required Iterable<EventItem> visibleEvents,
+    SubscriptionUsage? shareUsage,
   }) {
     final owner = normalizeText(currentEmail);
     // Many visible events share an author. Keep normalization local to this
@@ -93,12 +94,10 @@ class CalendarSharingState {
 
     final sent = <CalendarShareInvitation>[];
     final received = <CalendarShareInvitation>[];
-    final activeSentIds = <String>{};
     for (final invitation in invitations) {
       if (!invitation.isPending && !invitation.isAccepted) continue;
       if (belongsToCurrentAccount(invitation.sharedBy)) {
         sent.add(invitation);
-        activeSentIds.add(invitation.id);
       }
       if (belongsToCurrentAccount(invitation.invitedEmail)) {
         received.add(invitation);
@@ -124,26 +123,12 @@ class CalendarSharingState {
       sent: sent,
       received: received,
       shareableEvents: shareable,
-      sharedEvents: sharedEvents
-          .where((event) => activeSentIds.contains(event.invitationId))
-          .toList(),
+      shareUsage: shareUsage,
     );
   }
 
   final List<CalendarShareInvitation> sent;
   final List<CalendarShareInvitation> received;
   final List<CalendarShareableEvent> shareableEvents;
-  final List<SharedCalendarEvent> sharedEvents;
-  final Map<String, List<SharedCalendarEvent>> _sharedEventsByInvitation;
-  List<SharedCalendarEvent> eventsForInvitation(String invitationId) =>
-      _sharedEventsByInvitation[invitationId] ?? const [];
-  static Map<String, List<SharedCalendarEvent>> _groupSharedEvents(
-    List<SharedCalendarEvent> events,
-  ) {
-    final grouped = <String, List<SharedCalendarEvent>>{};
-    for (final event in events) {
-      grouped.putIfAbsent(event.invitationId, () => []).add(event);
-    }
-    return grouped;
-  }
+  final SubscriptionUsage? shareUsage;
 }

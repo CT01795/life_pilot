@@ -61,11 +61,11 @@ void main() {
               headers: {'content-type': 'application/json'},
             );
           }
-          if (r.url.path.endsWith('/rpc/create_business_plan_from_template')) {
+          if (r.url.path.endsWith('/rpc/create_business_plan_with_detail')) {
             return http.Response(
               duplicate
                   ? jsonEncode({'code': '23505', 'message': 'plan_name_exists'})
-                  : jsonEncode('new'),
+                  : jsonEncode({'id': 'new', 'title': 'New', 'sections': []}),
               duplicate ? 409 : 200,
               request: r,
               headers: {'content-type': 'application/json'},
@@ -190,17 +190,18 @@ void main() {
   test(
     'creating from a template uses one atomic RPC with only identifiers',
     () async {
-      await ServiceBusinessPlan().createPlanFromTemplate(
+      final detail = await ServiceBusinessPlan().createPlanFromTemplate(
         user: 'one@example.com',
         planId: 'new',
         title: 'New',
         templateId: 't',
       );
+      expect(detail.id, 'new');
       expect(requests, hasLength(1));
       expect(requests.single.method, 'POST');
       expect(
         requests.single.url.path,
-        endsWith('/rpc/create_business_plan_from_template'),
+        endsWith('/rpc/create_business_plan_with_detail'),
       );
       expect(jsonDecode(requests.single.body), {
         'p_plan_id': 'new',

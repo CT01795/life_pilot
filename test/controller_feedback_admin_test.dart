@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/feedback/controller_feedback_admin.dart';
@@ -39,7 +40,7 @@ class _Service extends ServiceFeedback {
   final filters = <Set<String>>[];
   Completer<FeedbackPage>? pending;
   Completer<void>? updating;
-  Completer<List<String>>? images;
+  Completer<Uint8List>? images;
   @override
   Future<FeedbackPage> loadFeedbackPage({
     required Set<String> statuses,
@@ -62,10 +63,10 @@ class _Service extends ServiceFeedback {
   }
 
   @override
-  Future<List<String>> downloadScreenshots(List<String> paths) async {
+  Future<Uint8List> downloadScreenshot(String path) async {
     imageReads++;
     if (failImages) throw StateError('image failed');
-    return images?.future ?? ['encoded'];
+    return images?.future ?? Uint8List.fromList([1]);
   }
 
   @override
@@ -341,17 +342,20 @@ void main() {
   test('screenshots remain lazy, coalesced and retryable', () async {
     await controller.loadFeedback();
     final item = controller.feedbackList.single;
+    item.screenshotPaths = ['owner/image.original.png'];
     service.failImages = true;
-    await expectLater(controller.loadScreenshots(item), throwsStateError);
+    await expectLater(
+      controller.readScreenshot(item, 0, preview: true),
+      throwsStateError,
+    );
     service.failImages = false;
-    service.images = Completer<List<String>>();
-    final a = controller.loadScreenshots(item),
-        b = controller.loadScreenshots(item);
-    service.images!.complete(['encoded']);
+    service.images = Completer<Uint8List>();
+    final a = controller.readScreenshot(item, 0, preview: true),
+        b = controller.readScreenshot(item, 0, preview: true);
+    service.images!.complete(Uint8List.fromList([7]));
     await Future.wait([a, b]);
-    await controller.loadScreenshots(item);
+    expect(await controller.readScreenshot(item, 0, preview: true), [7]);
     expect(service.imageReads, 2);
-    expect(item.screenshot, ['encoded']);
   });
   test('summary content is expanded only when the record is opened', () async {
     service.rows = [row(1, contentLoaded: false)];
@@ -369,13 +373,14 @@ void main() {
   test('late private screenshots are discarded after account change', () async {
     await controller.loadFeedback();
     final item = controller.feedbackList.single;
-    service.images = Completer<List<String>>();
+    item.screenshotPaths = ['owner/image.png'];
+    service.images = Completer<Uint8List>();
     final checked = expectLater(
-      controller.loadScreenshots(item),
+      controller.readScreenshot(item, 0, preview: false),
       throwsStateError,
     );
     auth.switchAccount();
-    service.images!.complete(['private']);
+    service.images!.complete(Uint8List.fromList([3]));
     await checked;
     expect(item.screenshot, isNull);
   });

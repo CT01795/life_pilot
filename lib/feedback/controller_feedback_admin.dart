@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:typed_data';
+import 'package:life_pilot/feedback/model_feedback_thumbnail.dart';
 import 'package:life_pilot/feedback/model_feedback_page.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/feedback/model_feedback.dart';
@@ -27,14 +29,59 @@ class ControllerFeedbackAdmin extends SafeChangeNotifier {
   int _revision = 0;
   final Set<int> _updating = {};
   Completer<void>? _queuedRefresh;
-  final _imageLoads = <int, Future<void>>{};
   final _contentLoads = <int, Future<void>>{};
+  final _attachmentReads = <(int, String), Future<Uint8List>>{};
+
+  Future<Uint8List?> readScreenshot(
+    ModelFeedback feedback,
+    int index, {
+    required bool preview,
+  }) {
+    if (!canReadScreenshots(feedback))
+      return Future.error(StateError('Feedback request changed'));
+    final paths = feedback.screenshotPaths;
+    if (paths == null || paths.isEmpty)
+      return feedback.decodeScreenshotAsync(index);
+    if (index < 0 || index >= paths.length) return Future.value();
+    final path = preview
+        ? ModelFeedbackThumbnail.pathFor(paths[index])
+        : paths[index];
+    if (path == null) return Future.value();
+    final key = (feedback.id, path);
+    final cached = _attachmentReads.remove(key);
+    if (cached != null) {
+      _attachmentReads[key] = cached;
+      return cached;
+    }
+    final revision = _revision;
+    late Future<Uint8List> request;
+    request =
+        Future<Uint8List>.sync(() async {
+          final bytes = await _service
+              .downloadScreenshot(path)
+              .timeout(requestTimeout);
+          if (!_active(revision) || !canReadScreenshots(feedback))
+            throw StateError('Feedback request changed');
+          return bytes;
+        }).catchError((Object error, StackTrace stack) {
+          if (identical(_attachmentReads[key], request))
+            _attachmentReads.remove(key);
+          Error.throwWithStackTrace(error, stack);
+        });
+    _attachmentReads[key] = request;
+    if (_attachmentReads.length > 12)
+      _attachmentReads.remove(_attachmentReads.keys.first);
+    return request;
+  }
 
   Future<void> loadContent(ModelFeedback feedback) {
     if (!canReadScreenshots(feedback)) {
       return Future.error(StateError('Feedback request changed'));
     }
-    if (feedback.contentLoaded) return Future.value();
+    if (feedback.contentLoaded &&
+        (feedback.screenshotPaths != null || feedback.screenshotsLoaded)) {
+      return Future.value();
+    }
     final active = _contentLoads[feedback.id];
     if (active != null) return active;
     final revision = _revision;
@@ -64,37 +111,6 @@ class ControllerFeedbackAdmin extends SafeChangeNotifier {
       _active(_revision) &&
       _feedbackList.any((row) => identical(row, feedback));
 
-  Future<void> loadScreenshots(ModelFeedback feedback) {
-    if (!canReadScreenshots(feedback)) {
-      return Future.error(StateError('Feedback request changed'));
-    }
-    if (feedback.screenshotsLoaded) return Future.value();
-    final active = _imageLoads[feedback.id];
-    if (active != null) return active;
-    final revision = _revision;
-    late Future<void> request;
-    request =
-        Future<void>.sync(() async {
-          if (feedback.screenshotPaths == null) {
-            await loadContent(feedback);
-          }
-          final images = await _service
-              .downloadScreenshots(feedback.screenshotPaths ?? const [])
-              .timeout(requestTimeout);
-          if (!_active(revision) || !canReadScreenshots(feedback)) {
-            throw StateError('Feedback request changed');
-          }
-          feedback.screenshot = List.unmodifiable(images);
-          feedback.screenshotsLoaded = true;
-        }).whenComplete(() {
-          if (identical(_imageLoads[feedback.id], request)) {
-            _imageLoads.remove(feedback.id);
-          }
-        });
-    _imageLoads[feedback.id] = request;
-    return request;
-  }
-
   List<ModelFeedback>? _visibleCache;
 
   bool _active(int revision) =>
@@ -111,7 +127,7 @@ class ControllerFeedbackAdmin extends SafeChangeNotifier {
     _visibleCache = null;
     _cursor = null;
     _updating.clear();
-    _imageLoads.clear();
+    _attachmentReads.clear();
     _contentLoads.clear();
     isLoading = false;
     isLoadingMore = false;
@@ -209,7 +225,7 @@ class ControllerFeedbackAdmin extends SafeChangeNotifier {
     if (replace) {
       _cursor = null;
       hasMore = false;
-      _imageLoads.clear();
+      _attachmentReads.clear();
       isLoadingMore = false;
       loadError = null;
       loadMoreError = null;

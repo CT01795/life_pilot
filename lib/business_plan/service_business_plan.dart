@@ -34,7 +34,7 @@ class ServiceBusinessPlan {
 
   // 2️⃣ 依模板建立企劃書內容
   /// 建立企劃書
-  Future<void> createPlanFromTemplate({
+  Future<ModelBusinessPlan> createPlanFromTemplate({
     required String user,
     required String planId,
     required String title,
@@ -48,14 +48,15 @@ class ServiceBusinessPlan {
           currentAccount != user.trim().toLowerCase()) {
         throw StateError('Business plan account changed');
       }
-      await supabase.rpc(
-        'create_business_plan_from_template',
+      final data = await supabase.rpc(
+        'create_business_plan_with_detail',
         params: {
           'p_plan_id': planId,
           'p_title': title,
           'p_template_id': templateId,
         },
       );
+      return _decodePlanDetail(data as Map);
     } on Exception catch (exception, st) {
       logger.e(exception, stackTrace: st);
       rethrow;
@@ -140,37 +141,38 @@ class ServiceBusinessPlan {
         params: {'p_plan_id': planId},
       );
 
-      return ModelBusinessPlan(
-        id: data[Fields.id],
-        title: data['title'],
-        createdAt:
-            tryParseDateTimeValue(data[Fields.createdAt]) ?? DateTime.now(),
-        status: parseStringValue(data['status'], fallback: 'not_started'),
-        sections: (data['sections'] as List)
-            .map(
-              (s) => ModelPlanSection(
-                id: s[Fields.id],
-                title: s['title'],
-                sortOrder: s['sort_order'],
-                questions: (s['questions'] as List)
-                    .map(
-                      (q) => ModelPlanQuestion(
-                        id: q[Fields.id],
-                        prompt: q['prompt'],
-                        answer: q['answer'] ?? '',
-                        sortOrder: q['sort_order'],
-                      ),
-                    )
-                    .toList(),
-              ),
-            )
-            .toList(),
-      );
+      return _decodePlanDetail(data as Map);
     } on Exception catch (exception) {
       logger.e(exception);
       rethrow;
     }
   }
+
+  ModelBusinessPlan _decodePlanDetail(Map data) => ModelBusinessPlan(
+    id: data[Fields.id],
+    title: data['title'],
+    createdAt: tryParseDateTimeValue(data[Fields.createdAt]) ?? DateTime.now(),
+    status: parseStringValue(data['status'], fallback: 'not_started'),
+    sections: (data['sections'] as List)
+        .map(
+          (s) => ModelPlanSection(
+            id: s[Fields.id],
+            title: s['title'],
+            sortOrder: s['sort_order'],
+            questions: (s['questions'] as List)
+                .map(
+                  (q) => ModelPlanQuestion(
+                    id: q[Fields.id],
+                    prompt: q['prompt'],
+                    answer: q['answer'] ?? '',
+                    sortOrder: q['sort_order'],
+                  ),
+                )
+                .toList(),
+          ),
+        )
+        .toList(),
+  );
 
   Future<void> updatePlanStatus({
     required String planId,

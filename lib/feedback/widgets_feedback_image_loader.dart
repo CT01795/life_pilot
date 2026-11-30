@@ -29,9 +29,11 @@ class _ImageLoaderState extends State<WidgetsFeedbackImageLoader> {
   }
 
   void _load() {
-    final request = Future<void>.sync(
-      () => widget.controller.loadScreenshots(widget.feedback),
-    );
+    final request = Future<void>.sync(() async {
+      final feedback = widget.feedback;
+      await widget.controller.loadContent(feedback);
+      feedback.screenshotGalleryOpened = true;
+    });
     // A fast failure can precede the next FutureBuilder frame; keep it observed.
     request.ignore();
     setState(() {
@@ -46,9 +48,17 @@ class _ImageLoaderState extends State<WidgetsFeedbackImageLoader> {
   );
 
   Widget _gallery(BuildContext context) =>
-      (widget.feedback.screenshot?.isEmpty ?? true)
+      (widget.feedback.screenshotPaths?.isEmpty ?? true) &&
+          (widget.feedback.screenshot?.isEmpty ?? true)
       ? Text(AppLocalizations.of(context)!.noFeedbackScreenshots)
-      : WidgetsFeedbackScreenshots(feedback: widget.feedback);
+      : WidgetsFeedbackScreenshots(
+          feedback: widget.feedback,
+          loadAttachment: (index, preview) => widget.controller.readScreenshot(
+            widget.feedback,
+            index,
+            preview: preview,
+          ),
+        );
 
   Widget _body(BuildContext context) {
     if (!widget.controller.canReadScreenshots(widget.feedback)) {
@@ -56,7 +66,10 @@ class _ImageLoaderState extends State<WidgetsFeedbackImageLoader> {
     }
     final loc = AppLocalizations.of(context)!;
     if (_images == null) {
-      if (widget.feedback.screenshotsLoaded) return _gallery(context);
+      if (widget.feedback.screenshotsLoaded ||
+          widget.feedback.screenshotGalleryOpened) {
+        return _gallery(context);
+      }
       return OutlinedButton.icon(
         onPressed: _load,
         icon: const Icon(Icons.image_search_outlined),
