@@ -102,8 +102,9 @@ void main() {
       'local metadata persists only when no choice exists (saved=$existingCloud)',
       () async {
         final email = _user['email']!;
-        if (existingCloud)
+        if (existingCloud) {
           await store.setPreferredLocation(email, DataStorageLocation.cloud);
+        }
         await client.auth.setInitialSession(
           jsonEncode({
             'access_token': 'local-default',

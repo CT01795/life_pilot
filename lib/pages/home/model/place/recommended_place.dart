@@ -18,13 +18,7 @@ class RecommendedPlace {
   final String? type;
   final bool isFree;
 
-  final String? description;
   final String? masterUrl;
-
-  final String? masterGraphUrl;
-  final String? fee;
-  final double? lat;
-  final double? lng;
 
   RecommendedPlace({
     required this.id,
@@ -38,12 +32,7 @@ class RecommendedPlace {
     this.location,
     this.type,
     this.isFree = false,
-    this.description,
     this.masterUrl,
-    this.masterGraphUrl,
-    this.fee,
-    this.lat,
-    this.lng,
   });
 
   factory RecommendedPlace.fromJson(Map<String, dynamic> json) {
@@ -62,12 +51,7 @@ class RecommendedPlace {
       location: parseStringValue(json['location']),
       type: parseStringValue(json['type']),
       isFree: json['is_free'] ?? false,
-      description: parseStringValue(json['description']),
       masterUrl: parseStringValue(json['master_url']),
-      masterGraphUrl: parseStringValue(json['master_graph_url']),
-      fee: json['fee'],
-      lat: json['lat'],
-      lng: json['lng'],
     );
   }
 
@@ -86,12 +70,7 @@ class RecommendedPlace {
       'location': location,
       'type': type,
       'is_free': isFree,
-      'description': description,
       'master_url': masterUrl,
-      'master_graph_url': masterGraphUrl,
-      'fee': fee,
-      'lat': lat,
-      'lng': lng,
     };
   }
 }

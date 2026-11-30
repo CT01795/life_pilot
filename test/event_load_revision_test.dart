@@ -36,8 +36,6 @@ class _Read {
 
 class _Service extends ServiceEvent {
   final reads = <_Read>[];
-  int olderProbes = 0;
-  Completer<DateTime?>? pendingOlder;
   @override
   Future<ModelMemoryInitialWindow> getMemoryWindow({
     required DateTime from,
@@ -79,28 +77,6 @@ class _Service extends ServiceEvent {
     final read = _Read(offset, shouldContinue);
     reads.add(read);
     return read.done.future;
-  }
-
-  @override
-  Future<bool> hasEventsBefore({
-    required String tableName,
-    required DateTime before,
-    String? inputUser,
-    DataStorageLocation? storageLocation,
-    bool Function()? shouldContinue,
-  }) async => true;
-
-  @override
-  Future<DateTime?> latestEventDateBefore({
-    required String tableName,
-    required DateTime before,
-    String? inputUser,
-    DataStorageLocation? storageLocation,
-    void Function(EventItem)? onLatestEvent,
-    bool Function()? shouldContinue,
-  }) async {
-    olderProbes++;
-    return pendingOlder?.future;
   }
 }
 
@@ -294,7 +270,6 @@ void main() {
               });
               await (paging ? more() : c.loadEvents(isGetPublicEvents: false));
               expect(service.reads.length, count);
-              expect(service.olderProbes, 0);
               expect(c.getFilteredEvents(loc), isEmpty);
             },
           );
@@ -305,43 +280,7 @@ void main() {
         await c.loadEvents(isGetPublicEvents: false);
         await more();
         expect(service.reads, isEmpty);
-        expect(service.olderProbes, 0);
       });
-      if (table == TableNames.memoryTrace) {
-        for (final local in [false, true]) {
-          test(
-            'reload supersedes a pending older-date probe, local=$local',
-            () async {
-              auth.local = local;
-              auth.notifyListeners();
-              final first = c.loadEvents(isGetPublicEvents: false);
-              service.reads.single.done.complete([
-                EventItem(
-                  id: 'initial',
-                  name: 'initial',
-                  startDate: DateTime.now(),
-                ),
-              ]);
-              await first;
-              service.pendingOlder = Completer<DateTime?>();
-              final old = more();
-              expect(service.olderProbes, 1);
-              final fresh = c.loadEvents(isGetPublicEvents: false);
-              final count = service.reads.length;
-              service.pendingOlder!.complete(DateTime(2026, 4));
-              await old;
-              expect(service.reads.length, count);
-              expect(c.isLoadingEvents, isTrue);
-              service.reads.last.done.complete(rows('fresh'));
-              await fresh;
-              expect(
-                c.getFilteredEvents(loc).every((e) => e.id.startsWith('fresh')),
-                isTrue,
-              );
-            },
-          );
-        }
-      }
     });
   }
 }

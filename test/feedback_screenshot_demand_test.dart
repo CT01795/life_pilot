@@ -155,7 +155,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(service.images, 0);
     expect(find.text(loc.retry), findsOneWidget);
-    expect(controller.feedbackList.single.screenshotsLoaded, isFalse);
+    expect(controller.feedbackList.single.screenshotPaths, isNull);
     service.fail = false;
     await tester.tap(find.text(loc.retry));
     await tester.pumpAndSettle();
@@ -193,8 +193,7 @@ void main() {
       await tester.pump();
       service.gate!.complete(Uint8List.fromList([1]));
       await tester.pumpAndSettle();
-      expect(row.screenshotsLoaded, isFalse);
-      expect(row.screenshot, isNull);
+      expect(controller.canReadScreenshots(row), isFalse);
       expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(find.text(loc.viewFeedbackScreenshots), findsNothing);
       expect(service.images, 1);

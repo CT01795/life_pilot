@@ -6,6 +6,48 @@ void main() {
   const owner = 'owner@example.com';
 
   test(
+    'ledger totals batch mixes cached, missing, and zero-value keys',
+    () async {
+      final database = await databaseFactoryMemory.openDatabase(
+        'ledger-totals',
+      );
+      addTearDown(database.close);
+      final store = LocalDataStore.withDatabase(database);
+      Future<void> put(String id, String currency, num value) => store.put(
+        owner: owner,
+        resource: 'accounting_detail',
+        id: id,
+        data: {
+          'id': id,
+          'account_id': 'a',
+          'currency': currency,
+          'value': value,
+        },
+      );
+      Future<Map<(String, String?), num>> totals(
+        List<({String accountId, String? currency})> accounts,
+      ) => store.ledgerTotals(
+        owner: owner,
+        resource: 'accounting_detail',
+        accounts: accounts,
+      );
+      const twd = (accountId: 'a', currency: 'TWD');
+      const usd = (accountId: 'a', currency: 'USD');
+      const empty = (accountId: 'empty', currency: 'TWD');
+      await put('twd', 'TWD', 125);
+      await put('usd', 'USD', 9);
+      expect(await totals([twd]), {('a', 'TWD'): 125});
+      expect(await totals([empty, usd, twd, usd]), {
+        ('empty', 'TWD'): 0,
+        ('a', 'USD'): 9,
+        ('a', 'TWD'): 125,
+      });
+      await put('usd', 'USD', 14);
+      expect(await totals([usd, twd]), {('a', 'USD'): 14, ('a', 'TWD'): 125});
+    },
+  );
+
+  test(
     'ledger scope index survives restart and follows type changes',
     () async {
       final database = await databaseFactoryMemory.openDatabase('ledger-scope');
@@ -105,7 +147,7 @@ void main() {
     final database = await databaseFactoryMemory.openDatabase('event-history');
     addTearDown(database.close);
     final store = LocalDataStore.withDatabase(database);
-    final boundary = DateTime.utc(2026, 11, 16);
+    final boundary = DateTime(2026, 11, 16);
 
     Future<void> put(String id, Object? date) => store.put(
       owner: owner,
@@ -114,38 +156,38 @@ void main() {
       data: {'id': id, 'start_date': date, 'name': id},
     );
 
-    await put('old', '2026-11-01T00:00:00Z');
-    await put('latest', '2026-11-15T23:00:00Z');
+    final old = DateTime(2026, 8, 1);
+    final latest = boundary.subtract(const Duration(microseconds: 1));
+    await put('old', old.toIso8601String());
+    await put('latest', latest.toIso8601String());
+    await put(
+      'next-day',
+      boundary.add(const Duration(microseconds: 1)).toIso8601String(),
+    );
     await put('equal', boundary.toIso8601String());
     await put('invalid', 'not-a-date');
+    windows(LocalDataStore target, {bool older = true}) => target.memoryWindow(
+      owner: owner,
+      start: boundary,
+      end: boundary,
+      older: older,
+    );
+    final first = await windows(store);
+    expect(first.rows.map((row) => row['id']), ['latest']);
+    expect(first.nextDate, old);
+    final current = await windows(store, older: false);
     expect(
-      (await store.eventRowBefore(
-        owner: owner,
-        resource: 'memory_trace',
-        before: boundary,
-      ))?['id'],
-      'latest',
+      current.rows.map((row) => row['id']),
+      unorderedEquals(['equal', 'next-day', 'invalid']),
     );
 
     final restarted = LocalDataStore.withDatabase(database);
-    await put('latest', '2026-11-20T00:00:00Z');
-    expect(
-      (await restarted.eventRowBefore(
-        owner: owner,
-        resource: 'memory_trace',
-        before: boundary,
-      ))?['id'],
-      'old',
-    );
+    await put('latest', DateTime(2026, 11, 20).toIso8601String());
+    expect((await windows(restarted)).rows.single['id'], 'old');
     await restarted.delete(owner: owner, resource: 'memory_trace', id: 'old');
-    expect(
-      await restarted.eventRowBefore(
-        owner: owner,
-        resource: 'memory_trace',
-        before: boundary,
-      ),
-      isNull,
-    );
+    final remaining = await windows(restarted);
+    expect(remaining.rows, isEmpty);
+    expect(remaining.nextDate, isNull);
   });
 
   test(

@@ -586,38 +586,48 @@ class ServiceGame {
       status,
       offset,
       limit,
-    );
+    ).page;
   }
 
-  MySocialQuestionPage _localSocialQuestionPage(
+  MySocialQuestionManagementPage _localSocialQuestionPage(
     List<Map<String, dynamic>> localRows,
     String keyword,
     String? category,
     String status,
     int offset,
-    int limit,
-  ) {
+    int limit, {
+    bool includeCategories = false,
+  }) {
     final normalizedKeyword = normalizeStringValue(keyword);
-    final localQuestions = localRows
-        .where((row) {
-          final matchesKeyword =
-              normalizedKeyword.isEmpty ||
-              normalizeStringValue(row['title']).contains(normalizedKeyword) ||
-              normalizeStringValue(row['scene']).contains(normalizedKeyword);
-          final matchesCategory =
-              category == null || row['category'] == category;
-          final matchesStatus = GameQuestionRowRules.matchesStatus(
-            row['is_active'],
-            status,
-          );
-          return matchesKeyword && matchesCategory && matchesStatus;
-        })
-        .map((row) => MySocialQuestion.fromJson(row));
-    final localList = localQuestions.toList();
-    return MySocialQuestionPage(
-      questions: localList.skip(offset).take(limit).toList(),
-      totalCount: localList.length,
-      hasMore: offset + limit < localList.length,
+    final questions = <MySocialQuestion>[];
+    final categories = <String>{};
+    var total = 0;
+    for (final row in localRows) {
+      if (includeCategories) {
+        final value = parseStringValue(row['category']);
+        if (value.isNotEmpty) categories.add(value);
+      }
+      if (category != null && row['category'] != category) continue;
+      if (!GameQuestionRowRules.matchesStatus(row['is_active'], status)) {
+        continue;
+      }
+      if (normalizedKeyword.isNotEmpty &&
+          !normalizeStringValue(row['title']).contains(normalizedKeyword) &&
+          !normalizeStringValue(row['scene']).contains(normalizedKeyword)) {
+        continue;
+      }
+      if (total >= offset && questions.length < limit) {
+        questions.add(MySocialQuestion.fromJson(row));
+      }
+      total++;
+    }
+    return (
+      page: MySocialQuestionPage(
+        questions: questions,
+        totalCount: total,
+        hasMore: offset + limit < total,
+      ),
+      categories: categories.toList()..sort(),
     );
   }
 
@@ -639,16 +649,14 @@ class ServiceGame {
           ..sort();
     if (await _storesLocally) {
       final rows = await _localQuestions(TableNames.gameSocialScenarios);
-      return (
-        page: _localSocialQuestionPage(
-          rows,
-          keyword,
-          category,
-          status,
-          0,
-          limit,
-        ),
-        categories: categories(rows.map((row) => row['category'])),
+      return _localSocialQuestionPage(
+        rows,
+        keyword,
+        category,
+        status,
+        0,
+        limit,
+        includeCategories: true,
       );
     }
     final response = await supabase.rpc(
@@ -975,12 +983,14 @@ class ServiceGame {
       if (!_groupMatchesGame(gameName, rowGroup)) continue;
       if (includeGroups && rowGroup.isNotEmpty) groups.add(rowGroup);
       if (group != null && row['group'] != group) continue;
-      if (!GameQuestionRowRules.matchesStatus(row['is_active'], status))
+      if (!GameQuestionRowRules.matchesStatus(row['is_active'], status)) {
         continue;
+      }
       if (search.isNotEmpty &&
           !normalizeStringValue(row['question']).contains(search) &&
-          !normalizeStringValue(row['answer']).contains(search))
+          !normalizeStringValue(row['answer']).contains(search)) {
         continue;
+      }
       if (count >= offset && questions.length < limit) {
         questions.add(MyGameQuestion.fromJson(row, groupField: 'group'));
       }

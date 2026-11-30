@@ -45,6 +45,46 @@ class SharedCalendarEvent {
       );
 }
 
+typedef SharedCalendarEventCursor = ({
+  String eventDate,
+  String name,
+  String id,
+});
+
+class SharedCalendarEventPage {
+  const SharedCalendarEventPage({required this.events, this.next});
+
+  final List<SharedCalendarEvent> events;
+  final SharedCalendarEventCursor? next;
+
+  factory SharedCalendarEventPage.fromJson(Map<String, dynamic> json) {
+    final rows = json['events'];
+    final raw = json['next_cursor'];
+    if (rows is! List ||
+        (raw != null &&
+            (raw is! Map ||
+                raw['date'] is! String ||
+                raw['name'] is! String ||
+                raw['id'] is! String))) {
+      throw const FormatException('Invalid calendar share page');
+    }
+    return SharedCalendarEventPage(
+      events: List.unmodifiable(
+        rows.map(
+          (row) => SharedCalendarEvent.fromJson(Map<String, dynamic>.from(row)),
+        ),
+      ),
+      next: raw is Map
+          ? (
+              eventDate: raw['date'] as String,
+              name: raw['name'] as String,
+              id: raw['id'] as String,
+            )
+          : null,
+    );
+  }
+}
+
 class CalendarShareInvitation {
   const CalendarShareInvitation({
     required this.id,

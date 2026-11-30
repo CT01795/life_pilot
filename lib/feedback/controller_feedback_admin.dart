@@ -37,12 +37,13 @@ class ControllerFeedbackAdmin extends SafeChangeNotifier {
     int index, {
     required bool preview,
   }) {
-    if (!canReadScreenshots(feedback))
+    if (!canReadScreenshots(feedback)) {
       return Future.error(StateError('Feedback request changed'));
+    }
     final paths = feedback.screenshotPaths;
-    if (paths == null || paths.isEmpty)
-      return feedback.decodeScreenshotAsync(index);
-    if (index < 0 || index >= paths.length) return Future.value();
+    if (paths == null || index < 0 || index >= paths.length) {
+      return Future.value();
+    }
     final path = preview
         ? ModelFeedbackThumbnail.pathFor(paths[index])
         : paths[index];
@@ -60,17 +61,20 @@ class ControllerFeedbackAdmin extends SafeChangeNotifier {
           final bytes = await _service
               .downloadScreenshot(path)
               .timeout(requestTimeout);
-          if (!_active(revision) || !canReadScreenshots(feedback))
+          if (!_active(revision) || !canReadScreenshots(feedback)) {
             throw StateError('Feedback request changed');
+          }
           return bytes;
         }).catchError((Object error, StackTrace stack) {
-          if (identical(_attachmentReads[key], request))
+          if (identical(_attachmentReads[key], request)) {
             _attachmentReads.remove(key);
+          }
           Error.throwWithStackTrace(error, stack);
         });
     _attachmentReads[key] = request;
-    if (_attachmentReads.length > 12)
+    if (_attachmentReads.length > 12) {
       _attachmentReads.remove(_attachmentReads.keys.first);
+    }
     return request;
   }
 
@@ -78,8 +82,7 @@ class ControllerFeedbackAdmin extends SafeChangeNotifier {
     if (!canReadScreenshots(feedback)) {
       return Future.error(StateError('Feedback request changed'));
     }
-    if (feedback.contentLoaded &&
-        (feedback.screenshotPaths != null || feedback.screenshotsLoaded)) {
+    if (feedback.contentLoaded && feedback.screenshotPaths != null) {
       return Future.value();
     }
     final active = _contentLoads[feedback.id];
@@ -299,7 +302,7 @@ class ControllerFeedbackAdmin extends SafeChangeNotifier {
       final update = feedback.withStatus(status, adminAccount, DateTime.now());
       await _service.updateFeedback(feedback: update);
       if (!_active(revision)) return null;
-      // Preserve screenshot decode caches on the displayed model.
+      // Preserve loaded screenshot paths on the displayed model.
       feedback.status = update.status;
       feedback.isOk = update.isOk;
       feedback.dealBy = update.dealBy;

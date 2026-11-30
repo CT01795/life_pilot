@@ -28,6 +28,14 @@ class CalendarSharingDialog extends StatefulWidget {
   State<CalendarSharingDialog> createState() => _CalendarSharingDialogState();
 }
 
+class _SentEventPageState {
+  _SentEventPageState(this.initial);
+  final Future<SharedCalendarEventPage> initial;
+  SharedCalendarEventPage? appended;
+  bool loading = false;
+  bool failed = false;
+}
+
 class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
   final _emailsController = TextEditingController();
   final _sentSearchController = TextEditingController();
@@ -44,7 +52,7 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
   bool _eventSelectionError = false;
   final Set<String> _selectedEventIds = {};
   final Set<String> _expandedSentInvitationIds = {};
-  final _sentEventReads = <String, Future<List<SharedCalendarEvent>>>{};
+  final _sentEventReads = <String, _SentEventPageState>{};
 
   @override
   void initState() {
@@ -616,11 +624,13 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
       child: Text(loc.calendarNoSharedEvents),
     );
     if (item.eventCount == 0) return empty;
-    return FutureBuilder<List<SharedCalendarEvent>>(
-      future: _sentEventReads.putIfAbsent(
-        item.id,
-        () => widget.service.loadSentInvitationEvents(item.id),
-      ),
+    final read = _sentEventReads.putIfAbsent(
+      item.id,
+      () =>
+          _SentEventPageState(widget.service.loadSentInvitationEvents(item.id)),
+    );
+    return FutureBuilder<SharedCalendarEventPage>(
+      future: read.initial,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
           return const LinearProgressIndicator();
@@ -632,8 +642,9 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
             label: Text(loc.retry),
           );
         }
-        final events = snapshot.data ?? const [];
-        if (events.isEmpty) return empty;
+        final page = read.appended ?? snapshot.data;
+        if (page == null || page.events.isEmpty) return empty;
+        final events = page.events;
         final dates = MaterialLocalizations.of(context);
         return Column(
           children: [
@@ -664,10 +675,64 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
                   icon: const Icon(Icons.remove_circle_outline),
                 ),
               ),
+            if (read.loading)
+              const LinearProgressIndicator()
+            else if (page.next != null)
+              TextButton(
+                onPressed: _submitting || _silentlyRefreshing
+                    ? null
+                    : () => _loadMoreSentEvents(item.id, read, page),
+                child: Text(read.failed ? loc.retry : loc.clickHereToSeeMore),
+              ),
           ],
         );
       },
     );
+  }
+
+  Future<void> _loadMoreSentEvents(
+    String invitationId,
+    _SentEventPageState read,
+    SharedCalendarEventPage page,
+  ) async {
+    final cursor = page.next;
+    if (cursor == null || read.loading) return;
+    final auth = context.read<ControllerAuth>();
+    final account = auth.currentAccount;
+    final revision = auth.personalDataRevision;
+    bool current() =>
+        mounted &&
+        identical(_sentEventReads[invitationId], read) &&
+        auth.currentAccount == account &&
+        auth.personalDataRevision == revision;
+    setState(() {
+      read.loading = true;
+      read.failed = false;
+    });
+    try {
+      final next = await widget.service.loadSentInvitationEvents(
+        invitationId,
+        after: cursor,
+      );
+      if (!current()) return;
+      if (next.next == cursor) {
+        throw const FormatException('Calendar share cursor did not advance');
+      }
+      final eventsById = {
+        for (final event in page.events) event.eventId: event,
+        for (final event in next.events) event.eventId: event,
+      };
+      setState(
+        () => read.appended = SharedCalendarEventPage(
+          events: List.unmodifiable(eventsById.values),
+          next: next.next,
+        ),
+      );
+    } catch (_) {
+      if (current()) setState(() => read.failed = true);
+    } finally {
+      if (current()) setState(() => read.loading = false);
+    }
   }
 
   Widget _receivedInvitationTile(

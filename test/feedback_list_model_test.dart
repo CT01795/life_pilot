@@ -1,5 +1,4 @@
 import 'dart:math';
-import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/feedback/model_feedback.dart';
 import 'package:life_pilot/feedback/model_feedback_list.dart';
@@ -111,31 +110,19 @@ void main() {
     expect(() => rows.clear(), throwsUnsupportedError);
   });
 
-  test(
-    'ordering preserves screenshot identity and lazy cache without decoding',
-    () async {
-      var calls = 0;
-      final row = ModelFeedback(
-        id: 1,
-        subject: '',
-        content: '',
-        createdAt: DateTime(2026),
-        screenshot: ['image', 'untouched'],
-        screenshotDecoder: (_) async {
-          calls++;
-          return Uint8List.fromList([1, 2, 3]);
-        },
-      );
-      final cached = row.decodeScreenshotAsync(0);
-      await cached;
-      expect(calls, 1);
-      final result = ModelFeedbackList.ordered([row]);
-      expect(result.single, same(row));
-      expect(result.single.screenshot, same(row.screenshot));
-      expect(result.single.decodeScreenshotAsync(0), same(cached));
-      expect(calls, 1);
-    },
-  );
+  test('ordering preserves loaded Storage attachment paths', () {
+    final paths = ['owner/image.png'];
+    final row = ModelFeedback(
+      id: 1,
+      subject: '',
+      content: '',
+      createdAt: DateTime(2026),
+      screenshotPaths: paths,
+    );
+    final result = ModelFeedbackList.ordered([row]);
+    expect(result.single, same(row));
+    expect(result.single.screenshotPaths, same(paths));
+  });
 
   test('mutable status is evaluated afresh rather than cached', () {
     final a = _row(1, 'in_progress', 1), b = _row(2, 'pending', 20);

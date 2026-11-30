@@ -18,7 +18,6 @@ class RecommendedEvent {
   final String? type;
   final bool isFree;
 
-  final String? description;
   final String? masterUrl;
 
   RecommendedEvent({
@@ -33,7 +32,6 @@ class RecommendedEvent {
     this.location,
     this.type,
     this.isFree = false,
-    this.description,
     this.masterUrl,
   });
 
@@ -53,7 +51,6 @@ class RecommendedEvent {
       location: parseStringValue(json['location']),
       type: parseStringValue(json['type']),
       isFree: json['is_free'] ?? false,
-      description: parseStringValue(json['description']),
       masterUrl: parseStringValue(json['master_url']),
     );
   }
@@ -73,7 +70,6 @@ class RecommendedEvent {
       'location': location,
       'type': type,
       'is_free': isFree,
-      'description': description,
       'master_url': masterUrl,
     };
   }

@@ -92,19 +92,23 @@ class ControllerGameMarioTranslation extends SafeChangeNotifier {
   bool isAnswering = false;
   Future<bool> answer(String answer) async {
     try {
-      if (currentQuestion == null || isAnswering) return false;
+      final question = currentQuestion;
+      if (question == null || isAnswering) return false;
       isAnswering = true;
-      final q = currentQuestion!.question.toLowerCase();
-      if (!synonyms.containsKey(q)) {
-        synonyms[q] = await _loadSynonymsSafely(q);
+      final normalized = answer.toLowerCase();
+      var isRightAnswer = normalized == question.correctAnswer.toLowerCase();
+      if (!isRightAnswer) {
+        final key = question.question.toLowerCase();
+        final alternatives = synonyms[key] ?? await _loadSynonymsSafely(key);
+        if (notifierDisposed || !identical(currentQuestion, question)) {
+          return false;
+        }
+        synonyms[key] = alternatives;
+        isRightAnswer = alternatives.contains(normalized);
       }
 
       lastAnswer = answer;
       answeredCount++;
-      final normalized = answer.toLowerCase();
-      final isRightAnswer =
-          normalized == currentQuestion!.correctAnswer.toLowerCase() ||
-          synonyms[q]?.contains(normalized) == true;
       if (isRightAnswer) {
         score += 4;
       } else {
@@ -119,7 +123,7 @@ class ControllerGameMarioTranslation extends SafeChangeNotifier {
       }
       unawaited(
         _submitAnswerSafely(
-          questionId: currentQuestion!.questionId,
+          questionId: question.questionId,
           answer: answer,
           isRightAnswer: isRightAnswer,
         ),

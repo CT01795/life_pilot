@@ -382,6 +382,6 @@ void main() {
     auth.switchAccount();
     service.images!.complete(Uint8List.fromList([3]));
     await checked;
-    expect(item.screenshot, isNull);
+    expect(controller.canReadScreenshots(item), isFalse);
   });
 }

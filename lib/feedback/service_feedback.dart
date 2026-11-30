@@ -127,8 +127,9 @@ class ServiceFeedback {
             ? '.png'
             : ModelFeedbackThumbnail.originalSuffix;
         final path = '$userId/${const Uuid().v4()}$suffix';
-        if (client.auth.currentUser?.id != userId)
+        if (client.auth.currentUser?.id != userId) {
           throw StateError('Feedback account changed');
+        }
         await client.storage
             .from('feedback-screenshots')
             .uploadBinary(
