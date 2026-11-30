@@ -12,14 +12,13 @@ class _Feedback extends ModelFeedback {
         subject: 'Subject',
         content: 'Content',
         createdAt: DateTime(2026),
-        screenshot: List.filled(count, 'unused'),
+        screenshotPaths: List.generate(count, (index) => 'owner/$index.png'),
       );
   final reads = <int>[];
   final pending = <int, Completer<Uint8List?>>{};
   final futures = <int, Future<Uint8List?>>{};
   bool delay = false;
-  @override
-  Future<Uint8List?> decodeScreenshotAsync(int index) =>
+  Future<Uint8List?> read(int index, bool preview) =>
       futures.putIfAbsent(index, () {
         reads.add(index);
         return delay
@@ -36,7 +35,12 @@ void main() {
   ) async {
     final feedback = _Feedback(0);
     await tester.pumpWidget(
-      _app(WidgetsFeedbackScreenshots(feedback: feedback)),
+      _app(
+        WidgetsFeedbackScreenshots(
+          feedback: feedback,
+          loadAttachment: feedback.read,
+        ),
+      ),
     );
     expect(feedback.reads, isEmpty);
     expect(find.byType(ListView), findsNothing);
@@ -53,7 +57,10 @@ void main() {
             alignment: Alignment.topLeft,
             child: SizedBox(
               width: 280,
-              child: WidgetsFeedbackScreenshots(feedback: feedback),
+              child: WidgetsFeedbackScreenshots(
+                feedback: feedback,
+                loadAttachment: feedback.read,
+              ),
             ),
           ),
         ),
@@ -70,23 +77,25 @@ void main() {
     },
   );
 
-  testWidgets('pending and failed decoding have stable thumbnail dimensions', (
+  testWidgets('pending and missing previews have stable thumbnail dimensions', (
     tester,
   ) async {
     final feedback = _Feedback(1)..delay = true;
     await tester.pumpWidget(
-      _app(WidgetsFeedbackScreenshots(feedback: feedback)),
+      _app(
+        WidgetsFeedbackScreenshots(
+          feedback: feedback,
+          loadAttachment: feedback.read,
+        ),
+      ),
     );
     await tester.pump();
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     feedback.pending[0]!.complete(null);
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.broken_image_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.image_outlined), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
-    expect(
-      tester.getSize(find.byIcon(Icons.broken_image_outlined)).height,
-      120,
-    );
+    expect(tester.getSize(find.byIcon(Icons.image_outlined)).height, 120);
     expect(tester.takeException(), isNull);
   });
 
@@ -110,7 +119,10 @@ void main() {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const Text('Content'),
-                      WidgetsFeedbackScreenshots(feedback: feedback),
+                      WidgetsFeedbackScreenshots(
+                        feedback: feedback,
+                        loadAttachment: feedback.read,
+                      ),
                     ],
                   ),
                 ),
@@ -130,39 +142,7 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsOneWidget);
-    expect(find.byIcon(Icons.broken_image_outlined), findsWidgets);
+    expect(find.byIcon(Icons.image_outlined), findsWidgets);
     expect(tester.takeException(), isNull);
   });
-
-  test(
-    'model shares a per-image decode future and its completed result',
-    () async {
-      final feedback = ModelFeedback(
-        id: 1,
-        subject: '',
-        content: '',
-        createdAt: DateTime(2026),
-        screenshot: ['AQID'],
-      );
-      final first = feedback.decodeScreenshotAsync(0);
-      expect(feedback.decodeScreenshotAsync(0), same(first));
-      expect(await first, [1, 2, 3]);
-      expect(feedback.decodeScreenshotAsync(0), same(first));
-      expect(await feedback.decodeScreenshotAsync(-1), isNull);
-    },
-  );
-
-  test(
-    'malformed base64 returns a missing image rather than an uncaught error',
-    () async {
-      final feedback = ModelFeedback(
-        id: 1,
-        subject: '',
-        content: '',
-        createdAt: DateTime(2026),
-        screenshot: ['%%%'],
-      );
-      expect(await feedback.decodeScreenshotAsync(0), isNull);
-    },
-  );
 }

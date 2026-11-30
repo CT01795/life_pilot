@@ -30,6 +30,7 @@ class CalendarService {
     return _addRecommendation(
       account,
       'event',
+      event.id,
       startDate,
       allowDuplicate,
       {
@@ -43,7 +44,6 @@ class CalendarService {
         'location': event.location,
         'name': event.name,
         'type': event.type,
-        'description': event.description,
       },
       () => LocalDataStore.instance.contains(
         owner: account,
@@ -65,6 +65,7 @@ class CalendarService {
     return _addRecommendation(
       account,
       'place',
+      place.id,
       date,
       allowDuplicate,
       {
@@ -78,7 +79,6 @@ class CalendarService {
         'location': place.location,
         'name': place.name,
         'type': place.type,
-        'description': place.description,
       },
       () async =>
           await LocalDataStore.instance.readOnlyFirstMatchingRow(
@@ -107,20 +107,43 @@ class CalendarService {
   Future<CalendarEvent?> _addRecommendation(
     String account,
     String kind,
+    String sourceId,
     DateTime day,
     bool allowDuplicate,
     Map<String, Object?> data,
     Future<bool> Function() duplicateLocally,
   ) async {
+    final owner = supabase.auth.currentUser;
+    void requireSameAccount() {
+      if (owner == null ||
+          !normalizedTextEquals(owner.email, account) ||
+          supabase.auth.currentUser?.id != owner.id) {
+        throw StateError('Calendar account changed');
+      }
+    }
+
+    requireSameAccount();
     data.addAll({
       Fields.account: account,
       'end_date': null,
       'is_completed': false,
     });
-    if (await _storesLocally(account)) {
+    final storesLocally = await _storesLocally(account);
+    requireSameAccount();
+    if (storesLocally) {
       final duplicate = await duplicateLocally();
+      requireSameAccount();
       if (duplicate && !allowDuplicate) return null;
       if (duplicate) data[Fields.id] = const Uuid().v4();
+      final description = await supabase.rpc(
+        'get_home_recommendation_description',
+        params: {'p_kind': kind, 'p_source_id': sourceId},
+      );
+      requireSameAccount();
+      if (description != null && description is! String) {
+        throw const FormatException('Invalid recommendation description');
+      }
+      data['description'] = description;
       await LocalDataStore.instance.put(
         owner: account,
         resource: TableNames.calendarEvents,
@@ -130,29 +153,29 @@ class CalendarService {
       return CalendarEvent.fromJson(data);
     }
 
-    final current = supabase.auth.currentUser?.email;
-    if (current == null || !normalizedTextEquals(current, account)) {
-      throw StateError('Calendar account changed');
-    }
     final nextDay = DateTime(day.year, day.month, day.day + 1);
     final result = await supabase.rpc(
-      'add_my_recommendation_to_calendar',
+      'add_my_home_recommendation_to_calendar',
       params: {
         'p_kind': kind,
+        'p_source_id': sourceId,
         'p_event': data,
         'p_day_start': day.toUtc().toIso8601String(),
         'p_day_end': nextDay.toUtc().toIso8601String(),
         'p_allow_duplicate': allowDuplicate,
       },
     );
-    if (!normalizedTextEquals(supabase.auth.currentUser?.email, account)) {
-      throw StateError('Calendar account changed');
-    }
+    requireSameAccount();
     if (result is Map && result['duplicate'] == true) return null;
     final id = result is Map ? result['id'] : null;
-    if (id is! String || id.isEmpty)
+    if (id is! String || id.isEmpty) {
       throw const FormatException('Invalid calendar copy response');
-    return CalendarEvent.fromJson({...data, Fields.id: id});
+    }
+    return CalendarEvent.fromJson({
+      ...data,
+      Fields.id: id,
+      'description': (result as Map)['description'],
+    });
   }
 
   /// 加入回憶

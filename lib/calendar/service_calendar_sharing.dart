@@ -66,21 +66,28 @@ class ServiceCalendarSharing {
     );
   }
 
-  Future<List<SharedCalendarEvent>> loadSentInvitationEvents(String id) async {
+  Future<SharedCalendarEventPage> loadSentInvitationEvents(
+    String id, {
+    SharedCalendarEventCursor? after,
+  }) async {
     final email = await _requireCloudMode();
-    final rows =
-        await supabase.rpc(
-              'get_my_sent_calendar_share_events',
-              params: {'p_invitation_id': id},
-            )
-            as List;
+    final response = await supabase.rpc(
+      'get_my_sent_calendar_share_event_page',
+      params: {
+        'p_invitation_id': id,
+        'p_after': after == null
+            ? null
+            : {'date': after.eventDate, 'name': after.name, 'id': after.id},
+      },
+    );
     if (normalizeText(supabase.auth.currentUser?.email) != email) {
       throw StateError('Calendar sharing account changed.');
     }
-    return List.unmodifiable(
-      rows.map(
-        (row) => SharedCalendarEvent.fromJson(Map<String, dynamic>.from(row)),
-      ),
+    if (response is! Map) {
+      throw const FormatException('Invalid calendar share page');
+    }
+    return SharedCalendarEventPage.fromJson(
+      Map<String, dynamic>.from(response),
     );
   }
 

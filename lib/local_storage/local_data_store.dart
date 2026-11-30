@@ -1073,51 +1073,6 @@ class LocalDataStore {
     return Map<String, dynamic>.unmodifiable(data);
   }
 
-  /// Finds the newest local event before [before] from a persistent date
-  /// index. Existing installs build the index once; writes keep it current.
-  Future<Map<String, dynamic>?> eventRowBefore({
-    required String owner,
-    required String resource,
-    required DateTime before,
-  }) async {
-    final id = await eventIdBefore(
-      owner: owner,
-      resource: resource,
-      before: before,
-    );
-    return id == null
-        ? null
-        : readOnlyRow(owner: owner, resource: resource, id: id);
-  }
-
-  /// A pagination probe only needs the date index, never the event payload.
-  Future<String?> eventIdBefore({
-    required String owner,
-    required String resource,
-    required DateTime before,
-  }) async {
-    if (!_isIndexedEventResource(resource)) {
-      throw ArgumentError.value(resource, 'resource');
-    }
-    final database = await _db;
-    final entries = (await _eventDateIndex(
-      database,
-      owner,
-      resource,
-    ))['entries'];
-    if (entries is! List) {
-      throw StateError('Local event date index was not created');
-    }
-    final boundary = before.toUtc();
-    for (final value in entries.reversed) {
-      final entry = value as Map;
-      final date = tryParseDateTimeValue(entry['date']);
-      if (date == null || !date.isBefore(boundary)) continue;
-      return parseStringValue(entry['id']);
-    }
-    return null;
-  }
-
   /// Reads only events whose local calendar date is inside the inclusive
   /// window. Missing and malformed dates remain visible as in the legacy
   /// local query, without forcing every dated row to be loaded.
@@ -1172,26 +1127,45 @@ class LocalDataStore {
     DateTime day(DateTime date) => DateTime(date.year, date.month, date.day);
     var from = day(start);
     var through = day(end);
-    final entries = <({String id, DateTime date})>[
-      for (final value in index['entries']! as List)
-        if (tryParseDateTimeValue((value as Map)['date'], toLocal: true)
-            case final DateTime date)
-          (id: parseStringValue(value['id']), date: day(date)),
-    ];
+    final entries = index['entries']! as List;
+    // The index is sorted by UTC ISO strings. Date boundaries are whole
+    // seconds, so omit Z to include all fractional forms of that instant.
+    int firstOnOrAfter(DateTime boundary) {
+      final encoded = boundary.toUtc().toIso8601String();
+      final prefix = encoded.substring(0, encoded.length - 1);
+      var low = 0;
+      var high = entries.length;
+      while (low < high) {
+        final mid = low + ((high - low) >> 1);
+        final value = (entries[mid] as Map)['date'] as String;
+        if (value.compareTo(prefix) < 0) {
+          low = mid + 1;
+        } else {
+          high = mid;
+        }
+      }
+      return low;
+    }
+
+    DateTime? dateBefore(int position) => position == 0
+        ? null
+        : day(
+            DateTime.parse(
+              (entries[position - 1] as Map)['date'] as String,
+            ).toLocal(),
+          );
+    int endExclusive(DateTime date) =>
+        firstOnOrAfter(DateTime(date.year, date.month, date.day + 1));
     final undated = older
         ? const <String>[]
         : [
             for (final id in index['undated_ids']! as List)
               parseStringValue(id),
           ];
-    DateTime? latestBefore(DateTime boundary) => entries.reversed
-        .where((entry) => entry.date.isBefore(boundary))
-        .firstOrNull
-        ?.date;
-    bool inRange(DateTime date) =>
-        !date.isBefore(from) && !date.isAfter(through);
+    var startIndex = firstOnOrAfter(from);
+    var endIndex = endExclusive(through);
     if (older) {
-      final anchor = latestBefore(from);
+      final anchor = dateBefore(startIndex);
       if (anchor == null) {
         return (
           rows: const <Map<String, dynamic>>[],
@@ -1202,15 +1176,24 @@ class LocalDataStore {
       }
       through = anchor;
       from = DateTime(anchor.year, anchor.month, anchor.day - 29);
-    } else if (undated.isEmpty &&
-        !entries.any((entry) => inRange(entry.date))) {
-      final anchor = latestBefore(from);
-      if (anchor != null) from = through = anchor;
+      startIndex = firstOnOrAfter(from);
+      endIndex = endExclusive(through);
+    } else if (undated.isEmpty && startIndex == endIndex) {
+      final anchor = dateBefore(startIndex);
+      if (anchor != null) {
+        from = through = anchor;
+        startIndex = firstOnOrAfter(from);
+        endIndex = endExclusive(through);
+      }
     }
     final rows = <Map<String, dynamic>>[];
     final keys = [
-      for (final entry in entries)
-        if (inRange(entry.date)) _recordKey(owner, resource, entry.id),
+      for (var i = startIndex; i < endIndex; i++)
+        _recordKey(
+          owner,
+          resource,
+          parseStringValue((entries[i] as Map)['id']),
+        ),
       for (final id in undated) _recordKey(owner, resource, id),
     ];
     if (keys.isNotEmpty) {
@@ -1224,7 +1207,7 @@ class LocalDataStore {
       rows: List<Map<String, dynamic>>.unmodifiable(rows),
       start: from,
       end: through,
-      nextDate: latestBefore(from),
+      nextDate: dateBefore(startIndex),
     );
   }
 
@@ -1243,13 +1226,18 @@ class LocalDataStore {
     final database = await _db;
     final values = <(String, String?), num>{};
     final missing = <(String, String?)>[];
-    for (final account in requested) {
-      final key = _ledgerTotalKey(owner, resource, {
-        'account_id': account.accountId,
-        if (resource == 'accounting_detail') 'currency': account.currency ?? '',
-      });
-      final row = await _settings.record(key!).get(database);
-      final value = tryParseNumValue(row?['value']);
+    final keys = [
+      for (final account in requested)
+        _ledgerTotalKey(owner, resource, {
+          'account_id': account.accountId,
+          if (resource == 'accounting_detail')
+            'currency': account.currency ?? '',
+        })!,
+    ];
+    final rows = await _settings.records(keys).get(database);
+    for (var i = 0; i < requested.length; i++) {
+      final account = requested[i];
+      final value = tryParseNumValue(rows[i]?['value']);
       final outputKey = (account.accountId, account.currency);
       if (value == null) {
         missing.add(outputKey);

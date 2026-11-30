@@ -53,16 +53,24 @@ class _Sharing extends ServiceCalendarSharing {
   );
 
   @override
-  Future<List<SharedCalendarEvent>> loadSentInvitationEvents(String id) async {
+  Future<SharedCalendarEventPage> loadSentInvitationEvents(
+    String id, {
+    SharedCalendarEventCursor? after,
+  }) async {
     detailReads.add(id);
-    return const [
-      SharedCalendarEvent(
-        invitationId: 'sent',
-        eventId: 'event',
-        name: 'Loaded on expansion',
-        startDate: null,
-      ),
-    ];
+    return SharedCalendarEventPage(
+      events: [
+        SharedCalendarEvent(
+          invitationId: 'sent',
+          eventId: after == null ? 'event' : 'event-2',
+          name: after == null ? 'Loaded on expansion' : 'Loaded on next page',
+          startDate: null,
+        ),
+      ],
+      next: after == null
+          ? (eventDate: 'infinity', name: 'Loaded on expansion', id: 'event')
+          : null,
+    );
   }
 
   @override
@@ -116,6 +124,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(service.detailReads, ['sent']);
     expect(find.text('Loaded on expansion'), findsOneWidget);
+    expect(find.text('Loaded on next page'), findsNothing);
+    final more = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextButton &&
+          widget.child is Text &&
+          (widget.child as Text).data == loc.clickHereToSeeMore,
+    );
+    await tester.ensureVisible(more);
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(service.detailReads, ['sent', 'sent']);
+    expect(find.text('Loaded on expansion'), findsOneWidget);
+    expect(find.text('Loaded on next page'), findsOneWidget);
+    expect(more, findsNothing);
   });
 
   for (final language in ['zh', 'en', 'ja', 'ko']) {

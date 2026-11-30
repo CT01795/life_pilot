@@ -102,11 +102,6 @@ class ServiceEvent {
         DataStorageLocation.local;
   }
 
-  // The fallback preview only needs the card header. Do not download photos
-  // and sub-events twice; the normal day query supplies the complete record.
-  static const _fallbackPreviewColumns =
-      'id,name,start_date,end_date,start_time,end_time,country,city,location,account';
-
   static DateTime? _lastCleanupRequestDate;
   static Future<void>? _cleanupRequest;
 
@@ -343,90 +338,6 @@ class ServiceEvent {
     event.startDate = event.startDate?.toLocal();
     event.endDate = event.endDate?.toLocal();
     return event;
-  }
-
-  Future<bool> hasEventsBefore({
-    required String tableName,
-    required DateTime before,
-    String? inputUser,
-    DataStorageLocation? storageLocation,
-    bool Function()? shouldContinue,
-  }) async {
-    if (shouldContinue?.call() == false) return false;
-    final local = await _usesLocalStorage(
-      tableName,
-      inputUser,
-      storageLocation,
-    );
-    if (shouldContinue?.call() == false) return false;
-    if (local) {
-      final id = await LocalDataStore.instance.eventIdBefore(
-        owner: inputUser!,
-        resource: tableName,
-        before: before,
-      );
-      if (shouldContinue?.call() == false) return false;
-      return id != null;
-    }
-    var query = supabase
-        .from(tableName)
-        .select(Fields.id)
-        .lt(EventFields.startDate, before.formatDateString());
-    if (inputUser != null && inputUser.isNotEmpty) {
-      query = query.eq(Fields.account, inputUser);
-    }
-    final rows = await query.limit(1);
-    if (shouldContinue?.call() == false) return false;
-    return rows.isNotEmpty;
-  }
-
-  Future<DateTime?> latestEventDateBefore({
-    required String tableName,
-    required DateTime before,
-    String? inputUser,
-    DataStorageLocation? storageLocation,
-    void Function(EventItem event)? onLatestEvent,
-    bool Function()? shouldContinue,
-  }) async {
-    if (shouldContinue?.call() == false) return null;
-    final local = await _usesLocalStorage(
-      tableName,
-      inputUser,
-      storageLocation,
-    );
-    if (shouldContinue?.call() == false) return null;
-    if (local) {
-      final latest = await LocalDataStore.instance.eventRowBefore(
-        owner: inputUser!,
-        resource: tableName,
-        before: before,
-      );
-      if (shouldContinue?.call() == false) return null;
-      if (latest == null) return null;
-      onLatestEvent?.call(_decodeEventRow(latest));
-      return tryParseDateTimeValue(latest[EventFields.startDate]);
-    }
-    var query = supabase
-        .from(tableName)
-        .select(
-          onLatestEvent == null
-              ? EventFields.startDate
-              : _fallbackPreviewColumns,
-        )
-        .lt(EventFields.startDate, before.formatDateString());
-    if (inputUser != null && inputUser.isNotEmpty) {
-      query = query.eq(Fields.account, inputUser);
-    }
-    final rows = await query
-        .order(EventFields.startDate, ascending: false)
-        .limit(1);
-    if (shouldContinue?.call() == false) return null;
-    if (rows.isEmpty) return null;
-    onLatestEvent?.call(_decodeEventRow(rows.first));
-    return tryParseDateTimeValue(
-      parseStringValue(rows.first[EventFields.startDate]),
-      toLocal: true,
-    );
   }
 
   Future<List<EventItem>> loadExcelExport({

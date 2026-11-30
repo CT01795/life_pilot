@@ -56,8 +56,9 @@ class RecommendPlaceCard extends StatelessWidget {
       );
       if (!context.mounted) return;
       if (addedEvent == null) {
-        if (!await confirmRecommendationDuplicate(loc: loc) || !context.mounted)
+        if (!await confirmRecommendationDuplicate(loc: loc) || !context.mounted) {
           return;
+        }
         addedEvent = await calendar.addRecommendedPlaceToCal(
           account: account,
           place: place,

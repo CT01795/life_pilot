@@ -313,7 +313,10 @@ void main() {
     expect(result.events.single.id, 'event');
     expect(result.places.single.id, 'place');
     expect(requests, hasLength(1));
-    expect(requests.single.url.path, endsWith('/rpc/get_home_recommendations'));
+    expect(
+      requests.single.url.path,
+      endsWith('/rpc/get_home_recommendation_cards'),
+    );
     expect(jsonDecode(requests.single.body), {
       'p_event_city': '台北',
       'p_place_city': '台中',

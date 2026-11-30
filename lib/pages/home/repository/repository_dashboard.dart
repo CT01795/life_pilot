@@ -271,26 +271,18 @@ class DashboardRepository {
     });
   }
 
-  Future<List<RecommendedEvent>> loadRecommendEvents(String city) async {
-    await _requireNetworkForLocalCloudContent();
-    final result = await supabase.rpc(
-      'get_home_recommended_events',
-      params: {'p_city': city, 'p_limit': 5},
-    );
-
-    return ModelDashboardRecommendations.events(
-      (result as List).cast<Map<String, dynamic>>(),
-    );
-  }
+  Future<List<RecommendedEvent>> loadRecommendEvents(String city) async =>
+      (await _loadRecommendationCards(eventCity: city)).events;
 
   Future<({List<RecommendedEvent> events, List<RecommendedPlace> places})>
-  loadRecommendations({
-    required String eventCity,
-    required String placeCity,
-  }) async {
+  loadRecommendations({required String eventCity, required String placeCity}) =>
+      _loadRecommendationCards(eventCity: eventCity, placeCity: placeCity);
+
+  Future<({List<RecommendedEvent> events, List<RecommendedPlace> places})>
+  _loadRecommendationCards({String? eventCity, String? placeCity}) async {
     await _requireNetworkForLocalCloudContent();
     final result = await supabase.rpc(
-      'get_home_recommendations',
+      'get_home_recommendation_cards',
       params: {
         'p_event_city': eventCity,
         'p_place_city': placeCity,
@@ -300,18 +292,14 @@ class DashboardRepository {
     if (result is! Map ||
         result['events'] is! List ||
         result['places'] is! List) {
-      throw const FormatException('Invalid home recommendations');
+      throw const FormatException('Invalid home recommendation cards');
     }
     return (
       events: ModelDashboardRecommendations.events(
-        (result['events'] as List)
-            .map((row) => Map<String, dynamic>.from(row as Map))
-            .toList(growable: false),
+        (result['events'] as List).cast<Map<String, dynamic>>(),
       ),
       places: ModelDashboardRecommendations.places(
-        (result['places'] as List)
-            .map((row) => Map<String, dynamic>.from(row as Map))
-            .toList(growable: false),
+        (result['places'] as List).cast<Map<String, dynamic>>(),
       ),
     );
   }
@@ -362,17 +350,8 @@ class DashboardRepository {
     _recommendationCityCache.clear();
   }
 
-  Future<List<RecommendedPlace>> loadRecommendPlaces(String city) async {
-    await _requireNetworkForLocalCloudContent();
-    final result = await supabase.rpc(
-      'get_home_recommended_places',
-      params: {'p_city': city, 'p_limit': 5},
-    );
-
-    return ModelDashboardRecommendations.places(
-      (result as List).cast<Map<String, dynamic>>(),
-    );
-  }
+  Future<List<RecommendedPlace>> loadRecommendPlaces(String city) async =>
+      (await _loadRecommendationCards(placeCity: city)).places;
 
   Future<AccountingDashboardSummary> loadAccountingSummary({
     required String accountId,

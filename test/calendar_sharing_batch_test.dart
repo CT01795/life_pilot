@@ -57,13 +57,20 @@ void main() {
                         },
                       ],
                     },
-                    'get_my_sent_calendar_share_events' => [
-                      {
-                        'invitation_id': 'one',
-                        'event_id': 'e1',
-                        'event_name': 'One',
-                      },
-                    ],
+                    'get_my_sent_calendar_share_event_page' => {
+                      'events': [
+                        {
+                          'invitation_id': 'one',
+                          'event_id': requests.last['p_after'] == null
+                              ? 'e1'
+                              : 'e2',
+                          'event_name': 'One',
+                        },
+                      ],
+                      'next_cursor': requests.last['p_after'] == null
+                          ? {'date': 'infinity', 'name': 'One', 'id': 'e1'}
+                          : null,
+                    },
                     _ => {'ok': true},
                   },
           ),
@@ -105,9 +112,20 @@ void main() {
       final events = await service.loadSentInvitationEvents(
         state.sent.single.id,
       );
-      expect(endpoints.last, 'get_my_sent_calendar_share_events');
-      expect(requests.last, {'p_invitation_id': 'one'});
-      expect(events.single.eventId, 'e1');
+      expect(endpoints.last, 'get_my_sent_calendar_share_event_page');
+      expect(requests.last, {'p_invitation_id': 'one', 'p_after': null});
+      expect(events.events.single.eventId, 'e1');
+      final next = await service.loadSentInvitationEvents(
+        'one',
+        after: events.next,
+      );
+      expect(requests.last['p_after'], {
+        'date': 'infinity',
+        'name': 'One',
+        'id': 'e1',
+      });
+      expect(next.events.single.eventId, 'e2');
+      expect(next.next, isNull);
     },
   );
   test(

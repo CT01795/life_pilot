@@ -48,8 +48,7 @@ class _ImageLoaderState extends State<WidgetsFeedbackImageLoader> {
   );
 
   Widget _gallery(BuildContext context) =>
-      (widget.feedback.screenshotPaths?.isEmpty ?? true) &&
-          (widget.feedback.screenshot?.isEmpty ?? true)
+      (widget.feedback.screenshotPaths?.isEmpty ?? true)
       ? Text(AppLocalizations.of(context)!.noFeedbackScreenshots)
       : WidgetsFeedbackScreenshots(
           feedback: widget.feedback,
@@ -66,8 +65,7 @@ class _ImageLoaderState extends State<WidgetsFeedbackImageLoader> {
     }
     final loc = AppLocalizations.of(context)!;
     if (_images == null) {
-      if (widget.feedback.screenshotsLoaded ||
-          widget.feedback.screenshotGalleryOpened) {
+      if (widget.feedback.screenshotGalleryOpened) {
         return _gallery(context);
       }
       return OutlinedButton.icon(
