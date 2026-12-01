@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:life_pilot/auth/model_offline_profile.dart';
 import 'package:life_pilot/auth/repository_offline_profiles.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
+import 'package:life_pilot/utils/refresh_request_coordinator.dart';
 
 enum OfflineRecheck { unavailable, verified, signInRequired, revoked }
 
@@ -15,8 +16,10 @@ final class ControllerOfflineAccess extends SafeChangeNotifier {
   Timer? _expiry;
   Timer? _poll;
   int _revision = 0;
-  bool _checking = false;
+  RefreshRequestCoordinator _rechecks = RefreshRequestCoordinator();
+  int _recheckRevision = 0;
   bool _unlocking = false;
+  final _revokedCredentials = <String>{};
   bool get onlineSignInRequired => _onlineSignInRequired;
   bool _onlineSignInRequired = false;
   Future<OfflineRecheck> Function(OfflineProfile)? verify;
@@ -31,11 +34,16 @@ final class ControllerOfflineAccess extends SafeChangeNotifier {
       if (notifierDisposed || revision != _revision || profile == null) {
         return false;
       }
+      if (_revokedCredentials.contains(profile.credentialId)) return false;
       final result = await verify?.call(profile) ?? OfflineRecheck.unavailable;
       if (notifierDisposed || revision != _revision) return false;
       if (result != OfflineRecheck.unavailable) {
         if (result == OfflineRecheck.revoked) {
-          await profiles.remove(profile.account);
+          _revokedCredentials.add(profile.credentialId);
+          await profiles.remove(
+            profile.account,
+            credentialId: profile.credentialId,
+          );
         }
         _onlineSignInRequired = true;
         return false;
@@ -75,35 +83,56 @@ final class ControllerOfflineAccess extends SafeChangeNotifier {
     assertActive(profile);
   }
 
-  Future<void> recheck() async {
+  Future<void> recheck({bool force = false}) {
     final profile = active;
     final callback = verify;
-    if (profile == null || _checking || callback == null || notifierDisposed) {
-      return;
+    if (profile == null || callback == null || notifierDisposed) {
+      return Future.value();
     }
     if (!profile.validAt(DateTime.now())) {
       lock();
-      return;
+      return Future.value();
     }
-    _checking = true;
+    final reads = _rechecks;
+    if (force && reads.isRunning) _recheckRevision++;
+    return reads.run(() async {
+      if (!identical(active, profile) || !identical(reads, _rechecks)) return;
+      await _readStatus(profile, callback, _recheckRevision);
+    }, force: force);
+  }
+
+  Future<void> _readStatus(
+    OfflineProfile profile,
+    Future<OfflineRecheck> Function(OfflineProfile) callback,
+    int revision,
+  ) async {
     try {
       await confirmActive(profile);
       final outcome = await callback(profile);
       if (!identical(active, profile) || notifierDisposed) return;
       if (outcome == OfflineRecheck.revoked) {
-        await profiles.remove(profile.account);
-        if (!identical(active, profile) || notifierDisposed) return;
+        // A confirmed revocation must not wait for storage or a queued retry.
+        _revokedCredentials.add(profile.credentialId);
+        lock();
+        await profiles.remove(
+          profile.account,
+          credentialId: profile.credentialId,
+        );
+        return;
       }
-      if (outcome != OfflineRecheck.unavailable) lock();
+      if (revision == _recheckRevision &&
+          outcome != OfflineRecheck.unavailable) {
+        lock();
+      }
     } catch (_) {
       // Transient disk or network errors cannot extend the offline lease.
-    } finally {
-      _checking = false;
     }
   }
 
   void lock() {
     _revision++;
+    _recheckRevision++;
+    _rechecks = RefreshRequestCoordinator();
     _expiry?.cancel();
     _poll?.cancel();
     if (_active == null) return;

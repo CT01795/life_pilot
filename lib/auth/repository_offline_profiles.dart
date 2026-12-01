@@ -20,12 +20,10 @@ final class RepositoryOfflineProfiles {
 
   Future<List<OfflineProfile>> available() async {
     final profiles = <OfflineProfile>[];
-    for (final row in await store.offlineProfileRows()) {
+    for (final row in await store.localOfflineProfileRows()) {
       try {
         final profile = OfflineProfile.fromRow(row);
-        if (profile.validAt(_clock()) &&
-            await store.preferredLocation(profile.account) ==
-                DataStorageLocation.local) {
+        if (profile.validAt(_clock())) {
           profiles.add(profile);
         }
       } on FormatException {
@@ -108,7 +106,8 @@ final class RepositoryOfflineProfiles {
     }
   }
 
-  Future<void> remove(String account) => store.removeOfflineProfile(account);
+  Future<void> remove(String account, {String? credentialId}) =>
+      store.removeOfflineProfile(account, credentialId: credentialId);
 
   Future<bool> retained(OfflineProfile profile) async {
     final row = await store.offlineProfileRow(profile.account);

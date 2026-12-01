@@ -5,18 +5,33 @@ import 'package:life_pilot/auth/model_offline_profile.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 
-class OfflineAccessButton extends StatefulWidget {
+class OfflineAccessButton extends StatelessWidget {
   const OfflineAccessButton({super.key});
 
   @override
-  State<OfflineAccessButton> createState() => _OfflineAccessButtonState();
+  Widget build(BuildContext context) => TextButton.icon(
+    icon: const Icon(Icons.lock_outline),
+    label: Text(AppLocalizations.of(context)!.offlineUseDevice),
+    onPressed: () {
+      final auth = context.read<ControllerAuth>();
+      showDialog<void>(
+        context: context,
+        builder: (_) => _OfflineProfilePicker(auth: auth),
+      );
+    },
+  );
 }
 
-class _OfflineAccessButtonState extends State<OfflineAccessButton> {
-  late final _available = context
-      .read<ControllerAuth>()
-      .offline
-      .profiles
+class _OfflineProfilePicker extends StatefulWidget {
+  const _OfflineProfilePicker({required this.auth});
+  final ControllerAuth auth;
+
+  @override
+  State<_OfflineProfilePicker> createState() => _OfflineProfilePickerState();
+}
+
+class _OfflineProfilePickerState extends State<_OfflineProfilePicker> {
+  late Future<List<OfflineProfile>> _available = widget.auth.offline.profiles
       .available();
 
   @override
@@ -24,22 +39,37 @@ class _OfflineAccessButtonState extends State<OfflineAccessButton> {
     future: _available,
     builder: (context, snapshot) {
       final profiles = snapshot.data;
-      if (profiles == null || profiles.isEmpty) return const SizedBox.shrink();
       final loc = AppLocalizations.of(context)!;
-      return TextButton.icon(
-        icon: const Icon(Icons.lock_outline),
-        label: Text(loc.offlineUseDevice),
-        onPressed: () {
-          final auth = context.read<ControllerAuth>();
-          showDialog<void>(
-            context: context,
-            builder: (_) => _OfflinePinDialog(
-              profiles: profiles,
-              submit: auth.offline.unlock,
-              onlineSignInRequired: () => auth.offline.onlineSignInRequired,
+      if (snapshot.connectionState == ConnectionState.done &&
+          profiles != null &&
+          profiles.isNotEmpty) {
+        return _OfflinePinDialog(
+          profiles: profiles,
+          submit: widget.auth.offline.unlock,
+          onlineSignInRequired: () => widget.auth.offline.onlineSignInRequired,
+        );
+      }
+      return AlertDialog(
+        title: Text(loc.offlineUseDevice),
+        content: snapshot.connectionState != ConnectionState.done
+            ? const SizedBox.square(
+                dimension: 36,
+                child: Center(child: CircularProgressIndicator()),
+              )
+            : Text(snapshot.hasError ? loc.unknownError : loc.offlineSetupHint),
+        actions: [
+          if (snapshot.hasError)
+            TextButton(
+              onPressed: () => setState(() {
+                _available = widget.auth.offline.profiles.available();
+              }),
+              child: Text(loc.retry),
             ),
-          );
-        },
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(loc.close),
+          ),
+        ],
       );
     },
   );

@@ -34,6 +34,7 @@ class _Service extends ServiceFeedback {
   Future<FeedbackPage> loadFeedbackPage({
     required Set<String> statuses,
     FeedbackCursor? before,
+    bool fresh = false,
   }) async {
     metadata++;
     return FeedbackPage.fromRows([

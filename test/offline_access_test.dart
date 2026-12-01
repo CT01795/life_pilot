@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -177,6 +179,140 @@ void main() {
       await access.recheck();
       expect(access.active, isNull);
       expect((await profiles.available()).single.account, a);
+    },
+  );
+
+  test(
+    'forced recheck supersedes a running read and coalesces its retry',
+    () async {
+      await enroll(a, aPin);
+      expect(await access.unlock(a, aPin), isTrue);
+      final entered = Completer<void>();
+      final firstOutcome = Completer<OfflineRecheck>();
+      var reads = 0;
+      access.verify = (_) async {
+        if (++reads == 1) {
+          entered.complete();
+          return firstOutcome.future;
+        }
+        return OfflineRecheck.unavailable;
+      };
+      final first = access.recheck();
+      await entered.future;
+      final forced = access.recheck(force: true);
+      expect(access.recheck(force: true), same(forced));
+      firstOutcome.complete(OfflineRecheck.verified);
+      await Future.wait([first, forced]);
+      expect(reads, 2);
+      expect(access.active?.account, a);
+    },
+  );
+
+  test(
+    'late revocation locks old access without erasing a replaced enrollment',
+    () async {
+      await enroll(a, aPin);
+      expect(await access.unlock(a, aPin), isTrue);
+      final entered = Completer<void>();
+      final outcome = Completer<OfflineRecheck>();
+      access.verify = (_) {
+        entered.complete();
+        return outcome.future;
+      };
+      final request = access.recheck();
+      await entered.future;
+      await enroll(a, bPin);
+      outcome.complete(OfflineRecheck.revoked);
+      await request;
+      expect(access.active, isNull);
+      expect((await profiles.unlock(a, bPin))?.account, a);
+    },
+  );
+
+  test(
+    'offline previews backfill old rows and keep large fields in the detail',
+    () async {
+      const records = 'records';
+      final legacy = stringMapStoreFactory.store(records);
+      final largeImage = List.filled(4096, 'ab').join();
+      await db.transaction((txn) async {
+        for (var i = 0; i < 66; i++) {
+          final id = i.toString().padLeft(3, '0');
+          await legacy.record('$a::memory_trace::$id').put(txn, {
+            'owner': a,
+            'resource': 'memory_trace',
+            'id': id,
+            'updated_at': '2025-01-01T00:00:00.000Z',
+            'data': {
+              'id': id,
+              'name': 'Legacy $id',
+              'start_date': '2026-12-01',
+              'description': 'Private note',
+              'master_graph_url': largeImage,
+              'sub_events': [
+                {'name': 'Child'},
+              ],
+            },
+          });
+        }
+      });
+      await enroll(a, aPin);
+      expect(await access.unlock(a, aPin), isTrue);
+      final controller = ControllerOfflineRecords(
+        access,
+        access.active!,
+        store: store,
+      );
+      final first = await controller.read(OfflineRecordKind.memories);
+      final next = await controller.read(
+        OfflineRecordKind.memories,
+        offset: 40,
+      );
+      expect(first, hasLength(41));
+      expect(next, hasLength(26));
+      expect(first.first, {
+        'id': '000',
+        'name': 'Legacy 000',
+        'start_date': '2026-12-01',
+      });
+      expect(next.last['id'], '065');
+      final detail = await controller.readDetail(
+        OfflineRecordKind.memories,
+        '000',
+      );
+      expect(detail['master_graph_url'], largeImage);
+      expect(detail['description'], 'Private note');
+      expect(detail['sub_events'], [
+        {'name': 'Child'},
+      ]);
+      await controller.save(OfflineRecordKind.memories, {
+        'name': 'Edited',
+      }, id: '000');
+      expect(
+        (await controller.readDetail(
+          OfflineRecordKind.memories,
+          '000',
+        ))['master_graph_url'],
+        largeImage,
+      );
+      expect(
+        (await controller.read(OfflineRecordKind.memories)).any(
+          (row) =>
+              row['id'] == '000' &&
+              row['name'] == 'Edited' &&
+              !row.containsKey('description'),
+        ),
+        isTrue,
+      );
+      await controller.delete(OfflineRecordKind.memories, '000');
+      expect(
+        (await controller.read(
+          OfflineRecordKind.memories,
+        )).any((row) => row['id'] == '000'),
+        isFalse,
+      );
+      await store.deleteAllRecords(owner: a);
+      expect(await controller.read(OfflineRecordKind.memories), isEmpty);
     },
   );
 

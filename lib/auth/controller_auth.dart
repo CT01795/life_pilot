@@ -906,7 +906,9 @@ class ControllerAuth extends SafeChangeNotifier {
   /// the session, but do not count as successful validation.
   Future<AccountValidationResult> validateCurrentAccount({bool force = false}) {
     if (isOfflineUnlocked) {
-      return offline.recheck().then((_) => AccountValidationResult.unavailable);
+      return offline
+          .recheck(force: force)
+          .then((_) => AccountValidationResult.unavailable);
     }
     if (notifierDisposed) {
       return Future.value(AccountValidationResult.unavailable);

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show compute, Uint8List;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/auth/controller_offline_access.dart';
@@ -5,6 +6,8 @@ import 'package:life_pilot/auth/model_offline_profile.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/controller_offline_records.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
+import 'package:life_pilot/utils/graph.dart';
+import 'package:life_pilot/utils/json_object_list_parser.dart';
 
 class PageOfflineWorkspace extends StatefulWidget {
   const PageOfflineWorkspace({
@@ -64,19 +67,23 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   Future<void> _edit([Map<String, dynamic>? row]) async {
     final kind = _kind;
     final parent = _parent;
+    final id = row?['id'] as String?;
+    final parentId = parent?['id'] as String?;
+    Widget editor(Map<String, dynamic>? detail) => _OfflineRecordEditor(
+      kind: kind,
+      row: detail,
+      defaultCurrency: parent?['main_currency'] as String?,
+      save: (fields) =>
+          _controller.save(kind, fields, id: id, parentId: parentId),
+    );
     final saved = await showDialog<bool>(
       context: context,
-      builder: (_) => _OfflineRecordEditor(
-        kind: kind,
-        row: row,
-        defaultCurrency: parent?['main_currency'] as String?,
-        save: (fields) => _controller.save(
-          kind,
-          fields,
-          id: row?['id'] as String?,
-          parentId: parent?['id'] as String?,
-        ),
-      ),
+      builder: (_) => id == null
+          ? editor(null)
+          : _OfflineDetailDialog(
+              read: () => _controller.readDetail(kind, id, parentId: parentId),
+              editor: editor,
+            ),
     );
     if (saved == true && mounted) _page(0);
   }
@@ -281,6 +288,51 @@ String _dayLabel(Object? value) {
   return date == null ? '' : DateFormat('yyyy-MM-dd').format(date.toLocal());
 }
 
+class _OfflineDetailDialog extends StatefulWidget {
+  const _OfflineDetailDialog({required this.read, required this.editor});
+  final Future<Map<String, dynamic>> Function() read;
+  final Widget Function(Map<String, dynamic>) editor;
+
+  @override
+  State<_OfflineDetailDialog> createState() => _OfflineDetailDialogState();
+}
+
+class _OfflineDetailDialogState extends State<_OfflineDetailDialog> {
+  late var _detail = widget.read();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Map<String, dynamic>>(
+    future: _detail,
+    builder: (context, snapshot) {
+      final detail = snapshot.data;
+      if (snapshot.connectionState == ConnectionState.done && detail != null) {
+        return widget.editor(detail);
+      }
+      final loc = AppLocalizations.of(context)!;
+      return AlertDialog(
+        title: Text(loc.edit),
+        content: snapshot.hasError
+            ? Text(loc.dashboardLoadFailed)
+            : const SizedBox.square(
+                dimension: 32,
+                child: Center(child: CircularProgressIndicator()),
+              ),
+        actions: [
+          if (snapshot.hasError)
+            TextButton(
+              onPressed: () => setState(() => _detail = widget.read()),
+              child: Text(loc.retry),
+            ),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(loc.close),
+          ),
+        ],
+      );
+    },
+  );
+}
+
 class _OfflineRecordEditor extends StatefulWidget {
   const _OfflineRecordEditor({
     required this.kind,
@@ -309,7 +361,17 @@ class _OfflineRecordEditorState extends State<_OfflineRecordEditor> {
   late var _best = _choices
       .indexWhere((choice) => choice['is_best'] == true)
       .clamp(0, 2);
+  late final _image = _readImage(widget.row?['master_graph_url']);
+  late final _subEvents = parseJsonObjectList(widget.row?['sub_events']);
   OfflineRecordKind get _kind => widget.kind;
+
+  Future<Uint8List?>? _readImage(Object? image) {
+    if (image is! String || image.isEmpty || image.startsWith('http')) {
+      return null;
+    }
+    final encoded = image.startsWith('data:') ? image.split(',').last : image;
+    return compute(decodeBase64InIsolate, encoded);
+  }
 
   Future<void> _save() async {
     if (_saving || !_form.currentState!.validate()) return;
@@ -360,6 +422,18 @@ class _OfflineRecordEditorState extends State<_OfflineRecordEditor> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (_image != null)
+                  FutureBuilder<Uint8List?>(
+                    future: _image,
+                    builder: (context, snapshot) => snapshot.data == null
+                        ? const SizedBox.shrink()
+                        : Image.memory(
+                            snapshot.data!,
+                            height: 160,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                          ),
+                  ),
                 _field(
                   _kind.title,
                   _kind.isLedger
@@ -390,6 +464,12 @@ class _OfflineRecordEditorState extends State<_OfflineRecordEditor> {
                   ),
                   _time('start_time', loc.startTime),
                   _time('end_time', loc.endTime),
+                  for (final sub in _subEvents)
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.subdirectory_arrow_right),
+                      title: Text('${sub['name'] ?? ''}'),
+                    ),
                   if (_kind == OfflineRecordKind.calendar)
                     CheckboxListTile(
                       title: Text(loc.eventCompleted),

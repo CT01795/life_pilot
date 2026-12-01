@@ -100,6 +100,7 @@ class _Feedback extends ServiceFeedback {
   Future<FeedbackPage> loadFeedbackPage({
     required Set<String> statuses,
     FeedbackCursor? before,
+    bool fresh = false,
   }) async {
     if (fail) throw StateError('offline');
     return FeedbackPage.fromRows([
