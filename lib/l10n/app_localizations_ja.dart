@@ -9,6 +9,51 @@ class AppLocalizationsJa extends AppLocalizations {
   AppLocalizationsJa([String locale = 'ja']) : super(locale);
 
   @override
+  String get offlineUseDevice => 'この端末をオフラインで使う';
+
+  @override
+  String get offlineSetPin => 'オフライン PIN の設定・再設定';
+
+  @override
+  String get offlineSetupHint => '8～12 桁の数字を設定してください。有効期間は最長 7 日間で、有料プランの期限を超えません。';
+
+  @override
+  String get offlinePin => 'オフライン PIN';
+
+  @override
+  String get offlineConfirmPin => 'オフライン PIN の確認';
+
+  @override
+  String get offlineUnlockFailed => 'PIN が違うか、一時的にロックされているか、オフラインの有効期限が切れています。';
+
+  @override
+  String get offlinePinSaved => 'オフライン PIN を保存しました。';
+
+  @override
+  String get offlineLockSwitch => 'ロックしてアカウントを切り替える';
+
+  @override
+  String get offlineOnlineSwitch => '別のアカウントにログイン（オフライン利用を維持）';
+
+  @override
+  String get offlineWorkspaceHint => 'オフラインで利用中です。変更はこの端末だけに保存されます。';
+
+  @override
+  String get offlineReconnectHint => '接続が戻ったら、アカウントのパスワードで再度ログインしてください。';
+
+  @override
+  String get offlineSetupFailed => 'オフライン PIN を保存できませんでした。アカウント、通信、端末プランを確認してください。';
+
+  @override
+  String get offlineInvalidValue => '有効な値を入力してください。';
+
+  @override
+  String get offlineDateFormat => '日付（YYYY-MM-DD）';
+
+  @override
+  String get offlineOptions => '選択肢（アンダースコア区切り）';
+
+  @override
   String get subscriptionLocalFreeName => '端末無料プラン';
 
   @override
@@ -199,10 +244,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get cloudSubmissionExplanation => '端末保存を選んでも、イベントやスポットはクラウドに投稿されます。投稿件数の上限はクラウドプランによって決まり、期限が切れていない投稿だけを数えます。';
 
   @override
-  String get localFreeCloudSubmissionExplanation => 'ほかに有効なクラウド利用権がない場合は、適用されるクラウド無料プランの上限に従います。';
+  String get cloudPlanSubmissionQuotaExplanation => 'イベントとスポットには別々の投稿上限があり、期限が切れていない投稿だけを数えます。';
 
   @override
-  String get cloudPlanSubmissionQuotaExplanation => 'イベントとスポットには別々の投稿上限があり、期限が切れていない投稿だけを数えます。';
+  String get localFreeCloudSubmissionExplanation => 'ほかに有効なクラウド利用権がない場合は、適用されるクラウド無料プランの上限に従います。';
 
   @override
   String get activeEventSubmissions => '期限前のイベント投稿';
@@ -3196,15 +3241,15 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get vendorPlanAnalyticsUnavailable => 'このプランには効果分析が含まれません';
+
+  @override
   String vendorPlanAnalyticsDays(int count) {
     final intl.NumberFormat countNumberFormat = intl.NumberFormat.decimalPattern(localeName);
     final String countString = countNumberFormat.format(count);
 
     return '直近 $countString 日間の分析';
   }
-
-  @override
-  String get vendorPlanAnalyticsUnavailable => 'このプランには効果分析が含まれません';
 
   @override
   String get vendorPlanCustomName => 'カスタムプラン';

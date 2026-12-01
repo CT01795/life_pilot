@@ -9,6 +9,51 @@ class AppLocalizationsKo extends AppLocalizations {
   AppLocalizationsKo([String locale = 'ko']) : super(locale);
 
   @override
+  String get offlineUseDevice => '이 기기에서 오프라인으로 사용';
+
+  @override
+  String get offlineSetPin => '오프라인 PIN 설정 또는 재설정';
+
+  @override
+  String get offlineSetupHint => '숫자 8~12자리 PIN을 설정하세요. 오프라인 권한은 최대 7일이며 유료 플랜 만료일을 넘지 않습니다.';
+
+  @override
+  String get offlinePin => '오프라인 PIN';
+
+  @override
+  String get offlineConfirmPin => '오프라인 PIN 확인';
+
+  @override
+  String get offlineUnlockFailed => 'PIN이 일치하지 않거나, 일시적으로 잠겼거나, 오프라인 권한이 만료되었습니다.';
+
+  @override
+  String get offlinePinSaved => '오프라인 PIN을 저장했습니다.';
+
+  @override
+  String get offlineLockSwitch => '잠그고 계정 전환';
+
+  @override
+  String get offlineOnlineSwitch => '다른 계정으로 로그인(오프라인 권한 유지)';
+
+  @override
+  String get offlineWorkspaceHint => '오프라인 모드입니다. 변경 사항은 이 기기에만 저장됩니다.';
+
+  @override
+  String get offlineReconnectHint => '인터넷에 다시 연결되면 계정 비밀번호로 로그인하세요.';
+
+  @override
+  String get offlineSetupFailed => '오프라인 PIN을 저장하지 못했습니다. 계정, 연결 상태 및 로컬 플랜을 확인하세요.';
+
+  @override
+  String get offlineInvalidValue => '유효한 값을 입력하세요.';
+
+  @override
+  String get offlineDateFormat => '날짜(YYYY-MM-DD)';
+
+  @override
+  String get offlineOptions => '선택지(밑줄로 구분)';
+
+  @override
   String get subscriptionLocalFreeName => '기기 저장 무료 요금제';
 
   @override
@@ -199,10 +244,10 @@ class AppLocalizationsKo extends AppLocalizations {
   String get cloudSubmissionExplanation => '기기에 저장하도록 설정해도 활동과 장소는 클라우드에 제출됩니다. 제출 한도는 클라우드 요금제에 따라 정해지며, 만료되지 않은 제출만 집계됩니다.';
 
   @override
-  String get localFreeCloudSubmissionExplanation => '다른 유효한 클라우드 이용 권한이 없으면 적용 가능한 클라우드 무료 요금제의 한도를 따릅니다.';
+  String get cloudPlanSubmissionQuotaExplanation => '활동과 장소는 제출 한도를 각각 적용하며, 만료되지 않은 제출만 집계됩니다.';
 
   @override
-  String get cloudPlanSubmissionQuotaExplanation => '활동과 장소는 제출 한도를 각각 적용하며, 만료되지 않은 제출만 집계됩니다.';
+  String get localFreeCloudSubmissionExplanation => '다른 유효한 클라우드 이용 권한이 없으면 적용 가능한 클라우드 무료 요금제의 한도를 따릅니다.';
 
   @override
   String get activeEventSubmissions => '만료되지 않은 활동 게시물';
@@ -3196,15 +3241,15 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String get vendorPlanAnalyticsUnavailable => '이 요금제에는 성과 통계가 제공되지 않습니다';
+
+  @override
   String vendorPlanAnalyticsDays(int count) {
     final intl.NumberFormat countNumberFormat = intl.NumberFormat.decimalPattern(localeName);
     final String countString = countNumberFormat.format(count);
 
     return '최근 $countString일 분석';
   }
-
-  @override
-  String get vendorPlanAnalyticsUnavailable => '이 요금제에는 성과 통계가 제공되지 않습니다';
 
   @override
   String get vendorPlanCustomName => '맞춤 요금제';

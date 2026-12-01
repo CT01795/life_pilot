@@ -99,6 +99,96 @@ abstract class AppLocalizations {
     Locale('zh')
   ];
 
+  /// No description provided for @offlineUseDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this device offline'**
+  String get offlineUseDevice;
+
+  /// No description provided for @offlineSetPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Set or reset offline PIN'**
+  String get offlineSetPin;
+
+  /// No description provided for @offlineSetupHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an 8–12 digit PIN. Offline access lasts up to 7 days and never extends a paid plan.'**
+  String get offlineSetupHint;
+
+  /// No description provided for @offlinePin.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline PIN'**
+  String get offlinePin;
+
+  /// No description provided for @offlineConfirmPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm offline PIN'**
+  String get offlineConfirmPin;
+
+  /// No description provided for @offlineUnlockFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The PIN is incorrect, access is temporarily locked, or offline permission expired.'**
+  String get offlineUnlockFailed;
+
+  /// No description provided for @offlinePinSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline PIN saved.'**
+  String get offlinePinSaved;
+
+  /// No description provided for @offlineLockSwitch.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock and switch account'**
+  String get offlineLockSwitch;
+
+  /// No description provided for @offlineOnlineSwitch.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign into another account (keep offline access)'**
+  String get offlineOnlineSwitch;
+
+  /// No description provided for @offlineWorkspaceHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline mode. Changes are saved only on this device.'**
+  String get offlineWorkspaceHint;
+
+  /// No description provided for @offlineReconnectHint.
+  ///
+  /// In en, this message translates to:
+  /// **'If you are back online, sign in again with your account password.'**
+  String get offlineReconnectHint;
+
+  /// No description provided for @offlineSetupFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the offline PIN. Check your account, connection, and local plan.'**
+  String get offlineSetupFailed;
+
+  /// No description provided for @offlineInvalidValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid value.'**
+  String get offlineInvalidValue;
+
+  /// No description provided for @offlineDateFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'Date (YYYY-MM-DD)'**
+  String get offlineDateFormat;
+
+  /// No description provided for @offlineOptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Options (separated by underscores)'**
+  String get offlineOptions;
+
   /// Name of the free device plan
   ///
   /// In en, this message translates to:
@@ -465,17 +555,17 @@ abstract class AppLocalizations {
   /// **'Even when you use device storage, event and place submissions go to the cloud. Your cloud plan sets the limit, and only unexpired submissions count.'**
   String get cloudSubmissionExplanation;
 
+  /// Label for cloudPlanSubmissionQuotaExplanation
+  ///
+  /// In en, this message translates to:
+  /// **'Events and places have separate submission limits. Only unexpired submissions count.'**
+  String get cloudPlanSubmissionQuotaExplanation;
+
   /// Label for localFreeCloudSubmissionExplanation
   ///
   /// In en, this message translates to:
   /// **'If you have no other active cloud entitlement, the limits of the applicable free cloud plan apply.'**
   String get localFreeCloudSubmissionExplanation;
-
-  /// No description provided for @cloudPlanSubmissionQuotaExplanation.
-  ///
-  /// In en, this message translates to:
-  /// **'Events and places have separate submission limits. Only unexpired submissions count.'**
-  String get cloudPlanSubmissionQuotaExplanation;
 
   /// Label for activeEventSubmissions
   ///
@@ -6027,17 +6117,17 @@ abstract class AppLocalizations {
   /// **'Current plan: {plan}'**
   String vendorCurrentPlan(String plan);
 
+  /// Label for vendorPlanAnalyticsUnavailable
+  ///
+  /// In en, this message translates to:
+  /// **'Analytics are not included in this plan'**
+  String get vendorPlanAnalyticsUnavailable;
+
   /// No description provided for @vendorPlanAnalyticsDays.
   ///
   /// In en, this message translates to:
   /// **'Analytics for the latest {count} days'**
   String vendorPlanAnalyticsDays(int count);
-
-  /// No description provided for @vendorPlanAnalyticsUnavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'Analytics are not included in this plan'**
-  String get vendorPlanAnalyticsUnavailable;
 
   /// Label for vendor custom plan
   ///

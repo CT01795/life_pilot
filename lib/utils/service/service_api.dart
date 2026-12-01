@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:life_pilot/auth/auth_session_guard.dart';
+import 'package:life_pilot/auth/offline_network_boundary.dart';
 
 typedef AccessTokenProvider = String? Function();
 
@@ -40,6 +41,12 @@ class ServiceApi {
   }) : _client = client ?? http.Client();
 
   Uri buildUri(String path) {
+    if (OfflineNetworkBoundary.active) {
+      throw const ServiceApiException(
+        path: 'offline',
+        message: 'Cloud request blocked during offline use',
+      );
+    }
     final normalizedBaseUrl = baseUrl.endsWith('/')
         ? baseUrl.substring(0, baseUrl.length - 1)
         : baseUrl;

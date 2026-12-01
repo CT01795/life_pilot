@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:life_pilot/auth/auth_session_guard.dart';
+import 'package:life_pilot/auth/offline_network_boundary.dart';
 
 /// Observes failed Supabase responses without changing their content.
 ///
@@ -17,6 +18,9 @@ class SessionAwareHttpClient extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (!OfflineNetworkBoundary.allowsSupabase(request.method, request.url)) {
+      throw http.ClientException('Cloud request blocked during offline use');
+    }
     final response = await _inner.send(request);
     if (response.statusCode < 400) return response;
 

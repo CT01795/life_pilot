@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/auth_gate.dart';
+import 'package:life_pilot/auth/widgets_offline_access.dart';
 import 'package:life_pilot/auth/model_auth_view.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/pages/home/widgets/page_selector_dropdown.dart';
@@ -38,7 +39,12 @@ class _PageAuthCheckState extends State<PageAuthCheck> {
         final (loading, waitingForVerification) = state;
         if (loading) {
           return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
+            body: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [CircularProgressIndicator(), OfflineAccessButton()],
+              ),
+            ),
           );
         }
 

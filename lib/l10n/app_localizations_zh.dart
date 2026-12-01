@@ -9,6 +9,51 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get offlineUseDevice => '離線使用此裝置';
+
+  @override
+  String get offlineSetPin => '設定／重設離線 PIN';
+
+  @override
+  String get offlineSetupHint => '請設定 8–12 位數字 PIN。離線權限最長 7 天，且不會超過付費方案到期日。';
+
+  @override
+  String get offlinePin => '離線 PIN';
+
+  @override
+  String get offlineConfirmPin => '確認離線 PIN';
+
+  @override
+  String get offlineUnlockFailed => 'PIN 不符、暫時鎖定，或離線權限已到期。';
+
+  @override
+  String get offlinePinSaved => '離線 PIN 已儲存。';
+
+  @override
+  String get offlineLockSwitch => '鎖定並切換帳號';
+
+  @override
+  String get offlineOnlineSwitch => '連網登入其他帳號（保留離線權限）';
+
+  @override
+  String get offlineWorkspaceHint => '正在離線使用。變更只存於此裝置。';
+
+  @override
+  String get offlineReconnectHint => '若已恢復網路，請使用帳號密碼重新登入。';
+
+  @override
+  String get offlineSetupFailed => '無法儲存離線 PIN。請確認帳號、網路及本機方案。';
+
+  @override
+  String get offlineInvalidValue => '請輸入有效的內容。';
+
+  @override
+  String get offlineDateFormat => '年-月-日（YYYY-MM-DD）';
+
+  @override
+  String get offlineOptions => '選項（以底線分隔）';
+
+  @override
   String get subscriptionLocalFreeName => '本機免費版';
 
   @override
@@ -199,10 +244,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cloudSubmissionExplanation => '即使選擇本機儲存，推薦活動與景點仍是雲端投稿。可投稿的筆數依你的雲端方案而定，只計算尚未到期的投稿。';
 
   @override
-  String get localFreeCloudSubmissionExplanation => '沒有其他有效的雲端權益時，依適用的雲端免費版額度計算。';
+  String get cloudPlanSubmissionQuotaExplanation => '推薦活動與景點各有投稿上限，只計算尚未到期的投稿。';
 
   @override
-  String get cloudPlanSubmissionQuotaExplanation => '推薦活動與景點各有投稿上限，只計算尚未到期的投稿。';
+  String get localFreeCloudSubmissionExplanation => '沒有其他有效的雲端權益時，依適用的雲端免費版額度計算。';
 
   @override
   String get activeEventSubmissions => '尚未到期的活動投稿';
@@ -3196,15 +3241,15 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get vendorPlanAnalyticsUnavailable => '此方案不提供成效統計';
+
+  @override
   String vendorPlanAnalyticsDays(int count) {
     final intl.NumberFormat countNumberFormat = intl.NumberFormat.decimalPattern(localeName);
     final String countString = countNumberFormat.format(count);
 
     return '最近 $countString 天成效統計';
   }
-
-  @override
-  String get vendorPlanAnalyticsUnavailable => '此方案不提供成效統計';
 
   @override
   String get vendorPlanCustomName => '自訂方案';
