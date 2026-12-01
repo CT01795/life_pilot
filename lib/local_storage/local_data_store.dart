@@ -1089,21 +1089,64 @@ class LocalDataStore {
     final index = await _eventDateIndex(database, owner, resource);
     final from = DateTime(start.year, start.month, start.day);
     final through = DateTime(end.year, end.month, end.day);
-    final ids = <String>[
-      for (final value in index['entries']! as List)
-        if (tryParseDateTimeValue((value as Map)['date'], toLocal: true)
-            case final DateTime date
-            when !DateTime(date.year, date.month, date.day).isBefore(from) &&
-                !DateTime(date.year, date.month, date.day).isAfter(through))
-          parseStringValue(value['id']),
-      for (final id in index['undated_ids']! as List) parseStringValue(id),
-    ];
-    final rows = <Map<String, dynamic>>[];
-    for (final id in ids) {
-      final row = await readOnlyRow(owner: owner, resource: resource, id: id);
-      if (row != null) rows.add(row);
+    final entries = index['entries']! as List;
+    return _readEventIndexRows(
+      database,
+      owner,
+      resource,
+      entries,
+      fromIndex: _firstEventOnOrAfter(entries, from),
+      endIndex: _firstEventOnOrAfter(
+        entries,
+        DateTime(through.year, through.month, through.day + 1),
+      ),
+      undated: (index['undated_ids']! as List).map(parseStringValue),
+    );
+  }
+
+  int _firstEventOnOrAfter(List entries, DateTime boundary) {
+    // Whole-second midnight boundaries include every fractional form at or after the boundary.
+    final encoded = boundary.toUtc().toIso8601String();
+    final prefix = encoded.substring(0, encoded.length - 1);
+    var low = 0;
+    var high = entries.length;
+    while (low < high) {
+      final mid = low + ((high - low) >> 1);
+      final value = (entries[mid] as Map)['date'] as String;
+      if (value.compareTo(prefix) < 0) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
     }
-    return List.unmodifiable(rows);
+    return low;
+  }
+
+  Future<List<Map<String, dynamic>>> _readEventIndexRows(
+    Database database,
+    String owner,
+    String resource,
+    List entries, {
+    required int fromIndex,
+    required int endIndex,
+    required Iterable<String> undated,
+  }) async {
+    final keys = [
+      for (var i = fromIndex; i < endIndex; i++)
+        _recordKey(
+          owner,
+          resource,
+          parseStringValue((entries[i] as Map)['id']),
+        ),
+      for (final id in undated) _recordKey(owner, resource, id),
+    ];
+    if (keys.isEmpty) return const [];
+    final snapshots = await _records.records(keys).get(database);
+    return List.unmodifiable([
+      for (final snapshot in snapshots)
+        if (snapshot?['data'] case final Map row)
+          Map<String, dynamic>.unmodifiable(row),
+    ]);
   }
 
   /// A single date-index snapshot drives both the memory rows and continuation.
@@ -1128,24 +1171,8 @@ class LocalDataStore {
     var from = day(start);
     var through = day(end);
     final entries = index['entries']! as List;
-    // The index is sorted by UTC ISO strings. Date boundaries are whole
-    // seconds, so omit Z to include all fractional forms of that instant.
-    int firstOnOrAfter(DateTime boundary) {
-      final encoded = boundary.toUtc().toIso8601String();
-      final prefix = encoded.substring(0, encoded.length - 1);
-      var low = 0;
-      var high = entries.length;
-      while (low < high) {
-        final mid = low + ((high - low) >> 1);
-        final value = (entries[mid] as Map)['date'] as String;
-        if (value.compareTo(prefix) < 0) {
-          low = mid + 1;
-        } else {
-          high = mid;
-        }
-      }
-      return low;
-    }
+    int firstOnOrAfter(DateTime boundary) =>
+        _firstEventOnOrAfter(entries, boundary);
 
     DateTime? dateBefore(int position) => position == 0
         ? null
@@ -1186,25 +1213,17 @@ class LocalDataStore {
         endIndex = endExclusive(through);
       }
     }
-    final rows = <Map<String, dynamic>>[];
-    final keys = [
-      for (var i = startIndex; i < endIndex; i++)
-        _recordKey(
-          owner,
-          resource,
-          parseStringValue((entries[i] as Map)['id']),
-        ),
-      for (final id in undated) _recordKey(owner, resource, id),
-    ];
-    if (keys.isNotEmpty) {
-      final snapshots = await _records.records(keys).get(database);
-      for (final snapshot in snapshots) {
-        final row = snapshot?['data'];
-        if (row is Map) rows.add(Map<String, dynamic>.unmodifiable(row));
-      }
-    }
+    final rows = await _readEventIndexRows(
+      database,
+      owner,
+      resource,
+      entries,
+      fromIndex: startIndex,
+      endIndex: endIndex,
+      undated: undated,
+    );
     return (
-      rows: List<Map<String, dynamic>>.unmodifiable(rows),
+      rows: rows,
       start: from,
       end: through,
       nextDate: dateBefore(startIndex),

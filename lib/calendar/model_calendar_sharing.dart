@@ -13,30 +13,19 @@ class CalendarShareableEvent {
   final String id;
   final String name;
   final DateTime? startDate;
-  factory CalendarShareableEvent.fromJson(Map<String, dynamic> json) =>
-      CalendarShareableEvent(
-        id: parseStringValue(json[Fields.id]),
-        name: parseStringValue(json['name']).trim().isNotEmpty
-            ? parseStringValue(json['name'])
-            : '-',
-        startDate: tryParseDateTimeValue(json['start_date']),
-      );
 }
 
 class SharedCalendarEvent {
   const SharedCalendarEvent({
-    required this.invitationId,
     required this.eventId,
     required this.name,
     required this.startDate,
   });
-  final String invitationId;
   final String eventId;
   final String name;
   final DateTime? startDate;
   factory SharedCalendarEvent.fromJson(Map<String, dynamic> json) =>
       SharedCalendarEvent(
-        invitationId: parseStringValue(json['invitation_id']),
         eventId: parseStringValue(json['event_id']),
         name: parseStringValue(json['event_name']).trim().isNotEmpty
             ? parseStringValue(json['event_name'])

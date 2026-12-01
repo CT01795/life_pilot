@@ -43,7 +43,6 @@ class ServiceStock {
            institutionalsRepository ?? RepositoryStockInstitutionals();
 
   List<ModelStock> stocks = [];
-  int? stocksLength;
   Future<void> loadRawData() async {
     DateTime today = DateUtils.dateOnly(DateTime.now()).add(Duration(hours: 8));
     final cutoffDate = today.subtract(Duration(days: 370));
@@ -706,12 +705,12 @@ class ServiceStock {
       return;
     }
 
-    stocksLength = (result["count"] / batch).ceil();
-    for (int i = 0; i < stocksLength!; i++) {
+    final int stocksLength = (result["count"] / batch).ceil();
+    for (int i = 0; i < stocksLength; i++) {
       await api.post('stock/update_stock_technical_for_date', {
         'p_date': date.toUtc().toIso8601String(),
         'p_start': 1,
-        'p_end': i == stocksLength! - 1 ? result["count"] - i * batch : batch,
+        'p_end': i == stocksLength - 1 ? result["count"] - i * batch : batch,
       });
     }
     await api.post('stock/insert_stock_date_batch', {
@@ -783,14 +782,19 @@ class ServiceStock {
   }
 
   Future<void> insertFromApi(List<ModelStock> stocks, DateTime date) async {
-    // 檢查同一天是否已經有資料
+    // Ask the destination backend, not the separate model-training endpoint.
     final existing = await apiSupabase.post('stock/select_stock_predicted', {
       'table_name': TableNames.stockPredicted,
       'date': date.toUtc().toIso8601String(),
+      'exists_only': true,
     });
-    if (existing["data"] != null) {
-      return;
+    final exists = existing['exists'];
+    if (exists is! bool) {
+      throw const FormatException(
+        'Invalid stock prediction existence response',
+      );
     }
+    if (exists) return;
 
     await apiSupabase.post('stock/insert_stock_predicted', {
       'table_name': TableNames.stockPredicted,

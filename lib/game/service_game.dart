@@ -281,25 +281,23 @@ class ServiceGame {
       if (includeLatestFallback && rows.isEmpty && all.isNotEmpty) {
         rows = [all.first];
       }
-      final boundary =
-          rows.length == 1 && rows.first.createdAt!.isBefore(dateFrom)
-          ? rows.first.createdAt!
+      final firstDate = rows.length == 1 ? rows.first.createdAt : null;
+      final boundary = firstDate != null && firstDate.isBefore(dateFrom)
+          ? firstDate
           : dateFrom;
-      final older =
-          all
-              .map((row) => row.createdAt)
-              .whereType<DateTime>()
-              .where((date) => date.isBefore(boundary))
-              .toList()
-            ..sort((a, b) => b.compareTo(a));
-      final highest = all
-          .where((row) => row.isPass ?? false)
-          .map((row) => row.level ?? 0)
-          .fold<int>(0, max);
+      int highest = 0;
+      DateTime? nextDate;
+      for (final row in all) {
+        final date = row.createdAt;
+        if (nextDate == null && date != null && date.isBefore(boundary)) {
+          nextDate = date;
+        }
+        if (row.isPass ?? false) highest = max(highest, row.level ?? 0);
+      }
       return GameProgressWindow(
         rows: rows,
         highestPassedLevel: highest,
-        nextDate: older.firstOrNull,
+        nextDate: nextDate,
       );
     }
     final result = await supabase.rpc(
