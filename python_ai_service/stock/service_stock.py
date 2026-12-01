@@ -10,8 +10,8 @@ from config import SessionLocal, engine
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from security.supabase_auth import require_supabase_admin
-from sqlalchemy import func, or_, text
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import cast, func, or_, text
+from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from stock.model_futures_institutional import \
@@ -127,6 +127,7 @@ class StockDailyPriceQueryRequest(BaseModel):
 class StockPredictionQueryRequest(BaseModel):
     table_name: Literal["stock_predicted"]
     date: datetime
+    exists_only: bool = False
 
 
 class StockPredictionInsertRequest(BaseModel):
@@ -609,14 +610,26 @@ def route_select_latest_stock_date(payload: LatestStockDateRequest):
       , summary="查詢模型預測結果"
       , description="""查詢模型預測結果, 參數
         { 'table_name': table_name
-        , 'date': date}""")   
+        , 'date': date, 'exists_only': false}""")
 def route_select_stock_predicted(payload: StockPredictionQueryRequest):
     db: Session = SessionLocal()
     try:
       StockPredictedModel = create_stock_predicted_model(payload.table_name)
+      date_filter = func.date(StockPredictedModel.date) == payload.date.date()
+      if payload.exists_only:
+        found = db.query(
+            db.query(StockPredictedModel.date)
+              .filter(
+                  date_filter,
+                  StockPredictedModel.data.is_not(None),
+                  func.jsonb_typeof(cast(StockPredictedModel.data, JSONB)) != "null",
+              )
+              .exists()
+        ).scalar()
+        return {"exists": bool(found)}
       prediction = (
           db.query(StockPredictedModel)
-          .filter(func.date(StockPredictedModel.date) == payload.date.date())
+          .filter(date_filter)
           .first()
       )
       if prediction is None:
