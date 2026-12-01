@@ -34,22 +34,6 @@ void main() {
   });
   tearDown(() => client.dispose());
 
-  test(
-    'existence probe distinguishes an empty day from malformed responses',
-    () async {
-      response = false;
-      expect(
-        await repository.hasPredictionForDate(DateTime(2026, 10, 28)),
-        isFalse,
-      );
-      response = {'unexpected': false};
-      await expectLater(
-        repository.hasPredictionForDate(DateTime(2026, 10, 28)),
-        throwsFormatException,
-      );
-    },
-  );
-
   for (final day in [
     DateTime(2026, 10, 28, 23, 59),
     DateTime.utc(2028, 2, 29, 12),

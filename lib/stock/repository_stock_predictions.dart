@@ -24,20 +24,6 @@ class RepositoryStockPredictions {
     );
   }
 
-  Future<bool> hasPredictionForDate(DateTime date) async {
-    final utcDay = DateTime.utc(date.year, date.month, date.day);
-    final result = await (_client ?? supabase).rpc(
-      'has_stock_prediction_for_day',
-      params: {'p_day': utcDay.toIso8601String().split('T').first},
-    );
-    if (result is! bool) {
-      throw const FormatException(
-        'Invalid stock prediction existence response',
-      );
-    }
-    return result;
-  }
-
   Future<List<ModelStock>> readDate(DateTime date) async {
     // Preserve selected calendar-day semantics, not date.toUtc() (which can
     // shift a local midnight into the previous day).
