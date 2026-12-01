@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/auth/widgets_offline_access.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
@@ -205,6 +206,7 @@ class _PageSettingsState extends State<PageSettings> {
                 },
         ),
         Gaps.h16,
+        const OfflineEnrollmentTile(),
         const SubscriptionDataCleanup(),
         if (_transferring) ...[
           Gaps.h16,

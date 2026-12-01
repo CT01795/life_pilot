@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/auth/widgets_offline_access.dart';
 import 'package:life_pilot/apps/controller_page_main.dart';
 import 'package:life_pilot/utils/app_navigator.dart';
 import 'package:life_pilot/utils/enum.dart';
@@ -272,6 +273,7 @@ class _PageLoginState extends State<PageLogin> {
                         ),
                       ],
                     ),
+                    const OfflineAccessButton(),
                     Gaps.h16,
                     Card(
                       elevation: 0,

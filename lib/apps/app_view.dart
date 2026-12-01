@@ -9,6 +9,9 @@ import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/subscription/widgets_subscription_read_only.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/auth/page_auth_check.dart';
+import 'package:life_pilot/auth/model_offline_profile.dart';
+import 'package:life_pilot/auth/widgets_offline_access.dart';
+import 'package:life_pilot/local_storage/page_offline_workspace.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/utils/app_navigator.dart' as app_navigator;
 import 'package:life_pilot/utils/logger.dart';
@@ -61,7 +64,7 @@ class _AppViewState extends State<AppView> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed || !mounted) return;
     unawaited(_validateCurrentAccount(force: true));
-    if (!kIsWeb) {
+    if (!kIsWeb && !context.read<ControllerAuth>().isOfflineUnlocked) {
       context.read<ControllerCalendar>().syncCompletedEventReminders();
     }
   }
@@ -271,6 +274,7 @@ class _AppViewState extends State<AppView> with WidgetsBindingObserver {
                 selector: (_, auth) => (
                   auth.isLoggedIn &&
                       !auth.isAnonymous &&
+                      !auth.isOfflineUnlocked &&
                       auth.accountVerificationBlocked,
                   auth.accountVerificationFailed,
                 ),
@@ -304,6 +308,7 @@ class _AppViewState extends State<AppView> with WidgetsBindingObserver {
                                         _validateCurrentAccount(force: true),
                                     child: Text(loc.retry),
                                   ),
+                                const OfflineAccessButton(),
                               ],
                             ),
                           ),
@@ -388,6 +393,16 @@ class _AppHome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final profile = context.select<ControllerAuth, OfflineProfile?>(
+      (auth) => auth.offline.active,
+    );
+    if (profile != null) {
+      return PageOfflineWorkspace(
+        key: ObjectKey(profile),
+        access: context.read<ControllerAuth>().offline,
+        profile: profile,
+      );
+    }
     return PageAuthCheck(
       setLocale: (value) =>
           context.read<ProviderLocale>().setLocale(locale: value),

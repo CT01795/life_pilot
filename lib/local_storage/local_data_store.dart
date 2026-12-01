@@ -1,6 +1,7 @@
 import 'package:sembast/sembast.dart';
 import 'package:life_pilot/local_storage/local_database_factory.dart';
 import 'package:life_pilot/utils/value_parser.dart';
+import 'package:life_pilot/auth/model_offline_profile.dart';
 
 enum DataStorageLocation { cloud, local }
 
@@ -16,6 +17,9 @@ class LocalDataStore {
   static final LocalDataStore instance = LocalDataStore._();
   static final _records = stringMapStoreFactory.store('records');
   static final _settings = stringMapStoreFactory.store('settings');
+  static final _offlineProfiles = stringMapStoreFactory.store(
+    'offline_profiles',
+  );
   Future<Database>? _databaseFuture;
   final Map<String, Future<List<Map<String, dynamic>>>> _listCache = {};
   final _scopedLists = <String, (Object, Future<List<Map<String, dynamic>>>)>{};
@@ -478,6 +482,118 @@ class LocalDataStore {
     return _storedLocation(value);
   }
 
+  Future<List<Map<String, Object?>>> offlineProfileRows() async =>
+      (await _offlineProfiles.find(await _db)).map((row) => row.value).toList();
+
+  Future<Map<String, Object?>?> offlineProfileRow(String account) async =>
+      _offlineProfiles.record(account).get(await _db);
+
+  Future<bool> offlineRequiresOnlineSignIn() async => await _settings
+      .record('offline_requires_online_sign_in')
+      .exists(await _db);
+
+  Future<void> setOfflineRequiresOnlineSignIn(bool required) async {
+    final record = _settings.record('offline_requires_online_sign_in');
+    final db = await _db;
+    if (required) {
+      await record.put(db, {'required': true});
+    } else {
+      await record.delete(db);
+    }
+  }
+
+  Future<void> replaceOfflineProfile(
+    String account,
+    Map<String, Object?> value, {
+    required bool Function() isCurrent,
+  }) async {
+    await (await _db).transaction((txn) async {
+      if (!isCurrent()) throw StateError('offline_identity_changed');
+      final record = _offlineProfiles.record(account);
+      final previous = await record.get(txn);
+      if (previous != null && previous['user_id'] != value['user_id']) {
+        throw StateError('offline_identity_changed');
+      }
+      if (!isCurrent()) throw StateError('offline_identity_changed');
+      await record.put(txn, value);
+    });
+  }
+
+  Future<void> removeOfflineProfile(String account) async {
+    await (await _db).transaction((txn) async {
+      final record = _offlineProfiles.record(account);
+      final previous = await record.get(txn);
+      if (previous != null) {
+        await record.put(txn, {
+          'user_id': previous['user_id'],
+          'revoked': true,
+        });
+      }
+    });
+  }
+
+  Future<void> renewOfflineProfile(
+    String account,
+    String userId, {
+    required DateTime verifiedAt,
+    required DateTime? expiresAt,
+    required bool Function() isCurrent,
+  }) async {
+    await (await _db).transaction((txn) async {
+      final record = _offlineProfiles.record(account);
+      final previous = await record.get(txn);
+      if (previous == null ||
+          previous['version'] != 1 ||
+          previous['user_id'] != userId ||
+          !isCurrent()) {
+        return;
+      }
+      await record.put(
+        txn,
+        expiresAt == null
+            ? {'user_id': userId, 'revoked': true}
+            : {
+                ...previous,
+                'verified_at': verifiedAt.toIso8601String(),
+                'expires_at': expiresAt.toUtc().toIso8601String(),
+              },
+      );
+    });
+  }
+
+  Future<bool> updateOfflinePinAttempts(
+    String account, {
+    required Map<String, Object?> expected,
+    required bool matched,
+    required int limit,
+    required DateTime now,
+    required Duration lockout,
+  }) async => (await _db).transaction((txn) async {
+    final record = _offlineProfiles.record(account);
+    final current = await record.get(txn);
+    if (current == null ||
+        current['salt'] != expected['salt'] ||
+        current['proof'] != expected['proof']) {
+      return false;
+    }
+    final previousUntil = DateTime.tryParse(
+      '${current['blocked_until'] ?? ''}',
+    );
+    if (previousUntil != null && now.isBefore(previousUntil)) return false;
+    final oldCount = previousUntil != null
+        ? 0
+        : (current['failure_count'] as int? ?? 0);
+    final failures = matched ? 0 : oldCount + 1;
+    await record.put(txn, {
+      ...current,
+      'failure_count': failures,
+      'blocked_until': failures >= limit
+          ? now.add(lockout).toUtc().toIso8601String()
+          : null,
+    });
+    return true;
+  });
+
   DataStorageLocation? _storedLocation(Map<String, Object?>? value) {
     final name = parseOptionalStringValue(value?['value']);
     for (final location in DataStorageLocation.values) {
@@ -534,16 +650,28 @@ class LocalDataStore {
     required Map<String, Object?> data,
     LocalSyncState syncState = LocalSyncState.localOnly,
     String? originalCloudId,
+    OfflineProfile? offlineProfile,
+    void Function()? assertActive,
   }) async {
-    _assertDeleteAllowed(owner);
+    if (offlineProfile == null) _assertDeleteAllowed(owner);
     final database = await _db;
     await database.transaction((transaction) async {
       final record = _records.record(_recordKey(owner, resource, id));
       final previous = await record.get(transaction);
+      if (offlineProfile != null) {
+        await _assertOfflineWrite(
+          transaction,
+          owner,
+          offlineProfile,
+          assertActive,
+        );
+      }
+      assertActive?.call();
       final existed = previous != null;
       final ownerKey = owner.toLowerCase();
-      if (_createAllowed[ownerKey] == false ||
-          _writeChecks[ownerKey]?.call() == false) {
+      if (offlineProfile == null &&
+          (_createAllowed[ownerKey] == false ||
+              _writeChecks[ownerKey]?.call() == false)) {
         throw StateError('local_subscription_expired_read_only');
       }
       await record.put(transaction, {
@@ -552,7 +680,9 @@ class LocalDataStore {
         'id': id,
         'data': data,
         'sync_state': syncState.name,
-        'original_cloud_id': originalCloudId,
+        'original_cloud_id':
+            originalCloudId ??
+            (offlineProfile == null ? null : previous?['original_cloud_id']),
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       });
       await _adjustLedgerTotal(
@@ -609,6 +739,7 @@ class LocalDataStore {
       await _adjustEventDateIndex(transaction, owner, resource, id, data, true);
       await _seedDefaultAccount(transaction, owner, resource, id, data);
       if (!existed) await _adjustCount(transaction, owner, resource, 1);
+      assertActive?.call();
     });
     _invalidateResource(owner, resource);
   }
@@ -743,6 +874,7 @@ class LocalDataStore {
     required bool Function(Map data) matches,
     required int offset,
     required int limit,
+    bool newestEditedFirst = false,
   }) async {
     if (offset < 0 || limit < 1) throw ArgumentError('Invalid local page');
     final snapshots = await _records
@@ -760,6 +892,9 @@ class LocalDataStore {
             ]),
             offset: offset,
             limit: limit,
+            sortOrders: newestEditedFirst
+                ? [SortOrder('updated_at', false)]
+                : null,
           ),
         )
         .timeout(const Duration(seconds: 10));
@@ -773,12 +908,23 @@ class LocalDataStore {
     required String owner,
     required String resource,
     required String id,
+    OfflineProfile? offlineProfile,
+    void Function()? assertActive,
   }) async {
-    _assertDeleteAllowed(owner);
+    if (offlineProfile == null) _assertDeleteAllowed(owner);
     final database = await _db;
     await database.transaction((transaction) async {
       final record = _records.record(_recordKey(owner, resource, id));
       final previous = await record.get(transaction);
+      if (offlineProfile != null) {
+        await _assertOfflineWrite(
+          transaction,
+          owner,
+          offlineProfile,
+          assertActive,
+        );
+      }
+      assertActive?.call();
       final existed = previous != null;
       await record.delete(transaction);
       await _adjustLedgerTotal(
@@ -828,8 +974,34 @@ class LocalDataStore {
         false,
       );
       if (existed) await _adjustCount(transaction, owner, resource, -1);
+      assertActive?.call();
     });
     _invalidateResource(owner, resource);
+  }
+
+  Future<void> _assertOfflineWrite(
+    DatabaseClient txn,
+    String owner,
+    OfflineProfile profile,
+    void Function()? assertActive,
+  ) async {
+    if (assertActive == null || owner != profile.account) {
+      throw StateError('offline_session_locked');
+    }
+    final current = await _offlineProfiles.record(owner).get(txn);
+    final location = await _settings
+        .record('$owner::preferred_location')
+        .get(txn);
+    final end = DateTime.tryParse('${current?['expires_at'] ?? ''}');
+    if (current?['version'] != 1 ||
+        current?['user_id'] != profile.userId ||
+        current?['salt'] != profile.credentialId ||
+        end == null ||
+        !DateTime.now().isBefore(end) ||
+        _storedLocation(location) != DataStorageLocation.local) {
+      throw StateError('offline_session_locked');
+    }
+    assertActive();
   }
 
   Future<void> deleteAllRecords({required String owner}) async {

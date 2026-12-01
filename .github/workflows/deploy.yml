@@ -26,7 +26,7 @@ jobs:
         run: flutter pub get
 
       - name: Build Web
-        run: flutter build web --base-href "/life_pilot/" --release --dart-define=API_BASE_URL=https://life-pilot.onrender.com
+        run: flutter build web --base-href "/life_pilot/" --release --pwa-strategy=offline-first --no-web-resources-cdn --dart-define=API_BASE_URL=https://life-pilot.onrender.com
 
       - name: Deploy to GitHub Pages
         uses: peaceiris/actions-gh-pages@v3

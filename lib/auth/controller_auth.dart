@@ -16,6 +16,12 @@ import 'package:life_pilot/subscription/service_subscription.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/auth/auth_session_guard.dart';
 import 'package:life_pilot/utils/text_normalization.dart';
+import 'package:http/http.dart' as http;
+import 'package:life_pilot/apps/config_app.dart';
+import 'package:life_pilot/auth/controller_offline_access.dart';
+import 'package:life_pilot/auth/model_offline_profile.dart';
+import 'package:life_pilot/auth/repository_offline_profiles.dart';
+import 'package:life_pilot/auth/offline_network_boundary.dart';
 
 enum AccountValidationResult { valid, unavailable, signedOut }
 
@@ -59,7 +65,146 @@ class ControllerAuth extends SafeChangeNotifier {
     this.controllerCalendar,
     this.dashboardController,
     LocalDataStore? localStore,
-  }) : _localStore = localStore ?? LocalDataStore.instance;
+  }) : _localStore = localStore ?? LocalDataStore.instance {
+    offline = ControllerOfflineAccess(RepositoryOfflineProfiles(_localStore))
+      ..verify = _verifyOfflineAccess
+      ..addListener(_offlineStateChanged);
+  }
+
+  late final ControllerOfflineAccess offline;
+  bool _manualLoginRequired = false;
+  bool get isOfflineUnlocked => offline.active != null;
+
+  bool get canEnrollOffline =>
+      !isOfflineUnlocked &&
+      _isLoggedIn &&
+      !_isAnonymous &&
+      !isVendor &&
+      _accountType == 'personal' &&
+      storesNewDataLocally &&
+      !accountVerificationBlocked &&
+      !subscriptionConfigurationMissing &&
+      (hasLocalFreePlan || hasActiveLocalSubscription);
+
+  Future<void> enrollOffline(String pin) async {
+    final user = supabase.auth.currentUser;
+    final actor = _currentAccount;
+    if (!canEnrollOffline ||
+        user == null ||
+        actor == null ||
+        normalizeText(user.email) != normalizeText(actor)) {
+      throw StateError('offline_not_eligible');
+    }
+    final scope = _accountValidationScope;
+    final storageRevision = _storageChangeRevision;
+    bool isCurrent() =>
+        canEnrollOffline &&
+        !notifierDisposed &&
+        scope == _accountValidationScope &&
+        storageRevision == _storageChangeRevision &&
+        supabase.auth.currentUser?.id == user.id;
+    if (await validateCurrentAccount(force: true) !=
+            AccountValidationResult.valid ||
+        !isCurrent()) {
+      throw StateError('offline_online_verification_required');
+    }
+    await refreshSubscriptionUsage(notify: false);
+    if (!isCurrent()) throw StateError('offline_not_eligible');
+    await offline.profiles.enroll(
+      account: normalizeText(actor),
+      userId: user.id,
+      pin: pin,
+      planEnd: _offlinePlanEnd(),
+      isCurrent: isCurrent,
+    );
+  }
+
+  DateTime? _offlinePlanEnd() {
+    if (hasLocalFreePlan) return null;
+    var ends = _subscription.storagePlan == 'local'
+        ? _subscription.currentPeriodEnd
+        : null;
+    for (final entitlement in _subscription.entitlements) {
+      if (entitlement.storagePlan == 'local' &&
+          (ends == null || entitlement.endsAt.isAfter(ends))) {
+        ends = entitlement.endsAt;
+      }
+    }
+    return ends;
+  }
+
+  void _offlineStateChanged() {
+    OfflineNetworkBoundary.active = isOfflineUnlocked;
+    _manualLoginRequired = true;
+    _handleSignedOut();
+    AppNavigator.returnToRoot();
+    notifyListeners();
+  }
+
+  Future<OfflineRecheck> _verifyOfflineAccess(OfflineProfile profile) async {
+    try {
+      final user = supabase.auth.currentUser;
+      if (user?.id != profile.userId ||
+          normalizeText(user?.email) != profile.account) {
+        // We cannot authenticate a different device profile using this session.
+        // Only check reachability; a fresh password is required to go online.
+        final response = await http
+            .get(
+              Uri.parse('${SupabaseConfig.url}/auth/v1/health'),
+              headers: {'apikey': SupabaseConfig.anonKey},
+            )
+            .timeout(const Duration(seconds: 5));
+        return response.statusCode == 200
+            ? OfflineRecheck.signInRequired
+            : OfflineRecheck.unavailable;
+      }
+      if (supabase.auth.currentSession?.isExpired == true) {
+        await supabase.auth.refreshSession().timeout(
+          const Duration(seconds: 7),
+        );
+      }
+      final remote = await supabase.auth.getUser().timeout(
+        const Duration(seconds: 7),
+      );
+      if (supabase.auth.currentUser?.id != profile.userId) {
+        return OfflineRecheck.signInRequired;
+      }
+      if (remote.user?.id != profile.userId ||
+          normalizeText(remote.user?.email) != profile.account) {
+        return OfflineRecheck.revoked;
+      }
+      final disabled = await supabase
+          .rpc('is_my_life_pilot_account_disabled')
+          .timeout(const Duration(seconds: 7));
+      if (supabase.auth.currentUser?.id != profile.userId) {
+        return OfflineRecheck.signInRequired;
+      }
+      return disabled == true
+          ? OfflineRecheck.revoked
+          : disabled == false
+          ? OfflineRecheck.verified
+          : OfflineRecheck.unavailable;
+    } on AuthException catch (error) {
+      return _isInvalidRemoteAccount(error)
+          ? OfflineRecheck.revoked
+          : OfflineRecheck.unavailable;
+    } on PostgrestException catch (error) {
+      return error.code == 'PT401' && error.message == 'user_banned'
+          ? OfflineRecheck.revoked
+          : OfflineRecheck.unavailable;
+    } catch (_) {
+      return OfflineRecheck.unavailable;
+    }
+  }
+
+  Future<void> switchOnlineAccount() async {
+    if (!canEnrollOffline) {
+      throw StateError('offline_online_verification_required');
+    }
+    await supabase.auth.signOut(scope: SignOutScope.local);
+    _manualLoginRequired = true;
+    _handleSignedOut();
+  }
 
   bool _initialized = false;
 
@@ -222,6 +367,28 @@ class ControllerAuth extends SafeChangeNotifier {
           ? _withUnlimitedUsage(loaded.snapshot)
           : loaded.snapshot;
       _syncLocalCreatePermission();
+      if (owner != null &&
+          userId != null &&
+          !accountVerificationBlocked &&
+          !loaded.snapshot.configurationMissing) {
+        unawaited(
+          offline.profiles
+              .renew(
+                normalizeText(owner),
+                userId,
+                eligible: canEnrollOffline,
+                planEnd: _offlinePlanEnd(),
+                isCurrent: () => current() && !accountVerificationBlocked,
+              )
+              .catchError((Object error, StackTrace stackTrace) {
+                logger.w(
+                  'Could not renew offline enrollment',
+                  error: error,
+                  stackTrace: stackTrace,
+                );
+              }),
+        );
+      }
       if (notify) notifyListeners();
     } catch (error, stackTrace) {
       if (!current()) return;
@@ -738,6 +905,9 @@ class ControllerAuth extends SafeChangeNotifier {
   /// therefore required before access is allowed. Temporary failures retain
   /// the session, but do not count as successful validation.
   Future<AccountValidationResult> validateCurrentAccount({bool force = false}) {
+    if (isOfflineUnlocked) {
+      return offline.recheck().then((_) => AccountValidationResult.unavailable);
+    }
     if (notifierDisposed) {
       return Future.value(AccountValidationResult.unavailable);
     }
@@ -936,6 +1106,18 @@ class ControllerAuth extends SafeChangeNotifier {
   }
 
   Future<void> _performInvalidAccountSignOut() async {
+    final account = supabase.auth.currentUser?.email ?? _currentAccount;
+    if (account != null) {
+      try {
+        await offline.profiles.remove(normalizeText(account));
+      } catch (error, stackTrace) {
+        logger.w(
+          'Could not revoke offline enrollment',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
+    }
     try {
       await supabase.auth.signOut(scope: SignOutScope.local);
     } catch (error, stackTrace) {
@@ -954,6 +1136,10 @@ class ControllerAuth extends SafeChangeNotifier {
   // 🧩 檢查登入狀態
   Future<void> checkLoginStatus() async {
     if (notifierDisposed) return;
+    if (isOfflineUnlocked || _manualLoginRequired) {
+      _handleSignedOut();
+      return;
+    }
     final revision = ++_loginStateRevision;
     final storageRevision = _storageChangeRevision;
     final user = supabase.auth.currentUser;
@@ -965,6 +1151,14 @@ class ControllerAuth extends SafeChangeNotifier {
     _update(() => _isLoading = true, notify: false);
 
     try {
+      final needsOnlineSignIn =
+          user != null && await _localStore.offlineRequiresOnlineSignIn();
+      if (!current()) return;
+      if (needsOnlineSignIn && _currentPage != AuthPage.resetPassword) {
+        _manualLoginRequired = true;
+        _handleSignedOut();
+        return;
+      }
       final anonymous = user?.isAnonymous ?? false;
       final account = anonymous ? AuthConstants.guest : user?.email;
       final accountType = user?.userMetadata?['account_type'] == 'vendor'
@@ -1100,6 +1294,8 @@ class ControllerAuth extends SafeChangeNotifier {
     try {
       final error = await action();
       if (error != null) return error;
+      await _localStore.setOfflineRequiresOnlineSignIn(false);
+      _manualLoginRequired = false;
       await checkLoginStatus();
       return null;
     } catch (e, st) {
@@ -1114,12 +1310,32 @@ class ControllerAuth extends SafeChangeNotifier {
 
   // -------------------- 登入 --------------------
   Future<String?> login({required String email, required String password}) =>
-      _authenticate(() => ServiceAuth.login(email: email, password: password));
+      _authenticate(() async {
+        final error = await ServiceAuth.login(email: email, password: password);
+        if (error == ErrorFields.accountDisabled) {
+          await offline.profiles.remove(normalizeText(email));
+        }
+        return error;
+      });
 
   // -------------------- 登出 --------------------
   Future<String?> logout() async {
     _update(() => _isLoading = true, notify: false);
 
+    final account = _currentAccount;
+    if (account != null && !_isAnonymous) {
+      try {
+        await offline.profiles.remove(normalizeText(account));
+      } catch (error, stackTrace) {
+        logger.w(
+          'Could not revoke offline enrollment',
+          error: error,
+          stackTrace: stackTrace,
+        );
+        _update(() => _isLoading = false);
+        return ErrorFields.logoutError;
+      }
+    }
     final error = await ServiceAuth.logout();
     if (error != null) {
       _update(() => _isLoading = false);
@@ -1153,6 +1369,8 @@ class ControllerAuth extends SafeChangeNotifier {
 
   @override
   void dispose() {
+    if (isOfflineUnlocked) OfflineNetworkBoundary.active = false;
+    offline.dispose();
     _authSubscription?.cancel();
     _externalAuthAccountSubscription?.cancel();
     _passwordRecoveryLinkSubscription?.cancel();

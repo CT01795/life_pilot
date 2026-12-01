@@ -9,6 +9,51 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get offlineUseDevice => 'Use this device offline';
+
+  @override
+  String get offlineSetPin => 'Set or reset offline PIN';
+
+  @override
+  String get offlineSetupHint => 'Choose an 8–12 digit PIN. Offline access lasts up to 7 days and never extends a paid plan.';
+
+  @override
+  String get offlinePin => 'Offline PIN';
+
+  @override
+  String get offlineConfirmPin => 'Confirm offline PIN';
+
+  @override
+  String get offlineUnlockFailed => 'The PIN is incorrect, access is temporarily locked, or offline permission expired.';
+
+  @override
+  String get offlinePinSaved => 'Offline PIN saved.';
+
+  @override
+  String get offlineLockSwitch => 'Lock and switch account';
+
+  @override
+  String get offlineOnlineSwitch => 'Sign into another account (keep offline access)';
+
+  @override
+  String get offlineWorkspaceHint => 'Offline mode. Changes are saved only on this device.';
+
+  @override
+  String get offlineReconnectHint => 'If you are back online, sign in again with your account password.';
+
+  @override
+  String get offlineSetupFailed => 'Could not save the offline PIN. Check your account, connection, and local plan.';
+
+  @override
+  String get offlineInvalidValue => 'Enter a valid value.';
+
+  @override
+  String get offlineDateFormat => 'Date (YYYY-MM-DD)';
+
+  @override
+  String get offlineOptions => 'Options (separated by underscores)';
+
+  @override
   String get subscriptionLocalFreeName => 'Free device plan';
 
   @override
@@ -199,10 +244,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cloudSubmissionExplanation => 'Even when you use device storage, event and place submissions go to the cloud. Your cloud plan sets the limit, and only unexpired submissions count.';
 
   @override
-  String get localFreeCloudSubmissionExplanation => 'If you have no other active cloud entitlement, the limits of the applicable free cloud plan apply.';
+  String get cloudPlanSubmissionQuotaExplanation => 'Events and places have separate submission limits. Only unexpired submissions count.';
 
   @override
-  String get cloudPlanSubmissionQuotaExplanation => 'Events and places have separate submission limits. Only unexpired submissions count.';
+  String get localFreeCloudSubmissionExplanation => 'If you have no other active cloud entitlement, the limits of the applicable free cloud plan apply.';
 
   @override
   String get activeEventSubmissions => 'Unexpired event submissions';
@@ -3196,15 +3241,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get vendorPlanAnalyticsUnavailable => 'Analytics are not included in this plan';
+
+  @override
   String vendorPlanAnalyticsDays(int count) {
     final intl.NumberFormat countNumberFormat = intl.NumberFormat.decimalPattern(localeName);
     final String countString = countNumberFormat.format(count);
 
     return 'Analytics for the latest $countString days';
   }
-
-  @override
-  String get vendorPlanAnalyticsUnavailable => 'Analytics are not included in this plan';
 
   @override
   String get vendorPlanCustomName => 'Custom plan';
