@@ -27,13 +27,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get offlineUnlockFailed => 'The PIN is incorrect, access is temporarily locked, or offline permission expired.';
 
   @override
-  String get offlinePinSaved => 'Offline PIN saved.';
+  String get offlinePinSaved => 'Offline PIN saved. Close the app or use “Return to sign-in (keep offline access)” instead of signing out.';
+
+  @override
+  String get offlineNoEligibleAccounts => 'No account on this device can be unlocked offline. Signing out revokes offline access. Sign in online on this device and in the same browser, then set your PIN again in Data Storage.';
 
   @override
   String get offlineLockSwitch => 'Lock and switch account';
 
   @override
-  String get offlineOnlineSwitch => 'Sign into another account (keep offline access)';
+  String get offlineOnlineSwitch => 'Return to sign-in (keep offline access)';
 
   @override
   String get offlineWorkspaceHint => 'Offline mode. Changes are saved only on this device.';

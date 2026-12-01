@@ -16,6 +16,7 @@ class OfflineAccessButton extends StatelessWidget {
       final auth = context.read<ControllerAuth>();
       showDialog<void>(
         context: context,
+        useRootNavigator: false,
         builder: (_) => _OfflineProfilePicker(auth: auth),
       );
     },
@@ -56,7 +57,11 @@ class _OfflineProfilePickerState extends State<_OfflineProfilePicker> {
                 dimension: 36,
                 child: Center(child: CircularProgressIndicator()),
               )
-            : Text(snapshot.hasError ? loc.unknownError : loc.offlineSetupHint),
+            : Text(
+                snapshot.hasError
+                    ? loc.unknownError
+                    : loc.offlineNoEligibleAccounts,
+              ),
         actions: [
           if (snapshot.hasError)
             TextButton(

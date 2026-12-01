@@ -138,8 +138,14 @@ abstract class AppLocalizations {
   /// No description provided for @offlinePinSaved.
   ///
   /// In en, this message translates to:
-  /// **'Offline PIN saved.'**
+  /// **'Offline PIN saved. Close the app or use “Return to sign-in (keep offline access)” instead of signing out.'**
   String get offlinePinSaved;
+
+  /// No description provided for @offlineNoEligibleAccounts.
+  ///
+  /// In en, this message translates to:
+  /// **'No account on this device can be unlocked offline. Signing out revokes offline access. Sign in online on this device and in the same browser, then set your PIN again in Data Storage.'**
+  String get offlineNoEligibleAccounts;
 
   /// No description provided for @offlineLockSwitch.
   ///
@@ -150,7 +156,7 @@ abstract class AppLocalizations {
   /// No description provided for @offlineOnlineSwitch.
   ///
   /// In en, this message translates to:
-  /// **'Sign into another account (keep offline access)'**
+  /// **'Return to sign-in (keep offline access)'**
   String get offlineOnlineSwitch;
 
   /// No description provided for @offlineWorkspaceHint.

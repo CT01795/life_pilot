@@ -27,13 +27,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get offlineUnlockFailed => 'PIN 不符、暫時鎖定，或離線權限已到期。';
 
   @override
-  String get offlinePinSaved => '離線 PIN 已儲存。';
+  String get offlinePinSaved => '離線 PIN 已儲存。請直接關閉 App，或用「回登入畫面（保留離線資格）」；不要按一般登出。';
+
+  @override
+  String get offlineNoEligibleAccounts => '這台裝置沒有可離線解鎖的帳號。一般登出會撤銷離線資格；請用同一台裝置及瀏覽器連網登入，在「資料儲存位置」重新設定 PIN。';
 
   @override
   String get offlineLockSwitch => '鎖定並切換帳號';
 
   @override
-  String get offlineOnlineSwitch => '連網登入其他帳號（保留離線權限）';
+  String get offlineOnlineSwitch => '回登入畫面（保留離線資格）';
 
   @override
   String get offlineWorkspaceHint => '正在離線使用。變更只存於此裝置。';
