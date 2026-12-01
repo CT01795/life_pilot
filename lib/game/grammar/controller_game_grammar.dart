@@ -12,6 +12,7 @@ class ControllerGameGrammar extends SafeChangeNotifier {
   final String gameId;
   final int gameLevel;
   final String questionBank;
+  final bool audioEnabled;
   final ModelGameGrammar model;
   final ServiceGameSpeech _speech;
   final int maxQuestions;
@@ -35,6 +36,7 @@ class ControllerGameGrammar extends SafeChangeNotifier {
     required this.model,
     this.maxQuestions = 999,
     ServiceGameSpeech? speech,
+    this.audioEnabled = true,
   }) : _speech = speech ?? ServiceGameSpeech();
 
   Future<void> startBattle(int level) async {
@@ -119,7 +121,7 @@ class ControllerGameGrammar extends SafeChangeNotifier {
   }
 
   Future<void> speak(String text) async {
-    if (!notifierDisposed) await _speech.speakEnglish(text);
+    if (audioEnabled && !notifierDisposed) await _speech.speakEnglish(text);
   }
 
   Future<void> answer(String answer) async {

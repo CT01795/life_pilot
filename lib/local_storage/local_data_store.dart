@@ -231,8 +231,13 @@ class LocalDataStore {
     });
   }
 
-  bool _calendarMatches(Map data, DateTime start, DateTime end) {
-    if (data['is_completed'] == true) return false;
+  bool _calendarMatches(
+    Map data,
+    DateTime start,
+    DateTime end, {
+    bool includeCompleted = false,
+  }) {
+    if (!includeCompleted && data['is_completed'] == true) return false;
     final eventStart = tryParseDateTimeValue(data['start_date'], toLocal: true);
     if (eventStart == null || !eventStart.isBefore(end)) return false;
     final eventEnd = tryParseDateTimeValue(data['end_date'], toLocal: true);
@@ -690,6 +695,7 @@ class LocalDataStore {
     required String id,
     required Map<String, Object?> data,
     required LocalSyncState syncState,
+    bool? expectedExisting,
   }) => _put(
     owner: profile.account,
     resource: resource,
@@ -698,6 +704,7 @@ class LocalDataStore {
     syncState: syncState,
     offlineProfile: profile,
     assertActive: assertActive,
+    expectedExisting: expectedExisting,
   );
 
   Future<void> _put({
@@ -709,6 +716,7 @@ class LocalDataStore {
     String? originalCloudId,
     OfflineProfile? offlineProfile,
     void Function()? assertActive,
+    bool? expectedExisting,
   }) async {
     if (offlineProfile == null) _assertDeleteAllowed(owner);
     final database = await _db;
@@ -725,6 +733,9 @@ class LocalDataStore {
       }
       assertActive?.call();
       final existed = previous != null;
+      if (expectedExisting != null && expectedExisting != existed) {
+        throw StateError('offline_record_changed');
+      }
       final ownerKey = owner.toLowerCase();
       if (offlineProfile == null &&
           (_createAllowed[ownerKey] == false ||
@@ -955,6 +966,7 @@ class LocalDataStore {
     required bool Function(Map data) matches,
     required int offset,
     required int limit,
+    bool Function(Map data)? matchesSearch,
   }) async => RepositoryLocalOfflineRecordIndex.read(
     await _db,
     records: _records,
@@ -963,6 +975,7 @@ class LocalDataStore {
     matches: matches,
     offset: offset,
     limit: limit,
+    matchesSearch: matchesSearch,
   );
 
   Future<List<Map<String, dynamic>>> _readMatchingPage({
@@ -1269,31 +1282,48 @@ class LocalDataStore {
     required String resource,
     required DateTime start,
     required DateTime end,
+    bool includeCompleted = false,
   }) async {
     if (resource != 'calendar_events' || !end.isAfter(start)) {
       throw ArgumentError('Invalid calendar range');
     }
     final key = _calendarWindowKey(owner, resource);
     final database = await _db;
+    Future<List<RecordSnapshot<String, Map<String, Object?>>>> findWindow() =>
+        _records.find(
+          database,
+          finder: Finder(
+            filter: Filter.and([
+              Filter.equals('owner', owner.toLowerCase()),
+              Filter.equals('resource', resource),
+              Filter.custom((snapshot) {
+                final value = snapshot.value;
+                if (value is! Map) return false;
+                final data = value['data'];
+                return data is Map &&
+                    _calendarMatches(
+                      data,
+                      start,
+                      end,
+                      includeCompleted: includeCompleted,
+                    );
+              }),
+            ]),
+          ),
+        );
+    // The dashboard index excludes completed events. A full calendar month
+    // must keep them visible and must not overwrite that index.
+    if (includeCompleted) {
+      return List.unmodifiable([
+        for (final snapshot in await findWindow())
+          Map<String, dynamic>.unmodifiable(snapshot.value['data'] as Map),
+      ]);
+    }
     var cached = await _settings.record(key).get(database);
     final cachedStart = tryParseDateTimeValue(cached?['start'], toLocal: true);
     final cachedEnd = tryParseDateTimeValue(cached?['end'], toLocal: true);
     if (cached?['ids'] is! List || cachedStart != start || cachedEnd != end) {
-      final snapshots = await _records.find(
-        database,
-        finder: Finder(
-          filter: Filter.and([
-            Filter.equals('owner', owner.toLowerCase()),
-            Filter.equals('resource', resource),
-            Filter.custom((snapshot) {
-              final value = snapshot.value;
-              if (value is! Map) return false;
-              final data = value['data'];
-              return data is Map && _calendarMatches(data, start, end);
-            }),
-          ]),
-        ),
-      );
+      final snapshots = await findWindow();
       cached = <String, Object?>{
         'start': start.toIso8601String(),
         'end': end.toIso8601String(),

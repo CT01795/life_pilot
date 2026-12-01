@@ -8,6 +8,7 @@ import 'package:life_pilot/record_statistics/model_record_statistics.dart';
 import 'package:life_pilot/record_statistics/record_statistics_formats.dart';
 import 'package:life_pilot/record_statistics/page_record_statistics.dart';
 import 'package:life_pilot/record_statistics/service_record_statistics.dart';
+import 'package:life_pilot/record_statistics/service_offline_record_statistics.dart';
 
 class WidgetsRecordTotals extends StatefulWidget {
   final String accountId;
@@ -19,6 +20,7 @@ class WidgetsRecordTotals extends StatefulWidget {
   final bool showStatistics;
   final bool monthOnly;
   final ServiceRecordStatistics? service;
+  final ServiceOfflineRecordStatistics? offline;
   const WidgetsRecordTotals({
     super.key,
     required this.accountId,
@@ -30,6 +32,7 @@ class WidgetsRecordTotals extends StatefulWidget {
     this.showStatistics = true,
     this.monthOnly = false,
     this.service,
+    this.offline,
   });
   @override
   State<WidgetsRecordTotals> createState() => _WidgetsRecordTotalsState();
@@ -41,7 +44,8 @@ class _WidgetsRecordTotalsState extends State<WidgetsRecordTotals> {
   void _create() {
     _reloadScheduled = false;
     controller = ControllerRecordStatistics(
-      auth: context.read<ControllerAuth>(),
+      auth: widget.offline == null ? context.read<ControllerAuth>() : null,
+      offline: widget.offline,
       accountId: widget.accountId,
       kind: widget.kind,
       currency: widget.currency,
@@ -62,7 +66,8 @@ class _WidgetsRecordTotalsState extends State<WidgetsRecordTotals> {
     if (oldWidget.accountId != widget.accountId ||
         oldWidget.kind != widget.kind ||
         oldWidget.currency != widget.currency ||
-        oldWidget.service != widget.service) {
+        oldWidget.service != widget.service ||
+        oldWidget.offline != widget.offline) {
       controller.dispose();
       _create();
     } else if (oldWidget.total != widget.total ||
@@ -125,6 +130,7 @@ class _WidgetsRecordTotalsState extends State<WidgetsRecordTotals> {
                         kind: widget.kind,
                         currency: widget.currency,
                         service: widget.service,
+                        offline: widget.offline,
                       ),
                     ),
                   ),

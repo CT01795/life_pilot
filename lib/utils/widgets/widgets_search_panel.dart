@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/event/controller_event.dart';
+import 'package:life_pilot/event/model_search_filter.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/widgets/widgets_date_button.dart';
@@ -9,15 +10,40 @@ Widget widgetsSearchPanel({
   required AppLocalizations loc,
   required BuildContext context,
 }) {
-  final filter = controllerEvent.modelEvent.searchFilter;
+  return buildEventSearchPanel(
+    context: context,
+    loc: loc,
+    filter: controllerEvent.modelEvent.searchFilter,
+    textController: controllerEvent.searchController,
+    showDate: controllerEvent.showDate(),
+    onChanged: controllerEvent.updateKeywordsDebounced,
+    onSubmitted: controllerEvent.updateKeywords,
+    onRemoveTag: controllerEvent.removeKeywordTag,
+    onStart: controllerEvent.updateStartDate,
+    onEnd: controllerEvent.updateEndDate,
+  );
+}
+
+Widget buildEventSearchPanel({
+  required BuildContext context,
+  required AppLocalizations loc,
+  required SearchFilter filter,
+  required TextEditingController textController,
+  required bool showDate,
+  required ValueChanged<String> onChanged,
+  required ValueChanged<String?> onSubmitted,
+  required ValueChanged<String> onRemoveTag,
+  required ValueChanged<DateTime?> onStart,
+  required ValueChanged<DateTime?> onEnd,
+}) {
   return Padding(
     padding: Insets.all12,
     child: Column(
       children: [
         ValueListenableBuilder<TextEditingValue>(
-          valueListenable: controllerEvent.searchController,
+          valueListenable: textController,
           builder: (context, value, _) => TextField(
-            controller: controllerEvent.searchController,
+            controller: textController,
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(
               hintText: loc.searchKeywords,
@@ -27,15 +53,14 @@ Widget widgetsSearchPanel({
                   : IconButton(
                       icon: const Icon(Icons.clear),
                       tooltip: loc.clear,
-                      onPressed: () => controllerEvent.updateKeywords(null),
+                      onPressed: () => onSubmitted(null),
                     ),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
               ),
             ),
-            onChanged: (text) =>
-                controllerEvent.updateKeywordsDebounced(text.trim()),
-            onSubmitted: (text) => controllerEvent.updateKeywords(text.trim()),
+            onChanged: (text) => onChanged(text.trim()),
+            onSubmitted: (text) => onSubmitted(text.trim()),
           ),
         ),
         if (filter.tags.isNotEmpty) ...[
@@ -48,7 +73,7 @@ Widget widgetsSearchPanel({
               children: filter.tags.map((tag) {
                 return Chip(
                   label: Text(tag),
-                  onDeleted: () => controllerEvent.removeKeywordTag(tag),
+                  onDeleted: () => onRemoveTag(tag),
                   deleteIcon: const Icon(Icons.close, size: 18),
                   deleteButtonTooltipMessage: loc.clear,
                 );
@@ -56,7 +81,7 @@ Widget widgetsSearchPanel({
             ),
           ),
         ],
-        if (controllerEvent.showDate()) ...[
+        if (showDate) ...[
           Gaps.h8,
           LayoutBuilder(
             builder: (context, constraints) {
@@ -65,7 +90,7 @@ Widget widgetsSearchPanel({
                 date: filter.startDate,
                 label: loc.startDate,
                 icon: Icons.date_range,
-                onDateChanged: controllerEvent.updateStartDate,
+                onDateChanged: onStart,
                 loc: loc,
               );
               final endDate = widgetsDateButton(
@@ -73,7 +98,7 @@ Widget widgetsSearchPanel({
                 date: filter.endDate,
                 label: loc.endDate,
                 icon: Icons.date_range,
-                onDateChanged: controllerEvent.updateEndDate,
+                onDateChanged: onEnd,
                 loc: loc,
               );
               if (constraints.maxWidth < 520) {

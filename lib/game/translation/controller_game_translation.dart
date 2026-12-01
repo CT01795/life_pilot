@@ -1,14 +1,15 @@
 import 'dart:async';
 import 'package:life_pilot/game/translation/service_translation_speech.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
-import 'package:life_pilot/game/service_game.dart';
+import 'package:life_pilot/game/translation/translation_game_source.dart';
 import 'package:life_pilot/game/translation/model_game_translation.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/utils/logger.dart';
 
 class ControllerGameTranslation extends SafeChangeNotifier {
   final String userName;
-  final ServiceGame service;
+  final TranslationGameSource service;
+  final bool audioEnabled;
   final String gameId;
   final int gameLevel;
   final String gameName;
@@ -38,10 +39,13 @@ class ControllerGameTranslation extends SafeChangeNotifier {
     this.questionBank = 'admin',
     required this.maxQuestions,
     ServiceTranslationSpeech? speech,
+    this.audioEnabled = true,
   }) : _speech = speech ?? ServiceTranslationSpeech();
 
   Future<void> speak(String text, String group, bool isQuestion) async {
-    if (!notifierDisposed) await _speech.speak(text, group, isQuestion);
+    if (audioEnabled && !notifierDisposed) {
+      await _speech.speak(text, group, isQuestion);
+    }
   }
 
   bool get canAnswer =>

@@ -21,7 +21,10 @@ import 'package:life_pilot/event/widgets_event_image.dart';
 import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 
 class PageMemoryAdd extends StatefulWidget {
-  final ControllerEvent controllerEvent;
+  final ControllerEvent? controllerEvent;
+  final String? offlineOwner;
+  final Future<void> Function(EventItem item, {required bool isNew})?
+  saveOffline;
   final EventItem? existingEvent;
   final EventItem? templateEvent;
   final DateTime? initialDate;
@@ -32,7 +35,18 @@ class PageMemoryAdd extends StatefulWidget {
     this.existingEvent,
     this.templateEvent,
     this.initialDate,
-  });
+  }) : offlineOwner = null,
+       saveOffline = null;
+
+  const PageMemoryAdd.offline({
+    super.key,
+    required String this.offlineOwner,
+    required Future<void> Function(EventItem item, {required bool isNew})
+    this.saveOffline,
+    this.existingEvent,
+    this.initialDate,
+  }) : controllerEvent = null,
+       templateEvent = null;
 
   @override
   State<PageMemoryAdd> createState() => _PageMemoryAddState();
@@ -51,11 +65,19 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
   @override
   void initState() {
     super.initState();
-    controllerAdd = widget.controllerEvent.createAddController(
-      existingEvent: widget.existingEvent,
-      templateEvent: widget.templateEvent,
-      initialDate: widget.initialDate,
-    );
+    controllerAdd =
+        widget.controllerEvent?.createAddController(
+          existingEvent: widget.existingEvent,
+          templateEvent: widget.templateEvent,
+          initialDate: widget.initialDate,
+        ) ??
+        ControllerPageEventAdd(
+          auth: null,
+          offlineOwner: widget.offlineOwner,
+          tableName: TableNames.memoryTrace,
+          existingEvent: widget.existingEvent,
+          initialDate: widget.initialDate,
+        );
     controllerAdd.onContentChanged = _markUnsavedChanges;
   }
 
@@ -101,12 +123,17 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
       FocusScope.of(context).unfocus();
 
       EventItem event = controllerAdd.toEventItem();
-      event = await ClusterItem.getLatLngFromAddressItem(event);
-      await widget.controllerEvent.saveEvent(
-        oldEvent: widget.existingEvent ?? event,
-        newEvent: event,
-        isNew: widget.existingEvent == null,
-      );
+      final saveOffline = widget.saveOffline;
+      if (saveOffline != null) {
+        await saveOffline(event, isNew: widget.existingEvent == null);
+      } else {
+        event = await ClusterItem.getLatLngFromAddressItem(event);
+        await widget.controllerEvent!.saveEvent(
+          oldEvent: widget.existingEvent ?? event,
+          newEvent: event,
+          isNew: widget.existingEvent == null,
+        );
+      }
 
       AppNavigator.showSnackBar(loc.eventSaved);
       if (context.mounted) {
@@ -183,9 +210,10 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
               controller: _scrollController,
               padding: Insets.directionalL4R4T4B8,
               children: [
-                if (widget.existingEvent == null)
+                if (widget.offlineOwner == null && widget.existingEvent == null)
                   const SubscriptionUsageBanner(resource: 'memory_trace'),
-                if (context.watch<ControllerAuth>().isPlus ||
+                if (widget.offlineOwner != null ||
+                    context.watch<ControllerAuth>().isPlus ||
                     context.watch<ControllerAuth>().storesNewDataLocally)
                   _buildOptionalImagePicker(loc)
                 else
@@ -261,6 +289,7 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
                   value: imageValue,
                   height: 190,
                   preserveAspectRatio: true,
+                  allowNetwork: widget.offlineOwner == null,
                 ),
               Padding(
                 padding: const EdgeInsets.all(12),
@@ -328,6 +357,7 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
         label: e.value,
         controller: ctl,
         loc: loc,
+        speechEnabled: widget.offlineOwner == null,
         onChanged: (v) => ctl.updateField(keyField, v, false),
       );
     }).toList();
@@ -550,6 +580,7 @@ class SpeechTextField extends StatelessWidget {
   final ControllerPageEventAdd controller;
   final AppLocalizations loc;
   final ValueChanged<String> onChanged;
+  final bool speechEnabled;
 
   const SpeechTextField({
     super.key,
@@ -559,6 +590,7 @@ class SpeechTextField extends StatelessWidget {
     required this.controller,
     required this.loc,
     this.minLines = 1,
+    this.speechEnabled = true,
   });
 
   @override
@@ -568,17 +600,18 @@ class SpeechTextField extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ValueListenableBuilder<TextEditingValue>(
-          valueListenable: ctrl,
-          builder: (_, value, _) {
-            if (value.text.isEmpty) return const SizedBox.shrink();
-            return IconButton(
-              icon: const Icon(Icons.volume_up),
-              tooltip: loc.speakUp,
-              onPressed: () => controller.speakText(text: ctrl.text),
-            );
-          },
-        ),
+        if (speechEnabled)
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: ctrl,
+            builder: (_, value, _) {
+              if (value.text.isEmpty) return const SizedBox.shrink();
+              return IconButton(
+                icon: const Icon(Icons.volume_up),
+                tooltip: loc.speakUp,
+                onPressed: () => controller.speakText(text: ctrl.text),
+              );
+            },
+          ),
         Expanded(
           child: TextFormField(
             controller: ctrl,
@@ -593,37 +626,38 @@ class SpeechTextField extends StatelessWidget {
             onChanged: onChanged,
           ),
         ),
-        Selector<ControllerPageEventAdd, bool>(
-          selector: (_, ctl) =>
-              ctl.isListening && ctl.currentListeningKey == keyField,
-          builder: (_, isActive, _) {
-            return IconButton(
-              icon: Icon(Icons.mic, color: isActive ? Colors.red : null),
-              tooltip: loc.speak,
-              onPressed: () async {
-                if (controller.isListening &&
-                    controller.currentListeningKey == keyField) {
-                  await controller.stopListening();
-                } else {
-                  if (controller.isListening) {
+        if (speechEnabled)
+          Selector<ControllerPageEventAdd, bool>(
+            selector: (_, ctl) =>
+                ctl.isListening && ctl.currentListeningKey == keyField,
+            builder: (_, isActive, _) {
+              return IconButton(
+                icon: Icon(Icons.mic, color: isActive ? Colors.red : null),
+                tooltip: loc.speak,
+                onPressed: () async {
+                  if (controller.isListening &&
+                      controller.currentListeningKey == keyField) {
                     await controller.stopListening();
-                    await Future.delayed(const Duration(milliseconds: 200));
+                  } else {
+                    if (controller.isListening) {
+                      await controller.stopListening();
+                      await Future.delayed(const Duration(milliseconds: 200));
+                    }
+                    await controller.startListening(
+                      onResult: (text) {
+                        ctrl.text += ' $text'; // 加上追加模式
+                        ctrl.selection = TextSelection.fromPosition(
+                          TextPosition(offset: ctrl.text.length),
+                        );
+                        onChanged(ctrl.text);
+                      },
+                      key: keyField,
+                    );
                   }
-                  await controller.startListening(
-                    onResult: (text) {
-                      ctrl.text += ' $text'; // 加上追加模式
-                      ctrl.selection = TextSelection.fromPosition(
-                        TextPosition(offset: ctrl.text.length),
-                      );
-                      onChanged(ctrl.text);
-                    },
-                    key: keyField,
-                  );
-                }
-              },
-            );
-          },
-        ),
+                },
+              );
+            },
+          ),
       ],
     );
   }

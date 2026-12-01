@@ -13,7 +13,9 @@ import 'package:life_pilot/utils/value_parser.dart';
 import 'package:uuid/uuid.dart';
 
 class ControllerPageEventAdd extends ControllerSpeechInput {
-  final ControllerAuth auth;
+  final ControllerAuth? auth;
+  final String? offlineOwner;
+  String? get _currentOwner => offlineOwner ?? auth?.currentAccount;
 
   final String tableName;
   final Uuid uuid = const Uuid();
@@ -72,6 +74,7 @@ class ControllerPageEventAdd extends ControllerSpeechInput {
 
   ControllerPageEventAdd({
     required this.auth,
+    this.offlineOwner,
     required this.tableName,
     this.existingEvent,
     this.templateEvent,
@@ -115,7 +118,7 @@ class ControllerPageEventAdd extends ControllerSpeechInput {
     description = parseStringValue(e?.description);
     unit = parseStringValue(e?.unit);
     subEvents = e != null ? List.from(e.subEvents) : [];
-    account = e?.account ?? auth.currentAccount;
+    account = e?.account ?? _currentOwner;
     reminderOptions =
         e?.reminderOptions ?? const [CalendarReminderOption.dayBefore8am];
     repeatOptions = e?.repeatOptions ?? CalendarRepeatRule.once;
@@ -535,7 +538,7 @@ class ControllerPageEventAdd extends ControllerSpeechInput {
               existingEvent?.registrationClicks ?? registrationClicks,
           newLikeCounts: existingEvent?.likeCounts ?? likeCounts,
           newDislikeCounts: existingEvent?.dislikeCounts ?? dislikeCounts,
-          newAccount: auth.currentAccount,
+          newAccount: _currentOwner,
           newRepeatOptions: existingEvent?.repeatOptions ?? repeatOptions,
           newReminderOptions: existingEvent?.reminderOptions ?? reminderOptions,
           newMasterGraphUrl: sub.masterGraphUrl,
@@ -559,7 +562,7 @@ class ControllerPageEventAdd extends ControllerSpeechInput {
       ..type = type
       ..description = description
       ..unit = unit
-      ..account = auth.currentAccount
+      ..account = _currentOwner
       ..repeatOptions = existingEvent?.repeatOptions ?? repeatOptions
       ..reminderOptions = existingEvent?.reminderOptions ?? reminderOptions
       ..masterGraphUrl = masterGraphUrl

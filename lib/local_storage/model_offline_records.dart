@@ -40,10 +40,14 @@ enum OfflineRecordKind {
       title,
       ?date,
       if (isEvent) 'is_completed',
+      if (this == memories) ...['end_date', 'city'],
       if (isLedger) 'is_valid',
       if (this == accounting) 'main_currency',
-      if (isEntry) ...['account_id', 'value'],
+      if (isEntry) ...['account_id', 'value', 'primary_category'],
       if (this == accountingEntry) 'currency',
+      if (isQuestion) ...['is_active', 'level'],
+      if (this == social) ...['category', 'scene'],
+      if (isQuestion && this != social) ...['question_group', 'group'],
     ];
     return {
       'id': id,
@@ -60,40 +64,9 @@ abstract final class OfflineRecordDraft {
     OfflineRecordKind kind,
     Map<String, Object?> fields, {
     required Map<String, dynamic>? previous,
-    required bool completed,
     required int bestChoice,
-    required DateTime now,
   }) {
     final data = <String, Object?>{...fields};
-    if (kind.isEvent) {
-      final start = fields['start_date'] as String?;
-      final end = fields['end_date'] as String?;
-      final startTime = fields['start_time'] as String?;
-      final endTime = fields['end_time'] as String?;
-      final sameDay = start != null && (end ?? start) == start;
-      if ((start != null && end != null && end.compareTo(start) < 0) ||
-          (sameDay &&
-              startTime != null &&
-              endTime != null &&
-              endTime.compareTo(startTime) < 0)) {
-        throw const FormatException('offline_event_date_order');
-      }
-      data['is_completed'] = completed;
-    }
-    if (kind.isEntry) {
-      final date = DateTime.parse(data['date'] as String);
-      final time =
-          DateTime.tryParse('${previous?['date'] ?? ''}')?.toLocal() ??
-          now.toLocal();
-      data['date'] = DateTime(
-        date.year,
-        date.month,
-        date.day,
-        time.hour,
-        time.minute,
-        time.second,
-      ).toUtc().toIso8601String();
-    }
     if (kind == OfflineRecordKind.social) {
       final choices =
           (previous?['choices'] as List?)?.whereType<Map>().toList() ?? [];

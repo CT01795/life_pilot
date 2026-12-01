@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/accounting/repository_account_image.dart';
 import 'package:life_pilot/accounting/widgets_account_image_tile.dart';
+import 'package:life_pilot/accounting/widgets_ledger_account_card.dart';
 import 'package:life_pilot/accounting/page_ledger_sharing.dart';
 import 'package:life_pilot/accounting/service_ledger_sharing.dart';
 import 'package:life_pilot/record_statistics/widgets_record_totals.dart';
@@ -291,158 +292,109 @@ class _AccountCard extends StatelessWidget {
           // 或 return Center(child: CircularProgressIndicator());
         }
 
-        return Card(
-          color: Colors.grey[50],
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          elevation: 2,
-          child: InkWell(
-            onTap: () async {
-              var recordsChanged = false;
-              await Navigator.push<bool>(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => PagePointRecordDetail(
-                    service: context.read<ServicePointRecord>(),
-                    account: account,
-                    onRecordsChanged: () => recordsChanged = true,
-                  ),
+        return WidgetsLedgerAccountCard(
+          title: account.accountName == auth.account
+              ? loc.accountDefault
+              : account.accountName,
+          onOpen: () async {
+            var recordsChanged = false;
+            await Navigator.push<bool>(
+              context,
+              MaterialPageRoute(
+                builder: (_) => PagePointRecordDetail(
+                  service: context.read<ServicePointRecord>(),
+                  account: account,
+                  onRecordsChanged: () => recordsChanged = true,
                 ),
+              ),
+            );
+            if (context.mounted && recordsChanged) {
+              await controller.refreshAccount(account.id);
+            }
+          },
+          image: AccountImageTile(
+            name: account.accountName,
+            imageBytes: account.masterGraphUrl,
+            loadThumbnail: () => const RepositoryAccountImage().read(
+              table: TableNames.pointRecordAccount,
+              accountId: account.id,
+              owner: auth.account ?? '',
+              thumbnail: true,
+              storage: auth.dataScope.storage,
+            ),
+            loadImage: () => const RepositoryAccountImage().read(
+              table: TableNames.pointRecordAccount,
+              accountId: account.id,
+              owner: auth.account ?? '',
+            ),
+            changeImage: () async {
+              final owner = auth.account;
+              final picked = await ImagePicker().pickImage(
+                source: ImageSource.gallery,
+                maxWidth: 512,
+                maxHeight: 512,
+                imageQuality: 75,
               );
-              if (context.mounted && recordsChanged) {
-                await controller.refreshAccount(account.id);
+              if (picked != null && context.mounted && auth.account == owner) {
+                await context
+                    .read<ControllerPointRecordList>()
+                    .updateAccountImage(account.id, picked);
               }
             },
-            child: Padding(
-              padding: const EdgeInsets.all(8.0),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // ===== 圖片 =====
-                  AccountImageTile(
-                    name: account.accountName,
-                    imageBytes: account.masterGraphUrl,
-                    loadThumbnail: () => const RepositoryAccountImage().read(
-                      table: TableNames.pointRecordAccount,
-                      accountId: account.id,
-                      owner: auth.account ?? '',
-                      thumbnail: true,
-                      storage: auth.dataScope.storage,
+          ),
+          totals: WidgetsRecordTotals(
+            accountId: account.id,
+            accountName: account.accountName,
+            kind: RecordStatisticsKind.points,
+
+            total: account.points,
+            revision: account,
+          ),
+          belowTotals: auth.dataScope.storage.name == 'cloud'
+              ? LedgerReviewButton(
+                  kind: LedgerKind.points,
+                  accountId: account.id,
+                  pagePendingCount: account.pendingProposalCount,
+                  onApproved: () => controller.refreshAccount(account.id),
+                )
+              : null,
+          actions: [
+            if (auth.dataScope.storage.name == 'cloud')
+              LedgerSharingButton(
+                kind: LedgerKind.points,
+                accountId: account.id,
+              ),
+            // ===== 刪除 =====
+            IconButton(
+              tooltip: loc.delete,
+              icon: const Icon(Icons.delete),
+              color: Colors.redAccent,
+              onPressed: () async {
+                final confirm = await showDialog<bool>(
+                  context: context,
+                  builder: (_) => AlertDialog(
+                    content: Text(
+                      loc.accountDeleteConfirmation(account.accountName),
                     ),
-                    loadImage: () => const RepositoryAccountImage().read(
-                      table: TableNames.pointRecordAccount,
-                      accountId: account.id,
-                      owner: auth.account ?? '',
-                    ),
-                    changeImage: () async {
-                      final owner = auth.account;
-                      final picked = await ImagePicker().pickImage(
-                        source: ImageSource.gallery,
-                        maxWidth: 512,
-                        maxHeight: 512,
-                        imageQuality: 75,
-                      );
-                      if (picked != null &&
-                          context.mounted &&
-                          auth.account == owner) {
-                        await context
-                            .read<ControllerPointRecordList>()
-                            .updateAccountImage(account.id, picked);
-                      }
-                    },
-                  ),
-
-                  SizedBox(
-                    width: MediaQuery.sizeOf(context).width < 400 ? 8 : 16,
-                  ),
-                  // ===== 文字 =====
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          account.accountName == auth.account
-                              ? loc.accountDefault
-                              : account.accountName,
-                          style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF212121), // 深灰
-                          ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        Gaps.h4,
-                        WidgetsRecordTotals(
-                          accountId: account.id,
-                          accountName: account.accountName,
-                          kind: RecordStatisticsKind.points,
-
-                          total: account.points,
-                          revision: account,
-                        ),
-                        if (auth.dataScope.storage.name == 'cloud')
-                          LedgerReviewButton(
-                            kind: LedgerKind.points,
-                            accountId: account.id,
-                            pagePendingCount: account.pendingProposalCount,
-                            onApproved: () =>
-                                controller.refreshAccount(account.id),
-                          ),
-                      ],
-                    ),
-                  ),
-
-                  Column(
-                    mainAxisSize: MainAxisSize.min, // 依內容大小自適應
-                    children: [
-                      if (auth.dataScope.storage.name == 'cloud')
-                        LedgerSharingButton(
-                          kind: LedgerKind.points,
-                          accountId: account.id,
-                        ),
-                      // ===== 刪除 =====
-                      IconButton(
-                        tooltip: loc.delete,
-                        icon: const Icon(Icons.delete),
-                        color: Colors.redAccent,
-                        onPressed: () async {
-                          final confirm = await showDialog<bool>(
-                            context: context,
-                            builder: (_) => AlertDialog(
-                              content: Text(
-                                loc.accountDeleteConfirmation(
-                                  account.accountName,
-                                ),
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () =>
-                                      Navigator.pop(context, false),
-                                  child: Text(loc.cancel),
-                                ),
-                                ElevatedButton(
-                                  onPressed: () => Navigator.pop(context, true),
-                                  child: Text(loc.delete),
-                                ),
-                              ],
-                            ),
-                          );
-
-                          if (confirm == true) {
-                            await controller.deleteAccount(
-                              accountId: account.id,
-                            );
-                          }
-                        },
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(context, false),
+                        child: Text(loc.cancel),
+                      ),
+                      ElevatedButton(
+                        onPressed: () => Navigator.pop(context, true),
+                        child: Text(loc.delete),
                       ),
                     ],
                   ),
-                ],
-              ),
+                );
+
+                if (confirm == true) {
+                  await controller.deleteAccount(accountId: account.id);
+                }
+              },
             ),
-          ),
+          ],
         );
       },
     );

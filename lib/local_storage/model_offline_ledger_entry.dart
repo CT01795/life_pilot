@@ -1,0 +1,74 @@
+import 'package:life_pilot/accounting/model_accounting_preview.dart';
+import 'package:life_pilot/point_record/model_point_record_preview.dart';
+import 'package:life_pilot/utils/record_categories.dart';
+import 'package:life_pilot/utils/value_parser.dart';
+
+/// Converts local ledger rows to the draft models used by the common editors.
+abstract final class ModelOfflineLedgerEntry {
+  static AccountingPreview accounting(
+    Map<String, dynamic>? row, {
+    required DateTime now,
+    String? defaultCurrency,
+  }) => AccountingPreview(
+    description: parseStringValue(row?['description']),
+    value: parseNumValue(row?['value'], fallback: -1),
+    currency: parseOptionalStringValue(row?['currency']) ?? defaultCurrency,
+    exchangeRate: tryParseNumValue(row?['exchange_rate']),
+    date: _date(row) ?? now,
+    primaryCategory: _category(row),
+    secondaryCategory: parseOptionalStringValue(row?['group']),
+  );
+
+  static PointRecordPreview points(
+    Map<String, dynamic>? row, {
+    required DateTime now,
+  }) => PointRecordPreview(
+    description: parseStringValue(row?['description']),
+    value: parseIntValue(row?['value'], fallback: 1),
+    date: _date(row) ?? now,
+    primaryCategory: _category(row),
+    secondaryCategory: parseOptionalStringValue(row?['group']),
+  );
+
+  static DateTime? _date(Map? row) =>
+      tryParseDateTimeValue(row?['date'], toLocal: true) ??
+      tryParseDateTimeValue(row?['created_at'], toLocal: true);
+
+  static String _category(Map? row) => parseStringValue(
+    row?['primary_category'],
+    fallback: RecordCategories.uncategorized,
+  );
+
+  static Map<String, Object?> accountingFields(AccountingPreview draft) => {
+    ..._fields(
+      draft.description,
+      draft.value,
+      draft.date!,
+      draft.primaryCategory,
+      draft.secondaryCategory,
+    ),
+    'currency': draft.currency,
+  };
+
+  static Map<String, Object?> pointsFields(PointRecordPreview draft) => _fields(
+    draft.description,
+    draft.value,
+    draft.date!,
+    draft.primaryCategory,
+    draft.secondaryCategory,
+  );
+
+  static Map<String, Object?> _fields(
+    String description,
+    num amount,
+    DateTime date,
+    String category,
+    String? group,
+  ) => {
+    'description': description.trim(),
+    'value': amount,
+    'date': date.toUtc().toIso8601String(),
+    'primary_category': category,
+    'group': group?.trim() ?? '',
+  };
+}

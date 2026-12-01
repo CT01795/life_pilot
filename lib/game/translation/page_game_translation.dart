@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/game/translation/controller_game_translation.dart';
 import 'package:life_pilot/game/translation/model_game_translation.dart';
+import 'package:life_pilot/game/translation/translation_game_source.dart';
 import 'package:life_pilot/game/game_question_authoring_rules.dart';
 import 'package:life_pilot/game/game_text_sizing.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
@@ -16,13 +17,25 @@ class PageGameTranslation extends StatefulWidget {
   final String gameName;
   int gameLevel;
   final String questionBank;
+  final TranslationGameSource? offlineSource;
+  final String? offlineOwner;
   PageGameTranslation({
     super.key,
     required this.gameId,
     required this.gameLevel,
     required this.gameName,
     this.questionBank = 'admin',
-  });
+  }) : offlineSource = null,
+       offlineOwner = null;
+
+  PageGameTranslation.offline({
+    super.key,
+    required TranslationGameSource this.offlineSource,
+    required String this.offlineOwner,
+    required this.gameName,
+    required this.gameId,
+    required this.gameLevel,
+  }) : questionBank = 'my';
 
   @override
   State<PageGameTranslation> createState() => _PageGameTranslationState();
@@ -35,14 +48,16 @@ class _PageGameTranslationState extends State<PageGameTranslation> {
   @override
   void initState() {
     super.initState();
-    final auth = context.read<ControllerAuth>();
+    final owner =
+        widget.offlineOwner ?? context.read<ControllerAuth>().currentAccount;
     controller = ControllerGameTranslation(
       gameId: widget.gameId,
       gameLevel: widget.gameLevel == -1 ? 1 : widget.gameLevel,
       gameName: widget.gameName,
       questionBank: widget.questionBank,
-      userName: auth.currentAccount ?? AuthConstants.guest,
-      service: ServiceGame(),
+      userName: owner ?? AuthConstants.guest,
+      service: widget.offlineSource ?? ServiceGame(),
+      audioEnabled: widget.offlineSource == null,
       maxQuestions: widget.gameLevel == -1 ? 10 : 999,
     );
     controller.loadNextQuestion();
@@ -52,6 +67,9 @@ class _PageGameTranslationState extends State<PageGameTranslation> {
   Future<void> onAnswer(String option) async {
     await controller.answer(option);
   }
+
+  Widget _speechHint({required Widget child}) =>
+      controller.audioEnabled ? GameSpeechTooltip(child: child) : child;
 
   @override
   void dispose() {
@@ -88,7 +106,12 @@ class _PageGameTranslationState extends State<PageGameTranslation> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(loc.unknownError),
+                  Text(
+                    controller.loadError
+                            is OfflineTranslationQuestionUnavailable
+                        ? loc.noMyQuestions
+                        : loc.unknownError,
+                  ),
                   Gaps.h8,
                   ElevatedButton(
                     onPressed: controller.retry,
@@ -120,7 +143,8 @@ class _PageGameTranslationState extends State<PageGameTranslation> {
               loc.gameTitleScore(loc.translationTitle, controller.score),
             ),
             actions: [
-              GameHelpButton(description: loc.gameInstructionsTranslation),
+              if (controller.audioEnabled)
+                GameHelpButton(description: loc.gameInstructionsTranslation),
             ],
           ),
           body: SafeArea(
@@ -132,31 +156,38 @@ class _PageGameTranslationState extends State<PageGameTranslation> {
                     padding: Insets.all8,
                     child: SizedBox(
                       width: double.infinity, // 寬度等於螢幕寬度
-                      child: GameSpeechTooltip(
+                      child: _speechHint(
                         child: ElevatedButton(
                           style: ElevatedButton.styleFrom(
                             backgroundColor: Color(0xFFECEFF1),
+                            disabledBackgroundColor: Color(0xFFECEFF1),
                             padding: EdgeInsets.zero,
                           ),
-                          onPressed: () =>
-                              controller.speak(q.question, q.group, true),
+                          onPressed: controller.audioEnabled
+                              ? () =>
+                                    controller.speak(q.question, q.group, true)
+                              : null,
                           child: Row(
                             mainAxisSize: MainAxisSize.max, // 🔹 改成 max，佔滿整個按鈕
                             mainAxisAlignment: MainAxisAlignment.start,
                             children: [
-                              IconButton(
-                                tooltip: loc.pressToPlayAudio,
-                                onPressed: () =>
-                                    controller.speak(q.question, q.group, true),
-                                style: IconButton.styleFrom(
-                                  minimumSize: const Size(56, 56),
+                              if (controller.audioEnabled)
+                                IconButton(
+                                  tooltip: loc.pressToPlayAudio,
+                                  onPressed: () => controller.speak(
+                                    q.question,
+                                    q.group,
+                                    true,
+                                  ),
+                                  style: IconButton.styleFrom(
+                                    minimumSize: const Size(56, 56),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.volume_up,
+                                    color: Color(0xFF212121),
+                                  ),
+                                  iconSize: isCompact ? 40 : 48,
                                 ),
-                                icon: const Icon(
-                                  Icons.volume_up,
-                                  color: Color(0xFF212121),
-                                ),
-                                iconSize: isCompact ? 40 : 48,
-                              ),
                               Gaps.w8,
                               Expanded(
                                 child: Text(
@@ -220,13 +251,17 @@ class _PageGameTranslationState extends State<PageGameTranslation> {
                       padding: Insets.all8,
                       child: SizedBox(
                         width: double.infinity, // 寬度等於螢幕寬度
-                        child: GameSpeechTooltip(
+                        child: _speechHint(
                           child: ElevatedButton(
                             style: ElevatedButton.styleFrom(
                               backgroundColor: buttonColor,
+                              disabledBackgroundColor: buttonColor,
                             ),
-                            onPressed: () =>
-                                controller.speak(opt, q.group, false),
+                            onPressed: controller.audioEnabled
+                                ? () => controller.speak(opt, q.group, false)
+                                : controller.canAnswer
+                                ? () => onAnswer(opt)
+                                : null,
                             child: Row(
                               mainAxisSize:
                                   MainAxisSize.max, // 🔹 改成 max，佔滿整個按鈕

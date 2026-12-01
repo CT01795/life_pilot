@@ -1,5 +1,6 @@
 import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
 import 'package:flutter/material.dart';
+import 'package:life_pilot/game/widgets_my_game_question_card.dart';
 import 'package:life_pilot/game/social/controller_game_social_questions.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/social/page_game_social_question_create.dart';
@@ -393,54 +394,45 @@ class _PageState extends State<PageGameSocialQuestions> {
 
   Widget _card(MySocialQuestion question, AppLocalizations loc) {
     final busy = _controller.isBusy(question.id);
-    return RepaintBoundary(
+    return WidgetsMyGameQuestionCard(
       key: ValueKey(question.id),
-      child: Card(
-        margin: const EdgeInsets.only(bottom: 8),
-        child: ListTile(
-          title: Text(
-            question.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          subtitle: Text(
-            '${question.category}\n${question.scene}\n'
-            '${loc.questionStatus}: '
-            '${question.isActive ? loc.activeQuestion : loc.inactiveQuestion}',
-            maxLines: 4,
-            overflow: TextOverflow.ellipsis,
-          ),
-          trailing: busy
-              ? const SizedBox.square(
-                  dimension: 24,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : PopupMenuButton<String>(
-                  enabled: !_loading,
-                  onSelected: (action) {
-                    if (action == 'edit') {
-                      _edit(question);
-                    } else if (action == 'toggle') {
-                      _toggle(question);
-                    } else if (action == 'delete') {
-                      _delete(question);
-                    }
-                  },
-                  itemBuilder: (_) => [
-                    PopupMenuItem(value: 'edit', child: Text(loc.edit)),
-                    PopupMenuItem(
-                      value: 'toggle',
-                      child: Text(
-                        question.isActive
-                            ? loc.deactivateQuestion
-                            : loc.reactivateQuestion,
-                      ),
-                    ),
-                    PopupMenuItem(value: 'delete', child: Text(loc.delete)),
-                  ],
-                ),
-        ),
+      title: question.title,
+      details: Text(
+        '${question.category}\n${question.scene}\n'
+        '${loc.questionStatus}: '
+        '${question.isActive ? loc.activeQuestion : loc.inactiveQuestion}',
+        maxLines: 4,
+        overflow: TextOverflow.ellipsis,
       ),
+      trailing: busy
+          ? const SizedBox.square(
+              dimension: 24,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : PopupMenuButton<String>(
+              enabled: !_loading,
+              onSelected: (action) {
+                if (action == 'edit') {
+                  _edit(question);
+                } else if (action == 'toggle') {
+                  _toggle(question);
+                } else if (action == 'delete') {
+                  _delete(question);
+                }
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(value: 'edit', child: Text(loc.edit)),
+                PopupMenuItem(
+                  value: 'toggle',
+                  child: Text(
+                    question.isActive
+                        ? loc.deactivateQuestion
+                        : loc.reactivateQuestion,
+                  ),
+                ),
+                PopupMenuItem(value: 'delete', child: Text(loc.delete)),
+              ],
+            ),
     );
   }
 }

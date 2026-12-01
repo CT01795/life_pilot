@@ -7,7 +7,7 @@ import 'package:life_pilot/memory_trace/widgets_memory_card.dart';
 class WidgetsMemorySubCard extends StatelessWidget {
   final VoidCallback? onTap;
   final VoidCallback? onDelete;
-  final VoidCallback onOpenLink;
+  final VoidCallback? onOpenLink;
   final EventViewModel event;
 
   const WidgetsMemorySubCard({
@@ -21,6 +21,7 @@ class WidgetsMemorySubCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
+    final openLink = onOpenLink;
 
     return Container(
       width: double.infinity,
@@ -43,10 +44,10 @@ class WidgetsMemorySubCard extends StatelessWidget {
               overflow: TextOverflow.visible, // 文字超過不截斷
               //overflow: TextOverflow.ellipsis,
             ),
-          if (event.masterUrl?.isNotEmpty == true)
+          if (openLink != null && event.masterUrl?.isNotEmpty == true)
             WidgetsMemoryCard.link(
               text: loc.clickHereToSeeMore,
-              onTap: onOpenLink,
+              onTap: openLink,
             ),
         ],
       ),

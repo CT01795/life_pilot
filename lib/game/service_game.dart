@@ -19,6 +19,7 @@ import 'package:life_pilot/game/sentence/model_game_sentence.dart';
 import 'package:life_pilot/game/social/model_game_social.dart';
 import 'package:life_pilot/game/speaking/model_game_speaking.dart';
 import 'package:life_pilot/game/translation/model_game_translation.dart';
+import 'package:life_pilot/game/translation/translation_game_source.dart';
 import 'package:life_pilot/game/word_search/model_game_word_search.dart';
 import 'package:life_pilot/utils/supabase.dart';
 import 'package:life_pilot/utils/repository_session_reads.dart';
@@ -41,7 +42,7 @@ class GameQuestionHasAnswersException implements Exception {
   const GameQuestionHasAnswersException();
 }
 
-class ServiceGame {
+class ServiceGame implements TranslationGameSource {
   ServiceGame({LocalDataStore? catalogStore})
     : _catalogStore = catalogStore ?? LocalDataStore.instance;
 
@@ -115,6 +116,7 @@ class ServiceGame {
   }
 
   //------------------------- 共用 -------------------------
+  @override
   Future<void> saveUserGameScore({
     required String newUserName,
     required double newScore,
@@ -273,31 +275,11 @@ class ServiceGame {
   }) async {
     if (await _storesLocally) {
       final all = await _localProgress(userName, gameType, gameName);
-      final upper = DateTime(dateTo.year, dateTo.month, dateTo.day + 1);
-      var rows = all.where((row) {
-        final date = row.createdAt;
-        return date != null && !date.isBefore(dateFrom) && date.isBefore(upper);
-      }).toList();
-      if (includeLatestFallback && rows.isEmpty && all.isNotEmpty) {
-        rows = [all.first];
-      }
-      final firstDate = rows.length == 1 ? rows.first.createdAt : null;
-      final boundary = firstDate != null && firstDate.isBefore(dateFrom)
-          ? firstDate
-          : dateFrom;
-      int highest = 0;
-      DateTime? nextDate;
-      for (final row in all) {
-        final date = row.createdAt;
-        if (nextDate == null && date != null && date.isBefore(boundary)) {
-          nextDate = date;
-        }
-        if (row.isPass ?? false) highest = max(highest, row.level ?? 0);
-      }
-      return GameProgressWindow(
-        rows: rows,
-        highestPassedLevel: highest,
-        nextDate: nextDate,
+      return localProgressWindow(
+        all,
+        dateFrom: dateFrom,
+        dateTo: dateTo,
+        includeLatestFallback: includeLatestFallback,
       );
     }
     final result = await supabase.rpc(
@@ -323,6 +305,40 @@ class ServiceGame {
       ).map(ModelGameUser.fromMap).toList(growable: false),
       highestPassedLevel: parseIntValue(result['highest_passed_level']),
       nextDate: tryParseDateTimeValue(result['next_date'], toLocal: true),
+    );
+  }
+
+  static GameProgressWindow localProgressWindow(
+    List<ModelGameUser> all, {
+    required DateTime dateFrom,
+    required DateTime dateTo,
+    required bool includeLatestFallback,
+  }) {
+    final upper = DateTime(dateTo.year, dateTo.month, dateTo.day + 1);
+    var rows = all.where((row) {
+      final date = row.createdAt;
+      return date != null && !date.isBefore(dateFrom) && date.isBefore(upper);
+    }).toList();
+    if (includeLatestFallback && rows.isEmpty && all.isNotEmpty) {
+      rows = [all.first];
+    }
+    final firstDate = rows.length == 1 ? rows.first.createdAt : null;
+    final boundary = firstDate != null && firstDate.isBefore(dateFrom)
+        ? firstDate
+        : dateFrom;
+    int highest = 0;
+    DateTime? nextDate;
+    for (final row in all) {
+      final date = row.createdAt;
+      if (nextDate == null && date != null && date.isBefore(boundary)) {
+        nextDate = date;
+      }
+      if (row.isPass ?? false) highest = max(highest, row.level ?? 0);
+    }
+    return GameProgressWindow(
+      rows: rows,
+      highestPassedLevel: highest,
+      nextDate: nextDate,
     );
   }
 
@@ -1668,6 +1684,7 @@ class ServiceGame {
   }
 
   //------------------------- Translation -------------------------
+  @override
   Future<ModelGameTranslation> fetchTranslationQuestion(
     String userName,
     int level,
@@ -1733,6 +1750,7 @@ class ServiceGame {
     );
   }
 
+  @override
   Future<Set<String>> getSynonyms(String question) async {
     if (await _storesLocally) return const <String>{};
     final response = await supabase
@@ -1747,6 +1765,7 @@ class ServiceGame {
   }
 
   // 寫入使用者答題紀錄
+  @override
   Future<void> submitTranslationAnswer({
     required String userName,
     required String questionId,

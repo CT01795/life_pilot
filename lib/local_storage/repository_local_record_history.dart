@@ -65,6 +65,7 @@ class RepositoryLocalRecordHistory {
     required String resource,
     required String accountId,
     required String type,
+    String? excludedCategory,
   }) async {
     final rows = await accountRows(
       owner: owner,
@@ -74,6 +75,10 @@ class RepositoryLocalRecordHistory {
     );
     RecordRow? latest;
     for (final row in rows) {
+      if (excludedCategory != null &&
+          row['primary_category'] == excludedCategory) {
+        continue;
+      }
       if (latest == null || compareRecordRowsNewestFirst(row, latest) < 0) {
         latest = row;
       }

@@ -9,6 +9,7 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/game/sentence/model_game_sentence.dart';
 import 'package:life_pilot/game/service_game.dart';
+import 'package:life_pilot/game/service_offline_game.dart';
 import 'package:life_pilot/game/service_game_speech.dart';
 import 'package:life_pilot/game/widgets_game_help_button.dart';
 import 'package:provider/provider.dart';
@@ -20,6 +21,7 @@ class PageGameSentence extends StatefulWidget {
   final String questionBank;
   final ServiceGame? service;
   final ServiceGameSpeech? speech;
+  final ServiceOfflineGame? offline;
   PageGameSentence({
     super.key,
     required this.gameId,
@@ -27,7 +29,16 @@ class PageGameSentence extends StatefulWidget {
     this.questionBank = 'admin',
     this.service,
     this.speech,
-  });
+  }) : offline = null;
+
+  PageGameSentence.offline({
+    super.key,
+    required this.gameId,
+    required this.gameLevel,
+    required ServiceOfflineGame this.offline,
+  }) : questionBank = 'my',
+       service = null,
+       speech = null;
 
   @override
   State<PageGameSentence> createState() => _PageGameSentenceState();
@@ -41,13 +52,17 @@ class _PageGameSentenceState extends State<PageGameSentence> {
   void initState() {
     super.initState();
 
-    final auth = context.read<ControllerAuth>();
+    final offline = widget.offline;
+    final owner =
+        offline?.profile.account ??
+        context.read<ControllerAuth>().currentAccount;
     controller = ControllerGameSentence(
       gameId: widget.gameId,
       gameLevel: widget.gameLevel == -1 ? 1 : widget.gameLevel,
       questionBank: widget.questionBank,
-      userName: auth.currentAccount ?? AuthConstants.guest,
-      service: widget.service ?? ServiceGame(),
+      userName: owner ?? AuthConstants.guest,
+      service: offline ?? widget.service ?? ServiceGame(),
+      audioEnabled: offline == null,
       speech: widget.speech,
       maxQuestions: widget.gameLevel == -1 ? 10 : 999,
     );
@@ -131,21 +146,23 @@ class _PageGameSentenceState extends State<PageGameSentence> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    IconButton(
-                      tooltip: loc.pressToPlayAudio,
-                      style: IconButton.styleFrom(
-                        minimumSize: const Size(68, 68),
+                    if (controller.audioEnabled) ...[
+                      IconButton(
+                        tooltip: loc.pressToPlayAudio,
+                        style: IconButton.styleFrom(
+                          minimumSize: const Size(68, 68),
+                        ),
+                        icon: Icon(
+                          Icons.volume_up,
+                          size: 60,
+                          color: Color(0xFF26A69A),
+                        ),
+                        onPressed: () async => await controller.speak(
+                          controller.currentQuestion!.correctAnswer,
+                        ),
                       ),
-                      icon: Icon(
-                        Icons.volume_up,
-                        size: 60,
-                        color: Color(0xFF26A69A),
-                      ),
-                      onPressed: () async => await controller.speak(
-                        controller.currentQuestion!.correctAnswer,
-                      ),
-                    ),
-                    Gaps.w36,
+                      Gaps.w36,
+                    ],
                     Tooltip(
                       message: controller.canCheckAnswer
                           ? loc.check

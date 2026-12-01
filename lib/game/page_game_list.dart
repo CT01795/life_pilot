@@ -33,6 +33,8 @@ import 'package:life_pilot/game/steam_scratch/page_game_steam_scratch.dart';
 import 'package:life_pilot/game/translation/page_game_translation.dart';
 import 'package:life_pilot/game/steam_scratch_maze/page_game_steam_scratch_maze.dart';
 import 'package:life_pilot/game/service_game.dart';
+import 'package:life_pilot/game/service_offline_game.dart';
+import 'package:life_pilot/game/widgets_offline_game_lease.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/app_navigator.dart';
 import 'package:life_pilot/utils/text_normalization.dart';
@@ -41,9 +43,19 @@ import 'package:provider/provider.dart';
 import '../utils/logger.dart';
 
 class PageGameList extends StatefulWidget {
-  const PageGameList({super.key, this.service});
+  const PageGameList({super.key, this.service})
+    : offline = null,
+      onOfflineManage = null;
+
+  const PageGameList.offline({
+    super.key,
+    required ServiceOfflineGame this.offline,
+    required VoidCallback this.onOfflineManage,
+  }) : service = null;
 
   final ServiceGame? service;
+  final ServiceOfflineGame? offline;
+  final VoidCallback? onOfflineManage;
 
   @override
   State<PageGameList> createState() => _PageGameListState();
@@ -76,13 +88,17 @@ class _PageGameListState extends State<PageGameList> {
   @override
   void initState() {
     super.initState();
-    _serviceGame = widget.service ?? ServiceGame();
-    final auth = context.read<ControllerAuth>();
-    final currentAccount = auth.currentAccount ?? AuthConstants.guest;
-    _isQuestionBankAdmin = normalizedTextEquals(
-      currentAccount,
-      AuthConstants.systemEventOwnerEmail,
-    );
+    _serviceGame = widget.offline ?? widget.service ?? ServiceGame();
+    final currentAccount =
+        widget.offline?.profile.account ??
+        context.read<ControllerAuth>().currentAccount ??
+        AuthConstants.guest;
+    _isQuestionBankAdmin =
+        widget.offline == null &&
+        normalizedTextEquals(
+          currentAccount,
+          AuthConstants.systemEventOwnerEmail,
+        );
     controllerGameList = ControllerGameList(serviceGame: _serviceGame)
       ..addListener(_onDataChanged);
     _progressController = ControllerGameProgress(
@@ -96,7 +112,9 @@ class _PageGameListState extends State<PageGameList> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final storesLocally = context.watch<ControllerAuth>().storesNewDataLocally;
+    final storesLocally =
+        widget.offline != null ||
+        context.watch<ControllerAuth>().storesNewDataLocally;
     if (_isLocalStorage == storesLocally) return;
     _isLocalStorage = storesLocally;
     if (storesLocally) selectedQuestionBank = 'mine';
@@ -187,6 +205,7 @@ class _PageGameListState extends State<PageGameList> {
   bool get _isSocialGame => (selectedGameName?.toLowerCase() ?? '') == 'social';
 
   bool get _showQuestionManagementActions =>
+      widget.offline == null &&
       GameQuestionBankVisibility.showManagementActions(
         isAdmin: _isQuestionBankAdmin,
         selectedQuestionBank: selectedQuestionBank,
@@ -435,6 +454,7 @@ class _PageGameListState extends State<PageGameList> {
     final recentStats = _progressController.summary;
 
     return Scaffold(
+      appBar: widget.offline == null ? null : AppBar(title: Text(loc.game)),
       body: Padding(
         padding: Insets.all8,
         child: ListView(
@@ -592,6 +612,12 @@ class _PageGameListState extends State<PageGameList> {
                   },
                 ),
               Gaps.h8,
+              if (widget.onOfflineManage != null)
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.list_alt),
+                  label: Text(loc.myQuestions),
+                  onPressed: widget.onOfflineManage,
+                ),
               if (_isSocialGame && _showQuestionManagementActions)
                 AdaptiveButtonBar(
                   children: [
@@ -705,6 +731,54 @@ class _PageGameListState extends State<PageGameList> {
                           }
                           return;
                         }
+                      }
+                      if (widget.offline case final offline?) {
+                        try {
+                          final level = offline.isPractice(game)
+                              ? -1
+                              : game.level;
+                          final gamePage = switch (game.gameName
+                              .toLowerCase()) {
+                            'word searching' => PageGameWordSearch.offline(
+                              offline: offline,
+                              gameId: game.id,
+                              gameLevel: level,
+                            ),
+                            'word and sentence builder' =>
+                              PageGameSentence.offline(
+                                offline: offline,
+                                gameId: game.id,
+                                gameLevel: level,
+                              ),
+                            'english rpg adventure' => PageGameGrammar.offline(
+                              offline: offline,
+                              gameId: game.id,
+                              gameLevel: level,
+                            ),
+                            _ => PageGameTranslation.offline(
+                              offlineSource: offline,
+                              offlineOwner: offline.profile.account,
+                              gameName: game.gameName,
+                              gameId: game.id,
+                              gameLevel: level,
+                            ),
+                          };
+                          final result = await Navigator.push<bool>(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => WidgetsOfflineGameLease(
+                                service: offline,
+                                child: GameExitGuard(child: gamePage),
+                              ),
+                            ),
+                          );
+                          if (mounted && result == true) {
+                            await _loadUserProgress();
+                          }
+                        } finally {
+                          if (mounted) setState(() => _isOpeningGame = false);
+                        }
+                        return;
                       }
                       if (game.gameName.toLowerCase() ==
                           "social".toLowerCase()) {

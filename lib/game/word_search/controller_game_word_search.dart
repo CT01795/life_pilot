@@ -12,6 +12,7 @@ class ControllerGameWordSearch extends SafeChangeNotifier {
   final String gameId;
   final int gameLevel;
   final String questionBank;
+  final bool audioEnabled;
 
   final WordSearchBoard board;
   ModelGameWordSearch currentQuestion;
@@ -48,10 +49,11 @@ class ControllerGameWordSearch extends SafeChangeNotifier {
     required this.board,
     required this.currentQuestion,
     ServiceGameSpeech? speech,
+    this.audioEnabled = true,
   }) : _speech = speech ?? ServiceGameSpeech();
 
   Future<void> speak(String text) async {
-    if (!notifierDisposed) await _speech.speakEnglish(text);
+    if (audioEnabled && !notifierDisposed) await _speech.speakEnglish(text);
   }
 
   Future<void> loadNextQuestion() async {
