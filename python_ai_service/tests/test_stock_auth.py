@@ -870,6 +870,36 @@ class StockAuthorizationTest(unittest.TestCase):
         query.first.assert_called_once_with()
         db.close.assert_called_once_with()
 
+    def test_stock_prediction_exists_only_never_loads_prediction_rows(self):
+        app.dependency_overrides[require_supabase_user] = lambda: {
+            "id": "admin-user-id",
+            "app_metadata": {"role": "admin"},
+        }
+        model = service_stock.create_stock_predicted_model("stock_predicted")
+        for exists in (True, False):
+            with self.subTest(exists=exists):
+                db = MagicMock()
+                query = db.query.return_value
+                query.filter.return_value = query
+                query.scalar.return_value = exists
+                with patch("stock.service_stock.SessionLocal", return_value=db):
+                    response = self.client.post(
+                        "/stock/select_stock_predicted",
+                        json={
+                            "table_name": "stock_predicted",
+                            "date": "2026-08-20T00:00:00Z",
+                            "exists_only": True,
+                        },
+                    )
+
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json(), {"exists": exists})
+                self.assertIs(db.query.call_args_list[0].args[0], model.date)
+                query.exists.assert_called_once_with()
+                query.scalar.assert_called_once_with()
+                query.first.assert_not_called()
+                db.close.assert_called_once_with()
+
     def test_stock_prediction_query_returns_empty_dictionary_when_missing(self):
         app.dependency_overrides[require_supabase_user] = lambda: {
             "id": "admin-user-id",
