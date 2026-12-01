@@ -70,10 +70,7 @@ class ServiceStock {
   }
 
   Future<void> _loadDateInputs(DateTime targetDate) async {
-    await loadRawDataTWSE(targetDate);
-    await loadRawDataOTC(targetDate);
-    await loadStockInstitutionalTWSE(targetDate);
-    await loadStockInstitutionalOTC(targetDate);
+    await _downloadStockMarketInputs(targetDate);
     try {
       await insertStockInstitutionalToSupabase(targetDate);
     } catch (e) {
@@ -90,20 +87,83 @@ class ServiceStock {
     }
   }
 
+  Future<void> _downloadStockMarketInputs(DateTime targetDate) async {
+    await loadRawDataTWSE(targetDate);
+    await loadRawDataOTC(targetDate);
+    await loadStockInstitutionalTWSE(targetDate);
+    await loadStockInstitutionalOTC(targetDate);
+  }
+
+  ({bool inputsComplete, bool predictionReady}) _readSelectedDateStatus(
+    dynamic result,
+  ) {
+    if (result is! Map ||
+        result['inputs_complete'] is! bool ||
+        result['prediction_ready'] is! bool) {
+      throw const FormatException('Invalid selected stock date status');
+    }
+    return (
+      inputsComplete: result['inputs_complete'] as bool,
+      predictionReady: result['prediction_ready'] as bool,
+    );
+  }
+
   /// Backfill only one day. The rolling cleanup and newest-date training
   /// remain exclusive to the normal startup workflow.
   Future<bool> runSelectedDate(DateTime selected) async {
     final day = DateTime.utc(selected.year, selected.month, selected.day);
-    if (await _predictionsRepository.hasPredictionForDate(day)) return true;
-    await _loadDateInputs(day);
-    await quantitativeCalculation(500, day, runModel: false);
+    if (day.weekday >= DateTime.saturday) return false;
     final dayKey = DateFormat('yyyy-MM-dd').format(day);
+    final training = {'date': dayKey, 'target': 'training'};
+    final published = {'date': dayKey, 'target': 'published'};
+    const status = 'stock/selected_date_status';
+    const reset = 'stock/reset_selected_date';
+    final states = (await Future.wait([
+      api.post(status, training),
+      apiSupabase.post(status, published),
+    ])).map(_readSelectedDateStatus).toList();
+    if (states.every(
+      (state) => state.inputsComplete && state.predictionReady,
+    )) {
+      return true;
+    }
+
+    final trainingReset = await api.post(reset, training);
+    if (trainingReset is Map && trainingReset['status'] == 'no_trading_data') {
+      return false;
+    }
+    _requireStockReset(trainingReset);
+    _requireStockReset(await apiSupabase.post(reset, published));
+    await _downloadStockMarketInputs(day);
+    await loadFuturesInstitutional(day);
+    final downloaded = _readSelectedDateStatus(
+      await api.post(status, training),
+    );
+    if (!downloaded.inputsComplete) return false;
+    // Keep the writes strict for manual repair. The normal rolling refresh
+    // is best-effort, but a failed copy must not mark a repaired day successful.
+    await insertStockInstitutionalToSupabase(day);
+    await insertFuturesToSupabase(day);
+    final synced = _readSelectedDateStatus(
+      await apiSupabase.post(status, published),
+    );
+    if (!synced.inputsComplete) return false;
+    await quantitativeCalculation(500, day, runModel: false);
     await api.post('stock/update_model_for_date', {'prediction_date': dayKey});
     if (!await _waitForModelTraining(predictionDate: dayKey)) return false;
     final models = await fetchStocksFromApiMac(day);
     if (models == null || models.isEmpty) return false;
     await insertFromApi(models, day);
-    return true;
+    final finished = _readSelectedDateStatus(
+      await apiSupabase.post(status, published),
+    );
+    return finished.inputsComplete && finished.predictionReady;
+  }
+
+  void _requireStockReset(dynamic result) {
+    if (result is! Map || result['status'] != 'ok') {
+      throw const FormatException('Invalid stock date reset response');
+    }
   }
 
   Future<void> loadRawDataTWSE(DateTime date) async {
@@ -291,7 +351,8 @@ class ServiceStock {
     if (response['status'] != 'ok') return;
     Map dataSource = jsonDecode(response["data"]);
 
-    List<dynamic> tables = dataSource["tables"];
+    final tables = dataSource["tables"];
+    if (tables is! List || tables.isEmpty) return;
 
     Map<String, int> enToIndex = {
       "stock_no": 0,
@@ -366,7 +427,7 @@ class ServiceStock {
     final rawData = jsonDecode(response["data"]);
     final tables = rawData['tables'];
 
-    if (tables == null) {
+    if (tables is! List || tables.isEmpty) {
       return;
     }
 
@@ -508,10 +569,12 @@ class ServiceStock {
           "oi_net_amount": cols[14],
         });
       }
-      await api.post('stock/insert_futures_institutional_batch', {
-        'table_name': TableNames.futuresInstitutional,
-        'futures': result,
-      });
+      if (result.isNotEmpty) {
+        await api.post('stock/insert_futures_institutional_batch', {
+          'table_name': TableNames.futuresInstitutional,
+          'futures': result,
+        });
+      }
     } catch (ex) {
       logger.e(ex);
     }

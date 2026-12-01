@@ -35,23 +35,6 @@ void main() {
   tearDown(() => client.dispose());
 
   test(
-    'specified-day rerun only requests a boolean when data exists',
-    () async {
-      response = true;
-      final service = ServiceStock(predictionsRepository: repository);
-      expect(
-        await service.runSelectedDate(DateTime(2026, 10, 28, 23, 59)),
-        isTrue,
-      );
-      expect(
-        requests.single.url.path,
-        '/rest/v1/rpc/has_stock_prediction_for_day',
-      );
-      expect(jsonDecode(requests.single.body), {'p_day': '2026-10-28'});
-    },
-  );
-
-  test(
     'existence probe distinguishes an empty day from malformed responses',
     () async {
       response = false;

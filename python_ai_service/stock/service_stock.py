@@ -1,7 +1,7 @@
 import logging
 import sys
 from datetime import date as Date
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta, timezone
 from threading import Lock
 from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo
@@ -9,8 +9,9 @@ from zoneinfo import ZoneInfo
 from config import SessionLocal, engine
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+import requests
 from security.supabase_auth import require_supabase_admin
-from sqlalchemy import cast, func, or_, text
+from sqlalchemy import and_, case, cast, func, or_, select, text
 from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -147,6 +148,139 @@ class StockModelDateRequest(BaseModel):
 
 class InstitutionalDateQueryRequest(BaseModel):
     date: Date
+
+
+class StockSelectedDateRequest(BaseModel):
+    date: Date
+    target: Literal["training", "published"]
+
+
+def _selected_date_bounds(day: Date) -> tuple[datetime, datetime]:
+    if day >= Date.max or day > datetime.now(ZoneInfo("Asia/Taipei")).date():
+        raise HTTPException(status_code=422, detail="Stock date cannot be in the future")
+    start = datetime.combine(day, time.min, tzinfo=timezone.utc)
+    return start, start + timedelta(days=1)
+
+
+def _rows_on_stock_day(db: Session, model, bounds: tuple[datetime, datetime]):
+    start, end = bounds
+    return db.query(model).filter(model.date >= start, model.date < end)
+
+
+def _exchange_traded_on(day: Date) -> bool:
+    """Only a positive match in TWSE's monthly trade report permits a reset."""
+    try:
+        response = requests.get(
+            "https://www.twse.com.tw/exchangeReport/FMTQIK",
+            params={"response": "json", "date": day.strftime("%Y%m%d")},
+            timeout=10,
+            allow_redirects=False,
+        )
+        response.raise_for_status()
+        result = response.json()
+    except (requests.RequestException, ValueError) as exception:
+        raise HTTPException(status_code=503, detail="Could not verify TWSE trading day") from exception
+
+    if not isinstance(result, dict):
+        raise HTTPException(status_code=503, detail="Invalid TWSE trading report")
+    if result.get("stat") != "OK":
+        # No published report for the requested month/date: do not delete.
+        return False
+    rows = result.get("data")
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=503, detail="Invalid TWSE trading report")
+    requested = f"{day.year - 1911}/{day.month:02}/{day.day:02}"
+    return any(
+        isinstance(row, list) and row and str(row[0]).strip() == requested
+        for row in rows
+    )
+
+
+@router.post("/stock/selected_date_status", summary="檢查指定日的股票資料")
+def route_selected_date_status(payload: StockSelectedDateRequest):
+    bounds = _selected_date_bounds(payload.date)
+    institutional = create_stock_institutional_model("stock_institutional")
+    futures = create_futures_institutional_model("futures_institutional")
+    prediction = create_stock_predicted_model("stock_predicted")
+    with SessionLocal() as db:
+        try:
+            inst_rows = _rows_on_stock_day(db, institutional, bounds)
+            has_futures = _rows_on_stock_day(db, futures, bounds).exists()
+            if payload.target == "training":
+                price = create_stock_model("stock_daily_price")
+                marker = create_stock_model("stock_date")
+                price_rows = _rows_on_stock_day(db, price, bounds)
+                marker_rows = _rows_on_stock_day(db, marker, bounds)
+                has_market_inputs = and_(
+                    *(
+                        check
+                        for source in ("twse", "tpex")
+                        for check in (
+                            marker_rows.filter(marker.type == source).exists(),
+                            price_rows.filter(price.source == source).exists(),
+                            inst_rows.filter(institutional.source == source).exists(),
+                        )
+                    )
+                )
+            else:
+                # Published institutional rows are a candidate projection,
+                # not the whole market's institutional trading records.
+                has_market_inputs = inst_rows.exists()
+            data = cast(prediction.data, JSONB)
+            nonempty = case(
+                (func.jsonb_typeof(data) == "array", func.jsonb_array_length(data)),
+                else_=0,
+            ) > 0
+            has_prediction = _rows_on_stock_day(db, prediction, bounds).filter(nonempty)
+            row = db.execute(select(
+                and_(has_market_inputs, has_futures).label("inputs_complete"),
+                has_prediction.exists().label("prediction_ready"),
+            )).mappings().one()
+            return dict(row)
+        except SQLAlchemyError as exception:
+            logger.exception("Could not check selected stock date")
+            raise HTTPException(status_code=503, detail="Stock date could not be checked") from exception
+
+
+@router.post("/stock/reset_selected_date", summary="清除指定日的股票資料")
+def route_reset_selected_date(payload: StockSelectedDateRequest):
+    bounds = _selected_date_bounds(payload.date)
+    if payload.date.weekday() >= 5 or (
+        payload.target == "training" and not _exchange_traded_on(payload.date)
+    ):
+        return {"status": "no_trading_data", "deleted_rows": 0}
+    # Prevent deleting training inputs or results while the model is writing.
+    if not _model_training_lock.acquire(blocking=False):
+        raise HTTPException(status_code=409, detail="Model training is already in progress")
+    try:
+        with SessionLocal() as db:
+            try:
+                models = [
+                    create_stock_predicted_model("stock_predicted"),
+                    create_stock_institutional_model("stock_institutional"),
+                    create_futures_institutional_model("futures_institutional"),
+                ]
+                if payload.target == "training":
+                    models.extend([
+                        create_stock_predicted_model("stock_predicted_list"),
+                        create_stock_model("stock_daily_price"),
+                    ])
+                deleted = sum(
+                    _rows_on_stock_day(db, model, bounds).delete(synchronize_session=False)
+                    for model in models
+                )
+                marker = create_stock_model("stock_date")
+                deleted += _rows_on_stock_day(db, marker, bounds).filter(
+                    marker.type.in_(("twse", "tpex", "update_stock_technical_for_date"))
+                ).delete(synchronize_session=False)
+                db.commit()
+                return {"status": "ok", "deleted_rows": deleted}
+            except SQLAlchemyError as exception:
+                db.rollback()
+                logger.exception("Could not reset selected stock date")
+                raise HTTPException(status_code=503, detail="Stock date could not be reset") from exception
+    finally:
+        _model_training_lock.release()
 
 
 def _delete_stock_rows_before(*, table_name: str, cutoff: datetime) -> dict:
