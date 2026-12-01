@@ -27,13 +27,16 @@ class AppLocalizationsKo extends AppLocalizations {
   String get offlineUnlockFailed => 'PIN이 일치하지 않거나, 일시적으로 잠겼거나, 오프라인 권한이 만료되었습니다.';
 
   @override
-  String get offlinePinSaved => '오프라인 PIN을 저장했습니다.';
+  String get offlinePinSaved => '오프라인 PIN을 저장했습니다. 일반 로그아웃 대신 앱을 닫거나 “로그인 화면으로 돌아가기(오프라인 권한 유지)”를 선택하세요.';
+
+  @override
+  String get offlineNoEligibleAccounts => '이 기기에서 오프라인으로 잠금을 해제할 수 있는 계정이 없습니다. 일반 로그아웃을 하면 오프라인 권한이 취소됩니다. 같은 기기와 브라우저에서 온라인으로 로그인하고 데이터 저장 위치에서 PIN을 다시 설정하세요.';
 
   @override
   String get offlineLockSwitch => '잠그고 계정 전환';
 
   @override
-  String get offlineOnlineSwitch => '다른 계정으로 로그인(오프라인 권한 유지)';
+  String get offlineOnlineSwitch => '로그인 화면으로 돌아가기(오프라인 권한 유지)';
 
   @override
   String get offlineWorkspaceHint => '오프라인 모드입니다. 변경 사항은 이 기기에만 저장됩니다.';

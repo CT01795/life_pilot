@@ -10,7 +10,7 @@ import 'package:life_pilot/subscription/widgets_subscription_read_only.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/auth/page_auth_check.dart';
 import 'package:life_pilot/auth/model_offline_profile.dart';
-import 'package:life_pilot/auth/widgets_offline_access.dart';
+import 'package:life_pilot/auth/widgets_account_verification_gate.dart';
 import 'package:life_pilot/local_storage/page_offline_workspace.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/utils/app_navigator.dart' as app_navigator;
@@ -269,53 +269,9 @@ class _AppViewState extends State<AppView> with WidgetsBindingObserver {
               // resume already verify the account. Validating every pointer
               // or key event adds work to each form-field tap and can delay
               // the software keyboard without improving the security gate.
-              final interactiveContent = content;
-              return Selector<ControllerAuth, (bool, bool)>(
-                selector: (_, auth) => (
-                  auth.isLoggedIn &&
-                      !auth.isAnonymous &&
-                      !auth.isOfflineUnlocked &&
-                      auth.accountVerificationBlocked,
-                  auth.accountVerificationFailed,
-                ),
-                child: interactiveContent,
-                builder: (context, state, child) {
-                  final (blocked, failed) = state;
-                  final loc = AppLocalizations.of(context)!;
-                  return Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Offstage(
-                        offstage: blocked,
-                        child: ExcludeFocus(excluding: blocked, child: child!),
-                      ),
-                      if (blocked)
-                        Scaffold(
-                          body: Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (!failed) const CircularProgressIndicator(),
-                                if (!failed) const SizedBox(height: 16),
-                                Text(
-                                  failed
-                                      ? loc.accountVerificationFailed
-                                      : loc.verifyingAccount,
-                                ),
-                                if (failed)
-                                  TextButton(
-                                    onPressed: () =>
-                                        _validateCurrentAccount(force: true),
-                                    child: Text(loc.retry),
-                                  ),
-                                const OfflineAccessButton(),
-                              ],
-                            ),
-                          ),
-                        ),
-                    ],
-                  );
-                },
+              return AccountVerificationGate(
+                child: content,
+                onRetry: () => _validateCurrentAccount(force: true),
               );
             },
             debugShowCheckedModeBanner: false,
