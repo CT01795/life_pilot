@@ -33,11 +33,9 @@ class PageFeedbackAdmin extends StatelessWidget {
 
     final service = this.service ?? ServiceFeedback();
     return ChangeNotifierProvider(
-      create: (_) => ControllerFeedbackAdmin(
-        service,
-        auth,
-        pageLoader: pageLoader ?? service.loadFeedbackPage,
-      )..loadFeedback(),
+      create: (_) =>
+          ControllerFeedbackAdmin(service, auth, pageLoader: pageLoader)
+            ..loadFeedback(),
       child: Consumer<ControllerFeedbackAdmin>(
         builder: (context, controller, _) {
           final visibleFeedback = controller.visibleFeedback;
@@ -55,7 +53,7 @@ class PageFeedbackAdmin extends StatelessWidget {
                         Text(loc.dashboardLoadFailed),
                         Gaps.h8,
                         OutlinedButton.icon(
-                          onPressed: controller.loadFeedback,
+                          onPressed: controller.refresh,
                           icon: const Icon(Icons.refresh),
                           label: AdaptiveButtonLabel(loc.retry),
                         ),
@@ -72,9 +70,7 @@ class PageFeedbackAdmin extends StatelessWidget {
                           child: Column(
                             children: [
                               if (controller.loadError != null)
-                                WidgetsLoadError(
-                                  onRetry: controller.loadFeedback,
-                                ),
+                                WidgetsLoadError(onRetry: controller.refresh),
                               Wrap(
                                 spacing: 8,
                                 crossAxisAlignment: WrapCrossAlignment.center,

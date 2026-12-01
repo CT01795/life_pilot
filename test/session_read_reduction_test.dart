@@ -107,6 +107,25 @@ void main() {
       },
     );
   }
+  test(
+    'explicit feedback refresh does not rejoin the timed-out original',
+    () async {
+      final service = ServiceFeedback();
+      final oldGate = gate = Completer<void>();
+      final old = service.loadFeedbackPage(statuses: {'pending'});
+      await Future<void>.delayed(Duration.zero);
+      await expectLater(
+        old.timeout(Duration.zero),
+        throwsA(isA<TimeoutException>()),
+      );
+      gate = null;
+      await service.loadFeedbackPage(statuses: {'pending'}, fresh: true);
+      expect(requests, hasLength(2));
+      oldGate.complete();
+      await old;
+    },
+  );
+
   test('different module targets do not share a response', () async {
     gate = Completer<void>();
     final a = ServiceModule().loadUserModulesAsAdmin('one@example.com');

@@ -38,6 +38,7 @@ class ServiceFeedback {
   Future<FeedbackPage> loadFeedbackPage({
     required Set<String> statuses,
     FeedbackCursor? before,
+    bool fresh = false,
   }) {
     const allowed = {'pending', 'in_progress', 'completed'};
     if (statuses.any((s) => !allowed.contains(s))) {
@@ -73,6 +74,7 @@ class ServiceFeedback {
           result.map((row) => Map<String, dynamic>.from(row as Map)).toList(),
         );
       },
+      fresh: fresh,
     );
   }
 

@@ -18,13 +18,21 @@ class ControllerFeedbackAdmin extends SafeChangeNotifier {
     this.requestTimeout = const Duration(seconds: 30),
     FeedbackPageLoader? pageLoader,
   }) : _service = service,
-       _pageLoader = pageLoader ?? service.loadFeedbackPage {
+       _pageLoader = pageLoader ?? service.loadFeedbackPage,
+       _freshPageLoader =
+           pageLoader ??
+           (({required statuses, before}) => service.loadFeedbackPage(
+             statuses: statuses,
+             before: before,
+             fresh: true,
+           )) {
     _account = auth.currentAccount;
     auth.addListener(_onAccountChanged);
   }
   String? _account;
   final Duration requestTimeout;
   final FeedbackPageLoader _pageLoader;
+  final FeedbackPageLoader _freshPageLoader;
   FeedbackCursor? _cursor;
   int _revision = 0;
   final Set<int> _updating = {};
@@ -198,7 +206,7 @@ class ControllerFeedbackAdmin extends SafeChangeNotifier {
       return;
     }
     _queuedRefresh = null;
-    queued.complete(_loadPaged(replace: true));
+    queued.complete(_loadPaged(replace: true, fresh: true));
   }
 
   List<ModelFeedback> get visibleFeedback =>
@@ -217,14 +225,14 @@ class ControllerFeedbackAdmin extends SafeChangeNotifier {
     _selectedStatusesCache = null;
     _visibleCache = null;
     notifyListeners();
-    unawaited(_loadPaged(replace: true));
+    unawaited(_loadPaged(replace: true, fresh: true));
   }
 
   Future<void> loadMore() => _loadPaged(replace: false);
 
   bool isUpdating(int id) => _updating.contains(id);
 
-  Future<void> _loadPaged({required bool replace}) async {
+  Future<void> _loadPaged({required bool replace, bool fresh = false}) async {
     if (notifierDisposed ||
         _updating.isNotEmpty ||
         (!replace && (isLoading || isLoadingMore || !hasMore))) {
@@ -257,11 +265,12 @@ class ControllerFeedbackAdmin extends SafeChangeNotifier {
     }
     notifyListeners();
     try {
-      final page = await _pageLoader(
+      final loader = fresh ? _freshPageLoader : _pageLoader;
+      final page = await loader(
         statuses: statuses,
         before: replace ? null : _cursor,
       ).timeout(requestTimeout);
-      if (!_active(revision)) return;
+      if (!_active(revision) || _queuedRefresh != null) return;
       if (page.hasMore && page.cursor == null) {
         throw const FormatException('Missing feedback cursor');
       }
@@ -270,7 +279,7 @@ class ControllerFeedbackAdmin extends SafeChangeNotifier {
       _cursor = page.cursor;
       hasMore = page.hasMore;
     } catch (error) {
-      if (_active(revision)) {
+      if (_active(revision) && _queuedRefresh == null) {
         if (replace) {
           loadError = error;
         } else {

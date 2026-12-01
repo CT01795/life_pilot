@@ -16,6 +16,7 @@ enum OfflineRecordKind {
   final String resource;
   final String title;
   final String? date;
+  static final byResource = {for (final kind in values) kind.resource: kind};
   bool get isEvent => this == calendar || this == memories;
   bool get isLedger => this == accounting || this == points;
   bool get isEntry => this == accountingEntry || this == pointsEntry;
@@ -33,6 +34,24 @@ enum OfflineRecordKind {
     points => pointsEntry,
     _ => null,
   };
+
+  Map<String, Object?> preview(String id, Map data) {
+    final fields = [
+      title,
+      ?date,
+      if (isEvent) 'is_completed',
+      if (isLedger) 'is_valid',
+      if (this == accounting) 'main_currency',
+      if (isEntry) ...['account_id', 'value'],
+      if (this == accountingEntry) 'currency',
+    ];
+    return {
+      'id': id,
+      for (final field in fields)
+        if (data[field] is String || data[field] is num || data[field] is bool)
+          field: data[field],
+    };
+  }
 }
 
 /// Converts form values to the same local row shape used online.

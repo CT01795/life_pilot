@@ -104,6 +104,22 @@ final class ControllerOfflineRecords {
     );
   }
 
+  Future<Map<String, dynamic>> readDetail(
+    OfflineRecordKind kind,
+    String id, {
+    String? parentId,
+  }) async {
+    await access.confirmActive(profile);
+    final detail = await _row(kind, id);
+    await access.confirmActive(profile);
+    if (detail == null ||
+        (kind.isEntry &&
+            (parentId == null || detail['account_id'] != parentId))) {
+      throw StateError('offline_record_missing');
+    }
+    return detail;
+  }
+
   Future<void> delete(OfflineRecordKind kind, String id) async {
     _ensureCurrent();
     if (kind.isLedger) {

@@ -2,6 +2,7 @@ import 'package:sembast/sembast.dart';
 import 'package:life_pilot/local_storage/local_database_factory.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/auth/model_offline_profile.dart';
+import 'package:life_pilot/local_storage/repository_local_offline_record_index.dart';
 
 enum DataStorageLocation { cloud, local }
 
@@ -482,8 +483,27 @@ class LocalDataStore {
     return _storedLocation(value);
   }
 
-  Future<List<Map<String, Object?>>> offlineProfileRows() async =>
-      (await _offlineProfiles.find(await _db)).map((row) => row.value).toList();
+  Future<List<Map<String, Object?>>> localOfflineProfileRows() async =>
+      (await _db).transaction((txn) async {
+        final profiles = (await _offlineProfiles.find(txn))
+            .where(
+              (row) =>
+                  row.value['version'] == 1 && row.value['account'] == row.key,
+            )
+            .toList();
+        if (profiles.isEmpty) return const [];
+        final locations = await _settings
+            .records([
+              for (final profile in profiles)
+                '${profile.key}::preferred_location',
+            ])
+            .get(txn);
+        return [
+          for (var i = 0; i < profiles.length; i++)
+            if (_storedLocation(locations[i]) == DataStorageLocation.local)
+              profiles[i].value,
+        ];
+      });
 
   Future<Map<String, Object?>?> offlineProfileRow(String account) async =>
       _offlineProfiles.record(account).get(await _db);
@@ -519,11 +539,15 @@ class LocalDataStore {
     });
   }
 
-  Future<void> removeOfflineProfile(String account) async {
+  Future<void> removeOfflineProfile(
+    String account, {
+    String? credentialId,
+  }) async {
     await (await _db).transaction((txn) async {
       final record = _offlineProfiles.record(account);
       final previous = await record.get(txn);
-      if (previous != null) {
+      if (previous != null &&
+          (credentialId == null || previous['salt'] == credentialId)) {
         await record.put(txn, {
           'user_id': previous['user_id'],
           'revoked': true,
@@ -707,6 +731,7 @@ class LocalDataStore {
               _writeChecks[ownerKey]?.call() == false)) {
         throw StateError('local_subscription_expired_read_only');
       }
+      final updatedAt = DateTime.now().toUtc().toIso8601String();
       await record.put(transaction, {
         'owner': owner.toLowerCase(),
         'resource': resource,
@@ -716,8 +741,17 @@ class LocalDataStore {
         'original_cloud_id':
             originalCloudId ??
             (offlineProfile == null ? null : previous?['original_cloud_id']),
-        'updated_at': DateTime.now().toUtc().toIso8601String(),
+        'updated_at': updatedAt,
       });
+      await RepositoryLocalOfflineRecordIndex.put(
+        transaction,
+        key: _recordKey(owner, resource, id),
+        owner: ownerKey,
+        resource: resource,
+        id: id,
+        data: data,
+        updatedAt: updatedAt,
+      );
       await _adjustLedgerTotal(
         transaction,
         owner,
@@ -921,13 +955,14 @@ class LocalDataStore {
     required bool Function(Map data) matches,
     required int offset,
     required int limit,
-  }) => _readMatchingPage(
+  }) async => RepositoryLocalOfflineRecordIndex.read(
+    await _db,
+    records: _records,
     owner: profile.account,
     resource: resource,
     matches: matches,
     offset: offset,
     limit: limit,
-    newestEditedFirst: true,
   );
 
   Future<List<Map<String, dynamic>>> _readMatchingPage({
@@ -936,7 +971,6 @@ class LocalDataStore {
     required bool Function(Map data) matches,
     required int offset,
     required int limit,
-    bool newestEditedFirst = false,
   }) async {
     if (offset < 0 || limit < 1) throw ArgumentError('Invalid local page');
     final snapshots = await _records
@@ -954,9 +988,6 @@ class LocalDataStore {
             ]),
             offset: offset,
             limit: limit,
-            sortOrders: newestEditedFirst
-                ? [SortOrder('updated_at', false)]
-                : null,
           ),
         )
         .timeout(const Duration(seconds: 10));
@@ -1008,6 +1039,11 @@ class LocalDataStore {
       assertActive?.call();
       final existed = previous != null;
       await record.delete(transaction);
+      await RepositoryLocalOfflineRecordIndex.delete(
+        transaction,
+        _recordKey(owner, resource, id),
+        resource,
+      );
       await _adjustLedgerTotal(
         transaction,
         owner,
@@ -1092,6 +1128,10 @@ class LocalDataStore {
       await _records.delete(
         transaction,
         finder: Finder(filter: Filter.equals('owner', owner.toLowerCase())),
+      );
+      await RepositoryLocalOfflineRecordIndex.deleteOwner(
+        transaction,
+        owner.toLowerCase(),
       );
       await _settings.delete(
         transaction,
