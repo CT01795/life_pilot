@@ -357,6 +357,27 @@ void main() {
     expect(await controller.readScreenshot(item, 0, preview: true), [7]);
     expect(service.imageReads, 2);
   });
+  test('complete short feedback never refetches text on opening', () async {
+    service.rows = [
+      {...row(1), 'has_screenshots': false},
+      {...row(2), 'has_screenshots': true},
+    ];
+    await controller.loadFeedback();
+    final noImages = controller.feedbackList.firstWhere((item) => item.id == 1);
+    final withImages = controller.feedbackList.firstWhere(
+      (item) => item.id == 2,
+    );
+    await controller.loadContent(noImages);
+    await controller.loadScreenshotPaths(noImages);
+    await controller.loadContent(withImages);
+    expect(service.contentReads, 0);
+    expect(noImages.screenshotPaths, isEmpty);
+    expect(withImages.screenshotPaths, isNull);
+    await controller.loadScreenshotPaths(withImages);
+    expect(service.contentReads, 1);
+    expect(service.imageReads, 0);
+  });
+
   test('summary content is expanded only when the record is opened', () async {
     service.rows = [row(1, contentLoaded: false)];
     await controller.loadFeedback();

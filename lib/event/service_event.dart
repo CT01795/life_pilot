@@ -678,37 +678,23 @@ class ServiceEvent {
     required String account,
     String? tableName,
   }) async {
-    if (tableName == TableNames.recommendEvents ||
-        tableName == TableNames.recommendPlaces) {
-      await supabase.rpc(
-        'set_recommended_content_preference',
-        params: {
-          'p_table_name': tableName,
-          'p_content_id': event.id,
-          'p_is_like': event.isLike == true,
-          'p_is_dislike': event.isDislike == true,
-        },
+    if (tableName != TableNames.recommendEvents &&
+        tableName != TableNames.recommendPlaces) {
+      throw ArgumentError.value(
+        tableName,
+        'tableName',
+        'Unsupported preference resource',
       );
-      return;
     }
-    final Map<String, dynamic> data = {
-      "id": event.id,
-      "is_like": event.isLike,
-      "is_dislike": event.isDislike,
-      "account": account,
-    };
-    try {
-      await supabase.from(TableNames.recommendEventsFavor).insert([data]);
-    } on PostgrestException catch (ex) {
-      if (ex.code != '23505') rethrow;
-      final rows = await supabase
-          .from(TableNames.recommendEventsFavor)
-          .update(data)
-          .eq(Fields.id, event.id)
-          .eq('account', account)
-          .select('id');
-      if (rows.isEmpty) throw StateError('Preference was not saved');
-    }
+    await supabase.rpc(
+      'set_recommended_content_preference',
+      params: {
+        'p_table_name': tableName,
+        'p_content_id': event.id,
+        'p_is_like': event.isLike == true,
+        'p_is_dislike': event.isDislike == true,
+      },
+    );
   }
 
   // --- 私有方法 ---

@@ -710,7 +710,7 @@ class _LedgerReviewButtonState extends State<LedgerReviewButton>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refresh(fresh: true);
+    if (state == AppLifecycleState.resumed) _refresh();
   }
 
   @override
@@ -727,17 +727,14 @@ class _LedgerReviewButtonState extends State<LedgerReviewButton>
     }
   }
 
-  Future<void> _refresh({bool accountOnly = false, bool fresh = false}) async {
+  Future<void> _refresh({bool accountOnly = false}) async {
     final request = ++_request;
     final accountId = widget.accountId;
     try {
-      final counts = await _service.pendingCounts(
-        widget.kind,
-        accountId: accountOnly ? accountId : null,
-        fresh: fresh,
-      );
+      final count = accountOnly
+          ? await _service.pendingCount(widget.kind, accountId)
+          : await _service.pendingCountOnResume(widget.kind, accountId);
       if (!mounted || request != _request) return;
-      final count = counts[accountId] ?? 0;
       if (_count != count || _countUnavailable) {
         setState(() {
           _count = count;

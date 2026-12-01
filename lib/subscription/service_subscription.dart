@@ -56,6 +56,18 @@ class ServiceSubscription {
     required String mode,
   }) => RepositorySubscriptionMaintenance(supabase).cleanup(email, mode);
 
+  Future<int> fetchResourceUsage(String resource) async {
+    final result = await supabase.rpc(
+      'get_my_mutated_resource_usage',
+      params: {'p_resource': resource},
+    );
+    final used = tryParseIntValue(result);
+    if (used == null || used < 0) {
+      throw const FormatException('Invalid resource usage');
+    }
+    return used;
+  }
+
   Future<SubscriptionSnapshot> fetchMyUsage({
     String storagePlan = 'cloud',
   }) async {

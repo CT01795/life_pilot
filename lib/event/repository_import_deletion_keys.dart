@@ -1,52 +1,49 @@
-import 'package:life_pilot/event/event_deduplication_key.dart';
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/utils/extension.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// Reads only deduplication fields for the calendar days in the import batch.
+/// Check just the candidate identity columns, never download existing rows.
 class RepositoryImportDeletionKeys {
   RepositoryImportDeletionKeys(this.client);
   final SupabaseClient client;
-  final _loadedDays = <DateTime>{};
+  static const _limit = 200;
 
-  /// Reads active and deleted identities together. A refresh retains the
-  /// returned keys, so each calendar day is fetched at most once.
-  Future<Set<String>> readNewDays(Iterable<DateTime> dates) async {
-    final days = _calendarDays(dates).difference(_loadedDays);
-    final keys = await _read(days);
-    _loadedDays.addAll(days);
-    return keys;
-  }
-
-  Set<DateTime> _calendarDays(Iterable<DateTime> dates) =>
-      dates.map((date) => DateTime(date.year, date.month, date.day)).toSet();
-
-  Future<Set<String>> _read(Iterable<DateTime> dates) async {
-    final days = _calendarDays(dates).toList();
-    if (days.isEmpty) return {};
-    final keys = <String>{};
-    final rows =
-        await client.rpc(
-              'get_public_event_deduplication_rows_v2',
-              params: {
-                'p_dates': days
-                    .map(
-                      (day) =>
-                          '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}',
-                    )
-                    .toList(growable: false),
+  Future<Set<int>> duplicateIndices(List<EventItem> candidates) async {
+    final indices = <int>{};
+    for (var offset = 0; offset < candidates.length; offset += _limit) {
+      final batch = candidates
+          .skip(offset)
+          .take(_limit)
+          .toList(growable: false);
+      final response = await client.rpc(
+        'get_public_event_duplicate_candidate_indices',
+        params: {
+          'p_candidates': [
+            for (final event in batch)
+              {
+                'id': event.id,
+                'name': event.name,
+                'start_date': event.startDate?.formatDateString(),
+                'start_time': event.startTime?.formatTimeString(),
+                'city': event.city,
+                'location': event.location,
+                'master_url': event.masterUrl,
               },
-            )
-            as List;
-    for (final row in rows) {
-      final event = EventItem.fromJson(json: Map<String, dynamic>.from(row));
-      if (event.startDate == null) continue;
-      event.startDate = event.startDate!.toLocal();
-      keys.addAll([
-        EventDeduplicationKey.byName(event),
-        EventDeduplicationKey.byNameIgnoringTime(event),
-        EventDeduplicationKey.byId(event),
-      ]);
+          ],
+        },
+      );
+      if (response is! List) {
+        throw const FormatException(
+          'Invalid public event deduplication result',
+        );
+      }
+      for (final index in response) {
+        if (index is! int || index < 0 || index >= batch.length) {
+          throw const FormatException('Invalid public event candidate index');
+        }
+        indices.add(offset + index);
+      }
     }
-    return keys;
+    return indices;
   }
 }

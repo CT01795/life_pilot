@@ -78,13 +78,20 @@ class ControllerFeedbackAdmin extends SafeChangeNotifier {
     return request;
   }
 
-  Future<void> loadContent(ModelFeedback feedback) {
+  Future<void> loadContent(ModelFeedback feedback) =>
+      _loadDetailIfNeeded(feedback, needed: !feedback.contentLoaded);
+
+  Future<void> loadScreenshotPaths(ModelFeedback feedback) =>
+      _loadDetailIfNeeded(feedback, needed: feedback.screenshotPaths == null);
+
+  Future<void> _loadDetailIfNeeded(
+    ModelFeedback feedback, {
+    required bool needed,
+  }) {
     if (!canReadScreenshots(feedback)) {
       return Future.error(StateError('Feedback request changed'));
     }
-    if (feedback.contentLoaded && feedback.screenshotPaths != null) {
-      return Future.value();
-    }
+    if (!needed) return Future.value();
     final active = _contentLoads[feedback.id];
     if (active != null) return active;
     final revision = _revision;

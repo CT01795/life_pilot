@@ -23,21 +23,26 @@ class RepositoryCloudTransferExport {
     }
 
     final seen = <String>{};
-    var offset = 0;
+    Map<String, String>? after;
     while (true) {
       current();
-      final rawPage = await client
-          .rpc('export_my_cloud_data_for_local')
-          .order('table_name')
-          .order('record->>id')
-          .range(offset, offset + 999)
+      final response = await client
+          .rpc(
+            'export_my_cloud_data_for_local_page',
+            params: {'p_after': after, 'p_limit': 1000},
+          )
           .timeout(const Duration(seconds: 30));
       current();
-      if (rawPage is! List) {
+      if (response is! Map ||
+          response['rows'] is! List ||
+          !response.containsKey('next_cursor')) {
         throw const FormatException('Invalid transfer page');
       }
-      final page = rawPage;
-      if (page.isEmpty) return;
+      final page = response['rows'] as List;
+      final next = response['next_cursor'];
+      if (page.isEmpty && next != null) {
+        throw const FormatException('Empty transfer continuation');
+      }
       final validated = <Map<String, dynamic>>[];
       for (final raw in page) {
         final table = raw['table_name'], record = raw['record'];
@@ -53,10 +58,21 @@ class RepositoryCloudTransferExport {
         }
         validated.add(Map<String, dynamic>.unmodifiable(raw));
       }
-      yield List.unmodifiable(validated);
+      if (next != null) {
+        final last = validated.last;
+        final lastId = (last['record'] as Map)['id'].toString();
+        if (next is! Map ||
+            next['table_name'] != last['table_name'] ||
+            next['id'] != lastId ||
+            (after?['table_name'] == next['table_name'] &&
+                after?['id'] == next['id'])) {
+          throw const FormatException('Invalid transfer continuation');
+        }
+        after = {'table_name': next['table_name'] as String, 'id': lastId};
+      }
+      if (validated.isNotEmpty) yield List.unmodifiable(validated);
       current();
-      // Probe until empty, not until <1000: projects may configure a lower API cap.
-      offset += page.length;
+      if (next == null) return;
     }
   }
 }

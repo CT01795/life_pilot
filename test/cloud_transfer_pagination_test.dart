@@ -105,15 +105,33 @@ void main() {
             request: request,
             headers: {'content-type': 'application/json'},
           );
-        } else if (path.endsWith('/export_my_cloud_data_for_local')) {
-          final offset = int.parse(
-            request.url.queryParameters['offset'] ?? '0',
-          );
-          if (offset > 0 && failSecond) throw TimeoutException('read failed');
-          if (offset > 0 && switchSecond) {
+        } else if (path.endsWith('/export_my_cloud_data_for_local_page')) {
+          final after = jsonDecode(request.body)['p_after'] as Map?;
+          final offset = after == null
+              ? 0
+              : 1 +
+                    rows.indexWhere(
+                      (row) =>
+                          row['table_name'] == after['table_name'] &&
+                          (row['record'] as Map)['id'].toString() ==
+                              after['id'],
+                    );
+          if (after != null && failSecond) {
+            throw TimeoutException('read failed');
+          }
+          if (after != null && switchSecond) {
             await login(client, 'two@example.com');
           }
-          body = rows.skip(offset).take(cap).toList();
+          final page = rows.skip(offset).take(cap).toList();
+          body = {
+            'rows': page,
+            'next_cursor': offset + page.length < rows.length
+                ? {
+                    'table_name': page.last['table_name'],
+                    'id': (page.last['record'] as Map)['id'].toString(),
+                  }
+                : null,
+          };
         } else if (path.endsWith(
           '/delete_cloud_records_and_revoke_shares_after_local_copy',
         )) {
@@ -166,6 +184,27 @@ void main() {
       ]);
     },
   );
+  test(
+    'only actual local answer history needs cloud retention preflight',
+    () async {
+      expect(await service().hasLocalAnswerHistory('one@example.com'), isFalse);
+      await store.put(
+        owner: 'one@example.com',
+        resource: 'game_user',
+        id: 'progress',
+        data: {'id': 'progress'},
+      );
+      expect(await service().hasLocalAnswerHistory('one@example.com'), isFalse);
+      await store.put(
+        owner: 'one@example.com',
+        resource: 'game_word_search_user',
+        id: 'answer',
+        data: {'id': 'answer'},
+      );
+      expect(await service().hasLocalAnswerHistory('one@example.com'), isTrue);
+      expect(requests, isEmpty);
+    },
+  );
   int deleteCalls() => requests
       .where(
         (r) => r.url.path.endsWith(
@@ -174,19 +213,19 @@ void main() {
       )
       .length;
   test(
-    'full export supports project caps lower than requested page size',
+    'cursor envelope follows short pages with no terminal empty probe',
     () async {
       cap = 2;
       final pages = await RepositoryCloudTransferExport(
         client: client,
       ).pages('one@example.com').toList();
       expect(pages.map((p) => p.length), [2, 1]);
-      expect(requests, hasLength(3));
-      expect(requests.map((r) => r.url.queryParameters['offset']), [
-        '0',
-        '2',
-        '3',
-      ]);
+      expect(requests, hasLength(2));
+      expect(jsonDecode(requests.first.body)['p_after'], isNull);
+      expect(jsonDecode(requests.last.body)['p_after'], {
+        'table_name': 'memory_trace',
+        'id': (rows[1]['record'] as Map)['id'].toString(),
+      });
       expect(pages.first.first['record']['master_graph_url'], 'Zm9v');
       expect(requests.every((r) => !r.url.path.contains('excel')), isTrue);
     },

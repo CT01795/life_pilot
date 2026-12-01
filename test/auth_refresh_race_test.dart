@@ -21,6 +21,7 @@ Map<String, Object?> _usage(int used) => {
   'quota_free_periods': [],
   'usage': [
     {'resource': 'calendar_events', 'used': used, 'quota': 30},
+    {'resource': 'accounting_detail', 'used': 2, 'quota': 80},
   ],
   'status': {'plan': 'free', 'status': 'active'},
   'entitlements': [],
@@ -37,10 +38,12 @@ void main() {
   late SupabaseClient client;
   late List<Completer<bool>> checks;
   late List<Completer<({int status, Object body})>> usages;
+  late List<Completer<int>> focusedUsages;
 
   setUp(() async {
     checks = [];
     usages = [];
+    focusedUsages = [];
     client = SupabaseClient(
       'https://example.supabase.co',
       'test-key',
@@ -61,6 +64,13 @@ void main() {
             final response = await gate.future;
             status = response.status;
             body = response.body;
+          case 'get_my_mutated_resource_usage':
+            expect(jsonDecode(request.body), {
+              'p_resource': 'accounting_detail',
+            });
+            final gate = Completer<int>();
+            focusedUsages.add(gate);
+            body = await gate.future;
           default:
             throw StateError('Unexpected request: ${request.url.path}');
         }
@@ -182,6 +192,31 @@ void main() {
       usages.single.complete((status: 200, body: _usage(1)));
       await until(() => auth.subscription['calendar_events']?.used == 1);
       expect(auth.accountVerificationBlocked, isFalse);
+    },
+  );
+
+  test(
+    'focused usage preserves quota and ignores an older same-resource reply',
+    () async {
+      final startup = auth.checkLoginStatus();
+      await until(() => checks.isNotEmpty);
+      checks.single.complete(false);
+      await startup;
+      await until(() => usages.isNotEmpty);
+      usages.single.complete((status: 200, body: _usage(1)));
+      await until(() => auth.subscription['accounting_detail']?.quota == 80);
+      final old = auth.refreshSubscriptionResource('accounting_detail');
+      await until(() => focusedUsages.length == 1);
+      final next = auth.refreshSubscriptionResource('accounting_detail');
+      await until(() => focusedUsages.length == 2);
+      focusedUsages.last.complete(6);
+      await next;
+      focusedUsages.first.complete(3);
+      await old;
+      expect(auth.subscription['accounting_detail']?.used, 6);
+      expect(auth.subscription['accounting_detail']?.quota, 80);
+      expect(auth.subscription['calendar_events']?.used, 1);
+      expect(usages, hasLength(1));
     },
   );
 

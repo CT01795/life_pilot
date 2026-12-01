@@ -38,6 +38,18 @@ class ControllerAuth extends SafeChangeNotifier {
   Future<AccountValidationResult>? _queuedAccountValidation;
   int _accountValidationScope = 0;
   int _subscriptionRequest = 0;
+  Future<void>? _fullSubscriptionRefresh;
+  final _subscriptionUsageReads = <String, Object>{};
+  static const _focusedUsageResources = <String, List<String>>{
+    'accounting_detail': [TableNames.accountingDetail],
+    'point_record_detail': [TableNames.pointRecordDetail],
+    'game_questions': [
+      'game_grammar',
+      'game_sentence',
+      'game_translation',
+      TableNames.gameSocialScenarios,
+    ],
+  };
   int _loginStateRevision = 0;
   int _storageChangeRevision = 0;
   bool _calendarStartupPending = false;
@@ -185,6 +197,10 @@ class ControllerAuth extends SafeChangeNotifier {
   Future<void> refreshSubscriptionUsage({bool notify = true}) async {
     if (!_isLoggedIn || _isAnonymous || notifierDisposed) return;
     final request = ++_subscriptionRequest;
+    final completion = Completer<void>();
+    final fullRead = completion.future;
+    _fullSubscriptionRefresh = fullRead;
+    _subscriptionUsageReads.clear();
     final owner = _currentAccount;
     final storage = _preferredStorage;
     final userId = supabase.auth.currentUser?.id;
@@ -216,6 +232,77 @@ class ControllerAuth extends SafeChangeNotifier {
         error: error,
         stackTrace: stackTrace,
       );
+    } finally {
+      if (identical(_fullSubscriptionRefresh, fullRead)) {
+        _fullSubscriptionRefresh = null;
+      }
+      completion.complete();
+    }
+  }
+
+  /// Update presentation-only usage after a successful write. An error here
+  /// cannot grant permissions, change plans, or discard a verified snapshot.
+  Future<void> refreshSubscriptionResource(String resource) async {
+    final tables = _focusedUsageResources[resource];
+    if (tables == null) throw ArgumentError.value(resource, 'resource');
+    final owner = _currentAccount;
+    if (!_isLoggedIn || _isAnonymous || notifierDisposed || owner == null) {
+      return;
+    }
+    final storage = _preferredStorage;
+    final userId = supabase.auth.currentUser?.id;
+    final fullRevision = _subscriptionRequest;
+    final request = Object();
+    _subscriptionUsageReads[resource] = request;
+    bool current() =>
+        !notifierDisposed &&
+        _isLoggedIn &&
+        !_isAnonymous &&
+        _subscriptionRequest == fullRevision &&
+        identical(_subscriptionUsageReads[resource], request) &&
+        owner == _currentAccount &&
+        storage == _preferredStorage &&
+        userId == supabase.auth.currentUser?.id;
+    try {
+      await _fullSubscriptionRefresh;
+      if (!current() ||
+          _subscription.configurationMissing ||
+          _subscription[resource] == null) {
+        return;
+      }
+      final int used;
+      if (storage == DataStorageLocation.local) {
+        final counts = await _localStore.countByResources(
+          owner: owner,
+          resources: tables,
+        );
+        used = tables.fold(0, (total, table) => total + counts[table]!);
+      } else {
+        used = await ServiceSubscription().fetchResourceUsage(resource);
+      }
+      if (!current()) return;
+      final previous = _subscription[resource]!;
+      _subscription = _subscription.copyWithUsage({
+        ..._subscription.usage,
+        resource: SubscriptionUsage(
+          resource: resource,
+          used: used,
+          quota: previous.quota,
+        ),
+      });
+      notifyListeners();
+    } catch (error, trace) {
+      if (current()) {
+        logger.e(
+          'Failed to refresh usage: $resource',
+          error: error,
+          stackTrace: trace,
+        );
+      }
+    } finally {
+      if (identical(_subscriptionUsageReads[resource], request)) {
+        _subscriptionUsageReads.remove(resource);
+      }
     }
   }
 

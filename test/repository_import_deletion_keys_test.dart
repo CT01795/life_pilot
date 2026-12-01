@@ -1,52 +1,68 @@
 import 'dart:convert';
-
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/repository_import_deletion_keys.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
   test(
-    'import reads only batch-day identity columns from both sources',
+    'import excludes images and returns only duplicate candidate indices',
     () async {
-      final requests = <Uri>[];
-      final day = DateTime(2026, 11, 3);
+      final requests = <http.Request>[];
       final client = SupabaseClient(
         'https://example.supabase.co',
         'test-key',
         httpClient: MockClient((request) async {
-          requests.add(request.url);
+          requests.add(request);
           return http.Response(
-            jsonEncode([
-              {
-                'id': 'event-1',
-                'name': 'Sample',
-                'city': '台北',
-                'location': 'Park',
-                'start_date': day.toUtc().toIso8601String(),
-                'start_time': '09:00',
-              },
-            ]),
+            '[0]',
             200,
-            request: request,
             headers: {'content-type': 'application/json'},
+            request: request,
           );
         }),
       );
       addTearDown(client.dispose);
       final repository = RepositoryImportDeletionKeys(client);
-      expect(await repository.readNewDays([]), isEmpty);
+      expect(await repository.duplicateIndices([]), isEmpty);
       expect(requests, isEmpty);
-      final existing = await repository.readNewDays([day, day]);
-      expect(existing, hasLength(3));
-      expect(await repository.readNewDays([day]), isEmpty);
-      expect(requests.map((uri) => uri.path.split('/').last), [
-        'get_public_event_deduplication_rows_v2',
-      ]);
-      for (final uri in requests) {
-        expect(uri.queryParameters, isEmpty);
-      }
+      final candidates = List.generate(
+        201,
+        (i) => EventItem(
+          id: 'event-$i',
+          name: 'Sample',
+          city: 'Taipei',
+          location: 'Park',
+          startDate: DateTime(2026, 11, 3),
+          startTime: const TimeOfDay(hour: 9, minute: 0),
+          masterGraphUrl: 'image',
+        ),
+      );
+      expect(await repository.duplicateIndices(candidates), {0, 200});
+      expect(requests, hasLength(2));
+      final params = jsonDecode(requests.first.body) as Map;
+      final batch = params['p_candidates'] as List;
+      expect(batch, hasLength(200));
+      expect(batch.first, {
+        'id': 'event-0',
+        'name': 'Sample',
+        'city': 'Taipei',
+        'location': 'Park',
+        'start_date': '2026-11-03',
+        'start_time': '09:00',
+        'master_url': null,
+      });
+      expect(
+        requests.first.url.path,
+        endsWith('/get_public_event_duplicate_candidate_indices'),
+      );
+      expect(
+        (jsonDecode(requests.last.body)['p_candidates'] as List).single['id'],
+        'event-200',
+      );
     },
   );
 }

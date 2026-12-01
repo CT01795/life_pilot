@@ -48,8 +48,8 @@ class EventTrackingService {
     return request;
   }
 
-  Future<bool> launchUrlLink(String? url) => _links.openUrl(url);
-  Future<bool> onOpenMap(String? city, String? location) =>
+  Future<bool> _launchUrlLink(String? url) => _links.openUrl(url);
+  Future<bool> _onOpenMap(String? city, String? location) =>
       _links.openMap(city: city, location: location);
 
   Future<void> incrementEventCounter({
@@ -87,7 +87,7 @@ class EventTrackingService {
   }) {
     final scope = _accountScope();
     return _openOnce((scope, 'link', eventId, eventName, url), () async {
-      if (!await launchUrlLink(url)) return false;
+      if (!await _launchUrlLink(url)) return false;
       if (_accountScope() != scope) return true;
       await incrementEventCounter(
         eventId: eventId,
@@ -108,7 +108,7 @@ class EventTrackingService {
     return _openOnce(
       (scope, 'map', eventId, eventName, city, location),
       () async {
-        if (!await onOpenMap(city, location)) return false;
+        if (!await _onOpenMap(city, location)) return false;
         if (_accountScope() != scope) return true;
         await incrementEventCounter(
           eventId: eventId,

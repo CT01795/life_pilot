@@ -70,6 +70,17 @@ void main() {
       );
     }
   }
+  test('unsupported types never attempt the old write path', () async {
+    await expectLater(
+      ServiceEvent().updateLikeEvent(
+        event: EventItem(id: 'other', name: 'Name'),
+        account: 'one@example.com',
+        tableName: TableNames.memoryTrace,
+      ),
+      throwsArgumentError,
+    );
+    expect(requests, isEmpty);
+  });
   test('RPC failure is propagated so the controller can roll back', () async {
     fail = true;
     await expectLater(

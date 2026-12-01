@@ -42,7 +42,13 @@ class _PageSettingsState extends State<PageSettings> {
     setState(() => _transferring = true);
     try {
       final service = ServiceLocalDataTransfer();
-      final policy = upload ? await service.cloudAnswerRetention() : null;
+      final hasAnswers = upload && await service.hasLocalAnswerHistory(account);
+      if (!mounted ||
+          auth.currentAccount != account ||
+          auth.preferredStorage != originalStorage) {
+        return;
+      }
+      final policy = hasAnswers ? await service.cloudAnswerRetention() : null;
       if (!mounted ||
           auth.currentAccount != account ||
           auth.preferredStorage != originalStorage) {

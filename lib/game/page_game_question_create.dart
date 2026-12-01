@@ -467,7 +467,9 @@ class _PageGameQuestionCreateState extends State<PageGameQuestionCreate> {
       }
       if (!mounted) return;
       if (widget.existingQuestion == null) {
-        await context.read<ControllerAuth>().refreshSubscriptionUsage();
+        await context.read<ControllerAuth>().refreshSubscriptionResource(
+          'game_questions',
+        );
       }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
