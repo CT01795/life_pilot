@@ -21,11 +21,12 @@ class WidgetsCalendarCard extends StatelessWidget {
   final VoidCallback? onAccounting;
   final VoidCallback? onPoints;
   final VoidCallback? onCopy;
-  final VoidCallback onOpenMap;
-  final VoidCallback onOpenLink;
+  final VoidCallback? onOpenMap;
+  final VoidCallback? onOpenLink;
   final Widget? trailing;
   final String tableName;
   final bool showSubEvents;
+  final bool offline;
 
   const WidgetsCalendarCard({
     super.key,
@@ -40,6 +41,7 @@ class WidgetsCalendarCard extends StatelessWidget {
     required this.onOpenLink,
     this.trailing,
     this.showSubEvents = true,
+    this.offline = false,
   });
 
   @override
@@ -56,6 +58,7 @@ class WidgetsCalendarCard extends StatelessWidget {
       onOpenLink: onOpenLink,
       trailing: trailing,
       showSubEvents: showSubEvents,
+      offline: offline,
     );
   }
 
@@ -113,11 +116,12 @@ class _WidgetsCalendarCardBody extends StatelessWidget {
   final VoidCallback? onAccounting;
   final VoidCallback? onPoints;
   final VoidCallback? onCopy;
-  final VoidCallback onOpenMap;
-  final VoidCallback onOpenLink;
+  final VoidCallback? onOpenMap;
+  final VoidCallback? onOpenLink;
   final Widget? trailing;
   final String tableName;
   final bool showSubEvents;
+  final bool offline;
 
   const _WidgetsCalendarCardBody({
     required this.eventViewModel,
@@ -131,6 +135,7 @@ class _WidgetsCalendarCardBody extends StatelessWidget {
     required this.onOpenLink,
     this.trailing,
     this.showSubEvents = true,
+    required this.offline,
   });
 
   @override
@@ -139,9 +144,12 @@ class _WidgetsCalendarCardBody extends StatelessWidget {
     final eventDate = eventViewModel.endDate ?? eventViewModel.firstEventDate;
 
     // 使用 Selector 只監聽對應 event 的天氣
-    final forecast = context.select<ControllerCalendar, List<EventWeather>?>(
-      (c) => c.getForecast(locationDisplay: eventViewModel.locationDisplay),
-    );
+    final forecast = offline
+        ? null
+        : context.select<ControllerCalendar, List<EventWeather>?>(
+            (c) =>
+                c.getForecast(locationDisplay: eventViewModel.locationDisplay),
+          );
 
     final showWeatherIcon =
         forecast != null && forecast.isNotEmpty && !eventDate.isBefore(now);
@@ -282,7 +290,9 @@ class _WidgetsCalendarCardBody extends StatelessWidget {
               context: context,
               typeList: eventViewModel.tags,
             ),
-          if (eventViewModel.hasLocation)
+          if (eventViewModel.hasLocation && (offline || onOpenMap == null))
+            Text(eventViewModel.locationDisplay),
+          if (eventViewModel.hasLocation && !offline && onOpenMap != null)
             Tooltip(
               message: loc.openMap,
               child: InkWell(
@@ -296,7 +306,9 @@ class _WidgetsCalendarCardBody extends StatelessWidget {
                 ),
               ),
             ),
-          if (eventViewModel.masterUrl?.isNotEmpty == true)
+          if (!offline &&
+              onOpenLink != null &&
+              eventViewModel.masterUrl?.isNotEmpty == true)
             WidgetsCalendarCard.link(
               context: context,
               text: loc.clickHereToSeeMore,
@@ -311,7 +323,7 @@ class _WidgetsCalendarCardBody extends StatelessWidget {
                   WidgetsCalendarSubCard(
                     key: ValueKey(sub.id),
                     event: sub,
-                    onOpenLink: onOpenLink,
+                    onOpenLink: offline ? null : onOpenLink,
                   ),
               ],
             ),
@@ -327,6 +339,7 @@ class _WidgetsCalendarCardBody extends StatelessWidget {
           WidgetsEventImage(
             value: eventViewModel.masterGraphUrl,
             preserveAspectRatio: true,
+            allowNetwork: !offline,
           ),
           content,
         ],

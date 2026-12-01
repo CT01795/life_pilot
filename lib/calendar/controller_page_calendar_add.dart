@@ -12,7 +12,9 @@ import 'package:life_pilot/utils/value_parser.dart';
 import 'package:uuid/uuid.dart';
 
 class ControllerPageCalendarAdd extends ControllerSpeechInput {
-  final ControllerAuth auth;
+  final ControllerAuth? auth;
+  final String? offlineAccount;
+  String? get _currentAccount => offlineAccount ?? auth?.currentAccount;
   final String tableName;
   final Uuid uuid = const Uuid();
 
@@ -43,7 +45,8 @@ class ControllerPageCalendarAdd extends ControllerSpeechInput {
   VoidCallback? onContentChanged;
 
   ControllerPageCalendarAdd({
-    required this.auth,
+    this.auth,
+    this.offlineAccount,
     required this.tableName,
     this.existingEvent,
     this.templateEvent,
@@ -69,7 +72,7 @@ class ControllerPageCalendarAdd extends ControllerSpeechInput {
     type = parseStringValue(e?.type);
     description = parseStringValue(e?.description);
     subEvents = e != null ? List.from(e.subEvents) : [];
-    account = e?.account ?? auth.currentAccount;
+    account = e?.account ?? _currentAccount;
     reminderOptions =
         e?.reminderOptions ?? const [CalendarReminderOption.dayBefore8am];
     repeatOptions = e?.repeatOptions ?? CalendarRepeatRule.once;
@@ -246,7 +249,7 @@ class ControllerPageCalendarAdd extends ControllerSpeechInput {
           newName: getText(EventFields.name),
           newType: getText(EventFields.type),
           newDescription: getText(EventFields.description),
-          newAccount: auth.currentAccount,
+          newAccount: _currentAccount,
           newRepeatOptions: existingEvent?.repeatOptions ?? repeatOptions,
           newReminderOptions: existingEvent?.reminderOptions ?? reminderOptions,
         )
@@ -267,7 +270,7 @@ class ControllerPageCalendarAdd extends ControllerSpeechInput {
       ..name = name
       ..type = type
       ..description = description
-      ..account = auth.currentAccount
+      ..account = _currentAccount
       ..repeatOptions = existingEvent?.repeatOptions ?? repeatOptions
       ..reminderOptions = existingEvent?.reminderOptions ?? reminderOptions
       ..mapLat = addressUnchanged ? existingEvent?.mapLat : null

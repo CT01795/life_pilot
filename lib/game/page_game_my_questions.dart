@@ -1,5 +1,6 @@
 import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
 import 'package:flutter/material.dart';
+import 'package:life_pilot/game/widgets_my_game_question_card.dart';
 import 'package:life_pilot/game/controller_game_my_questions.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/page_game_question_create.dart';
@@ -350,76 +351,64 @@ class _PageGameMyQuestionsState extends State<PageGameMyQuestions> {
 
   Widget _buildQuestionCard(MyGameQuestion question, AppLocalizations loc) {
     final isBusy = _controller.isBusy(question.id);
-    return Padding(
+    return WidgetsMyGameQuestionCard(
       key: ValueKey(question.id),
-      padding: const EdgeInsets.only(bottom: 8),
-      child: RepaintBoundary(
-        key: ValueKey(question.id),
-        child: Card(
-          child: ListTile(
-            title: Text(
-              question.question,
+      title: question.question,
+      details: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${loc.correctAnswer}: ${question.answer}',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          Text(
+            '${loc.questionGroup}: ${question.group}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          Text('${loc.gameLevel}: ${question.level}'),
+          Text(
+            '${loc.questionStatus}: '
+            '${question.isActive ? loc.activeQuestion : loc.inactiveQuestion}',
+          ),
+          if (question.options?.isNotEmpty == true)
+            Text(
+              '${loc.answerOptions}: ${question.options}',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${loc.correctAnswer}: ${question.answer}',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  '${loc.questionGroup}: ${question.group}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text('${loc.gameLevel}: ${question.level}'),
-                Text(
-                  '${loc.questionStatus}: '
-                  '${question.isActive ? loc.activeQuestion : loc.inactiveQuestion}',
-                ),
-                if (question.options?.isNotEmpty == true)
-                  Text(
-                    '${loc.answerOptions}: ${question.options}',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+        ],
+      ),
+      trailing: isBusy
+          ? const SizedBox.square(
+              dimension: 24,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : PopupMenuButton<String>(
+              enabled: !_isLoading,
+              onSelected: (action) {
+                if (action == 'edit') {
+                  _edit(question);
+                } else if (action == 'toggle') {
+                  _setActive(question, !question.isActive);
+                } else if (action == 'delete') {
+                  _delete(question);
+                }
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(value: 'edit', child: Text(loc.edit)),
+                PopupMenuItem(
+                  value: 'toggle',
+                  child: Text(
+                    question.isActive
+                        ? loc.deactivateQuestion
+                        : loc.reactivateQuestion,
                   ),
+                ),
+                PopupMenuItem(value: 'delete', child: Text(loc.delete)),
               ],
             ),
-            trailing: isBusy
-                ? const SizedBox.square(
-                    dimension: 24,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : PopupMenuButton<String>(
-                    enabled: !_isLoading,
-                    onSelected: (action) {
-                      if (action == 'edit') {
-                        _edit(question);
-                      } else if (action == 'toggle') {
-                        _setActive(question, !question.isActive);
-                      } else if (action == 'delete') {
-                        _delete(question);
-                      }
-                    },
-                    itemBuilder: (_) => [
-                      PopupMenuItem(value: 'edit', child: Text(loc.edit)),
-                      PopupMenuItem(
-                        value: 'toggle',
-                        child: Text(
-                          question.isActive
-                              ? loc.deactivateQuestion
-                              : loc.reactivateQuestion,
-                        ),
-                      ),
-                      PopupMenuItem(value: 'delete', child: Text(loc.delete)),
-                    ],
-                  ),
-          ),
-        ),
-      ),
     );
   }
 

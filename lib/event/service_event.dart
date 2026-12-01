@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:life_pilot/utils/paged_row_reader.dart';
 
-import 'package:flutter/material.dart';
+import 'package:life_pilot/event/event_date_range.dart';
 import 'package:life_pilot/event/event_save_exception.dart';
 import 'package:life_pilot/event/event_delete_exception.dart';
 import 'package:life_pilot/event/model_event_item.dart';
@@ -486,26 +486,7 @@ class ServiceEvent {
         event.repeatOptions = CalendarRepeatRule.once;
       }
 
-      event.endDate = _normalizeEndDate(event.startDate, event.endDate);
-      event.endTime = _normalizeEndTime(
-        event.startTime,
-        event.endTime,
-        event.startDate,
-        event.endDate,
-      );
-
-      for (final subEvent in event.subEvents) {
-        subEvent.endDate = _normalizeEndDate(
-          subEvent.startDate,
-          subEvent.endDate,
-        );
-        subEvent.endTime = _normalizeEndTime(
-          subEvent.startTime,
-          subEvent.endTime,
-          subEvent.startDate,
-          subEvent.endDate,
-        );
-      }
+      normalizeSavedEventDates(event);
 
       final isRecommendedContent =
           tableName == TableNames.recommendEvents ||
@@ -702,25 +683,6 @@ class ServiceEvent {
     if (event.name.isEmpty) {
       throw const EventSaveException(EventSaveError.missingName);
     }
-  }
-
-  DateTime? _normalizeEndDate(DateTime? start, DateTime? end) {
-    if (end != null && !end.isAfter(start!)) return null;
-    return end;
-  }
-
-  TimeOfDay? _normalizeEndTime(
-    TimeOfDay? startTime,
-    TimeOfDay? endTime,
-    DateTime? startDate,
-    DateTime? endDate,
-  ) {
-    if ((endDate == null || endDate == startDate) &&
-        endTime != null &&
-        !endTime.isAfter(startTime!)) {
-      return null;
-    }
-    return endTime;
   }
 }
 

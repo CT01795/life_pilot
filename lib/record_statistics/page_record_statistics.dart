@@ -8,6 +8,7 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/record_statistics/controller_record_statistics.dart';
 import 'package:life_pilot/record_statistics/model_record_statistics.dart';
 import 'package:life_pilot/record_statistics/service_record_statistics.dart';
+import 'package:life_pilot/record_statistics/service_offline_record_statistics.dart';
 import 'package:life_pilot/record_statistics/record_statistics_formats.dart';
 import 'package:life_pilot/record_statistics/record_statistics_presentation.dart';
 
@@ -17,6 +18,7 @@ class PageRecordStatistics extends StatefulWidget {
   final RecordStatisticsKind kind;
   final String? currency;
   final ServiceRecordStatistics? service;
+  final ServiceOfflineRecordStatistics? offline;
   const PageRecordStatistics({
     super.key,
     required this.accountId,
@@ -24,6 +26,7 @@ class PageRecordStatistics extends StatefulWidget {
     required this.kind,
     this.currency,
     this.service,
+    this.offline,
   });
   @override
   State<PageRecordStatistics> createState() => _PageRecordStatisticsState();
@@ -37,7 +40,8 @@ class _PageRecordStatisticsState extends State<PageRecordStatistics> {
   void initState() {
     super.initState();
     controller = ControllerRecordStatistics(
-      auth: context.read<ControllerAuth>(),
+      auth: widget.offline == null ? context.read<ControllerAuth>() : null,
+      offline: widget.offline,
       accountId: widget.accountId,
       kind: widget.kind,
       currency: widget.currency,

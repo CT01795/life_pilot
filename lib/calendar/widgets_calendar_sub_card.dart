@@ -8,7 +8,7 @@ import 'package:life_pilot/calendar/widgets_calendar_card.dart';
 class WidgetsCalendarSubCard extends StatelessWidget {
   final VoidCallback? onTap;
   final VoidCallback? onDelete;
-  final VoidCallback onOpenLink;
+  final VoidCallback? onOpenLink;
   final EventViewModel event;
 
   const WidgetsCalendarSubCard({
@@ -44,7 +44,7 @@ class WidgetsCalendarSubCard extends StatelessWidget {
               overflow: TextOverflow.visible, // 文字超過不截斷
               //overflow: TextOverflow.ellipsis,
             ),
-          if (event.masterUrl?.isNotEmpty == true)
+          if (onOpenLink != null && event.masterUrl?.isNotEmpty == true)
             WidgetsCalendarCard.link(
               context: context,
               text: loc.clickHereToSeeMore,

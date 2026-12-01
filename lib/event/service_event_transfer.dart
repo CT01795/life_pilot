@@ -99,17 +99,10 @@ class ServiceEventTransfer {
     bool isAlreadyAdded,
     DateTime selectedDate,
   ) async {
-    final memoryDate = DateUtils.dateOnly(selectedDate);
-    final subEventsOfDay = event.subEvents
-        .where((subEvent) {
-          final start = DateUtils.dateOnly(subEvent.startDate ?? memoryDate);
-          final end = DateUtils.dateOnly(subEvent.endDate ?? start);
-          return !memoryDate.isBefore(start) && !memoryDate.isAfter(end);
-        })
-        .toList(growable: false);
-    final memoryEvent = event.copyWith(
-      newAccount: currentAccount,
-      newSubEvents: subEventsOfDay,
+    final memoryEvent = calendarMemorySnapshot(
+      event,
+      selectedDate,
+      currentAccount,
     );
     await serviceEvent.saveEvent(
       currentAccount: currentAccount,
@@ -118,6 +111,22 @@ class ServiceEventTransfer {
       tableName: TableNames.memoryTrace,
     );
     return memoryEvent;
+  }
+
+  static EventItem calendarMemorySnapshot(
+    EventItem event,
+    DateTime selectedDate,
+    String account,
+  ) {
+    final memoryDate = DateUtils.dateOnly(selectedDate);
+    final subEventsOfDay = event.subEvents
+        .where((subEvent) {
+          final start = DateUtils.dateOnly(subEvent.startDate ?? memoryDate);
+          final end = DateUtils.dateOnly(subEvent.endDate ?? start);
+          return !memoryDate.isBefore(start) && !memoryDate.isAfter(end);
+        })
+        .toList(growable: false);
+    return event.copyWith(newAccount: account, newSubEvents: subEventsOfDay);
   }
 
   Future<EventItem> _transferNewEvent(

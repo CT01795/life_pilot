@@ -5,6 +5,7 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/game/word_search/model_game_word_search.dart';
 import 'package:life_pilot/game/service_game.dart';
+import 'package:life_pilot/game/service_offline_game.dart';
 import 'package:life_pilot/game/widgets_game_help_button.dart';
 import 'package:life_pilot/game/game_text_sizing.dart';
 import 'package:provider/provider.dart';
@@ -14,12 +15,20 @@ class PageGameWordSearch extends StatefulWidget {
   final String gameId;
   int gameLevel;
   final String questionBank;
+  final ServiceOfflineGame? offline;
   PageGameWordSearch({
     super.key,
     required this.gameId,
     required this.gameLevel,
     this.questionBank = 'admin',
-  });
+  }) : offline = null;
+
+  PageGameWordSearch.offline({
+    super.key,
+    required this.gameId,
+    required this.gameLevel,
+    required ServiceOfflineGame this.offline,
+  }) : questionBank = 'my';
 
   @override
   State<PageGameWordSearch> createState() => _PageGameWordSearchState();
@@ -33,13 +42,17 @@ class _PageGameWordSearchState extends State<PageGameWordSearch> {
   void initState() {
     super.initState();
 
-    final auth = context.read<ControllerAuth>();
+    final offline = widget.offline;
+    final owner =
+        offline?.profile.account ??
+        context.read<ControllerAuth>().currentAccount;
     controller = ControllerGameWordSearch(
       gameId: widget.gameId,
       gameLevel: widget.gameLevel == -1 ? 1 : widget.gameLevel,
       questionBank: widget.questionBank,
-      userName: auth.currentAccount ?? AuthConstants.guest,
-      service: ServiceGame(),
+      userName: owner ?? AuthConstants.guest,
+      service: offline ?? ServiceGame(),
+      audioEnabled: offline == null,
       maxQuestions: widget.gameLevel == -1 ? 10 : 999,
       board: WordSearchBoard(12), // ⭐ 12x12 Grid
       currentQuestion: ModelGameWordSearch(questionId: '', question: ''),
@@ -52,6 +65,9 @@ class _PageGameWordSearchState extends State<PageGameWordSearch> {
     controller.dispose();
     super.dispose();
   }
+
+  Widget _speechHint({required Widget child}) =>
+      controller.audioEnabled ? GameSpeechTooltip(child: child) : child;
 
   @override
   Widget build(BuildContext context) {
@@ -123,32 +139,37 @@ class _PageGameWordSearchState extends State<PageGameWordSearch> {
                 padding: Insets.all8,
                 child: SizedBox(
                   width: double.infinity, // 寬度等於螢幕寬度
-                  child: GameSpeechTooltip(
+                  child: _speechHint(
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Color(0xFFECEFF1),
+                        disabledBackgroundColor: Color(0xFFECEFF1),
                         padding: EdgeInsets.zero,
                       ),
-                      onPressed: () =>
-                          controller.speak(controller.currentQuestion.question),
+                      onPressed: controller.audioEnabled
+                          ? () => controller.speak(
+                              controller.currentQuestion.question,
+                            )
+                          : null,
                       child: Row(
                         mainAxisSize: MainAxisSize.max, // 🔹 改成 max，佔滿整個按鈕
                         mainAxisAlignment: MainAxisAlignment.start,
                         children: [
-                          IconButton(
-                            tooltip: loc.pressToPlayAudio,
-                            onPressed: () => controller.speak(
-                              controller.currentQuestion.question,
+                          if (controller.audioEnabled)
+                            IconButton(
+                              tooltip: loc.pressToPlayAudio,
+                              onPressed: () => controller.speak(
+                                controller.currentQuestion.question,
+                              ),
+                              style: IconButton.styleFrom(
+                                minimumSize: const Size(56, 56),
+                              ),
+                              icon: const Icon(
+                                Icons.volume_up,
+                                color: Color(0xFF212121),
+                              ),
+                              iconSize: isCompact ? 40 : 48,
                             ),
-                            style: IconButton.styleFrom(
-                              minimumSize: const Size(56, 56),
-                            ),
-                            icon: const Icon(
-                              Icons.volume_up,
-                              color: Color(0xFF212121),
-                            ),
-                            iconSize: isCompact ? 40 : 48,
-                          ),
                           Gaps.w8,
                           Expanded(
                             child: Text(

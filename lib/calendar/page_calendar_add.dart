@@ -16,7 +16,10 @@ import 'package:provider/provider.dart';
 import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 
 class PageCalendarAdd extends StatefulWidget {
-  final ControllerCalendar controllerCalendar;
+  final ControllerCalendar? controllerCalendar;
+  final String? offlineAccount;
+  final List<EventItem> Function(DateTime)? offlineEventsOfDay;
+  final Future<void> Function(EventItem, {required bool isNew})? saveOffline;
   final EventItem? existingEvent;
   final EventItem? templateEvent;
   final DateTime? initialDate;
@@ -27,7 +30,20 @@ class PageCalendarAdd extends StatefulWidget {
     this.existingEvent,
     this.templateEvent,
     this.initialDate,
-  });
+  }) : offlineAccount = null,
+       offlineEventsOfDay = null,
+       saveOffline = null;
+
+  const PageCalendarAdd.offline({
+    super.key,
+    required String this.offlineAccount,
+    required List<EventItem> Function(DateTime) this.offlineEventsOfDay,
+    required Future<void> Function(EventItem, {required bool isNew})
+    this.saveOffline,
+    this.existingEvent,
+    this.initialDate,
+  }) : controllerCalendar = null,
+       templateEvent = null;
 
   @override
   State<PageCalendarAdd> createState() => _PageCalendarAddState();
@@ -45,11 +61,18 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
   @override
   void initState() {
     super.initState();
-    controllerAdd = widget.controllerCalendar.createAddController(
-      existingEvent: widget.existingEvent,
-      templateEvent: widget.templateEvent,
-      initialDate: widget.initialDate,
-    );
+    controllerAdd =
+        widget.controllerCalendar?.createAddController(
+          existingEvent: widget.existingEvent,
+          templateEvent: widget.templateEvent,
+          initialDate: widget.initialDate,
+        ) ??
+        ControllerPageCalendarAdd(
+          offlineAccount: widget.offlineAccount,
+          tableName: TableNames.calendarEvents,
+          existingEvent: widget.existingEvent,
+          initialDate: widget.initialDate,
+        );
     controllerAdd.onContentChanged = _markUnsavedChanges;
   }
 
@@ -108,12 +131,17 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
         );
         if (!shouldContinue || !mounted) return;
       }
-      event = await ClusterItem.getLatLngFromAddressItem(event);
-      await widget.controllerCalendar.saveEventWithNotification(
-        oldEvent: widget.existingEvent ?? event,
-        newEvent: event,
-        isNew: widget.existingEvent == null,
-      );
+      final saveOffline = widget.saveOffline;
+      if (saveOffline != null) {
+        await saveOffline(event, isNew: widget.existingEvent == null);
+      } else {
+        event = await ClusterItem.getLatLngFromAddressItem(event);
+        await widget.controllerCalendar!.saveEventWithNotification(
+          oldEvent: widget.existingEvent ?? event,
+          newEvent: event,
+          isNew: widget.existingEvent == null,
+        );
+      }
       AppNavigator.showSnackBar(loc.eventSaved);
       if (context.mounted) {
         setState(() {
@@ -146,8 +174,10 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
     final candidateInterval = _eventInterval(candidate);
     if (candidateInterval == null) return const [];
 
-    final conflicts = widget.controllerCalendar
-        .getEventsOfDay(candidateStartDate)
+    final dayEvents =
+        widget.offlineEventsOfDay?.call(candidateStartDate) ??
+        widget.controllerCalendar!.getEventsOfDay(candidateStartDate);
+    final conflicts = dayEvents
         .where(
           (event) =>
               !event.isCompleted &&

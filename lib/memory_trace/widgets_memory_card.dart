@@ -14,19 +14,20 @@ import 'package:life_pilot/utils/weather_localization.dart';
 import 'package:life_pilot/utils/model_event_weather.dart';
 
 class WidgetsMemoryCard extends StatelessWidget {
-  final ControllerEvent controllerEvent;
+  final ControllerEvent? controllerEvent;
   final EventViewModel eventViewModel;
   final VoidCallback? onTap;
   final VoidCallback? onDelete;
   final VoidCallback? onAccounting;
   final VoidCallback? onPoints;
   final VoidCallback? onCopy;
-  final VoidCallback onOpenLink;
-  final VoidCallback onOpenMap;
+  final VoidCallback? onOpenLink;
+  final VoidCallback? onOpenMap;
   final Widget? trailing;
   final String tableName;
   final bool showSubEvents;
   final bool showFullDescription;
+  final bool offline;
 
   const WidgetsMemoryCard({
     super.key,
@@ -43,6 +44,7 @@ class WidgetsMemoryCard extends StatelessWidget {
     this.trailing,
     this.showSubEvents = true,
     this.showFullDescription = false,
+    this.offline = false,
   });
 
   @override
@@ -61,6 +63,7 @@ class WidgetsMemoryCard extends StatelessWidget {
       trailing: trailing,
       showSubEvents: showSubEvents,
       showFullDescription: showFullDescription,
+      offline: offline,
     );
   }
 
@@ -110,19 +113,20 @@ class WidgetsMemoryCard extends StatelessWidget {
 }
 
 class _WidgetsMemoryCardBody extends StatefulWidget {
-  final ControllerEvent controllerEvent;
+  final ControllerEvent? controllerEvent;
   final EventViewModel eventViewModel;
   final VoidCallback? onTap;
   final VoidCallback? onDelete;
   final VoidCallback? onAccounting;
   final VoidCallback? onPoints;
   final VoidCallback? onCopy;
-  final VoidCallback onOpenMap;
-  final VoidCallback onOpenLink;
+  final VoidCallback? onOpenMap;
+  final VoidCallback? onOpenLink;
   final Widget? trailing;
   final String tableName;
   final bool showSubEvents;
   final bool showFullDescription;
+  final bool offline;
 
   const _WidgetsMemoryCardBody({
     required this.controllerEvent,
@@ -138,6 +142,7 @@ class _WidgetsMemoryCardBody extends StatefulWidget {
     this.trailing,
     this.showSubEvents = true,
     this.showFullDescription = false,
+    required this.offline,
   });
 
   @override
@@ -149,7 +154,7 @@ class _WidgetsMemoryCardBodyState extends State<_WidgetsMemoryCardBody> {
   DateTime _weatherDay = DateTimeFormatter.dateOnly(DateTime.now());
 
   void _readForecast() {
-    final forecast = widget.controllerEvent.getForecast(
+    final forecast = widget.controllerEvent?.getForecast(
       locationDisplay: widget.eventViewModel.locationDisplay,
     );
     // Snapshot membership so an in-place weather-list update is detected too.
@@ -158,7 +163,7 @@ class _WidgetsMemoryCardBodyState extends State<_WidgetsMemoryCardBody> {
   }
 
   void _onControllerChanged() {
-    final forecast = widget.controllerEvent.getForecast(
+    final forecast = widget.controllerEvent?.getForecast(
       locationDisplay: widget.eventViewModel.locationDisplay,
     );
     if (_weatherDay == DateTimeFormatter.dateOnly(DateTime.now()) &&
@@ -172,22 +177,22 @@ class _WidgetsMemoryCardBodyState extends State<_WidgetsMemoryCardBody> {
   void initState() {
     super.initState();
     _readForecast();
-    widget.controllerEvent.addListener(_onControllerChanged);
+    widget.controllerEvent?.addListener(_onControllerChanged);
   }
 
   @override
   void didUpdateWidget(covariant _WidgetsMemoryCardBody oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.controllerEvent, widget.controllerEvent)) {
-      oldWidget.controllerEvent.removeListener(_onControllerChanged);
-      widget.controllerEvent.addListener(_onControllerChanged);
+      oldWidget.controllerEvent?.removeListener(_onControllerChanged);
+      widget.controllerEvent?.addListener(_onControllerChanged);
     }
     _readForecast();
   }
 
   @override
   void dispose() {
-    widget.controllerEvent.removeListener(_onControllerChanged);
+    widget.controllerEvent?.removeListener(_onControllerChanged);
     super.dispose();
   }
 
@@ -384,7 +389,8 @@ class _WidgetsMemoryCardBodyState extends State<_WidgetsMemoryCardBody> {
                 ),
               ),
             ),
-          if (widget.eventViewModel.masterUrl?.isNotEmpty == true)
+          if (widget.onOpenLink != null &&
+              widget.eventViewModel.masterUrl?.isNotEmpty == true)
             Padding(
               padding: const EdgeInsets.only(top: 7),
               child: TextButton.icon(
@@ -425,6 +431,7 @@ class _WidgetsMemoryCardBodyState extends State<_WidgetsMemoryCardBody> {
           WidgetsEventImage(
             value: widget.eventViewModel.masterGraphUrl,
             preserveAspectRatio: true,
+            allowNetwork: !widget.offline,
           ),
           content,
         ],
@@ -432,7 +439,9 @@ class _WidgetsMemoryCardBodyState extends State<_WidgetsMemoryCardBody> {
     );
 
     return GestureDetector(
-      onTap: widget.eventViewModel.subEvents.isEmpty ? null : widget.onTap,
+      onTap: widget.offline || widget.eventViewModel.subEvents.isNotEmpty
+          ? widget.onTap
+          : null,
       child: Stack(
         children: [
           container,

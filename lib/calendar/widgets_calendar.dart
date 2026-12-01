@@ -19,7 +19,7 @@ class CalendarAppBar extends StatelessWidget {
   final VoidCallback onNext;
   final VoidCallback onToday;
   final VoidCallback onAdd;
-  final VoidCallback onSharing;
+  final VoidCallback? onSharing;
   final VoidCallback onMonthTap;
 
   const CalendarAppBar({
@@ -38,9 +38,13 @@ class CalendarAppBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
     final screenWidth = MediaQuery.sizeOf(context).width;
-    final storage = context.select<ControllerAuth, DataStorageLocation>(
-      (auth) => auth.preferredStorage,
-    );
+    final sharing = onSharing;
+    final showSharing =
+        sharing != null &&
+        context.select<ControllerAuth, DataStorageLocation>(
+              (auth) => auth.preferredStorage,
+            ) ==
+            DataStorageLocation.cloud;
 
     // 手機縮小，桌面維持原本大小
     final bool isSmallScreen = screenWidth < 500;
@@ -72,10 +76,10 @@ class CalendarAppBar extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (storage == DataStorageLocation.cloud) ...[
+            if (showSharing) ...[
               iconButton(
                 Icons.people_alt_outlined,
-                onSharing,
+                sharing,
                 loc.calendarSharing,
               ),
               Gaps.w8,
@@ -283,6 +287,42 @@ class WeekRow extends StatelessWidget {
   });
 
   @override
+  Widget build(BuildContext context) =>
+      Selector<ControllerCalendar, List<EventWithRow>>(
+        selector: (_, controller) => controller.getEventRowsForWeek(
+          month: displayedMonth,
+          weekIndex: weekIndex,
+        ),
+        shouldRebuild: (prev, next) => !listEquals(prev, next),
+        builder: (context, weekEvents, _) => CalendarWeekGrid(
+          week: week,
+          displayedMonth: displayedMonth,
+          weekEvents: weekEvents,
+          onDayPressed: (date) =>
+              openDayDialog(context, controllerCalendar, date),
+          eventColor: controllerCalendar.eventOwnerColor,
+        ),
+      );
+}
+
+/// Presentation of a seven-day row, independent of the data source.
+class CalendarWeekGrid extends StatelessWidget {
+  const CalendarWeekGrid({
+    super.key,
+    required this.week,
+    required this.displayedMonth,
+    required this.weekEvents,
+    required this.onDayPressed,
+    required this.eventColor,
+  });
+
+  final List<DateTime> week;
+  final DateTime displayedMonth;
+  final List<EventWithRow> weekEvents;
+  final Future<void> Function(DateTime) onDayPressed;
+  final Color Function(EventItem) eventColor;
+
+  @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -305,7 +345,7 @@ class WeekRow extends StatelessWidget {
                 return Expanded(
                   child: GestureDetector(
                     onTap: () async {
-                      await openDayDialog(context, controllerCalendar, date);
+                      await onDayPressed(date);
                     },
                     child: Container(
                       margin: Insets.e0,
@@ -353,85 +393,70 @@ class WeekRow extends StatelessWidget {
               }).toList(),
             ),
             // 3. 使用 controller 已計算的事件分組來畫事件條
-            Selector<ControllerCalendar, List<EventWithRow>>(
-              selector: (_, controller) => controller.getEventRowsForWeek(
-                month: displayedMonth,
-                weekIndex: weekIndex,
-              ),
-              shouldRebuild: (prev, next) => !listEquals(prev, next),
-              builder: (context, weekEvents, _) {
-                return Stack(
-                  children: weekEvents.map((eventWithRow) {
-                    final event = eventWithRow.event;
-                    final rowIndex = eventWithRow.rowIndex;
+            Stack(
+              children: weekEvents.map((eventWithRow) {
+                final event = eventWithRow.event;
+                final rowIndex = eventWithRow.rowIndex;
 
-                    final startIndex = eventWithRow.startIndex;
-                    final spanDays = eventWithRow.spanDays;
+                final startIndex = eventWithRow.startIndex;
+                final spanDays = eventWithRow.spanDays;
 
-                    return PositionedDirectional(
-                      top:
-                          dateCellHeight +
-                          eventHeight *
-                              rowIndex, // ✅ 自適應 top: 28 + 23.0 * rowIndex,
-                      start: startIndex * cellWidth,
-                      end: (7 - (startIndex + spanDays)) * cellWidth,
-                      height: eventHeight, //height: 22,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTapDown: (details) async {
-                          // 算出第幾格（哪一天）
-                          final tapX = details.localPosition.dx;
-                          final tappedDate = eventWithRow.dateAtOffset(
-                            (tapX / cellWidth).floor(),
-                          );
-                          // 4. 呼叫 dialog，並傳入正確的日期
-                          await openDayDialog(
-                            context,
-                            controllerCalendar,
-                            tappedDate,
-                          );
-                        },
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: event.isTaiwanHoliday
-                                ? Colors.redAccent
-                                : (event.isHoliday
-                                      ? Colors.transparent
-                                      : controllerCalendar.eventOwnerColor(
-                                          event,
-                                        )),
-                            borderRadius: BorderRadiusDirectional.horizontal(
-                              start: (eventWithRow.startsHere
-                                  ? const Radius.circular(2)
-                                  : Radius.zero),
-                              end: (eventWithRow.endsHere
-                                  ? const Radius.circular(2)
-                                  : Radius.zero),
-                            ),
-                          ),
-                          padding: const EdgeInsets.symmetric(horizontal: 0),
-                          alignment: Alignment.centerLeft,
-                          child: Center(
-                            child: Text(
-                              event.name,
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 9,
-                                color: !event.isTaiwanHoliday && event.isHoliday
-                                    ? Colors.grey
-                                    : Colors.white,
-                                overflow: TextOverflow.clip, //.ellipsis,
-                              ),
-                              maxLines: 1,
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
+                return PositionedDirectional(
+                  top:
+                      dateCellHeight +
+                      eventHeight *
+                          rowIndex, // ✅ 自適應 top: 28 + 23.0 * rowIndex,
+                  start: startIndex * cellWidth,
+                  end: (7 - (startIndex + spanDays)) * cellWidth,
+                  height: eventHeight, //height: 22,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapDown: (details) async {
+                      // 算出第幾格（哪一天）
+                      final tapX = details.localPosition.dx;
+                      final tappedDate = eventWithRow.dateAtOffset(
+                        (tapX / cellWidth).floor(),
+                      );
+                      // 4. 呼叫 dialog，並傳入正確的日期
+                      await onDayPressed(tappedDate);
+                    },
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: event.isTaiwanHoliday
+                            ? Colors.redAccent
+                            : (event.isHoliday
+                                  ? Colors.transparent
+                                  : eventColor(event)),
+                        borderRadius: BorderRadiusDirectional.horizontal(
+                          start: (eventWithRow.startsHere
+                              ? const Radius.circular(2)
+                              : Radius.zero),
+                          end: (eventWithRow.endsHere
+                              ? const Radius.circular(2)
+                              : Radius.zero),
                         ),
                       ),
-                    );
-                  }).toList(),
+                      padding: const EdgeInsets.symmetric(horizontal: 0),
+                      alignment: Alignment.centerLeft,
+                      child: Center(
+                        child: Text(
+                          event.name,
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 9,
+                            color: !event.isTaiwanHoliday && event.isHoliday
+                                ? Colors.grey
+                                : Colors.white,
+                            overflow: TextOverflow.clip, //.ellipsis,
+                          ),
+                          maxLines: 1,
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                  ),
                 );
-              },
+              }).toList(),
             ),
           ],
         );

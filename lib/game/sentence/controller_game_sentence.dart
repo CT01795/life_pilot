@@ -15,6 +15,7 @@ class ControllerGameSentence extends SafeChangeNotifier {
   final String gameId;
   final int gameLevel;
   final String questionBank;
+  final bool audioEnabled;
   final ServiceGameSpeech _speech;
   final _arrangement = ModelSentenceArrangement();
   final int maxQuestions;
@@ -42,6 +43,7 @@ class ControllerGameSentence extends SafeChangeNotifier {
     this.questionBank = 'admin',
     this.maxQuestions = 999,
     ServiceGameSpeech? speech,
+    this.audioEnabled = true,
   }) : _speech = speech ?? ServiceGameSpeech();
 
   Future<void> loadNextQuestion() async {
@@ -121,7 +123,7 @@ class ControllerGameSentence extends SafeChangeNotifier {
   }
 
   Future<void> speak(String text) async {
-    if (notifierDisposed) return;
+    if (notifierDisposed || !audioEnabled) return;
     await _speech.speak(text);
   }
 

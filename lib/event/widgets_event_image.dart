@@ -66,12 +66,14 @@ class WidgetsEventImage extends StatefulWidget {
   final String? value;
   final double height;
   final bool preserveAspectRatio;
+  final bool allowNetwork;
 
   const WidgetsEventImage({
     super.key,
     required this.value,
     this.height = 180,
     this.preserveAspectRatio = false,
+    this.allowNetwork = true,
   });
 
   @override
@@ -86,6 +88,11 @@ class _WidgetsEventImageState extends State<WidgetsEventImage> {
   Widget build(BuildContext context) {
     final imageValue = widget.value?.trim();
     if (imageValue == null || imageValue.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    if (!widget.allowNetwork &&
+        (imageValue.startsWith('http://') ||
+            imageValue.startsWith('https://'))) {
       return const SizedBox.shrink();
     }
     final image = _buildImage(context, imageValue);

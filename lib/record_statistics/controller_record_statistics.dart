@@ -3,11 +3,21 @@ import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/record_statistics/model_record_statistics.dart';
 import 'package:life_pilot/record_statistics/service_record_statistics.dart';
+import 'package:life_pilot/record_statistics/service_offline_record_statistics.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/utils/refresh_request_coordinator.dart';
 
 class ControllerRecordStatistics extends SafeChangeNotifier {
-  final ControllerAuth auth;
+  final ControllerAuth? auth;
+  final ServiceOfflineRecordStatistics? offline;
+  String? get _currentAccount => offline == null
+      ? auth?.currentAccount
+      : offline!.isActive
+      ? offline!.profile.account
+      : null;
+  DataStorageLocation get _currentStorage =>
+      auth?.preferredStorage ?? DataStorageLocation.local;
+  int get _currentRevision => auth?.personalDataRevision ?? 0;
   final ServiceRecordStatistics service;
   final String accountId;
   final RecordStatisticsKind kind;
@@ -25,26 +35,29 @@ class ControllerRecordStatistics extends SafeChangeNotifier {
   RefreshRequestCoordinator _loads = RefreshRequestCoordinator();
   Object? _loadKey;
   ControllerRecordStatistics({
-    required this.auth,
+    this.auth,
+    this.offline,
     required this.accountId,
     required this.kind,
     this.currency,
     this.history = false,
     this.requestTimeout = const Duration(seconds: 30),
     ServiceRecordStatistics? service,
-  }) : service = service ?? ServiceRecordStatistics(),
-       _owner = auth.currentAccount,
-       _observedAccount = auth.currentAccount,
-       _storage = auth.preferredStorage,
-       _personalDataRevision = auth.personalDataRevision {
-    auth.addListener(_authChanged);
+  }) : assert((auth == null) != (offline == null)),
+       service = service ?? ServiceRecordStatistics(),
+       _owner = offline?.profile.account ?? auth?.currentAccount,
+       _observedAccount = offline?.profile.account ?? auth?.currentAccount,
+       _storage = auth?.preferredStorage ?? DataStorageLocation.local,
+       _personalDataRevision = auth?.personalDataRevision ?? 0 {
+    auth?.addListener(_authChanged);
+    offline?.access.addListener(_authChanged);
   }
   void _authChanged() {
     if (notifierDisposed) return;
-    final account = auth.currentAccount;
+    final account = _currentAccount;
     if (_observedAccount != account ||
-        _storage != auth.preferredStorage ||
-        _personalDataRevision != auth.personalDataRevision) {
+        _storage != _currentStorage ||
+        _personalDataRevision != _currentRevision) {
       _request++;
       _observedAccount = account;
       _loads = RefreshRequestCoordinator();
@@ -52,10 +65,10 @@ class ControllerRecordStatistics extends SafeChangeNotifier {
       data = null;
       error = null;
       loading = false;
-      _storage = auth.preferredStorage;
-      _personalDataRevision = auth.personalDataRevision;
+      _storage = _currentStorage;
+      _personalDataRevision = _currentRevision;
       notifyListeners();
-      if (_owner == auth.currentAccount) unawaited(load());
+      if (_owner == _currentAccount) unawaited(load());
     }
   }
 
@@ -64,17 +77,17 @@ class ControllerRecordStatistics extends SafeChangeNotifier {
         accountId.isEmpty ||
         _owner == null ||
         _owner.isEmpty ||
-        _owner != auth.currentAccount) {
+        _owner != _currentAccount) {
       return Future<void>.value();
     }
     final now = DateTime.now();
     final key = (
-      auth.preferredStorage,
-      auth.personalDataRevision,
+      _currentStorage,
+      _currentRevision,
       DateTime(now.year, now.month, now.day),
       // Only cloud summaries consume the supplied authoritative total. A new
       // value must not join a read that will publish the previous total.
-      !history && auth.preferredStorage == DataStorageLocation.cloud
+      !history && _currentStorage == DataStorageLocation.cloud
           ? knownTotal
           : null,
     );
@@ -98,11 +111,11 @@ class ControllerRecordStatistics extends SafeChangeNotifier {
         accountId.isEmpty ||
         _owner == null ||
         _owner.isEmpty ||
-        _owner != auth.currentAccount) {
+        _owner != _currentAccount) {
       return;
     }
     final request = ++_request;
-    final storage = auth.preferredStorage;
+    final storage = _currentStorage;
     loading = true;
     error = null;
     notifyListeners();
@@ -111,6 +124,21 @@ class ControllerRecordStatistics extends SafeChangeNotifier {
     }
     var reading = true;
     try {
+      if (offline case final local?) {
+        final result = await local
+            .read(
+              accountId: accountId,
+              kind: kind,
+              now: now,
+              history: history,
+              currency: currency,
+              shouldContinue: () =>
+                  reading && _isCurrentRequest(request, storage),
+            )
+            .timeout(requestTimeout);
+        if (_isCurrentRequest(request, storage)) data = result;
+        return;
+      }
       final useLedgerBuckets = history || storage == DataStorageLocation.cloud;
       final totalFuture = useLedgerBuckets
           ? Future<num?>.value(null)
@@ -169,14 +197,15 @@ class ControllerRecordStatistics extends SafeChangeNotifier {
   bool _isCurrentRequest(int request, DataStorageLocation storage) =>
       !notifierDisposed &&
       request == _request &&
-      _owner == auth.currentAccount &&
-      storage == auth.preferredStorage &&
-      _personalDataRevision == auth.personalDataRevision;
+      _owner == _currentAccount &&
+      storage == _currentStorage &&
+      _personalDataRevision == _currentRevision;
 
   @override
   void dispose() {
     _request++;
-    auth.removeListener(_authChanged);
+    auth?.removeListener(_authChanged);
+    offline?.access.removeListener(_authChanged);
     super.dispose();
   }
 }

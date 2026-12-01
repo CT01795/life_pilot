@@ -6,9 +6,16 @@ import 'package:http/testing.dart';
 import 'package:life_pilot/auth/controller_offline_access.dart';
 import 'package:life_pilot/auth/offline_network_boundary.dart';
 import 'package:life_pilot/auth/repository_offline_profiles.dart';
+import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/game/service_offline_game.dart';
 import 'package:life_pilot/local_storage/controller_offline_records.dart';
+import 'package:life_pilot/local_storage/controller_offline_memory.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
+import 'package:life_pilot/local_storage/model_offline_ledger_entry.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
+import 'package:life_pilot/record_statistics/controller_record_statistics.dart';
+import 'package:life_pilot/record_statistics/model_record_statistics.dart';
+import 'package:life_pilot/record_statistics/service_offline_record_statistics.dart';
 import 'package:life_pilot/utils/service/session_aware_http_client.dart';
 import 'package:sembast/sembast_memory.dart';
 
@@ -51,6 +58,594 @@ void main() {
     pin: pin,
     planEnd: end,
     isCurrent: () => true,
+  );
+
+  test(
+    'offline memory searches all pages, appends matches and resets paging',
+    () async {
+      const kind = OfflineRecordKind.memories;
+      final day = DateTime(2026, 12, 1);
+      for (var i = 0; i < 43; i++) {
+        final id = 'memory-$i';
+        final date = day.subtract(Duration(days: i));
+        await store.put(
+          owner: a,
+          resource: kind.resource,
+          id: id,
+          data: {
+            'id': id,
+            'name': id,
+            'start_date': date.toIso8601String(),
+            'master_graph_url': 'photo-to-open-on-demand',
+            if (i > 0)
+              'sub_events': [
+                {'name': 'Hidden keyword'},
+              ],
+          },
+        );
+      }
+      await store.put(
+        owner: b,
+        resource: kind.resource,
+        id: 'other',
+        data: {
+          'id': 'other',
+          'name': 'Hidden',
+          'start_date': day.toIso8601String(),
+        },
+      );
+      await enroll(a, aPin);
+      expect(await access.unlock(a, aPin), isTrue);
+      final controller = ControllerOfflineMemory(
+        ControllerOfflineRecords(access, access.active!, store: store),
+      );
+      addTearDown(controller.dispose);
+      Future<void> change(void Function() apply) async {
+        final done = Completer<void>();
+        void ready() {
+          if (!controller.loading && !done.isCompleted) done.complete();
+        }
+
+        controller.addListener(ready);
+        apply();
+        await done.future.timeout(const Duration(seconds: 10));
+        controller.removeListener(ready);
+      }
+
+      await change(
+        () => controller.show((
+          free: 'Free',
+          pay: 'Paid',
+          indoor: 'Indoor',
+          outdoor: 'Outdoor',
+        )),
+      );
+      expect(controller.events.first.id, 'memory-0');
+      await change(() => controller.submitKeywords('hidden keyword'));
+      expect(controller.events.length, 40);
+      expect(controller.events.first.id, 'memory-1');
+      expect(controller.hasMore, isTrue);
+      expect(controller.rows.values.first.keys, isNot(contains('sub_events')));
+      expect(
+        controller.rows.values.first.keys,
+        isNot(contains('master_graph_url')),
+      );
+      await controller.loadMore();
+      expect(controller.events.map((event) => event.id).toSet().length, 42);
+      expect(controller.events.last.id, 'memory-42');
+      expect(controller.hasMore, isFalse);
+      await change(() => controller.updateEnd(DateTime(2026, 11, 21)));
+      expect(controller.events.length, 33);
+      expect(controller.events.first.id, 'memory-10');
+      await change(controller.clear);
+      expect(controller.events.first.id, 'memory-0');
+      expect(controller.events.length, 40);
+      expect(controller.hasMore, isTrue);
+    },
+  );
+
+  test(
+    'offline totals and charts agree, refresh after edits and clear on lock',
+    () async {
+      await enroll(a, aPin);
+      expect(await access.unlock(a, aPin), isTrue);
+      final profile = access.active!;
+      final records = ControllerOfflineRecords(access, profile, store: store);
+      final service = ServiceOfflineRecordStatistics(access, profile);
+      const account = OfflineRecordKind.accounting;
+      const entry = OfflineRecordKind.accountingEntry;
+      const id = 'offline-statistics';
+      await store.put(
+        owner: a,
+        resource: account.resource,
+        id: id,
+        data: {'id': id, 'account': 'Wallet', 'main_currency': 'TWD'},
+      );
+      await store.put(
+        owner: b,
+        resource: account.resource,
+        id: id,
+        data: {'id': id, 'account': 'Other wallet', 'main_currency': 'TWD'},
+      );
+      final now = DateTime.now();
+      Future<void> add(num amount, String currency, DateTime date) =>
+          records.save(entry, {
+            'date': date.toUtc().toIso8601String(),
+            'value': amount,
+            'currency': currency,
+          }, parentId: id);
+      await add(120, 'TWD', DateTime(now.year, now.month, now.day, 12));
+      await add(-40, 'TWD', DateTime(now.year - 2, 1, 1));
+      await add(200, 'USD', now);
+      await add(7, 'TWD', DateTime(now.year, now.month + 1, 1));
+      for (final history in [false, true]) {
+        final controller = ControllerRecordStatistics(
+          offline: service,
+          accountId: id,
+          kind: RecordStatisticsKind.accounting,
+          history: history,
+          currency: 'TWD',
+        );
+        try {
+          await controller.load();
+          expect(controller.error, isNull);
+          expect(controller.data?.total, 87);
+          expect(controller.data?.month, 120);
+          expect(controller.data?.today, 120);
+          if (history) expect(controller.data?.months.last.cumulative, 80);
+          await records.save(entry, {
+            'date': now.toUtc().toIso8601String(),
+            'value': 5,
+            'currency': 'TWD',
+          }, parentId: id);
+          await controller.load(force: true);
+          expect(controller.data?.total, 92);
+          final last = (await records.read(
+            entry,
+            parentId: id,
+          )).singleWhere((row) => row['value'] == 5);
+          await records.delete(entry, last['id'] as String);
+          if (history) {
+            access.lock();
+            expect(controller.data, isNull);
+            await controller.load();
+            expect(controller.data, isNull);
+          }
+        } finally {
+          controller.dispose();
+        }
+      }
+    },
+  );
+
+  test(
+    'shared memory editor saves full local rows and validates the owner',
+    () async {
+      await enroll(a, aPin);
+      expect(await access.unlock(a, aPin), isTrue);
+      final records = ControllerOfflineRecords(
+        access,
+        access.active!,
+        store: store,
+      );
+      const id = 'memory-draft';
+      final memory = EventItem.fromJson(
+        json: const {
+          'id': id,
+          'account': b,
+          'name': 'Memory',
+          'country': 'TW',
+          'start_date': '2026-12-01',
+          'end_date': '2026-12-01',
+          'master_graph_url': 'local-photo',
+          'sub_events': [
+            {'id': 'sub', 'name': 'Sub-event', 'start_date': '2026-12-01'},
+          ],
+        },
+      );
+      await records.saveMemory(memory, isNew: true);
+      final row = await records.readDetail(OfflineRecordKind.memories, id);
+      expect(row['account'], a);
+      expect(row['end_date'], isNull);
+      expect(row['master_graph_url'], 'local-photo');
+      expect(EventItem.fromJson(json: row).subEvents.single.name, 'Sub-event');
+      await expectLater(
+        records.saveMemory(memory, isNew: true),
+        throwsStateError,
+      );
+      memory.masterGraphUrl = null;
+      await records.saveMemory(memory, isNew: false);
+      expect(
+        (await records.readDetail(
+          OfflineRecordKind.memories,
+          id,
+        ))['master_graph_url'],
+        isNull,
+      );
+      access.lock();
+      await expectLater(
+        records.saveMemory(memory, isNew: false),
+        throwsStateError,
+      );
+    },
+  );
+
+  test(
+    'offline calendar memory uses the selected day and never silently replaces',
+    () async {
+      await enroll(a, aPin);
+      expect(await access.unlock(a, aPin), isTrue);
+      final records = ControllerOfflineRecords(
+        access,
+        access.active!,
+        store: store,
+      );
+      const id = 'calendar-to-memory';
+      await records.saveCalendarEvent(
+        EventItem.fromJson(
+          json: const {
+            'id': id,
+            'name': 'Trip',
+            'start_date': '2026-12-01',
+            'end_date': '2026-12-02',
+            'master_graph_url': 'local-photo',
+            'sub_events': [
+              {'id': 'early', 'name': 'Day 1', 'start_date': '2026-12-01'},
+              {'id': 'late', 'name': 'Day 2', 'start_date': '2026-12-02'},
+            ],
+          },
+        ),
+        isNew: true,
+      );
+      final day = DateTime(2026, 12, 2);
+      expect(await records.hasCalendarMemory(id), isFalse);
+      await records.addCalendarMemory(id, day, replaceExisting: false);
+      final memory = await records.readDetail(OfflineRecordKind.memories, id);
+      expect(memory['master_graph_url'], 'local-photo');
+      expect(EventItem.fromJson(json: memory).subEvents.single.id, 'late');
+      await expectLater(
+        records.addCalendarMemory(id, day, replaceExisting: false),
+        throwsStateError,
+      );
+      expect((await records.read(OfflineRecordKind.memories)).length, 1);
+      await records.addCalendarMemory(
+        id,
+        DateTime(2026, 12, 1),
+        replaceExisting: true,
+      );
+      final replaced = await records.readDetail(OfflineRecordKind.memories, id);
+      expect(EventItem.fromJson(json: replaced).subEvents.single.id, 'early');
+      access.lock();
+      await expectLater(
+        records.addCalendarMemory(id, day, replaceExisting: true),
+        throwsStateError,
+      );
+    },
+  );
+
+  test(
+    'offline games play the unlocked account bank and save answers on device',
+    () async {
+      for (var i = 0; i < 4; i++) {
+        await store.put(
+          owner: a,
+          resource: OfflineRecordKind.translation.resource,
+          id: 'q$i',
+          data: {
+            'id': 'q$i',
+            'question': 'Question $i',
+            'answer': 'Answer $i',
+            'group': '英翻中',
+            'is_active': i < 3,
+            'level': 1,
+          },
+        );
+      }
+      await enroll(a, aPin);
+      expect(await access.unlock(a, aPin), isTrue);
+      final game = ServiceOfflineGame(access, access.active!, store: store);
+      const title = 'Translation';
+      expect(
+        (await game.getQuestionBankAvailability(
+          gameName: title,
+          level: 1,
+        )).questionCount,
+        3,
+      );
+      final question = await game.fetchTranslationQuestion(a, 1, title);
+      expect(question.options.toSet(), {'Answer 0', 'Answer 1', 'Answer 2'});
+      expect(question.options, contains(question.correctAnswer));
+      await game.submitTranslationAnswer(
+        userName: a,
+        questionId: question.questionId,
+        answer: question.correctAnswer,
+        isRightAnswer: true,
+      );
+      expect(
+        (await store.readOnlyRows(
+          owner: a,
+          resource: 'game_translation_user',
+        )).single['is_right'],
+        true,
+      );
+      await store.put(
+        owner: a,
+        resource: OfflineRecordKind.translation.resource,
+        id: 'word-search',
+        data: {
+          'id': 'word-search',
+          'question': 'blue sky',
+          'answer': '藍天',
+          'group': '英翻中Word',
+          'is_active': true,
+          'level': 1,
+        },
+      );
+      const wordGame = 'Word Searching';
+      expect(
+        (await game.fetchGames()).map((item) => item.gameName),
+        contains(wordGame),
+      );
+      expect(
+        (await game.getQuestionBankAvailability(
+          gameName: wordGame,
+          level: 1,
+        )).canPlay,
+        true,
+      );
+      final word = await game.fetchWordSearchQuestion(a, 1);
+      expect(word.question, 'blue sky');
+      await game.submitWordSearchAnswer(
+        userName: a,
+        questionId: word.questionId,
+        answer: word.question,
+        isRightAnswer: true,
+      );
+      expect(
+        (await store.readOnlyRows(
+          owner: a,
+          resource: 'game_word_search_user',
+        )).single['is_right'],
+        true,
+      );
+      await expectLater(
+        game.fetchTranslationQuestion(b, 1, title),
+        throwsStateError,
+      );
+      await store.put(
+        owner: a,
+        resource: OfflineRecordKind.sentence.resource,
+        id: 'sentence',
+        data: {
+          'id': 'sentence',
+          'question': 'We_learn_together',
+          'answer': 'We learn together',
+          'group': 'ESL',
+          'level': 1,
+          'is_active': true,
+        },
+      );
+      expect(
+        (await game.getQuestionBankAvailability(
+          gameName: 'Word and Sentence Builder',
+          level: 1,
+        )).canPlay,
+        true,
+      );
+      final sentence = await game.fetchSentenceQuestion(a, 1);
+      expect(sentence.options, ['We', 'learn', 'together']);
+      await game.submitSentenceAnswer(
+        userName: a,
+        questionId: sentence.questionId,
+        answer: sentence.correctAnswer,
+        isRightAnswer: true,
+      );
+      expect(
+        (await store.readOnlyRows(
+          owner: a,
+          resource: 'game_sentence_user',
+        )).single['is_right'],
+        true,
+      );
+      await store.put(
+        owner: a,
+        resource: OfflineRecordKind.grammar.resource,
+        id: 'grammar',
+        data: {
+          'id': 'grammar',
+          'question': 'We ______ together.',
+          'answer': 'learn',
+          'options': 'learn_learns',
+          'group': 'ESL',
+          'level': 1,
+          'is_active': true,
+        },
+      );
+      expect(
+        (await game.getQuestionBankAvailability(
+          gameName: 'English RPG Adventure',
+          level: 1,
+        )).canPlay,
+        true,
+      );
+      final grammar = await game.fetchGrammarQuestion(a, 1);
+      expect(grammar.options, contains(grammar.correctAnswer));
+      await game.submitGrammarAnswer(
+        userName: a,
+        questionId: grammar.questionId,
+        answer: grammar.correctAnswer,
+        isRightAnswer: true,
+      );
+      expect(
+        (await store.readOnlyRows(
+          owner: a,
+          resource: 'game_grammar_user',
+        )).single['is_right'],
+        true,
+      );
+      access.lock();
+      await expectLater(game.fetchGrammarQuestion(a, 1), throwsStateError);
+    },
+  );
+
+  for (final kind in [OfflineRecordKind.accounting, OfflineRecordKind.points]) {
+    test(
+      '$kind accepts offline entries for legacy active accounts only',
+      () async {
+        const parent = 'legacy-ledger';
+        const unavailable = 'archived-ledger';
+        await store.put(
+          owner: a,
+          resource: kind.resource,
+          id: parent,
+          data: {'id': parent, 'account': 'Legacy'},
+        );
+        await store.put(
+          owner: a,
+          resource: kind.resource,
+          id: unavailable,
+          data: {'id': unavailable, 'account': 'Archived', 'is_valid': false},
+        );
+        await enroll(a, aPin);
+        expect(await access.unlock(a, aPin), isTrue);
+        final records = ControllerOfflineRecords(
+          access,
+          access.active!,
+          store: store,
+        );
+        expect((await records.read(kind)).single['id'], parent);
+        final data = {
+          'description': 'Offline entry',
+          'date': '2026-12-01T00:00:00Z',
+          'value': 35,
+          if (kind == OfflineRecordKind.accounting) 'currency': 'TWD',
+        };
+        await records.save(kind.child!, data, parentId: parent);
+        await records.save(kind.child!, {
+          ...data,
+          'date': '2026-12-02T00:00:00Z',
+          'primary_category': 'reserved',
+          'value': -10,
+        }, parentId: parent);
+        final draft = await records.ledgerEntryDraft(
+          kind.child!,
+          accountId: parent,
+        );
+        expect(draft?['value'], 35);
+        final entry = (await records.read(
+          kind.child!,
+          parentId: parent,
+        )).firstWhere((row) => row['value'] == 35);
+        final id = entry['id'] as String;
+        final detail = await records.ledgerEntryDraft(
+          kind.child!,
+          accountId: parent,
+          id: id,
+        );
+        final editedTime = DateTime.utc(2026, 12, 3, 4, 10);
+        final fields = kind == OfflineRecordKind.accounting
+            ? ModelOfflineLedgerEntry.accountingFields(
+                ModelOfflineLedgerEntry.accounting(
+                  detail,
+                  now: editedTime,
+                ).copyWith(date: editedTime, secondaryCategory: 'Trip'),
+              )
+            : ModelOfflineLedgerEntry.pointsFields(
+                ModelOfflineLedgerEntry.points(
+                  detail,
+                  now: editedTime,
+                ).copyWith(date: editedTime, secondaryCategory: 'Trip'),
+              );
+        await records.save(kind.child!, fields, id: id, parentId: parent);
+        final saved = await records.readDetail(
+          kind.child!,
+          id,
+          parentId: parent,
+        );
+        expect(saved['group'], 'Trip');
+        expect(saved['date'], editedTime.toIso8601String());
+        expect(
+          (await records.read(
+            kind.child!,
+            parentId: parent,
+          )).singleWhere((row) => row['value'] == -10)['primary_category'],
+          'reserved',
+        );
+        await expectLater(
+          records.save(kind.child!, data, parentId: unavailable),
+          throwsStateError,
+        );
+        await expectLater(
+          records.save(kind.child!, data, parentId: 'missing'),
+          throwsStateError,
+        );
+      },
+    );
+  }
+
+  test(
+    'offline calendar reads overlapping events and edits only its own rows',
+    () async {
+      await enroll(a, aPin);
+      expect(await access.unlock(a, aPin), isTrue);
+      final records = ControllerOfflineRecords(
+        access,
+        access.active!,
+        store: store,
+      );
+      const row = {
+        'id': 'calendar-event',
+        'name': 'Cross-month event',
+        'start_date': '2026-11-29',
+        'end_date': '2026-12-02',
+        'master_graph_url': 'saved-local-image',
+      };
+      await records.saveCalendarEvent(
+        EventItem.fromJson(json: row),
+        isNew: true,
+      );
+      await store.put(
+        owner: b,
+        resource: OfflineRecordKind.calendar.resource,
+        id: 'other-event',
+        data: {...row, 'id': 'other-event'},
+      );
+      final events = await records.readCalendarWindow(
+        DateTime(2026, 12, 1),
+        DateTime(2026, 12, 3),
+      );
+      expect(events.single.name, 'Cross-month event');
+      await records.saveCalendarEvent(
+        EventItem.fromJson(
+          json: {...row, 'name': 'Renamed', 'master_graph_url': ''},
+        ),
+        isNew: false,
+      );
+      final saved = await records.readDetail(
+        OfflineRecordKind.calendar,
+        'calendar-event',
+      );
+      expect(saved['name'], 'Renamed');
+      expect(saved['master_graph_url'], 'saved-local-image');
+      await records.save(OfflineRecordKind.calendar, {
+        'is_completed': true,
+      }, id: 'calendar-event');
+      expect(
+        (await records.readCalendarWindow(
+          DateTime(2026, 12, 1),
+          DateTime(2026, 12, 3),
+        )).single.isCompleted,
+        isTrue,
+      );
+      access.lock();
+      await expectLater(
+        records.readCalendarWindow(
+          DateTime(2026, 12, 1),
+          DateTime(2026, 12, 3),
+        ),
+        throwsStateError,
+      );
+    },
   );
 
   test(

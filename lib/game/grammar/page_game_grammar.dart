@@ -7,6 +7,7 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/game/grammar/model_game_grammar.dart';
 import 'package:life_pilot/game/service_game.dart';
+import 'package:life_pilot/game/service_offline_game.dart';
 import 'package:life_pilot/game/service_game_speech.dart';
 import 'package:life_pilot/game/widgets_game_help_button.dart';
 import 'package:provider/provider.dart';
@@ -18,6 +19,7 @@ class PageGameGrammar extends StatefulWidget {
   final String questionBank;
   final ServiceGame? service;
   final ServiceGameSpeech? speech;
+  final ServiceOfflineGame? offline;
   PageGameGrammar({
     super.key,
     required this.gameId,
@@ -25,7 +27,16 @@ class PageGameGrammar extends StatefulWidget {
     this.questionBank = 'admin',
     this.service,
     this.speech,
-  });
+  }) : offline = null;
+
+  PageGameGrammar.offline({
+    super.key,
+    required this.gameId,
+    required this.gameLevel,
+    required ServiceOfflineGame this.offline,
+  }) : questionBank = 'my',
+       service = null,
+       speech = null;
 
   @override
   State<PageGameGrammar> createState() => _PageGameGrammarState();
@@ -41,13 +52,17 @@ class _PageGameGrammarState extends State<PageGameGrammar> {
   void initState() {
     super.initState();
 
-    final auth = context.read<ControllerAuth>();
+    final offline = widget.offline;
+    final owner =
+        offline?.profile.account ??
+        context.read<ControllerAuth>().currentAccount;
     controller = ControllerGameGrammar(
       gameId: widget.gameId,
       gameLevel: widget.gameLevel == -1 ? 1 : widget.gameLevel,
       questionBank: widget.questionBank,
-      userName: auth.currentAccount ?? AuthConstants.guest,
-      service: widget.service ?? ServiceGame(),
+      userName: owner ?? AuthConstants.guest,
+      service: offline ?? widget.service ?? ServiceGame(),
+      audioEnabled: offline == null,
       speech: widget.speech,
       maxQuestions: widget.gameLevel == -1 ? 10 : 999,
       model: ModelGameGrammar(),
@@ -216,21 +231,23 @@ class _PageGameGrammarState extends State<PageGameGrammar> {
                       mainAxisAlignment: MainAxisAlignment.center, // 🔥 整組置中
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        IconButton(
-                          tooltip: loc.pressToPlayAudio,
-                          style: IconButton.styleFrom(
-                            minimumSize: const Size(56, 56),
+                        if (controller.audioEnabled) ...[
+                          IconButton(
+                            tooltip: loc.pressToPlayAudio,
+                            style: IconButton.styleFrom(
+                              minimumSize: const Size(56, 56),
+                            ),
+                            icon: Icon(
+                              Icons.volume_up,
+                              size: 48,
+                              color: Color(0xFF26A69A),
+                            ),
+                            onPressed: () => controller.speak(
+                              controller.currentQuestion!.spokenQuestion,
+                            ),
                           ),
-                          icon: Icon(
-                            Icons.volume_up,
-                            size: 48,
-                            color: Color(0xFF26A69A),
-                          ),
-                          onPressed: () => controller.speak(
-                            controller.currentQuestion!.spokenQuestion,
-                          ),
-                        ),
-                        Gaps.w8, // 🔥 小間距就好
+                          Gaps.w8, // 🔥 小間距就好
+                        ],
                         Flexible(
                           child: Text(
                             controller.currentQuestion!.question,

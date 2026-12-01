@@ -20,8 +20,6 @@ import 'package:life_pilot/utils/const.dart';
 import 'package:provider/provider.dart';
 
 class WidgetsMemoryList extends StatelessWidget {
-  static final Map<String, _MemoryDateFormats> _dateFormatsCache = {};
-
   final ControllerAuth auth;
   final List<EventItem> filteredEvents;
   final ScrollController scrollController;
@@ -38,46 +36,142 @@ class WidgetsMemoryList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
-    final timelineCounts = ModelMemoryTimeline.forSnapshot(filteredEvents);
-    final dateFormats = _dateFormatsCache.putIfAbsent(
-      loc.localeName,
-      () => _MemoryDateFormats(loc.localeName),
-    );
-
-    return ListView.builder(
+    return WidgetsMemoryTimelineList(
       key: PageStorageKey(controllerEvent.fromTableName),
-      controller: scrollController,
-      scrollCacheExtent: const ScrollCacheExtent.pixels(180),
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      itemCount: filteredEvents.length + 1,
-      addAutomaticKeepAlives: false,
-      addRepaintBoundaries: true,
-      addSemanticIndexes: false,
-      itemBuilder: (context, index) {
-        if (index == filteredEvents.length) {
-          return WidgetsLoadMore(
-            owner: controllerEvent,
-            hasMore: controllerEvent.hasMoreMemory,
-            loading: controllerEvent.isLoadingMoreMemory,
-            count: filteredEvents.length,
-            scope: (
-              auth.currentAccount,
-              auth.preferredStorage,
-              controllerEvent.fromTableName,
-              controllerEvent.modelEvent.searchFilter.keywords,
-              controllerEvent.modelEvent.searchFilter.startDate,
-              controllerEvent.modelEvent.searchFilter.endDate,
-            ),
-            onLoadMore: controllerEvent.loadMoreMemoryEvents,
-          );
-        }
-        final event = filteredEvents[index];
+      events: filteredEvents,
+      scrollController: scrollController,
+      footer: WidgetsLoadMore(
+        owner: controllerEvent,
+        hasMore: controllerEvent.hasMoreMemory,
+        loading: controllerEvent.isLoadingMoreMemory,
+        count: filteredEvents.length,
+        scope: (
+          auth.currentAccount,
+          auth.preferredStorage,
+          controllerEvent.fromTableName,
+          controllerEvent.modelEvent.searchFilter.keywords,
+          controllerEvent.modelEvent.searchFilter.startDate,
+          controllerEvent.modelEvent.searchFilter.endDate,
+        ),
+        onLoadMore: controllerEvent.loadMoreMemoryEvents,
+      ),
+      cardBuilder: (context, event) {
         final eventViewModel = controllerEvent.buildViewModel(
           event: event,
           loc: loc,
         );
-        final header = timelineCounts.headerAt(index);
+        return Selector<ControllerEvent, bool>(
+          selector: (_, controller) => controller.isLoadingMemoryRecords,
+          builder: (_, loading, child) =>
+              IgnorePointer(ignoring: loading, child: child),
+          child: WidgetsMemoryCard(
+            key: ValueKey(eventViewModel.id),
+            controllerEvent: controllerEvent,
+            eventViewModel: eventViewModel,
+            tableName: controllerEvent.fromTableName,
+            onTap: () => _showEventDialog(
+              context: context,
+              eventViewModel: eventViewModel,
+              tableName: controllerEvent.fromTableName,
+            ),
+            onDelete: eventViewModel.canDelete
+                ? () async {
+                    await onDeletePressed(
+                      context: context,
+                      controller: controllerEvent,
+                      event: eventViewModel.event,
+                      loc: loc,
+                    );
+                  }
+                : null,
+            onAccounting: () => context
+                .read<ControllerAccountingList>()
+                .handleAccounting(context: context, eventId: eventViewModel.id),
+            onPoints: () =>
+                context.read<ControllerPointRecordList>().handlePointRecord(
+                  context: context,
+                  eventId: eventViewModel.id,
+                ),
+            onCopy: () => copyEventToAnotherPage(
+              context: context,
+              event: eventViewModel.event,
+              sourceTableName: controllerEvent.fromTableName,
+              sourceController: controllerEvent,
+            ),
+            onOpenLink: () => controllerEvent.onOpenLink(eventViewModel),
+            onOpenMap: () => controllerEvent.onOpenMap(eventViewModel),
+            trailing: widgetsMemoryTrailing(
+              context: context,
+              auth: auth,
+              controllerEvent: controllerEvent,
+              event: eventViewModel.event,
+            ),
+            showSubEvents: false,
+          ),
+        );
+      },
+    );
+  }
 
+  void _showEventDialog({
+    required BuildContext context,
+    required EventViewModel eventViewModel,
+    required String tableName,
+  }) {
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierColor: const Color.fromARGB(200, 128, 128, 128),
+      builder: (_) => WidgetsMemoryDialog(
+        controllerEvent: controllerEvent,
+        eventViewModel: eventViewModel,
+        tableName: tableName,
+        onAccounting: () => context
+            .read<ControllerAccountingList>()
+            .handleAccounting(context: context, eventId: eventViewModel.id),
+        onPoints: () => context
+            .read<ControllerPointRecordList>()
+            .handlePointRecord(context: context, eventId: eventViewModel.id),
+      ),
+    );
+  }
+}
+
+/// The same timeline, date grouping and count display for any data source.
+class WidgetsMemoryTimelineList extends StatelessWidget {
+  const WidgetsMemoryTimelineList({
+    required this.events,
+    required this.cardBuilder,
+    this.scrollController,
+    this.footer,
+    super.key,
+  });
+
+  static final Map<String, _MemoryDateFormats> _dateFormatsCache = {};
+  final List<EventItem> events;
+  final Widget Function(BuildContext context, EventItem event) cardBuilder;
+  final ScrollController? scrollController;
+  final Widget? footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context)!;
+    final timelineCounts = ModelMemoryTimeline.forSnapshot(events);
+    final dateFormats = _dateFormatsCache.putIfAbsent(
+      loc.localeName,
+      () => _MemoryDateFormats(loc.localeName),
+    );
+    return ListView.builder(
+      controller: scrollController,
+      scrollCacheExtent: const ScrollCacheExtent.pixels(180),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      itemCount: events.length + (footer == null ? 0 : 1),
+      addAutomaticKeepAlives: false,
+      addRepaintBoundaries: true,
+      addSemanticIndexes: false,
+      itemBuilder: (context, index) {
+        if (index == events.length) return footer!;
+        final header = timelineCounts.headerAt(index);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -190,91 +284,13 @@ class WidgetsMemoryList extends StatelessWidget {
                 ),
                 Padding(
                   padding: const EdgeInsets.only(left: 38),
-                  child: Selector<ControllerEvent, bool>(
-                    selector: (_, controller) =>
-                        controller.isLoadingMemoryRecords,
-                    builder: (_, loading, child) =>
-                        IgnorePointer(ignoring: loading, child: child),
-                    child: WidgetsMemoryCard(
-                      key: ValueKey(eventViewModel.id),
-                      controllerEvent: controllerEvent,
-                      eventViewModel: eventViewModel,
-                      tableName: controllerEvent.fromTableName,
-                      onTap: () => _showEventDialog(
-                        context: context,
-                        eventViewModel: eventViewModel,
-                        tableName: controllerEvent.fromTableName,
-                      ),
-                      onDelete: eventViewModel.canDelete
-                          ? () async {
-                              await onDeletePressed(
-                                context: context,
-                                controller: controllerEvent,
-                                event: eventViewModel.event,
-                                loc: loc,
-                              );
-                            }
-                          : null,
-                      onAccounting: () => context
-                          .read<ControllerAccountingList>()
-                          .handleAccounting(
-                            context: context,
-                            eventId: eventViewModel.id,
-                          ),
-                      onPoints: () => context
-                          .read<ControllerPointRecordList>()
-                          .handlePointRecord(
-                            context: context,
-                            eventId: eventViewModel.id,
-                          ),
-                      onCopy: () => copyEventToAnotherPage(
-                        context: context,
-                        event: eventViewModel.event,
-                        sourceTableName: controllerEvent.fromTableName,
-                        sourceController: controllerEvent,
-                      ),
-                      onOpenLink: () =>
-                          controllerEvent.onOpenLink(eventViewModel),
-                      onOpenMap: () =>
-                          controllerEvent.onOpenMap(eventViewModel),
-                      trailing: widgetsMemoryTrailing(
-                        context: context,
-                        auth: auth,
-                        controllerEvent: controllerEvent,
-                        event: eventViewModel.event,
-                      ),
-                      showSubEvents: false,
-                    ),
-                  ),
+                  child: cardBuilder(context, events[index]),
                 ),
               ],
             ),
           ],
         );
       },
-    );
-  }
-
-  void _showEventDialog({
-    required BuildContext context,
-    required EventViewModel eventViewModel,
-    required String tableName,
-  }) {
-    showDialog(
-      context: context,
-      barrierDismissible: true,
-      barrierColor: const Color.fromARGB(200, 128, 128, 128),
-      builder: (_) => WidgetsMemoryDialog(
-        controllerEvent: controllerEvent,
-        eventViewModel: eventViewModel,
-        tableName: tableName,
-        onAccounting: () => context
-            .read<ControllerAccountingList>()
-            .handleAccounting(context: context, eventId: eventViewModel.id),
-        onPoints: () => context
-            .read<ControllerPointRecordList>()
-            .handlePointRecord(context: context, eventId: eventViewModel.id),
-      ),
     );
   }
 }

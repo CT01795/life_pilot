@@ -1,4 +1,5 @@
 import 'package:life_pilot/local_storage/model_offline_records.dart';
+import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
 import 'package:sembast/sembast.dart';
 
 /// Maintains the small offline list projection alongside each authoritative
@@ -31,6 +32,8 @@ abstract final class RepositoryLocalOfflineRecordIndex {
       'owner': owner,
       'resource': resource,
       'data': kind.preview(id, data),
+      if (kind == OfflineRecordKind.memories)
+        'search_data': ModelOfflineMemorySearch.projection(data),
       'updated_at': updatedAt,
     });
   }
@@ -59,6 +62,7 @@ abstract final class RepositoryLocalOfflineRecordIndex {
     required bool Function(Map data) matches,
     required int offset,
     required int limit,
+    bool Function(Map data)? matchesSearch,
   }) async {
     if (offset < 0 ||
         limit < 1 ||
@@ -68,7 +72,14 @@ abstract final class RepositoryLocalOfflineRecordIndex {
     return db.transaction((txn) async {
       final scope = _scope(owner, resource);
       final ready = _ready.record('$owner::$resource');
-      if (!await ready.exists(txn)) {
+      final kind = OfflineRecordKind.byResource[resource]!;
+      final version = kind == OfflineRecordKind.memories
+          ? 3
+          : kind.isEntry
+          ? 2
+          : 1;
+      final current = await ready.get(txn);
+      if (current == null || (current['version'] ?? 1) != version) {
         const batchSize = 64;
         String? lastId;
         while (true) {
@@ -104,7 +115,11 @@ abstract final class RepositoryLocalOfflineRecordIndex {
           }
           lastId = next;
         }
-        await ready.put(txn, {'owner': owner, 'resource': resource});
+        await ready.put(txn, {
+          'owner': owner,
+          'resource': resource,
+          'version': version,
+        });
       }
 
       final summaries = await _summaries.find(
@@ -115,10 +130,18 @@ abstract final class RepositoryLocalOfflineRecordIndex {
             Filter.custom((row) {
               final value = row.value as Map?;
               final data = value?['data'];
-              return data is Map && matches(data);
+              if (data is! Map || !matches(data)) return false;
+              if (matchesSearch == null) return true;
+              final search = value?['search_data'];
+              return search is Map && matchesSearch(search);
             }),
           ]),
-          sortOrders: [SortOrder('updated_at', false), SortOrder('data.id')],
+          sortOrders: [
+            if (kind == OfflineRecordKind.memories)
+              SortOrder('data.start_date', false),
+            SortOrder('updated_at', false),
+            SortOrder('data.id'),
+          ],
           offset: offset,
           limit: limit,
         ),
