@@ -75,7 +75,7 @@ abstract final class RepositoryLocalOfflineRecordIndex {
       final kind = OfflineRecordKind.byResource[resource]!;
       final version = kind == OfflineRecordKind.memories
           ? 3
-          : kind.isEntry
+          : kind.isEntry || kind.isLedger
           ? 2
           : 1;
       final current = await ready.get(txn);

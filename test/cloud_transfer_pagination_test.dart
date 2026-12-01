@@ -50,6 +50,8 @@ void main() {
       switchSecond = false;
   List<dynamic>? deletedPayload;
   String? catalogVersion;
+  bool restoreEnabled = false;
+  List<dynamic>? restoredPayload;
   setUp(() async {
     requests = [];
     rows = [record(1), record(2), record(3)];
@@ -60,6 +62,8 @@ void main() {
     switchSecond = false;
     deletedPayload = null;
     catalogVersion = '1';
+    restoreEnabled = false;
+    restoredPayload = null;
     db = await databaseFactoryMemory.openDatabase('transfer-$sequence');
     sequence++;
     store = LocalDataStore.withDatabase(db);
@@ -96,6 +100,14 @@ void main() {
               'account': 'one@example.com',
               'language': 'en',
             },
+          };
+        } else if (restoreEnabled &&
+            path.endsWith('/restore_local_personal_records_with_retention')) {
+          restoredPayload = jsonDecode(request.body)['p_records'] as List;
+          body = {
+            'restored_count': restoredPayload!.length,
+            'input_count': restoredPayload!.length,
+            'omitted_answer_count': 0,
           };
         } else if (path.endsWith('/get_my_cloud_answer_retention') ||
             path.endsWith('/restore_local_personal_records_with_retention')) {
@@ -160,6 +172,34 @@ void main() {
   Future<List<Map<String, dynamic>>> local([
     String owner = 'one@example.com',
   ]) => store.list(owner: owner, resource: 'memory_trace');
+  test('uploads ledger accounts under canonical categories, without changing IDs or archives', () async {
+    restoreEnabled = true;
+    const owner = 'one@example.com';
+    for (final (table, id, category, active) in [
+      ('accounting_account', 'legacy', 'uncategorized', null),
+      ('point_record_account', 'group', '團體', true),
+      ('point_record_account', 'archived', '', false),
+      ('accounting_account', 'master', 'master', true),
+    ]) {
+      await store.put(owner: owner, resource: table, id: id, data: {
+        'id': id, 'account': id, 'category': category,
+        'is_valid': active, 'created_by': owner,
+      });
+    }
+    await store.put(owner: owner, resource: 'accounting_detail', id: 'detail', data: {
+      'id': 'detail', 'account_id': 'legacy', 'value': 10,
+    });
+    final result = await service().uploadLocalToCloud(owner);
+    expect(result.succeeded, true);
+    expect(result.moved, 5);
+    final mapped = {for (final item in restoredPayload!) item['record']['id']: item['record']};
+    expect(mapped['legacy']['category'], 'personal');
+    expect(mapped['legacy']['is_valid'], true);
+    expect(mapped['group']['category'], 'project');
+    expect(mapped['archived']['is_valid'], false);
+    expect(mapped['master']['category'], 'master');
+    expect(mapped['detail']['account_id'], 'legacy');
+  });
   test(
     'missing retention RPCs never use the legacy restore or erase local data',
     () async {

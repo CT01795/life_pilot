@@ -134,8 +134,7 @@ class ServicePointRecord {
           owner: owner,
           resource: TableNames.pointRecordAccount,
           matches: (row) =>
-              row[Fields.isValid] == true &&
-              (category == null || row['category'] == category) &&
+              ModelLocalAccountList.matchesAccount(row, category) &&
               (normalizedSearch.isEmpty ||
                   parseStringValue(
                     row[Fields.account],

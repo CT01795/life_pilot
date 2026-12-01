@@ -1,9 +1,14 @@
+import 'package:life_pilot/accounting/model_ledger_account_category.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/record_row_utils.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 
 /// Local account selection and totals only; no IO, images, auth or UI state.
 class ModelLocalAccountList {
+  static bool matchesAccount(Map row, String? category) =>
+      ModelLedgerAccountCategory.isActive(row) &&
+      (category == null ||
+          ModelLedgerAccountCategory.normalize(row['category']).name == category);
   static List<RecordRow> selectAccounts({
     required Iterable<RecordRow> accounts,
     String? category,
@@ -51,14 +56,10 @@ class ModelLocalAccountList {
     Iterable<RecordRow> accounts, {
     required String? category,
   }) {
-    var rows = accounts
-        .where(
-          (row) =>
-              row[Fields.isValid] == true &&
-              (category == null ||
-                  parseStringValue(row['category']) == category),
-        )
-        .toList();
-    return rows;
+    return [
+      for (final row in accounts)
+        if (matchesAccount(row, category))
+          {...row, 'category': ModelLedgerAccountCategory.normalize(row['category']).name},
+    ];
   }
 }

@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart' show compute, Uint8List;
 import 'package:life_pilot/accounting/repository_account_image.dart';
+import 'package:life_pilot/accounting/model_ledger_account_category.dart';
 import 'package:life_pilot/auth/controller_offline_access.dart';
 import 'package:life_pilot/auth/model_offline_profile.dart';
 import 'package:life_pilot/event/model_event_item.dart';
@@ -9,6 +10,7 @@ import 'package:life_pilot/event/event_date_range.dart';
 import 'package:life_pilot/event/event_save_exception.dart';
 import 'package:life_pilot/event/service_event_transfer.dart';
 import 'package:life_pilot/utils/const.dart';
+import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
 import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
@@ -29,14 +31,14 @@ final class ControllerOfflineRecords {
   static const pageSize = 40;
 
   void _ensureCurrent() => access.assertActive(profile);
-  static bool _usableLedger(Map? row) =>
-      row != null && row['is_valid'] != false;
+  static bool _usableLedger(Map? row) => ModelLedgerAccountCategory.isActive(row);
 
   Future<List<Map<String, dynamic>>> read(
     OfflineRecordKind kind, {
     String? parentId,
     int offset = 0,
     ModelOfflineMemorySearch? memorySearch,
+    AccountCategory? accountCategory,
   }) async {
     await access.confirmActive(profile);
     if (kind.isEntry && (parentId == null || parentId.isEmpty)) {
@@ -47,6 +49,8 @@ final class ControllerOfflineRecords {
       resource: kind.resource,
       matches: (row) =>
           (!kind.isLedger || _usableLedger(row)) &&
+          (accountCategory == null ||
+              ModelLedgerAccountCategory.normalize(row['category']) == accountCategory) &&
           (!kind.isEntry || row['account_id'] == parentId) &&
           (memorySearch?.matchesDates(row) ?? true),
       matchesSearch: memorySearch?.hasKeywords == true
@@ -84,7 +88,7 @@ final class ControllerOfflineRecords {
       if (kind.isEvent) ...{'account': profile.account, 'is_completed': false},
       if (kind.isLedger) ...{
         'created_by': profile.account,
-        'category': RecordCategories.uncategorized,
+        'category': AccountCategory.personal.name,
         'is_valid': true,
         kind == OfflineRecordKind.accounting ? 'balance' : 'points': 0,
       },
@@ -107,6 +111,10 @@ final class ControllerOfflineRecords {
       ...?previous,
       for (final entry in fields.entries)
         if (_fields(kind).contains(entry.key)) entry.key: entry.value,
+      if (kind.isLedger)
+        'category': ModelLedgerAccountCategory.normalize(
+          fields.containsKey('category') ? fields['category'] : previous?['category'],
+        ).name,
       'id': recordId,
     };
     await _store.putOffline(
