@@ -275,7 +275,7 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
     if (inputAccountId == null || inputAccountId == accountId) {
       onRecordsChanged?.call();
     }
-    await auth?.refreshSubscriptionUsage();
+    await auth?.refreshSubscriptionResource('accounting_detail');
     if (!_isCurrent(generation)) return;
 
     await loadToday(inputAccountId: inputAccountId ?? accountId, force: true);
@@ -310,7 +310,7 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
     await _service.deleteAccountingDetail(detailId: detailId);
     if (!_isCurrent(generation)) return;
     onRecordsChanged?.call();
-    await auth?.refreshSubscriptionUsage();
+    await auth?.refreshSubscriptionResource('accounting_detail');
     if (!_isCurrent(generation)) return;
     await loadToday(force: true);
   }

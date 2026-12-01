@@ -246,7 +246,7 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
     if (inputAccountId == null || inputAccountId == accountId) {
       onRecordsChanged?.call();
     }
-    await auth?.refreshSubscriptionUsage();
+    await auth?.refreshSubscriptionResource('point_record_detail');
     if (!_isCurrent(generation)) return;
 
     await loadToday(inputAccountId: inputAccountId ?? accountId, force: true);
@@ -275,7 +275,7 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
     await service.deletePointRecordDetail(detailId: detailId);
     if (!_isCurrent(generation)) return;
     onRecordsChanged?.call();
-    await auth?.refreshSubscriptionUsage();
+    await auth?.refreshSubscriptionResource('point_record_detail');
     if (!_isCurrent(generation)) return;
     await loadToday(force: true);
   }

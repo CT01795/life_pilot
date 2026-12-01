@@ -35,6 +35,7 @@ class ModelFeedback {
       subject: parseStringValue(map['subject']),
       content: parseStringValue(map['content']),
       contentLoaded: map['content_loaded'] != false,
+      screenshotPaths: map['has_screenshots'] == false ? const [] : null,
       createdBy: parseStringValue(map[Fields.createdBy]),
       createdAt: tryParseDateTimeValue(map[Fields.createdAt]) ?? DateTime.now(),
       isOk: map['is_ok'] is bool

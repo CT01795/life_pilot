@@ -31,7 +31,7 @@ class _ImageLoaderState extends State<WidgetsFeedbackImageLoader> {
   void _load() {
     final request = Future<void>.sync(() async {
       final feedback = widget.feedback;
-      await widget.controller.loadContent(feedback);
+      await widget.controller.loadScreenshotPaths(feedback);
       feedback.screenshotGalleryOpened = true;
     });
     // A fast failure can precede the next FutureBuilder frame; keep it observed.
@@ -65,7 +65,8 @@ class _ImageLoaderState extends State<WidgetsFeedbackImageLoader> {
     }
     final loc = AppLocalizations.of(context)!;
     if (_images == null) {
-      if (widget.feedback.screenshotGalleryOpened) {
+      if (widget.feedback.screenshotGalleryOpened ||
+          widget.feedback.screenshotPaths?.isEmpty == true) {
         return _gallery(context);
       }
       return OutlinedButton.icon(

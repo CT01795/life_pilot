@@ -230,28 +230,23 @@ void main() {
       expect(find.byType(PageRecordStatistics), findsOneWidget);
       expect(find.text('${loc.currencyLabel}：TWD'), findsOneWidget);
       expect(records.calls, 2);
-      final currentMonth = DateTime(DateTime.now().year, DateTime.now().month);
+      final now = DateTime.now();
+      final currentMonth = DateTime(now.year, now.month);
       final previousMonth = DateTime(currentMonth.year, currentMonth.month - 1);
-      final firstMonth = DateTime(currentMonth.year, currentMonth.month - 11);
-      final axes = [
+      final chartMonths = [
         for (var i = 0; i < 12; i++)
-          tester.widget<Text>(
-            find.byKey(
-              ValueKey((
-                'record-axis-month',
-                DateTime(currentMonth.year, currentMonth.month - i),
-              )),
-            ),
-          ),
+          DateTime(currentMonth.year, currentMonth.month - i),
       ];
-      expect(
-        axes.first.data,
-        DateFormat.MMM(loc.localeName).format(currentMonth),
-      );
-      expect(
-        axes.last.data,
-        DateFormat.yMMM(loc.localeName).format(firstMonth),
-      );
+      for (final month in chartMonths) {
+        final axis = tester.widget<Text>(
+          find.byKey(ValueKey(('record-axis-month', month))),
+        );
+        // In December all 12 labels are in the current year.
+        final expectedFormat = month.year == currentMonth.year
+            ? DateFormat.MMM(loc.localeName)
+            : DateFormat.yMMM(loc.localeName);
+        expect(axis.data, expectedFormat.format(month));
+      }
       expect(
         tester
             .getTopLeft(

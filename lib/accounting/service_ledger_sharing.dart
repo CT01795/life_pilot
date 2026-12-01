@@ -35,6 +35,75 @@ class ServiceLedgerSharing {
       Expando<
         Map<(String, DateTime), Map<String, Completer<Map<String, dynamic>>>>
       >();
+  static final _pendingQueues =
+      Expando<Map<(String, LedgerKind), Map<String, Completer<int>>>>();
+
+  Future<int> pendingCountOnResume(LedgerKind kind, String accountId) {
+    final db = _db;
+    final token = db.auth.currentSession?.accessToken;
+    if (token == null) {
+      return Future.error(StateError('Authentication required'));
+    }
+    final key = (token, kind);
+    final queues = _pendingQueues[db] ??= {};
+    final pending = queues.putIfAbsent(key, () {
+      scheduleMicrotask(() {
+        final requests = queues.remove(key)!;
+        final ids = requests.keys.toList(growable: false);
+        for (var i = 0; i < ids.length; i += 100) {
+          unawaited(
+            _flushPendingCounts(db, token, kind, {
+              for (final id in ids.skip(i).take(100)) id: requests[id]!,
+            }),
+          );
+        }
+      });
+      return {};
+    });
+    return pending.putIfAbsent(accountId, Completer<int>.new).future;
+  }
+
+  static Future<void> _flushPendingCounts(
+    SupabaseClient db,
+    String token,
+    LedgerKind kind,
+    Map<String, Completer<int>> requests,
+  ) async {
+    try {
+      if (db.auth.currentSession?.accessToken != token) {
+        throw StateError('Read scope changed');
+      }
+      final ids = requests.keys.toList()..sort();
+      final counts = await RepositorySessionReads(db).read(
+        _pendingGroup,
+        ('visible-pending', kind, ids.join('\u001f')),
+        () async {
+          final rows =
+              await db.rpc(
+                    'get_my_visible_ledger_pending_counts',
+                    params: {'p_kind': kind.name, 'p_account_ids': ids},
+                  )
+                  as List;
+          return <String, int>{
+            for (final row in rows)
+              row['account_id'] as String: (row['pending_count'] as num)
+                  .toInt(),
+          };
+        },
+        fresh: true,
+      );
+      if (ids.any((id) => !counts.containsKey(id))) {
+        throw const FormatException('Incomplete ledger pending counts');
+      }
+      for (final entry in requests.entries) {
+        entry.value.complete(counts[entry.key]!);
+      }
+    } catch (error, stack) {
+      for (final request in requests.values) {
+        request.completeError(error, stack);
+      }
+    }
+  }
 
   Future<void> setHomeLink(String id, bool linked) async {
     await _db.rpc(
@@ -314,34 +383,21 @@ class ServiceLedgerSharing {
     'p_account_id': id,
   }, offset);
 
-  Future<Map<String, int>> pendingCounts(
-    LedgerKind kind, {
-    String? accountId,
-    bool fresh = false,
-  }) => RepositorySessionReads(_db).read(
-    _pendingGroup,
-    ('pending', kind, accountId, fresh),
-    () async {
-      const accountRpc = 'get_my_ledger_account_pending_count';
-      const countsRpc = 'get_my_ledger_pending_counts';
-      final db = _db;
-      if (accountId != null) {
-        final count =
-            await db.rpc(
-                  accountRpc,
-                  params: {'p_kind': kind.name, 'p_account_id': accountId},
-                )
-                as num;
-        return Map<String, int>.unmodifiable({accountId: count.toInt()});
-      }
-      final rows =
-          await db.rpc(countsRpc, params: {'p_kind': kind.name}) as List;
-      return Map<String, int>.unmodifiable({
-        for (final row in rows)
-          row['account_id'] as String: (row['pending_count'] as num).toInt(),
-      });
-    },
-  );
+  Future<int> pendingCount(LedgerKind kind, String accountId) =>
+      RepositorySessionReads(_db).read(
+        _pendingGroup,
+        ('pending', kind, accountId),
+        () async {
+          final count = await _db.rpc(
+            'get_my_ledger_account_pending_count',
+            params: {'p_kind': kind.name, 'p_account_id': accountId},
+          );
+          if (count is! num) {
+            throw const FormatException('Invalid ledger pending count');
+          }
+          return count.toInt();
+        },
+      );
 
   Future<void> allowProposals(String id, bool allowed) async {
     await _write('set_my_ledger_share_change_permission', {

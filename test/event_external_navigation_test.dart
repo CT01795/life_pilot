@@ -262,8 +262,9 @@ void main() {
             writes++;
           },
     );
-    expect(await service.launchUrlLink('https://example.com'), isTrue);
-    expect(await service.onOpenMap('桃園', null), isTrue);
+    final links = ServiceExternalLink(launcher: (_) async => true);
+    expect(await links.openUrl('https://example.com'), isTrue);
+    expect(await links.openMap(city: '桃園', location: null), isTrue);
     expect(writes, 0);
     await service.incrementEventCounter(
       eventId: 'event',

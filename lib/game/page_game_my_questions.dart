@@ -111,7 +111,9 @@ class _PageGameMyQuestionsState extends State<PageGameMyQuestions> {
       if (!mounted) return;
       await _load();
       if (!mounted) return;
-      await context.read<ControllerAuth>().refreshSubscriptionUsage();
+      await context.read<ControllerAuth>().refreshSubscriptionResource(
+        'game_questions',
+      );
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,

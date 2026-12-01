@@ -9,6 +9,68 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'foreground counts request only visible accounts and reject absent rows',
+    () async {
+      final requests = <http.Request>[];
+      var missing = false;
+      final client = SupabaseClient(
+        'https://example.supabase.co',
+        'key',
+        httpClient: MockClient((request) async {
+          requests.add(request);
+          final ids = (jsonDecode(request.body)['p_account_ids'] as List)
+              .cast<String>();
+          return http.Response(
+            jsonEncode([
+              if (!missing)
+                for (final id in ids)
+                  {'account_id': id, 'pending_count': id == 'a' ? 0 : 2},
+            ]),
+            200,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          );
+        }),
+      );
+      addTearDown(client.dispose);
+      await client.auth.setInitialSession(
+        jsonEncode({
+          'access_token': 'token-test',
+          'token_type': 'bearer',
+          'user': {
+            'id': 'test',
+            'aud': 'authenticated',
+            'created_at': '2026-01-01T00:00:00Z',
+          },
+        }),
+      );
+      final first = ServiceLedgerSharing(client: client);
+      final second = ServiceLedgerSharing(client: client);
+      expect(
+        await Future.wait([
+          first.pendingCountOnResume(LedgerKind.accounting, 'b'),
+          second.pendingCountOnResume(LedgerKind.accounting, 'a'),
+          first.pendingCountOnResume(LedgerKind.accounting, 'b'),
+        ]),
+        [2, 0, 2],
+      );
+      expect(
+        requests.single.url.pathSegments.last,
+        'get_my_visible_ledger_pending_counts',
+      );
+      expect(jsonDecode(requests.single.body), {
+        'p_kind': 'accounting',
+        'p_account_ids': ['a', 'b'],
+      });
+      missing = true;
+      await expectLater(
+        first.pendingCountOnResume(LedgerKind.points, 'x'),
+        throwsFormatException,
+      );
+    },
+  );
+
   test('manual detail refresh starts a new combined read', () async {
     final reads = <Completer<http.Response>>[];
     final requests = <http.Request>[];
@@ -98,9 +160,10 @@ void main() {
         }),
       );
       final sharing = ServiceLedgerSharing(client: client);
-      final old = sharing.pendingCounts(LedgerKind.accounting);
-      final fresh = sharing.pendingCounts(LedgerKind.accounting, fresh: true);
-      final joined = sharing.pendingCounts(LedgerKind.accounting, fresh: true);
+      final old = sharing.pendingCountOnResume(LedgerKind.accounting, 'a');
+      await Future<void>.delayed(Duration.zero);
+      final fresh = sharing.pendingCountOnResume(LedgerKind.accounting, 'a');
+      final joined = sharing.pendingCountOnResume(LedgerKind.accounting, 'a');
       await Future<void>.delayed(Duration.zero);
       expect(reads, hasLength(2));
       http.Response result(int count, http.Request request) => http.Response(
@@ -110,10 +173,10 @@ void main() {
         request: request,
       );
       reads.last.complete(result(2, requests.last));
-      expect(await fresh, {'a': 2});
-      expect(await joined, {'a': 2});
+      expect(await fresh, 2);
+      expect(await joined, 2);
       reads.first.complete(result(1, requests.first));
-      expect(await old, {'a': 1});
+      expect(await old, 1);
     },
   );
   test(
@@ -150,10 +213,13 @@ void main() {
         isA<PostgrestException>().having((e) => e.code, 'code', 'PGRST202'),
       );
       await expectLater(
-        sharing.pendingCounts(LedgerKind.accounting, accountId: 'a'),
+        sharing.pendingCount(LedgerKind.accounting, 'a'),
         missing,
       );
-      await expectLater(sharing.pendingCounts(LedgerKind.points), missing);
+      await expectLater(
+        sharing.pendingCountOnResume(LedgerKind.points, 'a'),
+        missing,
+      );
       await expectLater(
         sharing.overviewPage(
           LedgerKind.accounting,
@@ -165,7 +231,7 @@ void main() {
       );
       expect(calls, [
         'get_my_ledger_account_pending_count',
-        'get_my_ledger_pending_counts',
+        'get_my_visible_ledger_pending_counts',
         'list_my_shared_ledger_overview_window',
       ]);
     },

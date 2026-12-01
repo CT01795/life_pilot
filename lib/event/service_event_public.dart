@@ -221,16 +221,17 @@ class ServiceEventPublic {
         continue;
       }
 
+      e.city = EventCityNormalizer.normalize(e.city);
       validEvents.add(e);
     }
 
-    final dates = validEvents
-        .map((event) => event.startDate)
-        .whereType<DateTime>();
-    dbNameDateSet.addAll(await importKeys.readNewDays(dates));
-
-    for (final e in validEvents) {
-      e.city = EventCityNormalizer.normalize(e.city);
+    final duplicates = await importKeys.duplicateIndices(validEvents);
+    for (var index = 0; index < validEvents.length; index++) {
+      if (duplicates.contains(index)) {
+        recordRejection('duplicate_database_record');
+        continue;
+      }
+      final e = validEvents[index];
       final tmpName = EventDeduplicationKey.byName(e);
       final tmpNameIgnoringTime = EventDeduplicationKey.byNameIgnoringTime(e);
       final tmpId = EventDeduplicationKey.byId(e);

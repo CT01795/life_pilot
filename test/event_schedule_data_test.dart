@@ -43,19 +43,26 @@ void main() {
     expect(schedule.startDate, DateTime.utc(2026, 10, 14, 23, 30).toLocal());
   });
 
-  test('all dashboard models share the same schedule serialization', () {
-    final maps = [
-      CalendarEvent.fromJson(input).toJson(),
-      RecommendedEvent.fromJson(input).toJson(),
-      RecommendedPlace.fromJson(input).toJson(),
-    ];
-    final expected = EventScheduleData.fromJson(input).toJson();
-    for (final map in maps) {
-      expect(map['id'], 'event-1');
-      expect(map['name'], 'Example');
-      for (final entry in expected.entries) {
-        expect(map[entry.key], entry.value);
+  test(
+    'dashboard cards decode dates and times while calendar stays writable',
+    () {
+      final event = RecommendedEvent.fromJson(input);
+      final place = RecommendedPlace.fromJson(input);
+      final schedule = EventScheduleData.fromJson(input);
+      expect(event.id, 'event-1');
+      expect(place.name, 'Example');
+      expect(event.startDate, schedule.startDate);
+      expect(event.startTime, schedule.startTime);
+      expect(event.endDate, schedule.endDate);
+      expect(event.endTime, schedule.endTime);
+      expect(place.startDate, schedule.startDate);
+      expect(place.startTime, schedule.startTime);
+      expect(place.endDate, schedule.endDate);
+      expect(place.endTime, schedule.endTime);
+      final calendar = CalendarEvent.fromJson(input).toJson();
+      for (final entry in schedule.toJson().entries) {
+        expect(calendar[entry.key], entry.value);
       }
-    }
-  });
+    },
+  );
 }

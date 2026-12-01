@@ -216,7 +216,9 @@ class _PageGameSocialQuestionCreateState
       }
       if (!mounted) return;
       if (widget.existingQuestion == null) {
-        await context.read<ControllerAuth>().refreshSubscriptionUsage();
+        await context.read<ControllerAuth>().refreshSubscriptionResource(
+          'game_questions',
+        );
       }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

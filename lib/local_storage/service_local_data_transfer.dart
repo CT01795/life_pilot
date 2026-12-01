@@ -44,6 +44,23 @@ class ServiceLocalDataTransfer {
         }
         return Map<String, dynamic>.unmodifiable(result);
       });
+  static const _answerHistoryResources = [
+    TableNames.gameGrammarUser,
+    TableNames.gameSentenceUser,
+    TableNames.gameSpeakingUser,
+    TableNames.gameSocialUser,
+    TableNames.gameTranslationUser,
+    TableNames.gameWordSearchUser,
+  ];
+
+  Future<bool> hasLocalAnswerHistory(String account) async {
+    final counts = await _store.countByResources(
+      owner: account,
+      resources: _answerHistoryResources,
+    );
+    return _answerHistoryResources.any((table) => counts[table] != 0);
+  }
+
   static const _resources = [
     TableNames.calendarEvents,
     TableNames.memoryTrace,
@@ -55,12 +72,7 @@ class ServiceLocalDataTransfer {
     'game_sentence',
     'game_translation',
     TableNames.gameSocialScenarios,
-    TableNames.gameGrammarUser,
-    TableNames.gameSentenceUser,
-    TableNames.gameSpeakingUser,
-    TableNames.gameSocialUser,
-    TableNames.gameTranslationUser,
-    TableNames.gameWordSearchUser,
+    ..._answerHistoryResources,
     TableNames.gameUser,
   ];
 
