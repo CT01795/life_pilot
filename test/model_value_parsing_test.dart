@@ -66,11 +66,11 @@ void main() {
     expect(future.oiNetQty, 42);
   });
 
-  test('calendar sharing accepts an existing DateTime value', () {
+  test('shared calendar event accepts an existing DateTime value', () {
     final date = DateTime.utc(2026, 10, 14);
-    final event = CalendarShareableEvent.fromJson({
-      'id': 'event-1',
-      'name': 'Shared event',
+    final event = SharedCalendarEvent.fromJson({
+      'event_id': 'event-1',
+      'event_name': 'Shared event',
       'start_date': date,
     });
 

@@ -203,7 +203,10 @@ void main() {
         data: {'id': id, 'start_date': date, 'name': id},
       );
       await put('before', '2026-10-31T23:59:59');
+      await put('exact-start', '2026-11-01T00:00:00');
+      await put('fraction-start', '2026-11-01T00:00:00.000001');
       await put('inside', '2026-11-15T20:00:00');
+      await put('last-fraction', '2026-11-30T23:59:59.999999');
       await put('after', '2026-12-01T00:00:00');
       await put('missing', null);
       await put('invalid', 'invalid');
@@ -215,9 +218,17 @@ void main() {
         end: DateTime(2026, 11, 30),
       )).map((row) => row['id'] as String).toList();
 
-      expect(await ids(), containsAll(['inside', 'missing', 'invalid']));
-      expect(await ids(), isNot(contains('before')));
-      expect(await ids(), isNot(contains('after')));
+      expect(
+        await ids(),
+        unorderedEquals([
+          'exact-start',
+          'fraction-start',
+          'inside',
+          'last-fraction',
+          'missing',
+          'invalid',
+        ]),
+      );
       await put('inside', '2027-01-01');
       expect(await ids(), isNot(contains('inside')));
     },

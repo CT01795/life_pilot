@@ -61,7 +61,6 @@ class _Sharing extends ServiceCalendarSharing {
     return SharedCalendarEventPage(
       events: [
         SharedCalendarEvent(
-          invitationId: 'sent',
           eventId: after == null ? 'event' : 'event-2',
           name: after == null ? 'Loaded on expansion' : 'Loaded on next page',
           startDate: null,
