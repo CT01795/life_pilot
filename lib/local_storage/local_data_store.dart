@@ -650,6 +650,39 @@ class LocalDataStore {
     required Map<String, Object?> data,
     LocalSyncState syncState = LocalSyncState.localOnly,
     String? originalCloudId,
+  }) => _put(
+    owner: owner,
+    resource: resource,
+    id: id,
+    data: data,
+    syncState: syncState,
+    originalCloudId: originalCloudId,
+  );
+
+  Future<void> putOffline({
+    required OfflineProfile profile,
+    required void Function() assertActive,
+    required String resource,
+    required String id,
+    required Map<String, Object?> data,
+    required LocalSyncState syncState,
+  }) => _put(
+    owner: profile.account,
+    resource: resource,
+    id: id,
+    data: data,
+    syncState: syncState,
+    offlineProfile: profile,
+    assertActive: assertActive,
+  );
+
+  Future<void> _put({
+    required String owner,
+    required String resource,
+    required String id,
+    required Map<String, Object?> data,
+    required LocalSyncState syncState,
+    String? originalCloudId,
     OfflineProfile? offlineProfile,
     void Function()? assertActive,
   }) async {
@@ -874,6 +907,35 @@ class LocalDataStore {
     required bool Function(Map data) matches,
     required int offset,
     required int limit,
+  }) => _readMatchingPage(
+    owner: owner,
+    resource: resource,
+    matches: matches,
+    offset: offset,
+    limit: limit,
+  );
+
+  Future<List<Map<String, dynamic>>> readOfflineMatchingPage({
+    required OfflineProfile profile,
+    required String resource,
+    required bool Function(Map data) matches,
+    required int offset,
+    required int limit,
+  }) => _readMatchingPage(
+    owner: profile.account,
+    resource: resource,
+    matches: matches,
+    offset: offset,
+    limit: limit,
+    newestEditedFirst: true,
+  );
+
+  Future<List<Map<String, dynamic>>> _readMatchingPage({
+    required String owner,
+    required String resource,
+    required bool Function(Map data) matches,
+    required int offset,
+    required int limit,
     bool newestEditedFirst = false,
   }) async {
     if (offset < 0 || limit < 1) throw ArgumentError('Invalid local page');
@@ -905,6 +967,25 @@ class LocalDataStore {
   }
 
   Future<void> delete({
+    required String owner,
+    required String resource,
+    required String id,
+  }) => _delete(owner: owner, resource: resource, id: id);
+
+  Future<void> deleteOffline({
+    required OfflineProfile profile,
+    required void Function() assertActive,
+    required String resource,
+    required String id,
+  }) => _delete(
+    owner: profile.account,
+    resource: resource,
+    id: id,
+    offlineProfile: profile,
+    assertActive: assertActive,
+  );
+
+  Future<void> _delete({
     required String owner,
     required String resource,
     required String id,

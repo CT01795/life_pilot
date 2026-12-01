@@ -29,15 +29,14 @@ final class ControllerOfflineRecords {
     if (kind.isEntry && (parentId == null || parentId.isEmpty)) {
       throw ArgumentError('offline_entry_account_required');
     }
-    final result = await _store.readOnlyMatchingPage(
-      owner: profile.account,
+    final result = await _store.readOfflineMatchingPage(
+      profile: profile,
       resource: kind.resource,
       matches: (row) =>
           (!kind.isLedger || row['is_valid'] != false) &&
           (!kind.isEntry || row['account_id'] == parentId),
       offset: offset,
       limit: pageSize + 1,
-      newestEditedFirst: true,
     );
     await access.confirmActive(profile);
     return result;
@@ -93,8 +92,8 @@ final class ControllerOfflineRecords {
         if (_fields(kind).contains(entry.key)) entry.key: entry.value,
       'id': recordId,
     };
-    await _store.put(
-      owner: profile.account,
+    await _store.putOffline(
+      profile: profile,
       resource: kind.resource,
       id: recordId,
       data: values,
@@ -102,7 +101,6 @@ final class ControllerOfflineRecords {
           ? LocalSyncState.localOnly
           : LocalSyncState.modifiedLocally,
       assertActive: _ensureCurrent,
-      offlineProfile: profile,
     );
   }
 
@@ -112,12 +110,11 @@ final class ControllerOfflineRecords {
       await save(kind, {'is_valid': false}, id: id);
       return;
     }
-    await _store.delete(
-      owner: profile.account,
+    await _store.deleteOffline(
+      profile: profile,
       resource: kind.resource,
       id: id,
       assertActive: _ensureCurrent,
-      offlineProfile: profile,
     );
   }
 
