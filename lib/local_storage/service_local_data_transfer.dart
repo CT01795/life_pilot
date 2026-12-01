@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:life_pilot/accounting/model_ledger_account_category.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/game/repository_versioned_game_catalog.dart';
 import 'package:life_pilot/utils/supabase.dart';
@@ -265,6 +266,14 @@ class ServiceLocalDataTransfer {
     Map<String, dynamic> row,
   ) {
     final normalized = Map<String, dynamic>.from(row);
+    if (resource == TableNames.accountingAccount ||
+        resource == TableNames.pointRecordAccount) {
+      normalized['category'] =
+          ModelLedgerAccountCategory.normalize(row['category']).name;
+      // Legacy local accounts without an explicit flag are visible locally,
+      // but the cloud overview only includes explicitly active accounts.
+      normalized['is_valid'] = ModelLedgerAccountCategory.isActive(row);
+    }
     if (resource == TableNames.calendarEvents ||
         resource == TableNames.memoryTrace) {
       final country = parseStringValue(normalized['country']).trim();

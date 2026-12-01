@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/accounting/widgets_account_image_tile.dart';
+import 'package:life_pilot/accounting/model_ledger_account_category.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_card.dart';
+import 'package:life_pilot/accounting/widgets_ledger_account_category_bar.dart';
 import 'package:life_pilot/accounting/widgets_accounting_record_dialog.dart';
 import 'package:life_pilot/auth/controller_offline_access.dart';
 import 'package:life_pilot/auth/model_offline_profile.dart';
@@ -25,6 +27,7 @@ import 'package:life_pilot/record_statistics/model_record_statistics.dart';
 import 'package:life_pilot/record_statistics/service_offline_record_statistics.dart';
 import 'package:life_pilot/record_statistics/widgets_record_totals.dart';
 import 'package:life_pilot/utils/const.dart';
+import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/record_categories.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_record_tile.dart';
@@ -68,6 +71,9 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     widget.profile,
   );
   final _imageRevisions = <(OfflineRecordKind, String), int>{};
+  final _ledgerCategories = <OfflineRecordKind, AccountCategory>{};
+  AccountCategory _ledgerCategory(OfflineRecordKind kind) =>
+      _ledgerCategories[kind] ?? AccountCategory.personal;
   OfflineRecordKind _kind = OfflineRecordKind.calendar;
   Map<String, dynamic>? _parent;
   late Future<List<Map<String, dynamic>>> _rows = _read();
@@ -79,6 +85,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     _kind,
     parentId: _parent?['id'] as String?,
     offset: _offset,
+    accountCategory: _kind.isLedger ? _ledgerCategory(_kind) : null,
   );
 
   void _section(OfflineRecordKind kind, [Map<String, dynamic>? parent]) {
@@ -179,6 +186,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     Widget editor(Map<String, dynamic>? detail) => _OfflineRecordEditor(
       kind: kind,
       row: detail,
+      accountCategory: kind.isLedger ? _ledgerCategory(kind) : null,
       save: (fields) =>
           _controller.save(kind, fields, id: id, parentId: parentId),
     );
@@ -192,6 +200,16 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
             ),
     );
     if (saved == true && mounted) _page(0);
+  }
+
+  void _chooseLedgerCategory(int index) {
+    final category = ModelLedgerAccountCategory.visible[index];
+    if (!_kind.isLedger || _ledgerCategory(_kind) == category) return;
+    setState(() {
+      _ledgerCategories[_kind] = category;
+      _offset = 0;
+      _rows = _read();
+    });
   }
 
   Future<void> _editMemory(String? id) async {
@@ -673,6 +691,17 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
     return Scaffold(
+      bottomNavigationBar: _kind.isLedger
+          ? DefaultTabController(
+              key: ValueKey(_kind),
+              initialIndex: ModelLedgerAccountCategory.visible.indexOf(_ledgerCategory(_kind)),
+              length: ModelLedgerAccountCategory.visible.length,
+              child: WidgetsLedgerAccountCategoryBar(
+                points: _kind == OfflineRecordKind.points,
+                onTap: _chooseLedgerCategory,
+              ),
+            )
+          : null,
       appBar: AppBar(
         title: Text(loc.offlineUseDevice),
         actions: [
@@ -871,16 +900,25 @@ class _OfflineRecordEditor extends StatefulWidget {
     required this.kind,
     required this.row,
     required this.save,
+    this.accountCategory,
   });
   final OfflineRecordKind kind;
   final Map<String, dynamic>? row;
   final Future<void> Function(Map<String, Object?>) save;
+  final AccountCategory? accountCategory;
 
   @override
   State<_OfflineRecordEditor> createState() => _OfflineRecordEditorState();
 }
 
 class _OfflineRecordEditorState extends State<_OfflineRecordEditor> {
+  AccountCategory _editableLedgerCategory(Object? value) {
+    final category = ModelLedgerAccountCategory.normalize(value);
+    return ModelLedgerAccountCategory.visible.contains(category)
+        ? category
+        : AccountCategory.personal;
+  }
+
   final _form = GlobalKey<FormState>();
   final _fields = <String, Object?>{};
   bool _saving = false;
@@ -941,7 +979,27 @@ class _OfflineRecordEditorState extends State<_OfflineRecordEditor> {
                       : loc.question,
                 ),
                 if (_kind.isLedger)
-                  _field('category', loc.categoryLabel, required: false),
+                  DropdownButtonFormField<AccountCategory>(
+                    initialValue: widget.row == null
+                        ? widget.accountCategory ?? AccountCategory.personal
+                        : _editableLedgerCategory(widget.row?['category']),
+                    decoration: InputDecoration(labelText: loc.categoryLabel),
+                    items: [
+                      for (final category in ModelLedgerAccountCategory.visible)
+                        DropdownMenuItem(
+                          value: category,
+                          child: Text(
+                            category == AccountCategory.personal
+                                ? loc.accountPersonal
+                                : _kind == OfflineRecordKind.points
+                                ? loc.pointGroup
+                                : loc.accountProject,
+                          ),
+                        ),
+                    ],
+                    onChanged: _saving ? null : (_) {},
+                    onSaved: (category) => _fields['category'] = category?.name,
+                  ),
                 if (_kind.needsCurrency)
                   _field(
                     'main_currency',

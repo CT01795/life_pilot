@@ -133,8 +133,7 @@ class ServiceAccounting {
           owner: owner,
           resource: TableNames.accountingAccount,
           matches: (row) =>
-              row[Fields.isValid] == true &&
-              (category == null || row['category'] == category) &&
+              ModelLocalAccountList.matchesAccount(row, category) &&
               (normalizedSearch.isEmpty ||
                   parseStringValue(
                     row[Fields.account],

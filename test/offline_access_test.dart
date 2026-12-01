@@ -17,6 +17,7 @@ import 'package:life_pilot/record_statistics/controller_record_statistics.dart';
 import 'package:life_pilot/record_statistics/model_record_statistics.dart';
 import 'package:life_pilot/record_statistics/service_offline_record_statistics.dart';
 import 'package:life_pilot/utils/service/session_aware_http_client.dart';
+import 'package:life_pilot/utils/enum.dart';
 import 'package:sembast/sembast_memory.dart';
 
 void main() {
@@ -514,6 +515,17 @@ void main() {
           store: store,
         );
         expect((await records.read(kind)).single['id'], parent);
+        expect(
+          (await records.read(kind, accountCategory: AccountCategory.personal)).single['id'],
+          parent,
+        );
+        expect(await records.read(kind, accountCategory: AccountCategory.project), isEmpty);
+        await records.save(kind, {'account': 'New team', 'category': AccountCategory.project.name});
+        final project = (await records.read(kind, accountCategory: AccountCategory.project)).single;
+        expect(project['category'], 'project');
+        await records.save(kind, {'account': 'Default account'});
+        final personal = await records.read(kind, accountCategory: AccountCategory.personal);
+        expect(personal.map((row) => row['category']), contains('personal'));
         final data = {
           'description': 'Offline entry',
           'date': '2026-12-01T00:00:00Z',

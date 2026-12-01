@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:life_pilot/accounting/repository_account_image.dart';
 import 'package:life_pilot/accounting/widgets_account_image_tile.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_card.dart';
+import 'package:life_pilot/accounting/widgets_ledger_account_category_bar.dart';
 import 'package:life_pilot/accounting/page_ledger_sharing.dart';
 import 'package:life_pilot/accounting/service_ledger_sharing.dart';
 import 'package:life_pilot/record_statistics/widgets_record_totals.dart';
@@ -117,21 +118,9 @@ class _PagePointRecordState extends State<_PagePointRecordBody>
     final loc = AppLocalizations.of(context)!;
     return Scaffold(
       body: Column(children: [Expanded(child: _buildBody())]),
-      bottomNavigationBar: Container(
-        color: Colors.blueAccent, // 背景色
-        child: SafeArea(
-          child: TabBar(
-            controller: _tabController,
-            labelColor: Colors.white, // 選中顏色
-            unselectedLabelColor: Colors.white70, // 未選中顏色
-            indicatorColor: Colors.white, // 底線顏色
-            tabs: [
-              Tab(text: loc.accountPersonal),
-              Tab(text: loc.pointGroup),
-              //Tab(text: loc.accountMaster),
-            ],
-          ),
-        ),
+      bottomNavigationBar: WidgetsLedgerAccountCategoryBar(
+        controller: _tabController,
+        points: true,
       ),
       floatingActionButton: FloatingActionButton(
         tooltip: loc.createPointsAccount,

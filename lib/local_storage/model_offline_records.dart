@@ -41,7 +41,7 @@ enum OfflineRecordKind {
       ?date,
       if (isEvent) 'is_completed',
       if (this == memories) ...['end_date', 'city'],
-      if (isLedger) 'is_valid',
+      if (isLedger) ...['is_valid', 'category'],
       if (this == accounting) 'main_currency',
       if (isEntry) ...['account_id', 'value', 'primary_category'],
       if (this == accountingEntry) 'currency',
