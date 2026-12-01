@@ -5,7 +5,9 @@ from unittest.mock import ANY, MagicMock, patch
 
 from fastapi.testclient import TestClient
 import pandas as pd
+from sqlalchemy import create_engine
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import sessionmaker
 
 os.environ.setdefault("DB_URL", "sqlite:///:memory:")
 
@@ -135,6 +137,111 @@ class StockAuthorizationTest(unittest.TestCase):
         status = self.client.get("/stock/model_training_status").json()
         self.assertEqual(status["prediction_date"], "2026-08-20")
         self.assertEqual(status["status"], "succeeded")
+
+    def test_selected_date_reset_requires_admin(self):
+        app.dependency_overrides[require_supabase_user] = lambda: {
+            "id": "regular-user-id",
+            "app_metadata": {"role": "user"},
+        }
+        with patch.object(service_stock, "SessionLocal") as session:
+            response = self.client.post("/stock/reset_selected_date", json={
+                "date": "2026-08-20", "target": "training",
+            })
+        self.assertEqual(response.status_code, 403)
+        session.assert_not_called()
+
+    def test_nontrading_weekday_preserves_stock_data(self):
+        with (
+            patch.object(service_stock.requests, "get") as provider,
+            patch.object(service_stock, "SessionLocal") as session,
+        ):
+            provider.return_value.json.return_value = {
+                "stat": "OK",
+                "data": [["115/10/08"], ["115/10/12"]],
+            }
+            payload = service_stock.StockSelectedDateRequest(date=date(2026, 10, 9), target="training")
+            self.assertEqual(
+                service_stock.route_reset_selected_date(payload),
+                {"status": "no_trading_data", "deleted_rows": 0},
+            )
+            self.assertEqual(provider.call_args.kwargs["params"]["date"], "20261009")
+            session.assert_not_called()
+
+    def test_weekend_reset_never_contacts_exchange_or_database(self):
+        with (
+            patch.object(service_stock, "_exchange_traded_on") as exchange,
+            patch.object(service_stock, "SessionLocal") as session,
+        ):
+            for target in ("training", "published"):
+                payload = service_stock.StockSelectedDateRequest(date=date(2026, 10, 10), target=target)
+                self.assertEqual(
+                    service_stock.route_reset_selected_date(payload)["status"],
+                    "no_trading_data",
+                )
+            exchange.assert_not_called()
+            session.assert_not_called()
+
+    def test_selected_date_reset_preserves_adjacent_dates(self):
+        engine = create_engine("sqlite://")
+        session = sessionmaker(bind=engine)
+        # SQLite returns naive timestamps even for a timezone-enabled model.
+        day = datetime(2026, 8, 20)
+        before, after = day - timedelta(days=1), day + timedelta(days=1)
+        price = service_stock.create_stock_model("stock_daily_price")
+        marker = service_stock.create_stock_model("stock_date")
+        institutional = service_stock.create_stock_institutional_model("stock_institutional")
+        futures = service_stock.create_futures_institutional_model("futures_institutional")
+        predicted = service_stock.create_stock_predicted_model("stock_predicted")
+        predicted_list = service_stock.create_stock_predicted_model("stock_predicted_list")
+        models = [price, marker, institutional, futures, predicted, predicted_list]
+        try:
+            for model in models:
+                model.__table__.create(engine)
+            with session.begin() as db:
+                for position, selected in enumerate((before, day, after), start=1):
+                    db.add_all([
+                        price(date=selected, security_code="2330"),
+                        marker(date=selected, type="twse"),
+                        institutional(id=position, date=selected, stock_no="2330"),
+                        futures(date=selected, product_name="TX", identity_type="foreign"),
+                        predicted(date=selected, data=[{"security_code": "2330"}]),
+                        predicted_list(date=selected, security_code="2330"),
+                    ])
+                db.add(marker(date=day, type="unrelated"))
+            with (
+                patch.object(service_stock, "SessionLocal", session),
+                patch.object(service_stock, "_exchange_traded_on", return_value=True),
+            ):
+                for target, expected_deleted in (("published", 4), ("training", 2)):
+                    payload = service_stock.StockSelectedDateRequest(date=day.date(), target=target)
+                    self.assertEqual(
+                        service_stock.route_reset_selected_date(payload)["deleted_rows"],
+                        expected_deleted,
+                    )
+            with session() as db:
+                for model in models:
+                    rows = db.query(model).all()
+                    if model is marker:
+                        self.assertEqual([row.type for row in rows if row.date.date() == day.date()], ["unrelated"])
+                        rows = [row for row in rows if row.type != "unrelated"]
+                    self.assertEqual({row.date.date() for row in rows}, {before.date(), after.date()})
+        finally:
+            engine.dispose()
+
+    def test_selected_date_reset_rolls_back_and_unlocks_on_error(self):
+        with (
+            patch.object(service_stock, "SessionLocal") as session,
+            patch.object(service_stock, "_exchange_traded_on", return_value=True),
+        ):
+            db = session.return_value.__enter__.return_value
+            db.query.return_value.filter.return_value.delete.side_effect = SQLAlchemyError("delete failed")
+            payload = service_stock.StockSelectedDateRequest(date=date(2026, 8, 20), target="training")
+            with self.assertRaises(service_stock.HTTPException) as raised:
+                service_stock.route_reset_selected_date(payload)
+            self.assertEqual(raised.exception.status_code, 503)
+            db.rollback.assert_called_once()
+            db.commit.assert_not_called()
+            self.assertFalse(service_stock._model_training_lock.locked())
 
     def test_model_training_status_requires_admin(self):
         app.dependency_overrides[require_supabase_user] = lambda: {
