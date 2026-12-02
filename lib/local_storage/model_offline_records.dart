@@ -9,7 +9,6 @@ enum OfflineRecordKind {
   pointsEntry(TableNames.pointRecordDetail, 'description', 'date'),
   grammar('game_grammar', 'question'),
   sentence('game_sentence', 'question'),
-  translation('game_translation', 'question'),
   social(TableNames.gameSocialScenarios, 'title');
 
   const OfflineRecordKind(this.resource, this.title, [this.date]);

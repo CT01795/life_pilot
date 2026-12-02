@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:collection/collection.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
 import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
 import 'package:sembast/sembast.dart';
@@ -134,20 +135,42 @@ abstract final class RepositoryLocalOfflineRecordIndex {
       final kind = OfflineRecordKind.byResource[resource]!;
       final scope = _scope(owner, resource);
       await _ensureReady(txn, records, owner, resource);
+      final filter = Filter.and([
+        scope,
+        Filter.custom((row) {
+          final value = row.value as Map?;
+          final data = value?['data'];
+          if (data is! Map || !matches(data)) return false;
+          if (matchesSearch == null) return true;
+          final search = value?['search_data'];
+          return search is Map && matchesSearch(search);
+        }),
+      ]);
+      if (onMatch != null && limit != null && kind.isEntry) {
+        // Keep the worst retained row at the head so a better one can replace
+        // it without sorting every matching summary. Totals still see all rows.
+        final capacity = offset + limit;
+        final page =
+            HeapPriorityQueue<RecordSnapshot<String, Map<String, Object?>>>(
+              (a, b) => _entryOrder(b.value, a.value),
+            );
+        await for (final summary in _summaries.stream(txn, filter: filter)) {
+          onMatch(summary.value['data']! as Map);
+          if (page.length < capacity) {
+            page.add(summary);
+          } else if (_entryOrder(summary.value, page.first.value) < 0) {
+            page.removeFirst();
+            page.add(summary);
+          }
+        }
+        final ordered = page.toUnorderedList()
+          ..sort((a, b) => _entryOrder(a.value, b.value));
+        return _visibleRows(ordered.skip(offset));
+      }
       final summaries = await _summaries.find(
         txn,
         finder: Finder(
-          filter: Filter.and([
-            scope,
-            Filter.custom((row) {
-              final value = row.value as Map?;
-              final data = value?['data'];
-              if (data is! Map || !matches(data)) return false;
-              if (matchesSearch == null) return true;
-              final search = value?['search_data'];
-              return search is Map && matchesSearch(search);
-            }),
-          ]),
+          filter: filter,
           sortOrders: [
             if (kind == OfflineRecordKind.memories)
               SortOrder('data.start_date', false),
@@ -168,12 +191,24 @@ abstract final class RepositoryLocalOfflineRecordIndex {
           : limit == null
           ? summaries.skip(offset)
           : summaries.skip(offset).take(limit);
-      return List.unmodifiable([
-        for (final summary in visible)
-          Map<String, dynamic>.unmodifiable(summary.value['data']! as Map),
-      ]);
+      return _visibleRows(visible);
     });
   }
+
+  static int _entryOrder(Map a, Map b) {
+    final updated = (b['updated_at'] as String? ?? '').compareTo(
+      a['updated_at'] as String? ?? '',
+    );
+    if (updated != 0) return updated;
+    return (a['data']['id'] as String).compareTo(b['data']['id'] as String);
+  }
+
+  static List<Map<String, dynamic>> _visibleRows(
+    Iterable<RecordSnapshot<String, Map<String, Object?>>> summaries,
+  ) => List.unmodifiable([
+    for (final summary in summaries)
+      Map<String, dynamic>.unmodifiable(summary.value['data']! as Map),
+  ]);
 
   static Future<void> _ensureReady(
     DatabaseClient txn,

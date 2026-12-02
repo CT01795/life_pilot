@@ -40,6 +40,7 @@ import 'package:life_pilot/pages/home/model/dashboard/model_offline_home_summary
 import 'package:life_pilot/pages/home/model/accounting/income_expense_item.dart';
 import 'package:life_pilot/pages/home/model/point/point_record_item.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_account_selector.dart';
+import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_body.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/event_completion_sheet.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/income_expense_summary_card.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/point_summary_card.dart';
@@ -62,7 +63,6 @@ import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
 import 'package:life_pilot/utils/widgets/widgets_search_panel.dart';
 import 'package:life_pilot/utils/widgets/widgets_account_search_field.dart';
 import 'package:life_pilot/utils/widgets/widgets_record_explorer.dart';
-import 'package:life_pilot/utils/widgets/widgets_load_error.dart';
 import 'package:life_pilot/utils/service/export/service_export_platform.dart';
 import 'package:life_pilot/utils/service/service_personal_data.dart';
 import 'package:provider/provider.dart';
@@ -351,14 +351,10 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   Widget _buildHome() => FutureBuilder<OfflineHomeSummary>(
     future: _home,
     builder: (context, snapshot) {
-      if (snapshot.hasError) {
-        return Center(
-          child: WidgetsLoadError(onRetry: () => _openPage(PageType.home)),
-        );
-      }
       final data = snapshot.data;
-      if (data == null) return const Center(child: CircularProgressIndicator());
-      return RefreshIndicator(
+      return DashboardBody(
+        loading: data == null,
+        failed: snapshot.hasError,
         onRefresh: () async {
           _openPage(PageType.home);
           try {
@@ -367,64 +363,42 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
             // The FutureBuilder presents the error and retry.
           }
         },
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: Insets.all12,
-          children: [
-            Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 960),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TodayLifeOverviewCard(
-                      showPoints: _pointsAllowed,
-                      offlineSummary: data,
-                      onSchedulePressed: _showHomeSchedule,
-                      onAccountingPressed: () =>
-                          _showHomeLedger(OfflineRecordKind.accounting),
-                      onPointsPressed: () =>
-                          _showHomeLedger(OfflineRecordKind.points),
-                      onAccountingQuickAdd: data.accounting == null
-                          ? null
-                          : () => _quickAdd(
-                              OfflineRecordKind.accounting,
-                              data.accounting!,
-                            ),
-                      onPointsQuickAdd: data.points == null
-                          ? null
-                          : () => _quickAdd(
-                              OfflineRecordKind.points,
-                              data.points!,
-                            ),
-                    ),
-                    Gaps.h16,
-                    TodayScheduleCard(
-                      showPoints: _pointsAllowed,
-                      key: _homeScheduleKey,
-                      isExpanded: _homeScheduleExpanded,
-                      onExpansionChanged: (value) {
-                        setState(() => _homeScheduleExpanded = value);
-                      },
-                      offlineEvents: data.events,
-                      onOfflineComplete: (event) =>
-                          _completeHomeEvent(event, data),
-                      onOpenOfflineCalendar: () =>
-                          _openPage(PageType.personalEvent),
-                    ),
-                    Gaps.h16,
-                    _homeLedger(OfflineRecordKind.accounting, data),
-                    if (_pointsAllowed) ...[
-                      Gaps.h16,
-                      _homeLedger(OfflineRecordKind.points, data),
-                    ],
-                  ],
+        sections: data == null
+            ? const []
+            : [
+                TodayLifeOverviewCard(
+                  showPoints: _pointsAllowed,
+                  offlineSummary: data,
+                  onSchedulePressed: _showHomeSchedule,
+                  onAccountingPressed: () =>
+                      _showHomeLedger(OfflineRecordKind.accounting),
+                  onPointsPressed: () =>
+                      _showHomeLedger(OfflineRecordKind.points),
+                  onAccountingQuickAdd: data.accounting == null
+                      ? null
+                      : () => _quickAdd(
+                          OfflineRecordKind.accounting,
+                          data.accounting!,
+                        ),
+                  onPointsQuickAdd: data.points == null
+                      ? null
+                      : () => _quickAdd(OfflineRecordKind.points, data.points!),
                 ),
-              ),
-            ),
-          ],
-        ),
+                TodayScheduleCard(
+                  showPoints: _pointsAllowed,
+                  key: _homeScheduleKey,
+                  isExpanded: _homeScheduleExpanded,
+                  onExpansionChanged: (value) {
+                    setState(() => _homeScheduleExpanded = value);
+                  },
+                  offlineEvents: data.events,
+                  onOfflineComplete: (event) => _completeHomeEvent(event, data),
+                  onOpenOfflineCalendar: () =>
+                      _openPage(PageType.personalEvent),
+                ),
+                _homeLedger(OfflineRecordKind.accounting, data),
+                if (_pointsAllowed) _homeLedger(OfflineRecordKind.points, data),
+              ],
       );
     },
   );
@@ -755,18 +729,29 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   Future<void> _openGames() async {
     if (!_gamesAllowed) return;
     final service = ServiceOfflineGame(widget.access, widget.profile);
-    final manage = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (gameContext) => WidgetsOfflineGameLease(
-          service: service,
-          child: PageGameList.offline(
-            offline: service,
-            onOfflineManage: () => Navigator.pop(gameContext, true),
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (gameContext) => WidgetsOfflineGameLease(
+            service: service,
+            child: PageGameList.offline(
+              offline: service,
+              onOfflineManage: () =>
+                  _openOfflineQuestions(gameContext, service),
+            ),
           ),
         ),
-      ),
-    );
-    if (manage != true || !mounted) return;
+      );
+    } finally {
+      service.clearQuestionBanks();
+    }
+  }
+
+  Future<void> _openOfflineQuestions(
+    BuildContext context,
+    ServiceOfflineGame service,
+  ) async {
+    if (!service.isUnlocked) return;
     final loc = AppLocalizations.of(context)!;
     final questionGame = await showDialog<String>(
       context: context,
@@ -792,7 +777,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         ],
       ),
     );
-    if (questionGame == null || !mounted || !service.isUnlocked) return;
+    if (questionGame == null || !context.mounted || !service.isUnlocked) return;
     final questionService = ServiceGame.offlineQuestions(
       widget.access,
       widget.profile,
@@ -1020,8 +1005,6 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       '${loc.myQuestions} · ${loc.englishRpgAdventureTitle}',
     OfflineRecordKind.sentence =>
       '${loc.myQuestions} · ${loc.wordSentenceBuilderTitle}',
-    OfflineRecordKind.translation =>
-      '${loc.myQuestions} · ${loc.translationTitle}',
     OfflineRecordKind.social => '${loc.myQuestions} · ${loc.socialTitle}',
   };
 
