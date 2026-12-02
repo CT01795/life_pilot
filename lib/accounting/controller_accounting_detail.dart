@@ -1,6 +1,5 @@
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/accounting/model_accounting_detail.dart';
-import 'package:life_pilot/accounting/model_accounting_account.dart';
 import 'package:life_pilot/accounting/model_accounting_preview.dart';
 import 'package:life_pilot/accounting/service_accounting.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
@@ -218,15 +217,6 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
         )
         .fold(0, (s, r) => s + r.value);
     total = todayRecords.isEmpty ? 0 : todayRecords.first.balance;
-  }
-
-  Future<ModelAccountingAccount?> findAccountByEventId({
-    required String eventId,
-  }) async {
-    return await _service.findAccountByEventId(
-      eventId: eventId,
-      user: auth?.currentAccount ?? '',
-    );
   }
 
   String? get currentCurrency {

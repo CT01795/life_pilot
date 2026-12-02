@@ -6,6 +6,7 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/utils/api.dart';
 import 'package:life_pilot/utils/supabase.dart';
 import 'package:life_pilot/utils/repository_external_cache.dart';
+import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:uuid/uuid.dart';
 
 import '../utils/logger.dart';
@@ -15,6 +16,51 @@ class ServiceCalendar {
   static const Set<String> _supportedLanguages = {'zh', 'en', 'ja', 'ko'};
   static final Map<String, Future<List<CalendarHolidayRecord>>> _yearCache = {};
   static DateTime? _cacheUtcDate;
+
+  static String _language(Locale locale) =>
+      _supportedLanguages.contains(locale.languageCode.toLowerCase())
+      ? locale.languageCode.toLowerCase()
+      : 'zh';
+
+  static Future<List<EventItem>> readDeviceHolidays(
+    LocalDataStore store,
+    DateTime start,
+    DateTime end,
+    Locale locale,
+  ) async {
+    final years = ModelCalendarHolidays.requiredYears(start, end);
+    final rows = await Future.wait(
+      years.map((year) => store.readDeviceHolidayYear(_language(locale), year)),
+    );
+    return ModelCalendarHolidays.project(
+      records: ModelCalendarHolidays.parseRows([
+        for (final row in rows) ...?row,
+      ]),
+      start: start,
+      end: end,
+      createId: () => 'holiday_${_uuid.v4()}',
+    );
+  }
+
+  static Future<void> _saveDeviceHolidays(
+    String language,
+    Map<int, List<CalendarHolidayRecord>> rows,
+  ) async {
+    try {
+      await Future.wait([
+        for (final entry in rows.entries)
+          LocalDataStore.instance.writeDeviceHolidayYear(language, entry.key, [
+            for (final record in entry.value)
+              {
+                'date': record.date.toIso8601String(),
+                'summary': record.summary,
+              },
+          ]),
+      ]);
+    } catch (error) {
+      logger.w('Could not save holidays on device', error: error);
+    }
+  }
 
   static Future<List<EventItem>> fetchHolidays(
     DateTime start,
@@ -28,10 +74,7 @@ class ServiceCalendar {
       return holidays;
     }
 
-    final requestedLanguage = locale.languageCode.toLowerCase();
-    final languageCode = _supportedLanguages.contains(requestedLanguage)
-        ? requestedLanguage
-        : 'zh';
+    final languageCode = _language(locale);
 
     try {
       _clearCacheAfterUtcDateChange();
@@ -124,9 +167,12 @@ class ServiceCalendar {
           row['items'] as List,
         ),
     };
-    final allCached = cached.every((row) => row['cached'] == true);
+    final allCached =
+        cached.length == years.length &&
+        cached.every((row) => row['cached'] == true);
     final allFresh = cached.every((row) => row['fresh'] == true);
     if (allCached) {
+      unawaited(_saveDeviceHolidays(languageCode, rows));
       if (!allFresh) {
         unawaited(() async {
           try {
@@ -184,6 +230,7 @@ class ServiceCalendar {
       final year = record.date.year;
       result[year]?.add(record);
     }
+    unawaited(_saveDeviceHolidays(languageCode, result));
     return result;
   }
 }

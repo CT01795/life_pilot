@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/utils/widgets/widgets_ledger_account_form.dart';
+import 'package:life_pilot/utils/widgets/widgets_ledger_list_viewport.dart';
 import 'package:life_pilot/accounting/repository_account_image.dart';
 import 'package:life_pilot/accounting/widgets_account_image_tile.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_card.dart';
@@ -7,7 +9,6 @@ import 'package:life_pilot/accounting/page_ledger_sharing.dart';
 import 'package:life_pilot/accounting/service_ledger_sharing.dart';
 import 'package:life_pilot/record_statistics/widgets_record_totals.dart';
 import 'package:life_pilot/record_statistics/model_record_statistics.dart';
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:image_picker/image_picker.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/auth/model_auth_view.dart';
@@ -185,9 +186,7 @@ class _PagePointRecordState extends State<_PagePointRecordBody>
                 controller.loadMoreError != null ||
                 controller.hasRequestedMore;
             final contentCount = accounts.length + sharedOffset;
-            return ListView.builder(
-              scrollCacheExtent: const ScrollCacheExtent.pixels(240),
-              addAutomaticKeepAlives: false,
+            return WidgetsLedgerListViewport.rows(
               itemCount: contentCount + (showFooter ? 1 : 0),
               itemBuilder: (context, index) {
                 if (showFooter && index == contentCount) {
@@ -222,35 +221,13 @@ class _PagePointRecordState extends State<_PagePointRecordBody>
 
   void _showAddDialog(BuildContext context) {
     final controller = context.read<ControllerPointRecordList>();
-    final textController = TextEditingController();
-    final loc = AppLocalizations.of(context)!;
-
-    showDialog(
+    showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
-        content: TextField(
-          controller: textController,
-          decoration: InputDecoration(hintText: loc.accountName),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(loc.cancel),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              try {
-                await controller.createAccount(name: textController.text);
-                Navigator.pop(context);
-              } catch (e) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(loc.accountAlreadyExists)),
-                );
-              }
-            },
-            child: Text(loc.accountCreate),
-          ),
-        ],
+      builder: (_) => WidgetsLedgerAccountForm(
+        isPoints: true,
+        onSave: (draft) async {
+          await controller.createAccount(name: draft.name);
+        },
       ),
     );
   }

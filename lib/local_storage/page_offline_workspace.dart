@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:life_pilot/utils/widgets/widgets_ledger_account_form.dart';
+import 'package:life_pilot/utils/widgets/widgets_record_input.dart';
+import 'package:life_pilot/utils/widgets/widgets_ledger_list_viewport.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/accounting/widgets_account_image_tile.dart';
@@ -23,7 +26,6 @@ import 'package:life_pilot/game/page_game_my_questions.dart';
 import 'package:life_pilot/game/social/page_game_social_questions.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/service_offline_game.dart';
-import 'package:life_pilot/game/widgets_my_game_question_card.dart';
 import 'package:life_pilot/game/widgets_offline_game_lease.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/controller_offline_records.dart';
@@ -31,6 +33,7 @@ import 'package:life_pilot/local_storage/controller_offline_memory.dart';
 import 'package:life_pilot/local_storage/model_offline_ledger_entry.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_card.dart';
+import 'package:life_pilot/memory_trace/widgets_memory_dialog.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_list.dart';
 import 'package:life_pilot/memory_trace/page_memory_add.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_offline_home_summary.dart';
@@ -54,6 +57,7 @@ import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/record_categories.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_record_tile.dart';
+import 'package:life_pilot/utils/widgets/widgets_ledger_detail_app_bar.dart';
 import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
 import 'package:life_pilot/utils/widgets/widgets_search_panel.dart';
 import 'package:life_pilot/utils/widgets/widgets_account_search_field.dart';
@@ -91,6 +95,13 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     PageType.memoryTrace,
     PageType.game,
   ];
+  bool get _pointsAllowed => widget.profile.allowsModule('pointsRecord');
+  bool get _gamesAllowed => widget.profile.allowsModule('game');
+  bool _allowsPage(PageType page) => switch (page) {
+    PageType.pointsRecord => _pointsAllowed,
+    PageType.game => _gamesAllowed,
+    _ => _menu.contains(page),
+  };
   late final _controller = ControllerOfflineRecords(
     widget.access,
     widget.profile,
@@ -116,6 +127,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       <(OfflineRecordKind, String), Future<List<Map<String, dynamic>>>>{};
   final _homeScheduleKey = GlobalKey();
   final _ledgerSearch = TextEditingController();
+  String _appliedLedgerSearch = '';
   Timer? _searchDelay;
   bool? _positiveEntry;
   String? _entryCategory;
@@ -123,15 +135,32 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   Future<({num positive, num negative})>? _entryTotals;
   late Future<OfflineHomeSummary> _home = _controller.readHome(DateTime.now());
   Map<String, dynamic>? _parent;
+  EventItem? _linkedEvent;
+  OfflineRecordKind? _entryOrigin;
+  bool _entryReturnHome = false;
+  bool _entryChanged = false;
+  ({
+    OfflineRecordKind kind,
+    Future<List<Map<String, dynamic>>> firstPage,
+    List<Map<String, dynamic>> extraRows,
+    bool? hasMore,
+    String search,
+  })?
+  _returnOverview;
   late Future<List<Map<String, dynamic>>> _rows = _read();
-  int _offset = 0;
+  final _extraRows = <Map<String, dynamic>>[];
+  bool? _moreRows;
+  Future<void>? _appendRead;
   bool _openingEntry = false;
   bool _openingMemory = false;
   bool _exportingDevice = false;
 
-  Future<List<Map<String, dynamic>>> _read({bool refreshTotals = true}) {
+  Future<List<Map<String, dynamic>>> _read({
+    bool refreshTotals = true,
+    int offset = 0,
+  }) {
     final parentId = _parent?['id'] as String?;
-    final keyword = _ledgerSearch.text.trim().toLowerCase();
+    final keyword = _appliedLedgerSearch;
     final loc = AppLocalizations.of(context)!;
     final categorySearchKeys = <String>{
       if (_kind.isEntry && keyword.isNotEmpty)
@@ -140,7 +169,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
             key,
     };
     if (refreshTotals && _kind.isEntry && parentId != null) {
-      _entryTotals = _controller.ledgerFilterTotals(
+      final page = _controller.readLedgerFirstPage(
         _kind,
         parentId: parentId,
         ledgerSearch: keyword,
@@ -152,13 +181,18 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                   currencyList.first
             : null,
       );
+      _entryTotals = page.then(
+        (result) => (positive: result.positive, negative: result.negative),
+      );
+      _entryTotals!.ignore();
+      return page.then((result) => result.rows);
     } else if (!_kind.isEntry) {
       _entryTotals = null;
     }
     return _controller.read(
       _kind,
       parentId: parentId,
-      offset: _offset,
+      offset: offset,
       accountCategory: _kind.isLedger ? _ledgerCategory(_kind) : null,
       ledgerSearch: keyword,
       positiveEntry: _positiveEntry,
@@ -171,17 +205,38 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       ? RecordCategories.accounting
       : RecordCategories.points;
 
-  void _section(OfflineRecordKind kind, [Map<String, dynamic>? parent]) {
+  void _section(
+    OfflineRecordKind kind, [
+    Map<String, dynamic>? parent,
+    EventItem? linkedEvent,
+  ]) {
+    if (!widget.profile.allowsResource(kind.resource)) return;
+    final previous =
+        !_atHome && _kind.isLedger && kind.isEntry && linkedEvent == null
+        ? (
+            kind: _kind,
+            firstPage: _rows,
+            extraRows: [..._extraRows],
+            hasMore: _moreRows,
+            search: _appliedLedgerSearch,
+          )
+        : null;
     _searchDelay?.cancel();
     _ledgerSearch.clear();
     setState(() {
+      _entryOrigin = linkedEvent != null ? _kind : null;
+      _returnOverview = previous;
+      _entryChanged = false;
+      _entryReturnHome = kind.isEntry && _atHome;
       _atHome = false;
+      _appliedLedgerSearch = '';
       _positiveEntry = null;
       _entryCategory = null;
       _newEntryDate = null;
       _kind = kind;
       _parent = parent;
-      _offset = 0;
+      _linkedEvent = linkedEvent;
+      _resetAppend();
       if (kind != OfflineRecordKind.calendar &&
           kind != OfflineRecordKind.memories) {
         _rows = _read();
@@ -190,14 +245,61 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     if (kind == OfflineRecordKind.memories) _showMemory(refresh: true);
   }
 
-  void _page(int position, {bool refreshTotals = true}) {
+  void _backFromEntry() {
+    final previous = _returnOverview;
+    if (_entryReturnHome) {
+      _openPage(PageType.home);
+    } else if (previous != null && !_entryChanged) {
+      _searchDelay?.cancel();
+      setState(() {
+        _kind = previous.kind;
+        _parent = null;
+        _linkedEvent = null;
+        _entryTotals = null;
+        _returnOverview = null;
+        _resetAppend();
+        _ledgerSearch.text = previous.search;
+        _appliedLedgerSearch = previous.search;
+        _rows = previous.firstPage.then((value) => value);
+        _extraRows.addAll(previous.extraRows);
+        _moreRows = previous.hasMore;
+      });
+    } else {
+      _section(_entryOrigin ?? _kind.parent!);
+    }
+  }
+
+  void _reloadFirstPage() {
     if (_kind == OfflineRecordKind.memories) {
       _memory.reload();
       return;
     }
     setState(() {
-      _offset = position;
-      _rows = _read(refreshTotals: refreshTotals);
+      _appliedLedgerSearch = _ledgerSearch.text.trim().toLowerCase();
+      _resetAppend();
+      _rows = _read();
+    });
+  }
+
+  void _resetAppend() {
+    _extraRows.clear();
+    _moreRows = null;
+    _appendRead = null;
+  }
+
+  Future<void> _appendRows(int count) {
+    if (_appendRead != null) return _appendRead!;
+    final generation = _rows;
+    final operation = () async {
+      final rows = await _read(refreshTotals: false, offset: count);
+      if (!mounted || !identical(_rows, generation)) return;
+      setState(() {
+        _extraRows.addAll(rows.take(ControllerOfflineRecords.pageSize));
+        _moreRows = rows.length > ControllerOfflineRecords.pageSize;
+      });
+    }();
+    return _appendRead = operation.whenComplete(() {
+      if (identical(_rows, generation)) _appendRead = null;
     });
   }
 
@@ -231,6 +333,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   }
 
   void _openPage(PageType page) {
+    if (!_allowsPage(page)) return;
     if (page == PageType.game) {
       unawaited(_openGames());
     } else if (page == PageType.home) {
@@ -276,6 +379,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     TodayLifeOverviewCard(
+                      showPoints: _pointsAllowed,
                       offlineSummary: data,
                       onSchedulePressed: _showHomeSchedule,
                       onAccountingPressed: () =>
@@ -297,6 +401,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                     ),
                     Gaps.h16,
                     TodayScheduleCard(
+                      showPoints: _pointsAllowed,
                       key: _homeScheduleKey,
                       isExpanded: _homeScheduleExpanded,
                       onExpansionChanged: (value) {
@@ -310,8 +415,10 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                     ),
                     Gaps.h16,
                     _homeLedger(OfflineRecordKind.accounting, data),
-                    Gaps.h16,
-                    _homeLedger(OfflineRecordKind.points, data),
+                    if (_pointsAllowed) ...[
+                      Gaps.h16,
+                      _homeLedger(OfflineRecordKind.points, data),
+                    ],
                   ],
                 ),
               ),
@@ -334,6 +441,29 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
           curve: Curves.easeOutCubic,
         ),
       );
+    });
+  }
+
+  void _reloadHomeLedger(OfflineRecordKind kind) {
+    final current = _home;
+    final now = DateTime.now();
+    setState(() {
+      _home = () async {
+        final before = await current;
+        try {
+          final after = await _controller.refreshHomeLedger(before, kind, now);
+          if (mounted) _homePreviews.removeWhere((key, _) => key.$1 == kind);
+          return after;
+        } catch (_) {
+          if (mounted && _atHome) {
+            final loc = AppLocalizations.of(context)!;
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text(loc.dashboardLoadFailed)));
+          }
+          return before;
+        }
+      }();
     });
   }
 
@@ -360,41 +490,10 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       selectedAccountName: _homeAccountName(account),
       accountPageLabel: points ? loc.pointsRecord : loc.accountRecords,
       onOpenAccountPage: () => _section(kind),
-      loadAccounts: ({required search, cursor, selectedId}) async {
-        final offset = parseIntValue(cursor?['offset']);
-        final rows = await _controller.read(
-          kind,
-          offset: offset,
-          ledgerSearch: search,
-        );
-        final options = [
-          if (offset == 0 &&
-              search.isEmpty &&
-              id == selectedId &&
-              account != null &&
-              !rows
-                  .take(ControllerOfflineRecords.pageSize)
-                  .any((row) => row['id'] == id))
-            account,
-          ...rows.take(ControllerOfflineRecords.pageSize),
-        ];
-        return DashboardAccountOptionPage(
-          rows: [
-            for (final row in options)
-              DashboardAccountOption(
-                id: parseStringValue(row['id']),
-                name: _homeAccountName(row) ?? '',
-                category: parseStringValue(row['category']),
-              ),
-          ],
-          nextCursor: rows.length > ControllerOfflineRecords.pageSize
-              ? {'offset': offset + ControllerOfflineRecords.pageSize}
-              : null,
-        );
-      },
+      loadAccounts: _deviceAccountLoader(kind, selected: account),
       onChanged: (option) async {
         await _controller.selectHomeLedger(kind, option?.id);
-        if (mounted && _atHome) _openPage(PageType.home);
+        if (mounted && _atHome) _reloadHomeLedger(kind);
       },
     );
     void expand(bool value) => setState(() {
@@ -496,6 +595,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       accountingAccountName: _homeAccountName(home.accounting),
       accountingCurrency: home.currency,
       pointAccountName: _homeAccountName(home.points),
+      allowPoints: _pointsAllowed,
     );
     if (!mounted || !_atHome || choice == null) return;
     try {
@@ -539,7 +639,10 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
 
   void _searchLedger(String _) {
     _searchDelay?.cancel();
-    _searchDelay = Timer(const Duration(milliseconds: 250), () => _page(0));
+    _searchDelay = Timer(
+      const Duration(milliseconds: 250),
+      () => _reloadFirstPage(),
+    );
   }
 
   Widget _recordExplorer(AppLocalizations loc) {
@@ -583,7 +686,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               onCategorySelected: (value) {
                 _entryCategory = value;
                 _searchDelay?.cancel();
-                _page(0);
+                _reloadFirstPage();
               },
               metrics: [
                 if (totals != null) ...[
@@ -610,26 +713,13 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
             ),
             if (snapshot.hasError)
               TextButton(
-                onPressed: () => _page(_offset),
+                onPressed: () => _reloadFirstPage(),
                 child: Text(loc.retry),
               ),
           ],
         );
       },
     );
-  }
-
-  Future<void> _chooseNewEntryDate() async {
-    final now = DateTime.now();
-    final selected = await showDatePicker(
-      context: context,
-      initialDate: _newEntryDate ?? now,
-      firstDate: DateTime(1900),
-      lastDate: DateTime(2200),
-    );
-    if (mounted && selected != null && _kind.isEntry) {
-      setState(() => _newEntryDate = selected);
-    }
   }
 
   Future<void> _exportDevice() async {
@@ -663,6 +753,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   }
 
   Future<void> _openGames() async {
+    if (!_gamesAllowed) return;
     final service = ServiceOfflineGame(widget.access, widget.profile);
     final manage = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -735,12 +826,22 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       if (parentId != null) await _editLedgerEntry(kind, parent!, parentId, id);
       return;
     }
-    Widget editor(Map<String, dynamic>? detail) => _OfflineRecordEditor(
-      kind: kind,
-      row: detail,
-      accountCategory: kind.isLedger ? _ledgerCategory(kind) : null,
-      save: (fields) =>
-          _controller.save(kind, fields, id: id, parentId: parentId),
+    if (!kind.isLedger) return;
+    Widget editor(Map<String, dynamic>? detail) => WidgetsLedgerAccountForm(
+      initialName: parseStringValue(detail?['account']),
+      category: detail == null
+          ? _ledgerCategory(kind)
+          : ModelLedgerAccountCategory.normalize(detail['category']),
+      currency: parseOptionalStringValue(detail?['main_currency']),
+      isPoints: kind == OfflineRecordKind.points,
+      editCategory: true,
+      editCurrency: kind.needsCurrency,
+      editing: id != null,
+      onSave: (draft) => _controller.save(kind, {
+        'account': draft.name,
+        'category': draft.category.name,
+        if (kind.needsCurrency) 'main_currency': draft.currency,
+      }, id: id),
     );
     final saved = await showDialog<bool>(
       context: context,
@@ -751,7 +852,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               editor: editor,
             ),
     );
-    if (saved == true && mounted) _page(0);
+    if (saved == true && mounted) _reloadFirstPage();
   }
 
   void _chooseLedgerCategory(int index) {
@@ -759,7 +860,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     if (!_kind.isLedger || _ledgerCategory(_kind) == category) return;
     setState(() {
       _ledgerCategories[_kind] = category;
-      _offset = 0;
+      _resetAppend();
       _rows = _read();
     });
   }
@@ -784,7 +885,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         ),
       );
       if (saved != null && mounted && _kind == OfflineRecordKind.memories) {
-        _page(0);
+        _reloadFirstPage();
       }
     } catch (_) {
       if (!mounted) return;
@@ -802,7 +903,6 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     Map<String, dynamic> parent,
     String accountId,
     String? id, {
-    EventItem? fromMemory,
     bool fromHome = false,
   }) async {
     if (_openingEntry) return;
@@ -816,25 +916,19 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       if (!mounted ||
           (fromHome
               ? !_atHome
-              : fromMemory != null
-              ? _kind != OfflineRecordKind.memories
               : _kind != kind || !identical(_parent, parent))) {
         return;
       }
-      final draft = fromMemory == null
+      final source = id == null && !fromHome ? _linkedEvent : null;
+      final draft = source == null
           ? detail
-          : {
-              ...?detail,
-              'description': fromMemory.name,
-              if (fromMemory.startDate != null)
-                'date': fromMemory.startDate!.toIso8601String(),
-            };
-      final now = id == null && !fromHome && fromMemory == null
+          : {...?detail, 'description': source.name};
+      final now = id == null && !fromHome
           ? _newEntryDate ?? DateTime.now()
           : DateTime.now();
       Future<void> save(Map<String, Object?> fields) => _controller.save(
         kind,
-        {...fields, if (fromMemory != null) 'event_id': fromMemory.id},
+        {...fields, if (source != null) 'event_id': source.id},
         id: id,
         parentId: accountId,
       );
@@ -861,12 +955,13 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         _ => null,
       };
       if (saved != null && mounted && fromHome && _atHome) {
-        _openPage(PageType.home);
+        _reloadHomeLedger(kind.parent!);
       } else if (saved != null &&
           mounted &&
           _kind == kind &&
           identical(_parent, parent)) {
-        _page(id == null ? 0 : _offset);
+        _entryChanged = true;
+        _reloadFirstPage();
       }
     } catch (_) {
       if (!mounted) return;
@@ -901,7 +996,10 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     if (confirmed != true || !mounted) return;
     try {
       await _controller.delete(kind, id);
-      if (mounted) _page(0);
+      if (mounted && _kind == kind) {
+        if (kind.isEntry) _entryChanged = true;
+        _reloadFirstPage();
+      }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -941,7 +1039,6 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     Map<String, dynamic> row, {
     VoidCallback? open,
     Widget? trailing,
-    bool full = false,
     EventItem? event,
   }) => WidgetsMemoryCard(
     controllerEvent: null,
@@ -949,7 +1046,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       event: event ?? EventItem.fromJson(json: row),
       parentLocation: '',
       canDelete: true,
-      showSubEvents: full,
+      showSubEvents: false,
       loc: loc,
       tableName: TableNames.memoryTrace,
     ),
@@ -958,24 +1055,46 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     onOpenMap: null,
     onOpenLink: null,
     onTap: open,
-    onCopy: () => _copyMemory(row),
-    onAccounting: () => _addLedgerFromMemory(row, OfflineRecordKind.accounting),
-    onPoints: () => _addLedgerFromMemory(row, OfflineRecordKind.points),
-    showSubEvents: full,
-    showFullDescription: full,
+    onCopy: () {
+      unawaited(
+        _copyLocalEvent(OfflineRecordKind.memories, row['id'] as String),
+      );
+    },
+    onAccounting: () {
+      unawaited(
+        _openLinkedLedger(
+          OfflineRecordKind.memories,
+          row['id'] as String,
+          OfflineRecordKind.accounting,
+        ),
+      );
+    },
+    onPoints: _pointsAllowed
+        ? () {
+            unawaited(
+              _openLinkedLedger(
+                OfflineRecordKind.memories,
+                row['id'] as String,
+                OfflineRecordKind.points,
+              ),
+            );
+          }
+        : null,
+    showSubEvents: false,
     trailing: trailing,
   );
 
-  Future<void> _copyMemory(Map<String, dynamic> row) async {
+  Future<void> _copyLocalEvent(
+    OfflineRecordKind sourceKind,
+    String eventId,
+  ) async {
     final loc = AppLocalizations.of(context)!;
     final notifications = context.read<ControllerNotification?>();
     final destination = await showEventCopyDestinationSheet(context, const [
       EventCopyDestination.calendar,
       EventCopyDestination.memory,
     ]);
-    if (destination == null ||
-        !mounted ||
-        _kind != OfflineRecordKind.memories) {
+    if (destination == null || !mounted || _kind != sourceKind) {
       return;
     }
     final calendar = ControllerOfflineCalendar(
@@ -983,11 +1102,8 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       notifications: notifications,
     );
     try {
-      final source = await _controller.readDetail(
-        OfflineRecordKind.memories,
-        row['id'] as String,
-      );
-      if (!mounted || _kind != OfflineRecordKind.memories) return;
+      final source = await _controller.readDetail(sourceKind, eventId);
+      if (!mounted || _kind != sourceKind) return;
       final template = buildEventCopyTemplate(
         EventItem.fromJson(json: source),
         currentAccount: widget.profile.account,
@@ -1023,34 +1139,73 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     }
   }
 
-  Future<void> _addLedgerFromMemory(
-    Map<String, dynamic> row,
-    OfflineRecordKind kind,
+  DashboardAccountLoader _deviceAccountLoader(
+    OfflineRecordKind kind, {
+    Map<String, dynamic>? selected,
+  }) => ({required search, cursor, selectedId}) async {
+    final id = parseOptionalStringValue(selected?['id']);
+    final offset = parseIntValue(cursor?['offset']);
+    final rows = await _controller.read(
+      kind,
+      offset: offset,
+      ledgerSearch: search,
+    );
+    final options = [
+      if (offset == 0 &&
+          search.isEmpty &&
+          id == selectedId &&
+          selected != null &&
+          !rows
+              .take(ControllerOfflineRecords.pageSize)
+              .any((row) => row['id'] == id))
+        selected,
+      ...rows.take(ControllerOfflineRecords.pageSize),
+    ];
+    return DashboardAccountOptionPage(
+      rows: [
+        for (final row in options)
+          DashboardAccountOption(
+            id: parseStringValue(row['id']),
+            name: _homeAccountName(row) ?? '',
+            category: parseStringValue(row['category']),
+          ),
+      ],
+      nextCursor: rows.length > ControllerOfflineRecords.pageSize
+          ? {'offset': offset + ControllerOfflineRecords.pageSize}
+          : null,
+    );
+  };
+
+  Future<void> _openLinkedLedger(
+    OfflineRecordKind sourceKind,
+    String eventId,
+    OfflineRecordKind ledger,
   ) async {
+    if (!widget.profile.allowsResource(ledger.resource)) return;
     final loc = AppLocalizations.of(context)!;
     try {
-      final (detail, home) = await (
-        _controller.readDetail(OfflineRecordKind.memories, row['id'] as String),
-        _controller.readHome(DateTime.now()),
+      final (detail, linked) = await (
+        _controller.readDetail(sourceKind, eventId),
+        _controller.linkedLedger(ledger, eventId),
       ).wait;
-      if (!mounted || _kind != OfflineRecordKind.memories) return;
-      final account = kind == OfflineRecordKind.points
-          ? home.points
-          : home.accounting;
-      final id = parseOptionalStringValue(account?['id']);
-      if (account == null || id == null) {
-        ScaffoldMessenger.of(
+      if (!mounted || _kind != sourceKind) return;
+      var account = linked;
+      if (account == null) {
+        final option = await showDashboardAccountPicker(
           context,
-        ).showSnackBar(SnackBar(content: Text(loc.selectAccount)));
-        return;
+          loadAccounts: _deviceAccountLoader(ledger),
+          lease: widget.access,
+          isAvailable: () =>
+              identical(widget.access.active, widget.profile) &&
+              widget.profile.allowsResource(ledger.resource),
+        );
+        if (!mounted || _kind != sourceKind || option == null) return;
+        account = await _controller.readDetail(ledger, option.id);
       }
-      await _editLedgerEntry(
-        kind.child!,
-        account,
-        id,
-        null,
-        fromMemory: EventItem.fromJson(json: detail),
-      );
+      if (!mounted || _kind != sourceKind) return;
+      await widget.access.confirmActive(widget.profile);
+      if (!mounted || _kind != sourceKind) return;
+      _section(ledger.child!, account, EventItem.fromJson(json: detail));
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -1069,56 +1224,45 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
           OfflineRecordKind.memories,
           row['id'] as String,
         ),
-        editor: (detail) => AlertDialog(
-          scrollable: true,
-          content: SizedBox(
-            width: 580,
-            child: _memoryCard(loc, detail, full: true),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog),
-              child: Text(loc.close),
+        editor: (detail) {
+          final id = parseStringValue(detail['id']);
+          void openLedger(OfflineRecordKind kind) {
+            Navigator.pop(dialog);
+            unawaited(_openLinkedLedger(OfflineRecordKind.memories, id, kind));
+          }
+
+          return WidgetsMemoryDialog(
+            controllerEvent: null,
+            eventViewModel: EventViewModel.buildEventViewModel(
+              event: EventItem.fromJson(json: detail),
+              parentLocation: '',
+              canDelete: true,
+              showSubEvents: true,
+              loc: loc,
+              tableName: TableNames.memoryTrace,
             ),
-            TextButton(
+            tableName: TableNames.memoryTrace,
+            onAccounting: () => openLedger(OfflineRecordKind.accounting),
+            onPoints: _pointsAllowed
+                ? () => openLedger(OfflineRecordKind.points)
+                : null,
+            onCopy: () {
+              Navigator.pop(dialog);
+              unawaited(_copyLocalEvent(OfflineRecordKind.memories, id));
+            },
+            trailing: IconButton(
+              tooltip: loc.edit,
+              icon: const Icon(Icons.edit_outlined),
               onPressed: () {
                 Navigator.pop(dialog);
                 _edit(row);
               },
-              child: Text(loc.edit),
             ),
-          ],
-        ),
+          );
+        },
       );
     },
   );
-
-  Widget _questionCard(AppLocalizations loc, Map<String, dynamic> row) {
-    final status = row['is_active'] == false
-        ? loc.inactiveQuestion
-        : loc.activeQuestion;
-    final group = row['question_group'] ?? row['group'];
-    return WidgetsMyGameQuestionCard(
-      key: ValueKey(row['id']),
-      title: '${row[_kind.title] ?? ''}',
-      details: Text(
-        [
-          if (_kind == OfflineRecordKind.social) ...[
-            if (row['category'] != null) '${row['category']}',
-            if (row['scene'] != null) '${row['scene']}',
-          ] else ...[
-            if (group != null) '${loc.questionGroup}: $group',
-            '${loc.gameLevel}: ${row['level'] ?? 1}',
-          ],
-          '${loc.questionStatus}: $status',
-        ].join('\n'),
-        maxLines: 4,
-        overflow: TextOverflow.ellipsis,
-      ),
-      trailing: _rowActions(loc, row),
-      onTap: () => _edit(row),
-    );
-  }
 
   Widget _ledgerEntryTile(Map<String, dynamic> row, NumberFormat formatter) {
     final loc = AppLocalizations.of(context)!;
@@ -1139,34 +1283,6 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       currency: parseOptionalStringValue(row['currency']),
       onEdit: () => _edit(row),
       onDelete: () => _delete(id),
-    );
-  }
-
-  Widget? _pageActions(BuildContext context, {required bool next}) {
-    if (_offset == 0 && !next) return null;
-    final labels = MaterialLocalizations.of(context);
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        if (_offset > 0)
-          IconButton(
-            tooltip: labels.previousPageTooltip,
-            onPressed: () => _page(
-              _offset - ControllerOfflineRecords.pageSize,
-              refreshTotals: false,
-            ),
-            icon: const Icon(Icons.chevron_left),
-          ),
-        if (next)
-          IconButton(
-            tooltip: labels.nextPageTooltip,
-            onPressed: () => _page(
-              _offset + ControllerOfflineRecords.pageSize,
-              refreshTotals: false,
-            ),
-            icon: const Icon(Icons.chevron_right),
-          ),
-      ],
     );
   }
 
@@ -1328,7 +1444,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       await _controller.save(OfflineRecordKind.accounting, {
         'main_currency': selected,
       }, id: id);
-      if (mounted && _kind == OfflineRecordKind.accounting) _page(_offset);
+      if (mounted && _kind == OfflineRecordKind.accounting) _reloadFirstPage();
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -1384,25 +1500,29 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               ),
             )
           : null,
-      appBar: MainPageBar(
-        pageSelector: PageSelectorControl(
-          pages: _menu,
-          selectedPage: _atHome
-              ? PageType.home
-              : _kind.isQuestion
-              ? PageType.game
-              : _pages.entries
-                    .firstWhere(
-                      (entry) => entry.value == (_kind.parent ?? _kind),
-                    )
-                    .key,
-          onChanged: _openPage,
-        ),
-        accountAction: UserMenuButton(
-          offlineLock: widget.access.lock,
-          offlineExport: _exportDevice,
-        ),
-      ),
+      appBar: !_atHome && _kind.isEntry
+          ? WidgetsLedgerDetailAppBar(
+              accountName: parseStringValue(_parent?['account']),
+              onBack: _backFromEntry,
+              onAdd: () => _edit(),
+            )
+          : MainPageBar(
+              pageSelector: PageSelectorControl(
+                pages: _menu.where(_allowsPage).toList(growable: false),
+                selectedPage: _atHome
+                    ? PageType.home
+                    : _pages.entries
+                          .firstWhere(
+                            (entry) => entry.value == (_kind.parent ?? _kind),
+                          )
+                          .key,
+                onChanged: _openPage,
+              ),
+              accountAction: UserMenuButton(
+                offlineLock: widget.access.lock,
+                offlineExport: _exportDevice,
+              ),
+            ),
       body: Column(
         children: [
           ListTile(
@@ -1414,7 +1534,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
           if (_atHome)
             Expanded(child: _buildHome())
           else ...[
-            if (_kind != OfflineRecordKind.calendar)
+            if (_kind != OfflineRecordKind.calendar && !_kind.isEntry)
               Row(
                 children: [
                   if (_parent != null)
@@ -1450,11 +1570,29 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                 onChanged: _searchLedger,
                 onClear: () {
                   _searchDelay?.cancel();
-                  _page(0);
+                  _reloadFirstPage();
                 },
               ),
             if (_kind == OfflineRecordKind.calendar)
-              Expanded(child: PageOfflineCalendar(records: _controller))
+              Expanded(
+                child: PageOfflineCalendar(
+                  records: _controller,
+                  onCopy: (event) =>
+                      _copyLocalEvent(OfflineRecordKind.calendar, event.id),
+                  onAccounting: (event) => _openLinkedLedger(
+                    OfflineRecordKind.calendar,
+                    event.id,
+                    OfflineRecordKind.accounting,
+                  ),
+                  onPoints: _pointsAllowed
+                      ? (event) => _openLinkedLedger(
+                          OfflineRecordKind.calendar,
+                          event.id,
+                          OfflineRecordKind.points,
+                        )
+                      : null,
+                ),
+              )
             else if (_kind == OfflineRecordKind.memories)
               Expanded(child: _memoryTimeline(loc))
             else
@@ -1467,12 +1605,18 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                     final rows = waiting || snapshot.hasError
                         ? const <Map<String, dynamic>>[]
                         : snapshot.data ?? [];
-                    final visible = rows
-                        .take(ControllerOfflineRecords.pageSize)
-                        .toList();
-                    final footer = _pageActions(
-                      context,
-                      next: rows.length > visible.length,
+                    final visible = [
+                      ...rows.take(ControllerOfflineRecords.pageSize),
+                      if (!waiting && !snapshot.hasError) ..._extraRows,
+                    ];
+                    final footer = WidgetsLoadMore(
+                      owner: _controller,
+                      scope: _rows,
+                      count: visible.length,
+                      hasMore:
+                          _moreRows ??
+                          rows.length > ControllerOfflineRecords.pageSize,
+                      onLoadMore: () => _appendRows(visible.length),
                     );
                     final ledgerFormatter = _kind.isEntry
                         ? NumberFormat(
@@ -1480,76 +1624,65 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                             loc.localeName,
                           )
                         : null;
-                    return ListView(
-                      children: [
-                        if (_kind.isEntry && _parent != null)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            child: _ledgerTotals(_kind.parent!, _parent!),
-                          ),
-                        if (_kind.isEntry) ...[
-                          TextButton.icon(
-                            onPressed: _chooseNewEntryDate,
-                            icon: const Icon(Icons.calendar_today),
-                            label: Text(
-                              DateFormat.yMd(
-                                loc.localeName,
-                              ).format(_newEntryDate ?? DateTime.now()),
-                            ),
-                          ),
-                          _recordExplorer(loc),
-                          Wrap(
-                            spacing: 8,
-                            children: [
-                              for (final positive in [true, false])
-                                FilterChip(
-                                  label: Text(
-                                    _kind.needsCurrency
-                                        ? (positive
-                                              ? loc.eventIncome
-                                              : loc.eventExpense)
-                                        : (positive
-                                              ? loc.eventPointIncrease
-                                              : loc.eventPointDecrease),
-                                  ),
-                                  selected: _positiveEntry == positive,
-                                  onSelected: (selected) {
-                                    _positiveEntry = selected ? positive : null;
-                                    _searchDelay?.cancel();
-                                    _page(0);
-                                  },
+                    final children = <Widget>[
+                      if (_kind.isEntry && _parent != null)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: _ledgerTotals(_kind.parent!, _parent!),
+                        ),
+                      if (_kind.isEntry) ...[
+                        WidgetsRecordDateTimePicker(
+                          value: _newEntryDate ?? DateTime.now(),
+                          onChanged: (value) =>
+                              setState(() => _newEntryDate = value),
+                        ),
+                        _recordExplorer(loc),
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            for (final positive in [true, false])
+                              FilterChip(
+                                label: Text(
+                                  _kind.needsCurrency
+                                      ? (positive
+                                            ? loc.eventIncome
+                                            : loc.eventExpense)
+                                      : (positive
+                                            ? loc.eventPointIncrease
+                                            : loc.eventPointDecrease),
                                 ),
-                            ],
-                          ),
-                        ],
-                        if (waiting)
-                          const Center(child: CircularProgressIndicator())
-                        else if (snapshot.hasError)
-                          Center(
-                            child: TextButton(
-                              onPressed: () => _page(_offset),
-                              child: Text(loc.retry),
-                            ),
-                          )
-                        else if (rows.isEmpty)
-                          Center(child: Text(loc.noData)),
-                        for (final row in visible)
-                          if (_kind.isQuestion)
-                            _questionCard(loc, row)
-                          else if (ledgerFormatter != null)
-                            _ledgerEntryTile(row, ledgerFormatter)
-                          else if (_kind.isLedger)
-                            _ledgerAccountCard(loc, row)
-                          else
-                            ListTile(
-                              title: Text('${row[_kind.title] ?? ''}'),
-                              onTap: _kind.isLedger
-                                  ? () => _section(_kind.child!, row)
-                                  : () => _edit(row),
-                              trailing: _rowActions(loc, row),
-                            ),
-                        if (!waiting && !snapshot.hasError) ?footer,
+                                selected: _positiveEntry == positive,
+                                onSelected: (selected) {
+                                  _positiveEntry = selected ? positive : null;
+                                  _searchDelay?.cancel();
+                                  _reloadFirstPage();
+                                },
+                              ),
+                          ],
+                        ),
                       ],
+                      if (waiting)
+                        const Center(child: CircularProgressIndicator())
+                      else if (snapshot.hasError)
+                        Center(
+                          child: TextButton(
+                            onPressed: () => _reloadFirstPage(),
+                            child: Text(loc.retry),
+                          ),
+                        )
+                      else if (rows.isEmpty)
+                        Center(child: Text(loc.noData)),
+                      for (final row in visible)
+                        if (ledgerFormatter != null)
+                          _ledgerEntryTile(row, ledgerFormatter)
+                        else
+                          _ledgerAccountCard(loc, row),
+                      if (!waiting && !snapshot.hasError && visible.isNotEmpty)
+                        footer,
+                    ];
+                    return WidgetsLedgerListViewport.rows(
+                      itemCount: children.length,
+                      itemBuilder: (_, index) => children[index],
                     );
                   },
                 ),
@@ -1604,212 +1737,4 @@ class _OfflineDetailDialogState extends State<_OfflineDetailDialog> {
       );
     },
   );
-}
-
-class _OfflineRecordEditor extends StatefulWidget {
-  const _OfflineRecordEditor({
-    required this.kind,
-    required this.row,
-    required this.save,
-    this.accountCategory,
-  });
-  final OfflineRecordKind kind;
-  final Map<String, dynamic>? row;
-  final Future<void> Function(Map<String, Object?>) save;
-  final AccountCategory? accountCategory;
-
-  @override
-  State<_OfflineRecordEditor> createState() => _OfflineRecordEditorState();
-}
-
-class _OfflineRecordEditorState extends State<_OfflineRecordEditor> {
-  AccountCategory _editableLedgerCategory(Object? value) {
-    final category = ModelLedgerAccountCategory.normalize(value);
-    return ModelLedgerAccountCategory.visible.contains(category)
-        ? category
-        : AccountCategory.personal;
-  }
-
-  final _form = GlobalKey<FormState>();
-  final _fields = <String, Object?>{};
-  bool _saving = false;
-  bool _failed = false;
-  late final _choices =
-      (widget.row?['choices'] as List?)?.whereType<Map>().toList() ?? [];
-  late var _best = _choices
-      .indexWhere((choice) => choice['is_best'] == true)
-      .clamp(0, 2);
-  OfflineRecordKind get _kind => widget.kind;
-
-  Future<void> _save() async {
-    if (_saving || !_form.currentState!.validate()) return;
-    _form.currentState!.save();
-    final data = OfflineRecordDraft.encode(
-      _kind,
-      _fields,
-      previous: widget.row,
-      bestChoice: _best,
-    );
-    setState(() {
-      _saving = true;
-      _failed = false;
-    });
-    try {
-      await widget.save(data);
-      if (mounted) Navigator.pop(context, true);
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _failed = true;
-          _saving = false;
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final loc = AppLocalizations.of(context)!;
-    final row = widget.row;
-    return AlertDialog(
-      title: Text(row == null ? loc.add : loc.edit),
-      content: SizedBox(
-        width: 440,
-        child: Form(
-          key: _form,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _field(
-                  _kind.title,
-                  _kind.isLedger
-                      ? loc.accountName
-                      : _kind == OfflineRecordKind.social
-                      ? loc.activityName
-                      : loc.question,
-                ),
-                if (_kind.isLedger)
-                  DropdownButtonFormField<AccountCategory>(
-                    initialValue: widget.row == null
-                        ? widget.accountCategory ?? AccountCategory.personal
-                        : _editableLedgerCategory(widget.row?['category']),
-                    decoration: InputDecoration(labelText: loc.categoryLabel),
-                    items: [
-                      for (final category in ModelLedgerAccountCategory.visible)
-                        DropdownMenuItem(
-                          value: category,
-                          child: Text(
-                            category == AccountCategory.personal
-                                ? loc.accountPersonal
-                                : _kind == OfflineRecordKind.points
-                                ? loc.pointGroup
-                                : loc.accountProject,
-                          ),
-                        ),
-                    ],
-                    onChanged: _saving ? null : (_) {},
-                    onSaved: (category) => _fields['category'] = category?.name,
-                  ),
-                if (_kind.needsCurrency)
-                  _field(
-                    'main_currency',
-                    loc.currencyLabel,
-                    initialFallback: 'TWD',
-                    parse: (text) =>
-                        RegExp(r'^[A-Z]{3}$').hasMatch(text.toUpperCase())
-                        ? text.toUpperCase()
-                        : null,
-                  ),
-                if (_kind.isQuestion && _kind != OfflineRecordKind.social) ...[
-                  _field('answer', loc.correctAnswer, lines: 2),
-                  _field('group', loc.questionGroup),
-                  if (_kind == OfflineRecordKind.grammar)
-                    _field('options', loc.offlineOptions),
-                ],
-                if (_kind == OfflineRecordKind.social) ...[
-                  _field('scene', loc.description, lines: 3),
-                  _field('category', loc.categoryLabel),
-                  for (var i = 0; i < 3; i++)
-                    _field(
-                      'option_$i',
-                      '${loc.answerOptions} ${i + 1}',
-                      initialFallback: i < _choices.length
-                          ? '${_choices[i]['option_text'] ?? ''}'
-                          : '',
-                    ),
-                  DropdownButtonFormField<int>(
-                    initialValue: _best,
-                    decoration: InputDecoration(labelText: loc.correctAnswer),
-                    items: [
-                      for (var i = 0; i < 3; i++)
-                        DropdownMenuItem(value: i, child: Text('${i + 1}')),
-                    ],
-                    onChanged: _saving ? null : (value) => _best = value ?? 0,
-                  ),
-                ],
-                if (_kind.isQuestion)
-                  _field(
-                    'level',
-                    loc.gameLevel,
-                    initialFallback: '1',
-                    keyboard: TextInputType.number,
-                    parse: (text) {
-                      final level = int.tryParse(text);
-                      return level != null && level > 0 ? level : null;
-                    },
-                  ),
-                if (_failed) Text(loc.unknownError),
-              ],
-            ),
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _saving ? null : () => Navigator.pop(context),
-          child: Text(loc.cancel),
-        ),
-        FilledButton(onPressed: _saving ? null : _save, child: Text(loc.save)),
-      ],
-    );
-  }
-
-  Widget _field(
-    String key,
-    String label, {
-    bool required = true,
-    int lines = 1,
-    String? initial,
-    String initialFallback = '',
-    TextInputType? keyboard,
-    Object? Function(String)? parse,
-  }) {
-    final loc = AppLocalizations.of(context)!;
-    final existing = initial ?? widget.row?[key]?.toString();
-    return TextFormField(
-      initialValue: existing == null || existing.isEmpty
-          ? initialFallback
-          : existing,
-      decoration: InputDecoration(labelText: label),
-      enabled: !_saving,
-      maxLines: lines,
-      keyboardType: keyboard,
-      validator: (raw) {
-        final text = raw?.trim() ?? '';
-        if (text.isEmpty) return required ? loc.offlineInvalidValue : null;
-        return parse != null && parse(text) == null
-            ? loc.offlineInvalidValue
-            : null;
-      },
-      onSaved: (raw) {
-        final text = raw?.trim() ?? '';
-        _fields[key] = parse == null
-            ? text
-            : text.isEmpty
-            ? null
-            : parse(text);
-      },
-    );
-  }
 }

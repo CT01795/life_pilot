@@ -16,7 +16,10 @@ enum OfflineRecordKind {
   final String resource;
   final String title;
   final String? date;
-  static final byResource = {for (final kind in values) kind.resource: kind};
+  static final byResource = {
+    for (final kind in values)
+      if (!kind.isQuestion) kind.resource: kind,
+  };
   bool get isEvent => this == calendar || this == memories;
   bool get isLedger => this == accounting || this == points;
   bool get isEntry => this == accountingEntry || this == pointsEntry;
@@ -43,11 +46,14 @@ enum OfflineRecordKind {
       if (this == memories) ...['end_date', 'city'],
       if (isLedger) ...['is_valid', 'category'],
       if (this == accounting) 'main_currency',
-      if (isEntry) ...['account_id', 'value', 'primary_category', 'group'],
+      if (isEntry) ...[
+        'account_id',
+        'value',
+        'primary_category',
+        'group',
+        'event_id',
+      ],
       if (this == accountingEntry) 'currency',
-      if (isQuestion) ...['is_active', 'level'],
-      if (this == social) ...['category', 'scene'],
-      if (isQuestion && this != social) ...['question_group', 'group'],
     ];
     return {
       'id': id,
@@ -55,35 +61,5 @@ enum OfflineRecordKind {
         if (data[field] is String || data[field] is num || data[field] is bool)
           field: data[field],
     };
-  }
-}
-
-/// Converts form values to the same local row shape used online.
-abstract final class OfflineRecordDraft {
-  static Map<String, Object?> encode(
-    OfflineRecordKind kind,
-    Map<String, Object?> fields, {
-    required Map<String, dynamic>? previous,
-    required int bestChoice,
-  }) {
-    final data = <String, Object?>{...fields};
-    if (kind == OfflineRecordKind.social) {
-      final choices =
-          (previous?['choices'] as List?)?.whereType<Map>().toList() ?? [];
-      data['choices'] = [
-        for (var i = 0; i < 3; i++)
-          {
-            'option_text': data.remove('option_$i'),
-            'is_best': i == bestChoice,
-            'score': i == bestChoice
-                ? 10
-                : (i < choices.length && choices[i]['is_best'] != true
-                      ? choices[i]['score'] ?? 0
-                      : 0),
-            'feedback': i < choices.length ? choices[i]['feedback'] ?? '' : '',
-          },
-      ];
-    }
-    return data;
   }
 }

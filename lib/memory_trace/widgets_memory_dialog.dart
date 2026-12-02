@@ -6,11 +6,13 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_card.dart';
 
 class WidgetsMemoryDialog extends StatelessWidget {
-  final ControllerEvent controllerEvent;
+  final ControllerEvent? controllerEvent;
   final EventViewModel eventViewModel;
   final String tableName;
   final VoidCallback? onAccounting;
   final VoidCallback? onPoints;
+  final VoidCallback? onCopy;
+  final Widget? trailing;
   const WidgetsMemoryDialog({
     super.key,
     required this.controllerEvent,
@@ -18,6 +20,8 @@ class WidgetsMemoryDialog extends StatelessWidget {
     required this.tableName,
     this.onAccounting,
     this.onPoints,
+    this.onCopy,
+    this.trailing,
   });
 
   @override
@@ -38,12 +42,20 @@ class WidgetsMemoryDialog extends StatelessWidget {
                 controllerEvent: controllerEvent,
                 eventViewModel: eventViewModel,
                 tableName: tableName,
+                offline: controllerEvent == null,
                 showFullDescription: true,
+                showSubEvents: true,
                 onTap: () => Navigator.pop(context),
                 onAccounting: onAccounting,
                 onPoints: onPoints,
-                onOpenLink: () => controllerEvent.onOpenLink(eventViewModel),
-                onOpenMap: () => controllerEvent.onOpenMap(eventViewModel),
+                onCopy: onCopy,
+                trailing: trailing,
+                onOpenLink: controllerEvent == null
+                    ? null
+                    : () => controllerEvent!.onOpenLink(eventViewModel),
+                onOpenMap: controllerEvent == null
+                    ? null
+                    : () => controllerEvent!.onOpenMap(eventViewModel),
               ),
             ),
             PositionedDirectional(

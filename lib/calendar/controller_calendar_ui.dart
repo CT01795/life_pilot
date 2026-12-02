@@ -175,9 +175,8 @@ Future<void> onAlarmPressed({
 Future<Map<String, dynamic>?> showAlarmSettingsDialog(
   BuildContext context,
   EventItem event,
-  AppLocalizations loc, {
-  bool showRepeat = true,
-}) async {
+  AppLocalizations loc,
+) async {
   final repeatOptions = CalendarRepeatRule.values;
   final reminderOptions = CalendarReminderOption.values;
 
@@ -199,42 +198,41 @@ Future<Map<String, dynamic>?> showAlarmSettingsDialog(
                   crossAxisAlignment: CrossAxisAlignment.start, // ⬅️ 靠左對齊
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (showRepeat)
-                      Row(
-                        // 重複頻率單選
-                        children: [
-                          Text(
-                            loc.repeatOptions,
-                            style: TextStyle(color: Colors.black54),
-                          ), // 你可以加翻譯關鍵字
-                          Gaps.w16,
-                          Expanded(
-                            child: DropdownButtonFormField<CalendarRepeatRule>(
-                              initialValue: selectedRepeat,
-                              isExpanded: true,
-                              decoration: const InputDecoration(
-                                border: OutlineInputBorder(),
-                                isDense: true,
-                              ),
-                              onChanged: (value) {
-                                if (value != null) {
-                                  setState(() {
-                                    selectedRepeat = value;
-                                  });
-                                }
-                              },
-                              items: repeatOptions
-                                  .map(
-                                    (r) => DropdownMenuItem(
-                                      value: r,
-                                      child: Text(r.label(loc)),
-                                    ),
-                                  )
-                                  .toList(),
+                    Row(
+                      // 重複頻率單選
+                      children: [
+                        Text(
+                          loc.repeatOptions,
+                          style: TextStyle(color: Colors.black54),
+                        ), // 你可以加翻譯關鍵字
+                        Gaps.w16,
+                        Expanded(
+                          child: DropdownButtonFormField<CalendarRepeatRule>(
+                            initialValue: selectedRepeat,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              border: OutlineInputBorder(),
+                              isDense: true,
                             ),
+                            onChanged: (value) {
+                              if (value != null) {
+                                setState(() {
+                                  selectedRepeat = value;
+                                });
+                              }
+                            },
+                            items: repeatOptions
+                                .map(
+                                  (r) => DropdownMenuItem(
+                                    value: r,
+                                    child: Text(r.label(loc)),
+                                  ),
+                                )
+                                .toList(),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
+                    ),
                     Gaps.h4,
                     // 提醒時間多選
                     Text(

@@ -122,9 +122,12 @@ class _DashboardAccountSelectorState extends State<DashboardAccountSelector> {
         return;
       }
 
-      final selection = await _showAccountDialog(
+      final selection = await _showDashboardAccountDialog(
+        context,
         loc,
         accounts,
+        loadAccounts: widget.loadAccounts,
+        selectedId: widget.selectedAccountId,
         initialCursor: firstPage.nextCursor,
       );
       if (!mounted || selection == null) return;
@@ -179,27 +182,71 @@ class _DashboardAccountSelectorState extends State<DashboardAccountSelector> {
         ),
       );
 
-  Future<_DashboardAccountSelection?> _showAccountDialog(
-    AppLocalizations loc,
-    List<DashboardAccountOption> accounts, {
-    required Map<String, dynamic>? initialCursor,
-  }) async {
-    var cursor = initialCursor;
-    var loadingMore = false;
-    var search = '';
-    var searchRevision = 0;
-    Timer? debounce;
-    final searchController = TextEditingController();
-    final result = await showDialog<_DashboardAccountSelection>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+}
+
+/// Linked records use the same chooser without the dashboard clear action.
+Future<DashboardAccountOption?> showDashboardAccountPicker(
+  BuildContext context, {
+  required DashboardAccountLoader loadAccounts,
+  Listenable? lease,
+  bool Function()? isAvailable,
+}) async {
+  final loc = AppLocalizations.of(context)!;
+  final page = await loadAccounts(search: '');
+  if (!context.mounted || isAvailable?.call() == false) return null;
+  return (await _showDashboardAccountDialog(
+    context,
+    loc,
+    [...page.rows],
+    initialCursor: page.nextCursor,
+    loadAccounts: loadAccounts,
+    lease: lease,
+    isAvailable: isAvailable,
+  ))?.account;
+}
+
+Future<_DashboardAccountSelection?> _showDashboardAccountDialog(
+  BuildContext context,
+  AppLocalizations loc,
+  List<DashboardAccountOption> accounts, {
+  required DashboardAccountLoader loadAccounts,
+  required Map<String, dynamic>? initialCursor,
+  String? selectedId,
+  Listenable? lease,
+  bool Function()? isAvailable,
+}) async {
+  void showError() {
+    if (context.mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(loc.accountListLoadFailed)));
+    }
+  }
+
+  var cursor = initialCursor;
+  var loadingMore = false;
+  var searchFailed = false;
+  var search = '';
+  var searchRevision = 0;
+  Timer? debounce;
+  final searchController = TextEditingController();
+  final result = await showDialog<_DashboardAccountSelection>(
+    context: context,
+    builder: (dialogContext) {
+      final child = StatefulBuilder(
         builder: (dialogContext, update) {
-          final hasClearOption = widget.selectedAccountId != null;
+          final hasClearOption = selectedId != null;
+          if (isAvailable?.call() == false) return const SizedBox.shrink();
           final accountCount = accounts.length + (hasClearOption ? 1 : 0);
           final itemCount = accountCount + 1;
           final maxContentHeight =
               MediaQuery.sizeOf(dialogContext).height * 0.6;
-          final contentHeight = (itemCount * 72.0)
+          final contentHeight = (itemCount * 72.0 + 60.0)
               .clamp(0.0, maxContentHeight)
               .toDouble();
 
@@ -222,15 +269,24 @@ class _DashboardAccountSelectorState extends State<DashboardAccountSelector> {
                     onChanged: (value) {
                       debounce?.cancel();
                       final revision = ++searchRevision;
+                      search = value.trim();
+                      update(() {
+                        accounts.clear();
+                        cursor = null;
+                        searchFailed = false;
+                        loadingMore = true;
+                      });
                       debounce = Timer(
                         const Duration(milliseconds: 300),
                         () async {
-                          search = value.trim();
-                          update(() => loadingMore = true);
+                          if (!dialogContext.mounted ||
+                              revision != searchRevision) {
+                            return;
+                          }
                           try {
-                            final page = await widget.loadAccounts(
+                            final page = await loadAccounts(
                               search: search,
-                              selectedId: widget.selectedAccountId,
+                              selectedId: selectedId,
                             );
                             if (!dialogContext.mounted ||
                                 revision != searchRevision) {
@@ -243,8 +299,10 @@ class _DashboardAccountSelectorState extends State<DashboardAccountSelector> {
                               cursor = page.nextCursor;
                             });
                           } catch (_) {
-                            if (dialogContext.mounted) {
-                              _showMessage(loc.accountListLoadFailed);
+                            if (dialogContext.mounted &&
+                                revision == searchRevision) {
+                              update(() => searchFailed = true);
+                              showError();
                             }
                           } finally {
                             if (dialogContext.mounted &&
@@ -257,6 +315,12 @@ class _DashboardAccountSelectorState extends State<DashboardAccountSelector> {
                     },
                   ),
                   const SizedBox(height: 8),
+                  if (accounts.isEmpty && !loadingMore)
+                    Text(
+                      searchFailed
+                          ? loc.accountListLoadFailed
+                          : loc.accountListEmpty,
+                    ),
                   Expanded(
                     child: ListView.separated(
                       itemCount: itemCount,
@@ -267,16 +331,20 @@ class _DashboardAccountSelectorState extends State<DashboardAccountSelector> {
                             hasMore: cursor != null,
                             loading: loadingMore,
                             count: accounts.length,
-                            scope: widget.selectedAccountId,
+                            scope: (selectedId, searchRevision),
                             onLoadMore: () async {
+                              final revision = searchRevision;
                               update(() => loadingMore = true);
                               try {
-                                final page = await widget.loadAccounts(
+                                final page = await loadAccounts(
                                   search: search,
                                   cursor: cursor,
-                                  selectedId: widget.selectedAccountId,
+                                  selectedId: selectedId,
                                 );
-                                if (!dialogContext.mounted) return;
+                                if (!dialogContext.mounted ||
+                                    revision != searchRevision) {
+                                  return;
+                                }
                                 update(() {
                                   accounts.addAll(
                                     page.rows.where(
@@ -291,12 +359,13 @@ class _DashboardAccountSelectorState extends State<DashboardAccountSelector> {
                                   cursor = page.nextCursor;
                                 });
                               } catch (_) {
-                                if (mounted && dialogContext.mounted) {
-                                  _showMessage(loc.accountListLoadFailed);
+                                if (dialogContext.mounted) {
+                                  showError();
                                 }
                                 rethrow;
                               } finally {
-                                if (dialogContext.mounted) {
+                                if (dialogContext.mounted &&
+                                    revision == searchRevision) {
                                   update(() => loadingMore = false);
                                 }
                               }
@@ -336,23 +405,24 @@ class _DashboardAccountSelectorState extends State<DashboardAccountSelector> {
             ),
           );
         },
-      ),
-    );
-    debounce?.cancel();
-    searchController.dispose();
-    return result;
-  }
-
-  String _categoryLabel(AppLocalizations loc, String category) =>
-      switch (category) {
-        'project' => loc.accountProject,
-        'master' => loc.accountMaster,
-        _ => loc.accountPersonal,
-      };
-
-  void _showMessage(String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
-  }
+      );
+      if (lease == null) return child;
+      return ListenableBuilder(
+        listenable: lease,
+        child: child,
+        builder: (_, child) =>
+            isAvailable?.call() == false ? const SizedBox.shrink() : child!,
+      );
+    },
+  );
+  debounce?.cancel();
+  searchController.dispose();
+  return result;
 }
+
+String _categoryLabel(AppLocalizations loc, String category) =>
+    switch (category) {
+      'project' => loc.accountProject,
+      'master' => loc.accountMaster,
+      _ => loc.accountPersonal,
+    };

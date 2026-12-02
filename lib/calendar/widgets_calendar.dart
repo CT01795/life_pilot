@@ -145,45 +145,87 @@ class CalendarBody extends StatelessWidget {
       selector: (_, _) => DateUtils.dateOnly(DateTime.now()),
       builder: (_, _, _) => LayoutBuilder(
         builder: (context, constraints) {
-          return Column(
-            children: [
-              Selector<ControllerCalendar, bool>(
-                selector: (_, controller) =>
-                    DateTimeCompare.isCurrentMonth(controller.currentMonth),
-                builder: (_, isCurrentMonth, _) =>
-                    WeekDayHeader(isCurrentMonth: isCurrentMonth),
-              ),
-              // 顯示日曆的每一行
-              Expanded(
-                child: PageView.builder(
-                  controller: pageController,
-                  onPageChanged: (index) async {
-                    final newMonth = controllerCalendar.pageIndexToMonth(
-                      index: index,
-                    );
-                    // ✅ 不直接觸發 UI，等資料載完再一次刷新
-                    //await controllerCalendar.loadCalendarEvents(month: newMonth);
-                    await controllerCalendar.goToMonth(month: newMonth);
-                  },
-                  itemBuilder: (context, index) {
-                    final monthToShow = controllerCalendar.pageIndexToMonth(
-                      index: index,
-                    );
-                    return CalendarMonthView(
-                      key: ValueKey(monthToShow.toMonthKey()), // ✅ 用顯示月份決定 key
-                      auth: auth,
-                      controllerCalendar: controllerCalendar,
-                      displayedMonth: monthToShow,
-                    );
-                  },
-                ),
-              ),
-            ],
+          return CalendarViewport(
+            weekdayHeader: Selector<ControllerCalendar, bool>(
+              selector: (_, controller) =>
+                  DateTimeCompare.isCurrentMonth(controller.currentMonth),
+              builder: (_, current, _) =>
+                  WeekDayHeader(isCurrentMonth: current),
+            ),
+            monthView: PageView.builder(
+              controller: pageController,
+              onPageChanged: (index) async {
+                final newMonth = controllerCalendar.pageIndexToMonth(
+                  index: index,
+                );
+                // ✅ 不直接觸發 UI，等資料載完再一次刷新
+                //await controllerCalendar.loadCalendarEvents(month: newMonth);
+                await controllerCalendar.goToMonth(month: newMonth);
+              },
+              itemBuilder: (context, index) {
+                final monthToShow = controllerCalendar.pageIndexToMonth(
+                  index: index,
+                );
+                return CalendarMonthView(
+                  key: ValueKey(monthToShow.toMonthKey()), // ✅ 用顯示月份決定 key
+                  auth: auth,
+                  controllerCalendar: controllerCalendar,
+                  displayedMonth: monthToShow,
+                );
+              },
+            ),
           );
         },
       ),
     );
   }
+}
+
+/// Month toolbar consumers supply their own navigation and data loading.
+class CalendarViewport extends StatelessWidget {
+  const CalendarViewport({
+    super.key,
+    required this.weekdayHeader,
+    required this.monthView,
+    this.loading = false,
+    this.onRetry,
+  });
+  final Widget weekdayHeader;
+  final Widget monthView;
+  final bool loading;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      weekdayHeader,
+      if (loading) const LinearProgressIndicator(),
+      if (onRetry != null)
+        TextButton(
+          onPressed: onRetry,
+          child: Text(AppLocalizations.of(context)!.retry),
+        ),
+      Expanded(child: monthView),
+    ],
+  );
+}
+
+class CalendarMonthRows extends StatelessWidget {
+  const CalendarMonthRows({
+    super.key,
+    required this.weeks,
+    required this.buildWeek,
+  });
+  final List<List<DateTime>> weeks;
+  final Widget Function(int, List<DateTime>) buildWeek;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      for (var index = 0; index < weeks.length; index++)
+        Expanded(child: buildWeek(index, weeks[index])),
+    ],
+  );
 }
 
 class WeekDayHeader extends StatelessWidget {
@@ -253,20 +295,15 @@ class CalendarMonthView extends StatelessWidget {
   Widget build(BuildContext context) {
     final weeks = controllerCalendar.getWeeks(month: displayedMonth);
 
-    return Column(
-      children: weeks.asMap().entries.map((entry) {
-        List<DateTime> week = entry.value;
-
-        return Expanded(
-          child: WeekRow(
-            auth: auth,
-            controllerCalendar: controllerCalendar,
-            week: week,
-            displayedMonth: displayedMonth,
-            weekIndex: entry.key, // ✅ 傳入一個 key（可共用或為每週新建）
-          ),
-        );
-      }).toList(),
+    return CalendarMonthRows(
+      weeks: weeks,
+      buildWeek: (index, week) => WeekRow(
+        auth: auth,
+        controllerCalendar: controllerCalendar,
+        week: week,
+        displayedMonth: displayedMonth,
+        weekIndex: index,
+      ),
     );
   }
 }

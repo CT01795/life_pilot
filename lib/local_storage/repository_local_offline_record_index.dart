@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:life_pilot/local_storage/model_offline_records.dart';
 import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
 import 'package:sembast/sembast.dart';
@@ -11,6 +13,44 @@ abstract final class RepositoryLocalOfflineRecordIndex {
   static final _ready = stringMapStoreFactory.store(
     'offline_record_summary_index',
   );
+
+  static final _links = stringMapStoreFactory.store('offline_event_ledgers');
+
+  static String _linkKey(String owner, String resource, String eventId) =>
+      jsonEncode([owner, resource, eventId]);
+
+  static Future<void> _adjustLink(
+    DatabaseClient db,
+    String owner,
+    String resource,
+    Map? data,
+    int delta,
+  ) async {
+    final eventId = data?['event_id'];
+    final accountId = data?['account_id'];
+    if (eventId is! String ||
+        eventId.isEmpty ||
+        accountId is! String ||
+        accountId.isEmpty) {
+      return;
+    }
+    final record = _links.record(_linkKey(owner, resource, eventId));
+    final existing = await record.get(db);
+    final counts = Map<String, int>.from(
+      existing?['counts'] as Map? ?? const {},
+    );
+    final count = (counts[accountId] ?? 0) + delta;
+    if (count <= 0) {
+      counts.remove(accountId);
+    } else {
+      counts[accountId] = count;
+    }
+    if (counts.isEmpty) {
+      await record.delete(db);
+    } else {
+      await record.put(db, {'owner': owner, 'counts': counts});
+    }
+  }
 
   static Filter _scope(String owner, [String? resource]) => Filter.and([
     Filter.equals('owner', owner),
@@ -28,10 +68,21 @@ abstract final class RepositoryLocalOfflineRecordIndex {
   }) async {
     final kind = OfflineRecordKind.byResource[resource];
     if (kind == null) return;
-    await _summaries.record(key).put(db, {
+    final record = _summaries.record(key);
+    final projection = kind.preview(id, data);
+    if (kind.isEntry) {
+      final existing = await record.get(db);
+      final previous = existing?['data'] as Map?;
+      if (previous?['event_id'] != projection['event_id'] ||
+          previous?['account_id'] != projection['account_id']) {
+        await _adjustLink(db, owner, resource, previous, -1);
+        await _adjustLink(db, owner, resource, projection, 1);
+      }
+    }
+    await record.put(db, {
       'owner': owner,
       'resource': resource,
-      'data': kind.preview(id, data),
+      'data': projection,
       if (kind == OfflineRecordKind.memories)
         'search_data': ModelOfflineMemorySearch.projection(data),
       'updated_at': updatedAt,
@@ -44,7 +95,15 @@ abstract final class RepositoryLocalOfflineRecordIndex {
     String resource,
   ) async {
     if (OfflineRecordKind.byResource.containsKey(resource)) {
-      await _summaries.record(key).delete(db);
+      final record = _summaries.record(key);
+      if (OfflineRecordKind.byResource[resource]!.isEntry) {
+        final row = await record.get(db);
+        final owner = row?['owner'];
+        if (owner is String) {
+          await _adjustLink(db, owner, resource, row?['data'] as Map?, -1);
+        }
+      }
+      await record.delete(db);
     }
   }
 
@@ -52,6 +111,7 @@ abstract final class RepositoryLocalOfflineRecordIndex {
     final finder = Finder(filter: _scope(owner));
     await _summaries.delete(db, finder: finder);
     await _ready.delete(db, finder: finder);
+    await _links.delete(db, finder: finder);
   }
 
   static Future<List<Map<String, dynamic>>> read(
@@ -63,6 +123,7 @@ abstract final class RepositoryLocalOfflineRecordIndex {
     required int offset,
     required int? limit,
     bool Function(Map data)? matchesSearch,
+    void Function(Map data)? onMatch,
   }) async {
     if (offset < 0 ||
         (limit != null && limit < 1) ||
@@ -70,60 +131,9 @@ abstract final class RepositoryLocalOfflineRecordIndex {
       throw ArgumentError('Invalid offline record page');
     }
     return db.transaction((txn) async {
-      final scope = _scope(owner, resource);
-      final ready = _ready.record('$owner::$resource');
       final kind = OfflineRecordKind.byResource[resource]!;
-      final version = kind == OfflineRecordKind.memories
-          ? 3
-          : kind.isEntry
-          ? 3
-          : kind.isLedger
-          ? 2
-          : 1;
-      final current = await ready.get(txn);
-      if (current == null || (current['version'] ?? 1) != version) {
-        const batchSize = 64;
-        String? lastId;
-        while (true) {
-          final batch = await records.find(
-            txn,
-            finder: Finder(
-              filter: Filter.and([
-                scope,
-                if (lastId != null) Filter.greaterThan('id', lastId),
-              ]),
-              sortOrders: [SortOrder('id')],
-              limit: batchSize,
-            ),
-          );
-          for (final row in batch) {
-            final data = row.value['data'];
-            final id = row.value['id'];
-            if (data is! Map || id is! String) continue;
-            await put(
-              txn,
-              key: row.key,
-              owner: owner,
-              resource: resource,
-              id: id,
-              data: data,
-              updatedAt: row.value['updated_at']?.toString() ?? '',
-            );
-          }
-          if (batch.length < batchSize) break;
-          final next = batch.last.value['id'];
-          if (next is! String || next == lastId) {
-            throw const FormatException('Invalid offline index cursor');
-          }
-          lastId = next;
-        }
-        await ready.put(txn, {
-          'owner': owner,
-          'resource': resource,
-          'version': version,
-        });
-      }
-
+      final scope = _scope(owner, resource);
+      await _ensureReady(txn, records, owner, resource);
       final summaries = await _summaries.find(
         txn,
         finder: Finder(
@@ -144,14 +154,100 @@ abstract final class RepositoryLocalOfflineRecordIndex {
             SortOrder('updated_at', false),
             SortOrder('data.id'),
           ],
-          offset: offset,
-          limit: limit,
+          offset: onMatch == null ? offset : null,
+          limit: onMatch == null ? limit : null,
         ),
       );
+      if (onMatch != null) {
+        for (final summary in summaries) {
+          onMatch(summary.value['data']! as Map);
+        }
+      }
+      final visible = onMatch == null
+          ? summaries
+          : limit == null
+          ? summaries.skip(offset)
+          : summaries.skip(offset).take(limit);
       return List.unmodifiable([
-        for (final summary in summaries)
+        for (final summary in visible)
           Map<String, dynamic>.unmodifiable(summary.value['data']! as Map),
       ]);
     });
   }
+
+  static Future<void> _ensureReady(
+    DatabaseClient txn,
+    StoreRef<String, Map<String, Object?>> records,
+    String owner,
+    String resource,
+  ) async {
+    final scope = _scope(owner, resource);
+    final ready = _ready.record('$owner::$resource');
+    final kind = OfflineRecordKind.byResource[resource]!;
+    final version = kind == OfflineRecordKind.memories
+        ? 3
+        : kind.isEntry
+        ? 4
+        : kind.isLedger
+        ? 2
+        : 1;
+    final current = await ready.get(txn);
+    if (current == null || (current['version'] ?? 1) != version) {
+      const batchSize = 64;
+      String? lastId;
+      while (true) {
+        final batch = await records.find(
+          txn,
+          finder: Finder(
+            filter: Filter.and([
+              scope,
+              if (lastId != null) Filter.greaterThan('id', lastId),
+            ]),
+            sortOrders: [SortOrder('id')],
+            limit: batchSize,
+          ),
+        );
+        for (final row in batch) {
+          final data = row.value['data'];
+          final id = row.value['id'];
+          if (data is! Map || id is! String) continue;
+          await put(
+            txn,
+            key: row.key,
+            owner: owner,
+            resource: resource,
+            id: id,
+            data: data,
+            updatedAt: row.value['updated_at']?.toString() ?? '',
+          );
+        }
+        if (batch.length < batchSize) break;
+        final next = batch.last.value['id'];
+        if (next is! String || next == lastId) {
+          throw const FormatException('Invalid offline index cursor');
+        }
+        lastId = next;
+      }
+      await ready.put(txn, {
+        'owner': owner,
+        'resource': resource,
+        'version': version,
+      });
+    }
+  }
+
+  static Future<List<String>> linkedAccounts(
+    Database db, {
+    required StoreRef<String, Map<String, Object?>> records,
+    required String owner,
+    required String resource,
+    required String eventId,
+  }) => db.transaction((txn) async {
+    await _ensureReady(txn, records, owner, resource);
+    final row = await _links
+        .record(_linkKey(owner, resource, eventId))
+        .get(txn);
+    final counts = row?['counts'] as Map?;
+    return counts?.keys.whereType<String>().toList(growable: false) ?? const [];
+  });
 }

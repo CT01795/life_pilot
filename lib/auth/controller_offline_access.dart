@@ -56,7 +56,15 @@ final class ControllerOfflineAccess extends SafeChangeNotifier {
       await profiles.store.setOfflineRequiresOnlineSignIn(true);
       if (notifierDisposed || revision != _revision) return false;
       _active = profile;
-      _expiry = Timer(profile.expiresAt.difference(DateTime.now()), lock);
+      final now = DateTime.now();
+      final cutoff = profile.modules.values
+          .whereType<DateTime>()
+          .where((end) => end.isAfter(now))
+          .fold(
+            profile.expiresAt,
+            (earliest, end) => end.isBefore(earliest) ? end : earliest,
+          );
+      _expiry = Timer(cutoff.difference(now), lock);
       _poll = Timer.periodic(
         const Duration(seconds: 30),
         (_) => unawaited(recheck()),
