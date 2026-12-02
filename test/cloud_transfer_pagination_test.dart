@@ -172,34 +172,51 @@ void main() {
   Future<List<Map<String, dynamic>>> local([
     String owner = 'one@example.com',
   ]) => store.list(owner: owner, resource: 'memory_trace');
-  test('uploads ledger accounts under canonical categories, without changing IDs or archives', () async {
-    restoreEnabled = true;
-    const owner = 'one@example.com';
-    for (final (table, id, category, active) in [
-      ('accounting_account', 'legacy', 'uncategorized', null),
-      ('point_record_account', 'group', '團體', true),
-      ('point_record_account', 'archived', '', false),
-      ('accounting_account', 'master', 'master', true),
-    ]) {
-      await store.put(owner: owner, resource: table, id: id, data: {
-        'id': id, 'account': id, 'category': category,
-        'is_valid': active, 'created_by': owner,
-      });
-    }
-    await store.put(owner: owner, resource: 'accounting_detail', id: 'detail', data: {
-      'id': 'detail', 'account_id': 'legacy', 'value': 10,
-    });
-    final result = await service().uploadLocalToCloud(owner);
-    expect(result.succeeded, true);
-    expect(result.moved, 5);
-    final mapped = {for (final item in restoredPayload!) item['record']['id']: item['record']};
-    expect(mapped['legacy']['category'], 'personal');
-    expect(mapped['legacy']['is_valid'], true);
-    expect(mapped['group']['category'], 'project');
-    expect(mapped['archived']['is_valid'], false);
-    expect(mapped['master']['category'], 'master');
-    expect(mapped['detail']['account_id'], 'legacy');
-  });
+  test(
+    'uploads ledger accounts under canonical categories, without changing IDs or archives',
+    () async {
+      restoreEnabled = true;
+      const owner = 'one@example.com';
+      for (final (table, id, category, active) in [
+        ('accounting_account', 'legacy', 'uncategorized', null),
+        ('point_record_account', 'group', '團體', true),
+        ('point_record_account', 'archived', '', false),
+        ('accounting_account', 'master', 'master', true),
+      ]) {
+        await store.put(
+          owner: owner,
+          resource: table,
+          id: id,
+          data: {
+            'id': id,
+            'account': id,
+            'category': category,
+            'is_valid': active,
+            'created_by': owner,
+          },
+        );
+      }
+      await store.put(
+        owner: owner,
+        resource: 'accounting_detail',
+        id: 'detail',
+        data: {'id': 'detail', 'account_id': 'legacy', 'value': 10},
+      );
+      final result = await service().uploadLocalToCloud(owner);
+      expect(result.succeeded, true);
+      expect(result.moved, 5);
+      final mapped = {
+        for (final item in restoredPayload!)
+          item['record']['id']: item['record'],
+      };
+      expect(mapped['legacy']['category'], 'personal');
+      expect(mapped['legacy']['is_valid'], true);
+      expect(mapped['group']['category'], 'project');
+      expect(mapped['archived']['is_valid'], false);
+      expect(mapped['master']['category'], 'master');
+      expect(mapped['detail']['account_id'], 'legacy');
+    },
+  );
   test(
     'missing retention RPCs never use the legacy restore or erase local data',
     () async {

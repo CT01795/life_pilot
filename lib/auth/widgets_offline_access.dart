@@ -86,7 +86,7 @@ class OfflineEnrollmentTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<ControllerAuth>();
-    if (!auth.canEnrollOffline) return const SizedBox.shrink();
+    if (!auth.canConfigureOfflinePin) return const SizedBox.shrink();
     final loc = AppLocalizations.of(context)!;
     return Card(
       child: Column(
@@ -113,21 +113,22 @@ class OfflineEnrollmentTile extends StatelessWidget {
               }
             },
           ),
-          ListTile(
-            leading: const Icon(Icons.switch_account_outlined),
-            title: Text(loc.offlineOnlineSwitch),
-            onTap: () async {
-              try {
-                await auth.switchOnlineAccount();
-              } catch (_) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(SnackBar(content: Text(loc.logoutError)));
+          if (auth.canEnrollOffline)
+            ListTile(
+              leading: const Icon(Icons.switch_account_outlined),
+              title: Text(loc.offlineOnlineSwitch),
+              onTap: () async {
+                try {
+                  await auth.switchOnlineAccount();
+                } catch (_) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(
+                      context,
+                    ).showSnackBar(SnackBar(content: Text(loc.logoutError)));
+                  }
                 }
-              }
-            },
-          ),
+              },
+            ),
         ],
       ),
     );

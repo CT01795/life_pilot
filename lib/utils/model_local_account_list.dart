@@ -8,7 +8,8 @@ class ModelLocalAccountList {
   static bool matchesAccount(Map row, String? category) =>
       ModelLedgerAccountCategory.isActive(row) &&
       (category == null ||
-          ModelLedgerAccountCategory.normalize(row['category']).name == category);
+          ModelLedgerAccountCategory.normalize(row['category']).name ==
+              category);
   static List<RecordRow> selectAccounts({
     required Iterable<RecordRow> accounts,
     String? category,
@@ -59,7 +60,12 @@ class ModelLocalAccountList {
     return [
       for (final row in accounts)
         if (matchesAccount(row, category))
-          {...row, 'category': ModelLedgerAccountCategory.normalize(row['category']).name},
+          {
+            ...row,
+            'category': ModelLedgerAccountCategory.normalize(
+              row['category'],
+            ).name,
+          },
     ];
   }
 }

@@ -61,11 +61,11 @@ abstract final class RepositoryLocalOfflineRecordIndex {
     required String resource,
     required bool Function(Map data) matches,
     required int offset,
-    required int limit,
+    required int? limit,
     bool Function(Map data)? matchesSearch,
   }) async {
     if (offset < 0 ||
-        limit < 1 ||
+        (limit != null && limit < 1) ||
         !OfflineRecordKind.byResource.containsKey(resource)) {
       throw ArgumentError('Invalid offline record page');
     }
@@ -75,7 +75,9 @@ abstract final class RepositoryLocalOfflineRecordIndex {
       final kind = OfflineRecordKind.byResource[resource]!;
       final version = kind == OfflineRecordKind.memories
           ? 3
-          : kind.isEntry || kind.isLedger
+          : kind.isEntry
+          ? 3
+          : kind.isLedger
           ? 2
           : 1;
       final current = await ready.get(txn);

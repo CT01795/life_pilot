@@ -8,11 +8,15 @@ abstract final class ModelLedgerAccountCategory {
   static bool isActive(Map? row) =>
       row != null && parseBoolValue(row['is_valid'], fallback: true);
 
-  static AccountCategory normalize(Object? value) => switch (
-    value?.toString().trim().toLowerCase()
-  ) {
-    'project' || 'group' || '團體' || '团体' || '專案' || '项目' => AccountCategory.project,
-    'master' => AccountCategory.master,
-    _ => AccountCategory.personal,
-  };
+  static AccountCategory normalize(Object? value) =>
+      switch (value?.toString().trim().toLowerCase()) {
+        'project' ||
+        'group' ||
+        '團體' ||
+        '团体' ||
+        '專案' ||
+        '项目' => AccountCategory.project,
+        'master' => AccountCategory.master,
+        _ => AccountCategory.personal,
+      };
 }

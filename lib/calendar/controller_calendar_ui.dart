@@ -148,7 +148,7 @@ Future<void> onAlarmPressed({
   required EventItem event,
   required AppLocalizations loc,
 }) async {
-  final result = await showAlarmSettingsDialog(context, controller, event, loc);
+  final result = await showAlarmSettingsDialog(context, event, loc);
 
   if (result == null || !context.mounted) {
     return;
@@ -174,10 +174,10 @@ Future<void> onAlarmPressed({
 
 Future<Map<String, dynamic>?> showAlarmSettingsDialog(
   BuildContext context,
-  ControllerCalendar controllerCalendar,
   EventItem event,
-  AppLocalizations loc,
-) async {
+  AppLocalizations loc, {
+  bool showRepeat = true,
+}) async {
   final repeatOptions = CalendarRepeatRule.values;
   final reminderOptions = CalendarReminderOption.values;
 
@@ -199,41 +199,42 @@ Future<Map<String, dynamic>?> showAlarmSettingsDialog(
                   crossAxisAlignment: CrossAxisAlignment.start, // ⬅️ 靠左對齊
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Row(
-                      // 重複頻率單選
-                      children: [
-                        Text(
-                          loc.repeatOptions,
-                          style: TextStyle(color: Colors.black54),
-                        ), // 你可以加翻譯關鍵字
-                        Gaps.w16,
-                        Expanded(
-                          child: DropdownButtonFormField<CalendarRepeatRule>(
-                            initialValue: selectedRepeat,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              border: OutlineInputBorder(),
-                              isDense: true,
+                    if (showRepeat)
+                      Row(
+                        // 重複頻率單選
+                        children: [
+                          Text(
+                            loc.repeatOptions,
+                            style: TextStyle(color: Colors.black54),
+                          ), // 你可以加翻譯關鍵字
+                          Gaps.w16,
+                          Expanded(
+                            child: DropdownButtonFormField<CalendarRepeatRule>(
+                              initialValue: selectedRepeat,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                              onChanged: (value) {
+                                if (value != null) {
+                                  setState(() {
+                                    selectedRepeat = value;
+                                  });
+                                }
+                              },
+                              items: repeatOptions
+                                  .map(
+                                    (r) => DropdownMenuItem(
+                                      value: r,
+                                      child: Text(r.label(loc)),
+                                    ),
+                                  )
+                                  .toList(),
                             ),
-                            onChanged: (value) {
-                              if (value != null) {
-                                setState(() {
-                                  selectedRepeat = value;
-                                });
-                              }
-                            },
-                            items: repeatOptions
-                                .map(
-                                  (r) => DropdownMenuItem(
-                                    value: r,
-                                    child: Text(r.label(loc)),
-                                  ),
-                                )
-                                .toList(),
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
                     Gaps.h4,
                     // 提醒時間多選
                     Text(

@@ -42,6 +42,7 @@ final class RepositoryOfflineProfiles {
     required String pin,
     required DateTime? planEnd,
     required bool Function() isCurrent,
+    bool eligible = true,
   }) async {
     if (!_pinPattern.hasMatch(pin)) throw const FormatException('offline_pin');
     final now = _clock().toUtc();
@@ -49,7 +50,7 @@ final class RepositoryOfflineProfiles {
     final end = planEnd != null && planEnd.isBefore(horizon)
         ? planEnd
         : horizon;
-    if (!end.isAfter(now) || !isCurrent()) {
+    if (!isCurrent() || (eligible && !end.isAfter(now))) {
       throw StateError('offline_not_eligible');
     }
     final random = Random.secure();
@@ -60,7 +61,9 @@ final class RepositoryOfflineProfiles {
       'account': account,
       'user_id': userId,
       'verified_at': now.toIso8601String(),
-      'expires_at': end.toUtc().toIso8601String(),
+      'expires_at': eligible && end.isAfter(now)
+          ? end.toUtc().toIso8601String()
+          : null,
       'salt': base64Encode(salt),
       'proof': base64Encode(proof),
       'failure_count': 0,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:life_pilot/accounting/page_ledger_sharing.dart';
 import 'package:life_pilot/accounting/service_ledger_sharing.dart';
 import 'package:life_pilot/record_statistics/widgets_record_totals.dart';
+import 'package:life_pilot/record_statistics/service_offline_record_statistics.dart';
 import 'package:life_pilot/record_statistics/model_record_statistics.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/apps/controller_page_main.dart';
@@ -24,42 +25,75 @@ class PointSummaryCard extends StatelessWidget {
 
   final bool isExpanded;
   final ValueChanged<bool> onExpansionChanged;
+  final ServiceOfflineRecordStatistics? offline;
+  final String? localAccountId;
+  final List<PointRecordItem> localRecords;
+  final int localToday;
+  final VoidCallback? localOpenAccount;
+  final VoidCallback? localQuickAdd;
+  final Widget? localSelector;
+  final bool localLoading;
+  final Future<void> Function()? localRetry;
 
   const PointSummaryCard({
     super.key,
     required this.isExpanded,
     required this.onExpansionChanged,
+    this.offline,
+    this.localAccountId,
+    this.localRecords = const [],
+    this.localToday = 0,
+    this.localOpenAccount,
+    this.localQuickAdd,
+    this.localSelector,
+    this.localLoading = false,
+    this.localRetry,
   });
 
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
-    final shared = context.select(
-      (ControllerDashboard c) => c.sharedLedger(points: true),
-    );
+    final local = offline != null;
+    final shared = local
+        ? null
+        : context.select(
+            (ControllerDashboard c) => c.sharedLedger(points: true),
+          );
     final colorScheme = Theme.of(context).colorScheme;
-    final records = context.select<ControllerDashboard, List<PointRecordItem>>(
-      (m) => m.state.todayPoints,
-    );
-    final hasLoadFailed = context.select<ControllerDashboard, bool>(
-      (m) => m.hasFailed(DashboardSection.points),
-    );
-    final isLoading = context.select<ControllerDashboard, bool>(
-      (m) => m.isLoading(DashboardSection.points),
-    );
-    final hasSelectedAccount = context.select<ControllerDashboard, bool>(
-      (m) => m.setting.pointAccountId != null,
-    );
+    final records = local
+        ? localRecords
+        : context.select<ControllerDashboard, List<PointRecordItem>>(
+            (m) => m.state.todayPoints,
+          );
+    final hasLoadFailed = local
+        ? localRetry != null
+        : context.select<ControllerDashboard, bool>(
+            (m) => m.hasFailed(DashboardSection.points),
+          );
+    final isLoading = local
+        ? localLoading
+        : context.select<ControllerDashboard, bool>(
+            (m) => m.isLoading(DashboardSection.points),
+          );
+    final hasSelectedAccount = local
+        ? localAccountId != null
+        : context.select<ControllerDashboard, bool>(
+            (m) => m.setting.pointAccountId != null,
+          );
 
-    final todayTotal = context.select<ControllerDashboard, int>(
-      (m) => m.state.todayPointsTotal,
-    );
-    final pointsTotal = context.select<ControllerDashboard, int>(
-      (m) => m.state.pointsTotal,
-    );
-    final accountId = context.select<ControllerDashboard, String?>(
-      (m) => m.setting.pointAccountId,
-    );
+    final todayTotal = local
+        ? localToday
+        : context.select<ControllerDashboard, int>(
+            (m) => m.state.todayPointsTotal,
+          );
+    final pointsTotal = local
+        ? null
+        : context.select<ControllerDashboard, int>((m) => m.state.pointsTotal);
+    final accountId = local
+        ? localAccountId
+        : context.select<ControllerDashboard, String?>(
+            (m) => m.setting.pointAccountId,
+          );
 
     final formatter = _formatters.putIfAbsent(
       loc.localeName,
@@ -86,11 +120,17 @@ class PointSummaryCard extends StatelessWidget {
                   if (isExpanded) ...[
                     IconButton(
                       tooltip: loc.addPointDetail,
-                      onPressed: () => openHomePointQuickAdd(context),
+                      onPressed: local
+                          ? localQuickAdd
+                          : () => openHomePointQuickAdd(context),
                       icon: const Icon(Icons.add_circle_outline),
                     ),
                     Gaps.w8,
-                    const Expanded(child: PointSelectorButton()),
+                    Expanded(
+                      child: local
+                          ? (localSelector ?? const SizedBox.shrink())
+                          : const PointSelectorButton(),
+                    ),
                   ],
                   if (!isExpanded && shared != null)
                     Text(loc.ledgerSharedAccount),
@@ -142,14 +182,16 @@ class PointSummaryCard extends StatelessWidget {
                   total: pointsTotal,
                   revision: records,
                   showStatistics: false,
+                  offline: offline,
                 ),
                 const Divider(),
                 if (isLoading && records.isNotEmpty)
                   const LinearProgressIndicator(),
                 if (hasLoadFailed)
                   DashboardLoadFailure(
-                    onRetry: () =>
-                        context.read<ControllerDashboard>().retrySection(
+                    onRetry:
+                        localRetry ??
+                        () => context.read<ControllerDashboard>().retrySection(
                           section: DashboardSection.points,
                           account: context.read<ModelAuthView>().account!,
                         ),
@@ -194,6 +236,10 @@ class PointSummaryCard extends StatelessWidget {
                 alignment: Alignment.centerRight,
                 child: TextButton(
                   onPressed: () async {
+                    if (local) {
+                      localOpenAccount?.call();
+                      return;
+                    }
                     if (context.read<ControllerDashboard>().sharedLedger(
                               points: true,
                             ) !=

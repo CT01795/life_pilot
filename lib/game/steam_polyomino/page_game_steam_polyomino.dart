@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/game/service_offline_game.dart';
 import 'package:life_pilot/game/steam_polyomino/controller_game_steam_polyomino.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/game/steam_polyomino/model_game_steam_polyomino.dart';
@@ -20,10 +21,12 @@ import 'package:provider/provider.dart';
 class PageGameSteamPolyomino extends StatefulWidget {
   final String gameId;
   final int gameLevel;
+  final ServiceOfflineGame? offline;
   const PageGameSteamPolyomino({
     super.key,
     required this.gameId,
     required this.gameLevel,
+    this.offline,
   });
 
   @override
@@ -45,10 +48,12 @@ class _PageGameSteamPolyominoState extends State<PageGameSteamPolyomino> {
     final levelData = ModelGamePolyominoLevelFactory.generateLevel(
       widget.gameLevel,
     );
-    final auth = context.read<ControllerAuth>();
     ctrl = ControllerGameSteamPolyomino(
-      userName: auth.currentAccount ?? AuthConstants.guest,
-      service: ServiceGame(),
+      userName:
+          widget.offline?.profile.account ??
+          context.read<ControllerAuth>().currentAccount ??
+          AuthConstants.guest,
+      service: widget.offline ?? ServiceGame(),
       gameId: widget.gameId,
       gameLevel: widget.gameLevel,
       level: levelData,
@@ -152,6 +157,10 @@ class _PageGameSteamPolyominoState extends State<PageGameSteamPolyomino> {
     );
 
     if (ok) {
+      if (widget.offline != null) {
+        Navigator.of(context).pop(true);
+        return;
+      }
       // 強制跳轉到遊戲頁（不能跳過）
       int value = widget.gameLevel % 5;
       value == 0

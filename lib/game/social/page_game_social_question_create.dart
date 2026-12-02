@@ -11,10 +11,12 @@ class PageGameSocialQuestionCreate extends StatefulWidget {
   const PageGameSocialQuestionCreate({
     super.key,
     this.existingQuestion,
+    this.service,
     this.initialTitle,
     this.initialCategory,
   });
 
+  final ServiceGame? service;
   final MySocialQuestion? existingQuestion;
   final String? initialTitle;
   final String? initialCategory;
@@ -35,7 +37,7 @@ class _PageGameSocialQuestionCreateState
   final _customCategoryController = TextEditingController();
   final _optionControllers = List.generate(3, (_) => TextEditingController());
   final _feedbackControllers = List.generate(3, (_) => TextEditingController());
-  final _service = ServiceGame();
+  late final _service = widget.service ?? ServiceGame();
 
   String _category = _categories.first;
   bool _useCustomCategory = false;
@@ -53,6 +55,7 @@ class _PageGameSocialQuestionCreateState
   late final int _initialBestIndex;
 
   bool get _isAdmin =>
+      !_service.isOfflineQuestionManagement &&
       supabase.auth.currentUser?.id == AuthConstants.systemQuestionBankOwnerId;
 
   @override
@@ -215,7 +218,8 @@ class _PageGameSocialQuestionCreateState
         );
       }
       if (!mounted) return;
-      if (widget.existingQuestion == null) {
+      if (widget.existingQuestion == null &&
+          !_service.isOfflineQuestionManagement) {
         await context.read<ControllerAuth>().refreshSubscriptionResource(
           'game_questions',
         );
@@ -269,7 +273,8 @@ class _PageGameSocialQuestionCreateState
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: const EdgeInsets.all(16),
               children: [
-                if (widget.existingQuestion == null)
+                if (widget.existingQuestion == null &&
+                    !_service.isOfflineQuestionManagement)
                   const SubscriptionUsageBanner(resource: 'game_questions'),
                 Card(
                   color: Theme.of(context).colorScheme.secondaryContainer,

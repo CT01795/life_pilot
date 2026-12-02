@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/game/service_offline_game.dart';
 import 'package:life_pilot/game/steam_monomino/controller_game_steam_monomino.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/widgets/widgets_adaptive_button.dart';
@@ -20,10 +21,12 @@ import 'package:provider/provider.dart';
 class PageGameSteamMonomino extends StatefulWidget {
   final String gameId;
   final int gameLevel;
+  final ServiceOfflineGame? offline;
   const PageGameSteamMonomino({
     super.key,
     required this.gameId,
     required this.gameLevel,
+    this.offline,
   });
 
   @override
@@ -37,10 +40,12 @@ class _PageGameSteamMonominoState extends State<PageGameSteamMonomino> {
   @override
   void initState() {
     super.initState();
-    final auth = context.read<ControllerAuth>();
     controller = ControllerGameSteamMonomino(
-      userName: auth.currentAccount ?? AuthConstants.guest,
-      service: ServiceGame(),
+      userName:
+          widget.offline?.profile.account ??
+          context.read<ControllerAuth>().currentAccount ??
+          AuthConstants.guest,
+      service: widget.offline ?? ServiceGame(),
       gameId: widget.gameId,
       gameLevel: widget.gameLevel,
     );
@@ -87,6 +92,10 @@ class _PageGameSteamMonominoState extends State<PageGameSteamMonomino> {
             onPressed: () async {
               Navigator.pop(context);
               if (ok) {
+                if (widget.offline != null) {
+                  Navigator.of(context).pop(true);
+                  return;
+                }
                 // 強制跳轉到遊戲頁（不能跳過）
                 int value = widget.gameLevel % 5;
                 value == 0

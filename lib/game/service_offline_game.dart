@@ -37,6 +37,14 @@ final class ServiceOfflineGame extends ServiceGame {
     'Word Searching',
     'Word and Sentence Builder',
     'English RPG Adventure',
+    ..._builtInGames,
+  ];
+  static const _builtInGames = [
+    'Puzzle Map',
+    'Monomino',
+    'Polyomino',
+    'Scratch',
+    'Scratch (Maze)',
   ];
 
   Future<void> _checkUser(String user) async {
@@ -75,7 +83,19 @@ final class ServiceOfflineGame extends ServiceGame {
         ))
           ModelGameItem(
             id: '$_practiceIdPrefix$game',
-            gameType: result.isEmpty ? 'Translation' : result.first.gameType,
+            gameType: _builtInGames.contains(game)
+                ? 'STEAM'
+                : result
+                          .where(
+                            (row) => !_builtInGames.any(
+                              (name) =>
+                                  name.toLowerCase() ==
+                                  row.gameName.toLowerCase(),
+                            ),
+                          )
+                          .firstOrNull
+                          ?.gameType ??
+                      'Translation',
             gameName: game,
             level: 1,
           ),

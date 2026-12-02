@@ -11,12 +11,17 @@ import 'package:life_pilot/event/event_save_exception.dart';
 import 'package:life_pilot/event/service_event_transfer.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/enum.dart';
+import 'package:life_pilot/utils/extension.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
 import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
 import 'package:life_pilot/local_storage/repository_local_record_history.dart';
 import 'package:life_pilot/utils/record_categories.dart';
 import 'package:life_pilot/utils/graph.dart';
+import 'package:life_pilot/utils/value_parser.dart';
+import 'package:life_pilot/utils/service/export/repository_personal_export_rows.dart';
+import 'package:life_pilot/pages/home/model/dashboard/model_offline_home_summary.dart';
+import 'package:life_pilot/pages/home/model/dashboard/model_dashboard_schedule_query.dart';
 import 'package:uuid/uuid.dart';
 
 /// An editor is permanently bound to its original unlocked user and cannot
@@ -31,7 +36,161 @@ final class ControllerOfflineRecords {
   static const pageSize = 40;
 
   void _ensureCurrent() => access.assertActive(profile);
-  static bool _usableLedger(Map? row) => ModelLedgerAccountCategory.isActive(row);
+  static bool _usableLedger(Map? row) =>
+      ModelLedgerAccountCategory.isActive(row);
+
+  Future<List<Map<String, dynamic>>> readDeviceExport() async {
+    final result = <Map<String, dynamic>>[];
+    for (final table in RepositoryPersonalExportRows.tables) {
+      await access.confirmActive(profile);
+      final rows = await _store.readOnlyRows(
+        owner: profile.account,
+        resource: table,
+      );
+      for (final row in rows) {
+        result.add({
+          'table_name': table,
+          'record': {
+            for (final field in RepositoryPersonalExportRows.fields)
+              if (row.containsKey(field)) field: row[field],
+            if (row['sub_events'] case final List subEvents)
+              'sub_events': [
+                for (final event in subEvents.whereType<Map>())
+                  {
+                    for (final field in RepositoryPersonalExportRows.fields)
+                      if (event.containsKey(field)) field: event[field],
+                  },
+              ],
+          },
+        });
+      }
+    }
+    await access.confirmActive(profile);
+    return result;
+  }
+
+  static String _homeAccountKey(OfflineRecordKind kind) => switch (kind) {
+    OfflineRecordKind.accounting => 'accounting_account',
+    OfflineRecordKind.points => 'point_account',
+    _ => throw ArgumentError.value(kind),
+  };
+
+  Future<void> selectHomeLedger(OfflineRecordKind kind, String? id) async {
+    await access.confirmActive(profile);
+    final key = _homeAccountKey(kind);
+    final resource = TableNames.dashboardSetting;
+    final owner = profile.account;
+    await _store.writeOfflineAtomically(
+      profile: profile,
+      assertActive: _ensureCurrent,
+      operation: (read, write) async {
+        final row = id == null ? null : await read(kind.resource, id);
+        if (id != null && !_usableLedger(row)) {
+          throw StateError('offline_entry_account_required');
+        }
+        final current = await read(resource, owner);
+        await write(resource, owner, {
+          ...?current,
+          Fields.account: owner,
+          '${key}_id': id,
+          '${key}_name': row?['account'],
+        }, exists: current != null);
+      },
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> readHomeLedgerPreview(
+    OfflineRecordKind kind,
+    String id,
+    DateTime day, {
+    String? currency,
+  }) async {
+    await access.confirmActive(profile);
+    final result = await _store.ledgerDaySummary(
+      owner: profile.account,
+      resource: kind.child!.resource,
+      accountId: id,
+      day: day,
+      currency: currency,
+    );
+    await access.confirmActive(profile);
+    return result.rows;
+  }
+
+  Future<OfflineHomeSummary> readHome(DateTime now) async {
+    await access.confirmActive(profile);
+    final owner = profile.account;
+    final schedule = ModelDashboardScheduleQuery(now);
+    final settings = await _store.readOnlyRow(
+      owner: owner,
+      resource: TableNames.dashboardSetting,
+      id: owner,
+    );
+    Future<Map<String, dynamic>?> selectedAccount(
+      String resource,
+      String settingKey,
+    ) async {
+      final id = parseStringValue(settings?[settingKey]);
+      if (settings?.containsKey(settingKey) == true && id.isEmpty) return null;
+      if (id.isNotEmpty) {
+        final row = await _store.readOnlyRow(
+          owner: owner,
+          resource: resource,
+          id: id,
+        );
+        if (row != null && _usableLedger(row)) return row;
+      }
+      return _store.defaultAccount(owner: owner, resource: resource);
+    }
+
+    final (accounting, points, calendar) = await (
+      selectedAccount(TableNames.accountingAccount, 'accounting_account_id'),
+      selectedAccount(TableNames.pointRecordAccount, 'point_account_id'),
+      _store.calendarRowsInRange(
+        owner: owner,
+        resource: TableNames.calendarEvents,
+        start: schedule.reviewStart,
+        end: schedule.rangeEnd,
+      ),
+    ).wait;
+    final currency =
+        parseOptionalStringValue(accounting?['main_currency']) ??
+        currencyList.first;
+    Future<num> total(String resource, Map? account, {String? currency}) async {
+      final id = parseStringValue(account?['id']);
+      if (id.isEmpty) return 0;
+      final day = await _store.ledgerDaySummary(
+        owner: owner,
+        resource: resource,
+        accountId: id,
+        day: now,
+        currency: currency,
+        previewLimit: 0,
+      );
+      return day.total;
+    }
+
+    final (accountingToday, pointsToday) = await (
+      total(TableNames.accountingDetail, accounting, currency: currency),
+      total(TableNames.pointRecordDetail, points),
+    ).wait;
+    await access.confirmActive(profile);
+    return (
+      events: schedule.selectLocal(
+        calendar.where((row) {
+          final eventOwner = parseStringValue(
+            row[Fields.account],
+          ).trim().toLowerCase();
+          return eventOwner.isEmpty || eventOwner == owner;
+        }),
+      ),
+      accounting: accounting,
+      points: points,
+      currency: currency,
+      accountingToday: accountingToday,
+      pointsToday: pointsToday.toInt(),
+    );
+  }
 
   Future<List<Map<String, dynamic>>> read(
     OfflineRecordKind kind, {
@@ -39,28 +198,95 @@ final class ControllerOfflineRecords {
     int offset = 0,
     ModelOfflineMemorySearch? memorySearch,
     AccountCategory? accountCategory,
+    String ledgerSearch = '',
+    bool? positiveEntry,
+    String? primaryCategory,
+    Set<String> categorySearchKeys = const {},
+    int? limit = pageSize + 1,
   }) async {
     await access.confirmActive(profile);
     if (kind.isEntry && (parentId == null || parentId.isEmpty)) {
       throw ArgumentError('offline_entry_account_required');
     }
+    final keyword = ledgerSearch.trim().toLowerCase();
+    bool matchesLedger(Map row) {
+      final fields = kind.isLedger
+          ? const ['account']
+          : const ['description', 'primary_category', 'group'];
+      return fields.any(
+            (field) =>
+                parseStringValue(row[field]).toLowerCase().contains(keyword),
+          ) ||
+          (kind.isEntry &&
+              categorySearchKeys.contains(
+                parseStringValue(
+                  row['primary_category'],
+                  fallback: RecordCategories.uncategorized,
+                ),
+              ));
+    }
+
     final result = await _store.readOfflineMatchingPage(
       profile: profile,
       resource: kind.resource,
       matches: (row) =>
           (!kind.isLedger || _usableLedger(row)) &&
           (accountCategory == null ||
-              ModelLedgerAccountCategory.normalize(row['category']) == accountCategory) &&
+              ModelLedgerAccountCategory.normalize(row['category']) ==
+                  accountCategory) &&
           (!kind.isEntry || row['account_id'] == parentId) &&
+          (!kind.isEntry ||
+              primaryCategory == null ||
+              parseStringValue(
+                    row['primary_category'],
+                    fallback: RecordCategories.uncategorized,
+                  ) ==
+                  primaryCategory) &&
+          (keyword.isEmpty ||
+              !(kind.isLedger || kind.isEntry) ||
+              matchesLedger(row)) &&
+          (!kind.isEntry ||
+              positiveEntry == null ||
+              (positiveEntry
+                  ? parseNumValue(row['value']) > 0
+                  : parseNumValue(row['value']) < 0)) &&
           (memorySearch?.matchesDates(row) ?? true),
       matchesSearch: memorySearch?.hasKeywords == true
           ? memorySearch!.matchesKeywords
           : null,
       offset: offset,
-      limit: pageSize + 1,
+      limit: limit,
     );
     await access.confirmActive(profile);
     return result;
+  }
+
+  Future<({num positive, num negative})> ledgerFilterTotals(
+    OfflineRecordKind kind, {
+    required String parentId,
+    required String ledgerSearch,
+    required bool? positiveEntry,
+    required String? primaryCategory,
+    required Set<String> categorySearchKeys,
+    String? currency,
+  }) async {
+    final rows = await read(
+      kind,
+      parentId: parentId,
+      ledgerSearch: ledgerSearch,
+      positiveEntry: positiveEntry,
+      primaryCategory: primaryCategory,
+      categorySearchKeys: categorySearchKeys,
+      limit: null,
+    );
+    num positive = 0, negative = 0;
+    for (final row in rows) {
+      if (currency != null && row['currency'] != currency) continue;
+      final value = parseNumValue(row['value']);
+      if (value > 0) positive += value;
+      if (value < 0) negative += value;
+    }
+    return (positive: positive, negative: negative);
   }
 
   Future<void> save(
@@ -113,7 +339,9 @@ final class ControllerOfflineRecords {
         if (_fields(kind).contains(entry.key)) entry.key: entry.value,
       if (kind.isLedger)
         'category': ModelLedgerAccountCategory.normalize(
-          fields.containsKey('category') ? fields['category'] : previous?['category'],
+          fields.containsKey('category')
+              ? fields['category']
+              : previous?['category'],
         ).name,
       'id': recordId,
     };
@@ -258,6 +486,8 @@ final class ControllerOfflineRecords {
             EventFields.subEvents,
             EventFields.mapLat,
             EventFields.mapLng,
+            EventFields.reminderOptions,
+            EventFields.repeatOptions,
           ])
             field: serialized[field],
         Fields.id: event.id,
@@ -279,6 +509,187 @@ final class ControllerOfflineRecords {
     final memory = await _row(OfflineRecordKind.memories, id);
     await access.confirmActive(profile);
     return memory != null;
+  }
+
+  Future<List<EventItem>> generateDueCalendarRepeats(DateTime date) async {
+    final today = DateTime(date.year, date.month, date.day);
+    final events = await readCalendarWindow(today, today);
+    final due = events
+        .where((event) {
+          final start = event.startDate;
+          return event.repeatOptions != CalendarRepeatRule.once &&
+              start != null &&
+              DateTime(start.year, start.month, start.day) == today;
+        })
+        .toList(growable: false);
+    if (due.isEmpty) return const [];
+    final created = <EventItem>[];
+    await _store.writeOfflineAtomically(
+      profile: profile,
+      assertActive: _ensureCurrent,
+      operation: (read, write) async {
+        final resource = TableNames.calendarEvents;
+        for (final candidate in due) {
+          final row = await read(resource, candidate.id);
+          if (row == null) continue;
+          final source = EventItem.fromJson(json: row);
+          final start = source.startDate;
+          final repeat = source.repeatOptions;
+          if (repeat == CalendarRepeatRule.once ||
+              start == null ||
+              DateTime(start.year, start.month, start.day) != today) {
+            continue;
+          }
+          final end = source.endDate;
+          final nextStart = repeat.getNextDate(start);
+          final days = DateTime.utc(
+            nextStart.year,
+            nextStart.month,
+            nextStart.day,
+          ).difference(DateTime.utc(start.year, start.month, start.day)).inDays;
+          DateTime? shift(DateTime? value) => value == null
+              ? null
+              : DateTime(
+                  value.year,
+                  value.month,
+                  value.day + days,
+                  value.hour,
+                  value.minute,
+                );
+          EventItem nextChild(EventItem child) => child.copyWith(
+            newId: const Uuid().v4(),
+            newStartDate: shift(child.startDate),
+            newEndDate: shift(child.endDate),
+            newIsCompleted: false,
+            newSubEvents: child.subEvents
+                .map(nextChild)
+                .toList(growable: false),
+          );
+          final next = source.copyWith(
+            newId: const Uuid().v4(),
+            newStartDate: nextStart,
+            newEndDate: end == null ? null : repeat.getNextDate(end),
+            newIsCompleted: false,
+            newSubEvents: source.subEvents
+                .map(nextChild)
+                .toList(growable: false),
+          );
+          await write(resource, next.id, {
+            ...next.toJson(),
+            Fields.account: profile.account,
+            Fields.createdAt: DateTime.now().toUtc().toIso8601String(),
+          }, exists: false);
+          await write(resource, source.id, {
+            ...row,
+            EventFields.repeatOptions: CalendarRepeatRule.once.key,
+          }, exists: true);
+          created.add(next);
+        }
+      },
+    );
+    return created;
+  }
+
+  Future<void> completeWithRecords({
+    required String id,
+    required DateTime recordedAt,
+    required bool addToMemory,
+    String? accountingId,
+    String? pointsId,
+    num? income,
+    String incomeCategory = RecordCategories.uncategorized,
+    num? expense,
+    String expenseCategory = RecordCategories.uncategorized,
+    int? points,
+    String pointCategory = RecordCategories.uncategorized,
+  }) async {
+    await access.confirmActive(profile);
+    await _store.writeOfflineAtomically(
+      profile: profile,
+      assertActive: _ensureCurrent,
+      operation: (read, write) async {
+        final source = await read(TableNames.calendarEvents, id);
+        if (source == null || source['is_completed'] == true) {
+          throw StateError('offline_record_changed');
+        }
+        final event = EventItem.fromJson(json: source);
+        if (addToMemory && await read(TableNames.memoryTrace, id) == null) {
+          final memory = ServiceEventTransfer.calendarMemorySnapshot(
+            event,
+            recordedAt,
+            profile.account,
+          );
+          await write(TableNames.memoryTrace, id, {
+            ...memory.toJson(),
+            Fields.createdAt: DateTime.now().toUtc().toIso8601String(),
+            'is_completed': false,
+          }, exists: false);
+        }
+        Future<void> add({
+          required bool isPoints,
+          required String? accountId,
+          required num value,
+          required String category,
+        }) async {
+          final ledger = isPoints
+              ? OfflineRecordKind.points
+              : OfflineRecordKind.accounting;
+          if (accountId == null) {
+            throw StateError('offline_entry_account_required');
+          }
+          final account = await read(ledger.resource, accountId);
+          if (!_usableLedger(account)) {
+            throw StateError('offline_entry_account_required');
+          }
+          final entryId = const Uuid().v4();
+          await write(ledger.child!.resource, entryId, {
+            'id': entryId,
+            'account_id': accountId,
+            'type': isPoints ? 'points' : 'balance',
+            'description': event.name,
+            'event_id': id,
+            'value': value,
+            'primary_category': category,
+            'group': '',
+            'date': recordedAt.toUtc().toIso8601String(),
+            'created_at': DateTime.now().toUtc().toIso8601String(),
+            if (!isPoints)
+              'currency':
+                  parseOptionalStringValue(account?['main_currency']) ??
+                  currencyList.first,
+          }, exists: false);
+        }
+
+        if (income != null) {
+          await add(
+            isPoints: false,
+            accountId: accountingId,
+            value: income.abs(),
+            category: incomeCategory,
+          );
+        }
+        if (expense != null) {
+          await add(
+            isPoints: false,
+            accountId: accountingId,
+            value: -expense.abs(),
+            category: expenseCategory,
+          );
+        }
+        if (points != null) {
+          await add(
+            isPoints: true,
+            accountId: pointsId,
+            value: points,
+            category: pointCategory,
+          );
+        }
+        await write(TableNames.calendarEvents, id, {
+          ...source,
+          'is_completed': true,
+        }, exists: true);
+      },
+    );
   }
 
   Future<void> saveMemory(EventItem item, {required bool isNew}) async {
@@ -386,7 +797,13 @@ final class ControllerOfflineRecords {
       'master_graph_url',
       'thumbnail_base64',
     },
-    if (kind.isEntry) ...{'date', 'value', 'primary_category', 'group'},
+    if (kind.isEntry) ...{
+      'date',
+      'value',
+      'primary_category',
+      'group',
+      'event_id',
+    },
     if (kind.needsCurrency) kind.isLedger ? 'main_currency' : 'currency',
     if (kind.isQuestion) 'level',
     if (kind.isQuestion && kind != OfflineRecordKind.social) ...{

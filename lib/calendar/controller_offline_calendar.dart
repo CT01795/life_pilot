@@ -1,12 +1,14 @@
 import 'package:life_pilot/calendar/model_calendar.dart';
+import 'package:life_pilot/calendar/controller_notification.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/local_storage/controller_offline_records.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 
 class ControllerOfflineCalendar extends SafeChangeNotifier {
-  ControllerOfflineCalendar(this.records);
+  ControllerOfflineCalendar(this.records, {this.notifications});
   final ControllerOfflineRecords records;
+  final ControllerNotification? notifications;
   final grid = ModelCalendar();
   int _revision = 0;
   bool loading = false;
@@ -25,6 +27,12 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     error = null;
     notifyListeners();
     try {
+      final nextEvents = await records.generateDueCalendarRepeats(
+        DateTime.now(),
+      );
+      for (final event in nextEvents) {
+        await _syncReminder(event, cancelled: false);
+      }
       final rows = await records.readCalendarWindow(
         weeks.first.first,
         weeks.last.last,
@@ -46,17 +54,39 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
   // A day from a filler week is still part of the visible month's projection.
   List<EventItem> eventsOfDay(DateTime day) => grid.getEventsOfDay(day);
 
-  Future<void> save(EventItem event, {required bool isNew}) =>
-      records.saveCalendarEvent(event, isNew: isNew);
+  Future<void> save(EventItem event, {required bool isNew}) async {
+    await records.saveCalendarEvent(event, isNew: isNew);
+    await _syncReminder(event, cancelled: event.isCompleted);
+  }
 
-  Future<void> complete(EventItem event, bool completed) => records.save(
-    OfflineRecordKind.calendar,
-    {'is_completed': completed},
-    id: event.id,
-  );
+  Future<void> complete(EventItem event, bool completed) async {
+    await records.save(OfflineRecordKind.calendar, {
+      'is_completed': completed,
+    }, id: event.id);
+    await _syncReminder(
+      event.copyWith(newIsCompleted: completed),
+      cancelled: completed,
+    );
+  }
 
-  Future<void> delete(EventItem event) =>
-      records.delete(OfflineRecordKind.calendar, event.id);
+  Future<void> delete(EventItem event) async {
+    await records.delete(OfflineRecordKind.calendar, event.id);
+    await _syncReminder(event, cancelled: true);
+  }
+
+  Future<void> _syncReminder(EventItem event, {required bool cancelled}) async {
+    final controller = notifications;
+    if (controller == null) return;
+    try {
+      await controller.initialize();
+      await controller.cancelAllEventReminders(eventId: event.id);
+      if (!cancelled) {
+        await controller.scheduleEventReminders(event: event);
+      }
+    } catch (_) {
+      // Device reminders are best-effort; the local write already succeeded.
+    }
+  }
 
   @override
   void dispose() {

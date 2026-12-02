@@ -5,6 +5,9 @@ import 'package:life_pilot/auth/widgets_account_verification_gate.dart';
 import 'package:life_pilot/auth/widgets_offline_access.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
+import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
+import 'package:life_pilot/pages/home/widgets/dashboard/today_life_overview_card.dart';
+import 'package:life_pilot/pages/home/widgets/dashboard/today_schedule_card.dart';
 import 'package:provider/provider.dart';
 import 'package:sembast/sembast_memory.dart';
 
@@ -98,5 +101,60 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(loc.offlineNoEligibleAccounts), findsOneWidget);
     expect(find.text(loc.offlinePin), findsNothing);
+  });
+
+  testWidgets('offline home cards do not need the cloud dashboard', (
+    tester,
+  ) async {
+    final event = CalendarEvent(
+      id: 'local-event',
+      name: 'Home offline schedule',
+      startDate: DateTime.now().add(const Duration(days: 1)),
+    );
+    String? completed;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('zh'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(
+          body: ListView(
+            children: [
+              TodayLifeOverviewCard(
+                offlineSummary: (
+                  events: [event],
+                  accounting: {'id': 'wallet'},
+                  points: null,
+                  currency: 'TWD',
+                  accountingToday: 1234,
+                  pointsToday: 0,
+                ),
+                onSchedulePressed: () {},
+                onAccountingPressed: () {},
+                onPointsPressed: () {},
+                onAccountingQuickAdd: null,
+                onPointsQuickAdd: null,
+              ),
+              TodayScheduleCard(
+                isExpanded: true,
+                onExpansionChanged: (_) {},
+                offlineEvents: [event],
+                onOfflineComplete: (event) async => completed = event.id,
+                onOpenOfflineCalendar: () {},
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(loc.todayLifeOverview), findsOneWidget);
+    expect(find.text(loc.findRecommendedEvent), findsNothing);
+    final checkbox = find.byType(Checkbox);
+    await tester.ensureVisible(checkbox);
+    await tester.tap(checkbox);
+    await tester.pumpAndSettle();
+    expect(completed, event.id);
+    expect(tester.takeException(), isNull);
   });
 }

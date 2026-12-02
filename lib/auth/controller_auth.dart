@@ -75,21 +75,24 @@ class ControllerAuth extends SafeChangeNotifier {
   bool _manualLoginRequired = false;
   bool get isOfflineUnlocked => offline.active != null;
 
-  bool get canEnrollOffline =>
+  bool get canConfigureOfflinePin =>
       !isOfflineUnlocked &&
       _isLoggedIn &&
       !_isAnonymous &&
       !isVendor &&
       _accountType == 'personal' &&
+      !accountVerificationBlocked;
+
+  bool get canEnrollOffline =>
+      canConfigureOfflinePin &&
       storesNewDataLocally &&
-      !accountVerificationBlocked &&
       !subscriptionConfigurationMissing &&
       (hasLocalFreePlan || hasActiveLocalSubscription);
 
   Future<void> enrollOffline(String pin) async {
     final user = supabase.auth.currentUser;
     final actor = _currentAccount;
-    if (!canEnrollOffline ||
+    if (!canConfigureOfflinePin ||
         user == null ||
         actor == null ||
         normalizeText(user.email) != normalizeText(actor)) {
@@ -98,7 +101,7 @@ class ControllerAuth extends SafeChangeNotifier {
     final scope = _accountValidationScope;
     final storageRevision = _storageChangeRevision;
     bool isCurrent() =>
-        canEnrollOffline &&
+        canConfigureOfflinePin &&
         !notifierDisposed &&
         scope == _accountValidationScope &&
         storageRevision == _storageChangeRevision &&
@@ -114,6 +117,7 @@ class ControllerAuth extends SafeChangeNotifier {
       account: normalizeText(actor),
       userId: user.id,
       pin: pin,
+      eligible: canEnrollOffline,
       planEnd: _offlinePlanEnd(),
       isCurrent: isCurrent,
     );
@@ -169,8 +173,9 @@ class ControllerAuth extends SafeChangeNotifier {
       if (supabase.auth.currentUser?.id != profile.userId) {
         return OfflineRecheck.signInRequired;
       }
-      if (remote.user?.id != profile.userId ||
-          normalizeText(remote.user?.email) != profile.account) {
+      if (remote.user == null) return OfflineRecheck.signInRequired;
+      if (remote.user!.id != profile.userId ||
+          normalizeText(remote.user!.email) != profile.account) {
         return OfflineRecheck.revoked;
       }
       final disabled = await supabase
@@ -185,8 +190,9 @@ class ControllerAuth extends SafeChangeNotifier {
           ? OfflineRecheck.verified
           : OfflineRecheck.unavailable;
     } on AuthException catch (error) {
+      if (_isRevokedRemoteAccount(error)) return OfflineRecheck.revoked;
       return _isInvalidRemoteAccount(error)
-          ? OfflineRecheck.revoked
+          ? OfflineRecheck.signInRequired
           : OfflineRecheck.unavailable;
     } on PostgrestException catch (error) {
       return error.code == 'PT401' && error.message == 'user_banned'
@@ -221,7 +227,12 @@ class ControllerAuth extends SafeChangeNotifier {
         'Authentication failure reported by ${failure.source} '
         '(HTTP ${failure.statusCode}, code ${failure.code}).',
       );
-      unawaited(_signOutInvalidAccount());
+      unawaited(
+        _signOutInvalidAccount(
+          revokeOffline:
+              failure.code == 'user_banned' || failure.code == 'user_not_found',
+        ),
+      );
     });
     _passwordRecoveryLinkSubscription = ServiceAuth.passwordRecoveryLinks
         .listen((_) {
@@ -1034,7 +1045,7 @@ class ControllerAuth extends SafeChangeNotifier {
           return AccountValidationResult.unavailable;
         }
         if (disabled == true) {
-          await _signOutInvalidAccount();
+          await _signOutInvalidAccount(revokeOffline: true);
           return AccountValidationResult.signedOut;
         }
         if (disabled != false) {
@@ -1045,7 +1056,7 @@ class ControllerAuth extends SafeChangeNotifier {
           if (!current()) {
             return AccountValidationResult.unavailable;
           }
-          await _signOutInvalidAccount();
+          await _signOutInvalidAccount(revokeOffline: true);
           return AccountValidationResult.signedOut;
         }
         rethrow;
@@ -1061,7 +1072,9 @@ class ControllerAuth extends SafeChangeNotifier {
           error: error,
           stackTrace: stackTrace,
         );
-        await _signOutInvalidAccount();
+        await _signOutInvalidAccount(
+          revokeOffline: _isRevokedRemoteAccount(error),
+        );
         return AccountValidationResult.signedOut;
       }
       logger.w(
@@ -1094,11 +1107,35 @@ class ControllerAuth extends SafeChangeNotifier {
         message.contains('session not found');
   }
 
-  Future<void> _signOutInvalidAccount() {
-    final inFlight = _invalidAccountSignOutInFlight;
-    if (inFlight != null) return inFlight;
+  bool _isRevokedRemoteAccount(AuthException error) {
+    final code = error.code?.toLowerCase();
+    final message = error.message.toLowerCase();
+    return code == 'user_not_found' ||
+        code == 'user_banned' ||
+        message.contains('user from sub claim in jwt does not exist') ||
+        message.contains('user not found');
+  }
 
-    final future = _performInvalidAccountSignOut();
+  Future<void> _signOutInvalidAccount({bool revokeOffline = false}) {
+    final account = supabase.auth.currentUser?.email ?? _currentAccount;
+    final revoke = revokeOffline && account != null
+        ? offline.profiles.remove(normalizeText(account)).catchError((
+            Object error,
+            StackTrace stackTrace,
+          ) {
+            logger.w(
+              'Could not revoke offline enrollment',
+              error: error,
+              stackTrace: stackTrace,
+            );
+          })
+        : Future<void>.value();
+    final inFlight = _invalidAccountSignOutInFlight;
+    if (inFlight != null) {
+      return Future.wait<void>([revoke, inFlight]).then((_) {});
+    }
+
+    final future = revoke.then((_) => _performInvalidAccountSignOut());
     _invalidAccountSignOutInFlight = future;
     return future.whenComplete(() {
       if (identical(_invalidAccountSignOutInFlight, future)) {
@@ -1108,18 +1145,6 @@ class ControllerAuth extends SafeChangeNotifier {
   }
 
   Future<void> _performInvalidAccountSignOut() async {
-    final account = supabase.auth.currentUser?.email ?? _currentAccount;
-    if (account != null) {
-      try {
-        await offline.profiles.remove(normalizeText(account));
-      } catch (error, stackTrace) {
-        logger.w(
-          'Could not revoke offline enrollment',
-          error: error,
-          stackTrace: stackTrace,
-        );
-      }
-    }
     try {
       await supabase.auth.signOut(scope: SignOutScope.local);
     } catch (error, stackTrace) {
@@ -1324,19 +1349,9 @@ class ControllerAuth extends SafeChangeNotifier {
   Future<String?> logout() async {
     _update(() => _isLoading = true, notify: false);
 
-    final account = _currentAccount;
-    if (account != null && !_isAnonymous) {
-      try {
-        await offline.profiles.remove(normalizeText(account));
-      } catch (error, stackTrace) {
-        logger.w(
-          'Could not revoke offline enrollment',
-          error: error,
-          stackTrace: stackTrace,
-        );
-        _update(() => _isLoading = false);
-        return ErrorFields.logoutError;
-      }
+    if (isOfflineUnlocked) {
+      offline.lock();
+      return null;
     }
     final error = await ServiceAuth.logout();
     if (error != null) {

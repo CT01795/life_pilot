@@ -60,7 +60,10 @@ class _PageAuthCheckState extends State<PageAuthCheck> {
 }
 
 class MainPageBar extends StatelessWidget implements PreferredSizeWidget {
-  const MainPageBar({super.key});
+  const MainPageBar({super.key, this.pageSelector, this.accountAction});
+
+  final Widget? pageSelector;
+  final Widget? accountAction;
 
   @override
   Widget build(BuildContext context) {
@@ -72,10 +75,10 @@ class MainPageBar extends StatelessWidget implements PreferredSizeWidget {
     return AppBar(
       backgroundColor: Theme.of(context).primaryColor,
       titleSpacing: 8,
-      title: isSignedIn
+      title: isSignedIn || pageSelector != null
           ? Tooltip(
               message: loc.pageSelectorTooltip,
-              child: const PageSelectorDropdown(),
+              child: pageSelector ?? const PageSelectorDropdown(),
             )
           : Text(loc.appTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
       actions: [
@@ -84,7 +87,7 @@ class MainPageBar extends StatelessWidget implements PreferredSizeWidget {
           child: LanguageToggleDropdown(compact: useCompactActions),
         ),
         Gaps.w8,
-        const SizedBox(width: 52, child: UserMenuButton()),
+        SizedBox(width: 52, child: accountAction ?? const UserMenuButton()),
         Gaps.w8,
       ],
     );

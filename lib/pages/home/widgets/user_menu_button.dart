@@ -19,11 +19,64 @@ import 'package:life_pilot/utils/service/service_personal_data.dart';
 import 'package:provider/provider.dart';
 
 class UserMenuButton extends StatelessWidget {
-  const UserMenuButton({super.key});
+  const UserMenuButton({super.key, this.offlineLock, this.offlineExport});
+
+  final VoidCallback? offlineLock;
+  final VoidCallback? offlineExport;
 
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
+    if (offlineLock != null) {
+      return PopupMenuButton<String>(
+        icon: const Icon(Icons.account_circle, color: Colors.white, size: 28),
+        tooltip: loc.userMenuButton,
+        color: const Color(0xFF0066CC),
+        onSelected: (value) {
+          switch (value) {
+            case 'export':
+              offlineExport?.call();
+            case 'privacyPolicy':
+              _openLegalDocument(context, assetPath: 'web/privacy.html');
+            case 'termsOfService':
+              _openLegalDocument(context, assetPath: 'web/terms.html');
+            case 'lock':
+              offlineLock?.call();
+          }
+        },
+        itemBuilder: (_) => [
+          if (offlineExport != null)
+            PopupMenuItem(
+              value: 'export',
+              child: Text(
+                '${loc.exportExcel} · ${loc.dataStorageLocal}',
+                style: const TextStyle(color: Colors.white),
+              ),
+            ),
+          PopupMenuItem(
+            value: 'privacyPolicy',
+            child: Text(
+              loc.privacyPolicy,
+              style: const TextStyle(color: Colors.white),
+            ),
+          ),
+          PopupMenuItem(
+            value: 'termsOfService',
+            child: Text(
+              loc.termsOfService,
+              style: const TextStyle(color: Colors.white),
+            ),
+          ),
+          PopupMenuItem(
+            value: 'lock',
+            child: Text(
+              loc.offlineLockSwitch,
+              style: const TextStyle(color: Colors.white),
+            ),
+          ),
+        ],
+      );
+    }
     final auth = context.watch<ModelAuthView>();
     final isSysAdmin = context.select<ControllerAuth, bool>(
       (controller) => controller.isSysAdmin,

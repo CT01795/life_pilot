@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/calendar/controller_offline_calendar.dart';
+import 'package:life_pilot/calendar/controller_notification.dart';
+import 'package:life_pilot/calendar/controller_calendar_ui.dart'
+    show showAlarmSettingsDialog;
 import 'package:life_pilot/calendar/page_calendar_add.dart';
 import 'package:life_pilot/calendar/widgets_calendar.dart';
 import 'package:life_pilot/calendar/widgets_calendar_card.dart';
@@ -11,7 +14,9 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/controller_offline_records.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/date_time.dart';
+import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/widgets/widgets_confirmation_dialog.dart';
+import 'package:provider/provider.dart';
 
 class PageOfflineCalendar extends StatefulWidget {
   const PageOfflineCalendar({required this.records, super.key});
@@ -22,7 +27,10 @@ class PageOfflineCalendar extends StatefulWidget {
 }
 
 class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
-  late final _controller = ControllerOfflineCalendar(widget.records);
+  late final _controller = ControllerOfflineCalendar(
+    widget.records,
+    notifications: context.read<ControllerNotification?>(),
+  );
 
   @override
   void initState() {
@@ -132,6 +140,32 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
                                     }
                                   },
                           ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.alarm_outlined),
+                          tooltip: loc.reminderOptions,
+                          onPressed: () async {
+                            final result = await showAlarmSettingsDialog(
+                              dialog,
+                              event,
+                              loc,
+                            );
+                            if (!dialog.mounted || result == null) return;
+                            final reminders =
+                                result['reminders']
+                                    as List<CalendarReminderOption>;
+                            await _changeDay(
+                              dialog,
+                              () => _controller.save(
+                                event.copyWith(
+                                  newReminderOptions: reminders,
+                                  newRepeatOptions:
+                                      result['repeat'] as CalendarRepeatRule,
+                                ),
+                                isNew: false,
+                              ),
+                            );
+                          },
                         ),
                         IconButton(
                           onPressed: () {

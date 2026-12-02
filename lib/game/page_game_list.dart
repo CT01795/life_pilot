@@ -739,6 +739,31 @@ class _PageGameListState extends State<PageGameList> {
                               : game.level;
                           final gamePage = switch (game.gameName
                               .toLowerCase()) {
+                            'puzzle map' => PageGamePuzzleMap(
+                              gameId: game.id,
+                              gameLevel: game.level,
+                              offline: offline,
+                            ),
+                            'monomino' => PageGameSteamMonomino(
+                              gameId: game.id,
+                              gameLevel: game.level,
+                              offline: offline,
+                            ),
+                            'polyomino' => PageGameSteamPolyomino(
+                              gameId: game.id,
+                              gameLevel: game.level,
+                              offline: offline,
+                            ),
+                            'scratch' => PageGameSteamScratch(
+                              gameId: game.id,
+                              gameLevel: game.level,
+                              offline: offline,
+                            ),
+                            'scratch (maze)' => PageGameSteamScratchMaze(
+                              gameId: game.id,
+                              gameLevel: game.level,
+                              offline: offline,
+                            ),
                             'word searching' => PageGameWordSearch.offline(
                               offline: offline,
                               gameId: game.id,

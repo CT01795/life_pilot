@@ -60,19 +60,12 @@ EventItem buildEventCopyTemplate(
   return clone(source);
 }
 
-Future<EventItem?> copyEventToAnotherPage({
-  required BuildContext context,
-  required EventItem event,
-  required String sourceTableName,
-  ControllerEvent? sourceController,
-}) async {
+Future<EventCopyDestination?> showEventCopyDestinationSheet(
+  BuildContext context,
+  Iterable<EventCopyDestination> destinations,
+) {
   final loc = AppLocalizations.of(context)!;
-  final auth = context.read<ControllerAuth>();
-  final currentAccount = auth.currentAccount ?? '';
-  if (currentAccount.isEmpty) return null;
-
-  final destinations = availableEventCopyDestinations();
-  final destination = await showModalBottomSheet<EventCopyDestination>(
+  return showModalBottomSheet<EventCopyDestination>(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
@@ -103,6 +96,22 @@ Future<EventItem?> copyEventToAnotherPage({
         ),
       ),
     ),
+  );
+}
+
+Future<EventItem?> copyEventToAnotherPage({
+  required BuildContext context,
+  required EventItem event,
+  required String sourceTableName,
+  ControllerEvent? sourceController,
+}) async {
+  final auth = context.read<ControllerAuth>();
+  final currentAccount = auth.currentAccount ?? '';
+  if (currentAccount.isEmpty) return null;
+
+  final destination = await showEventCopyDestinationSheet(
+    context,
+    availableEventCopyDestinations(),
   );
   if (destination == null || !context.mounted) return null;
 
