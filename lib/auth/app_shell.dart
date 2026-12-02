@@ -10,7 +10,7 @@ class AppShell extends StatelessWidget {
     this.bottomNavigationBar,
   });
 
-  final MainPageBar appBar;
+  final PreferredSizeWidget appBar;
   final Widget body;
   final Widget? bottomNavigationBar;
 

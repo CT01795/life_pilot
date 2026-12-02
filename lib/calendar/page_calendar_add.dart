@@ -18,7 +18,6 @@ import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 class PageCalendarAdd extends StatefulWidget {
   final ControllerCalendar? controllerCalendar;
   final String? offlineAccount;
-  final List<EventItem> Function(DateTime)? offlineEventsOfDay;
   final Future<List<EventItem>> Function(DateTime)? loadOfflineEventsOfDay;
   final Future<void> Function(EventItem, {required bool isNew})? saveOffline;
   final EventItem? existingEvent;
@@ -32,14 +31,13 @@ class PageCalendarAdd extends StatefulWidget {
     this.templateEvent,
     this.initialDate,
   }) : offlineAccount = null,
-       offlineEventsOfDay = null,
        loadOfflineEventsOfDay = null,
        saveOffline = null;
 
   const PageCalendarAdd.offline({
     super.key,
     required String this.offlineAccount,
-    this.offlineEventsOfDay,
+    required Future<List<EventItem>> Function(DateTime)
     this.loadOfflineEventsOfDay,
     required Future<void> Function(EventItem, {required bool isNew})
     this.saveOffline,
@@ -182,8 +180,7 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
     final loadDay = widget.loadOfflineEventsOfDay;
     final dayEvents = loadDay != null
         ? await loadDay(candidateStartDate)
-        : widget.offlineEventsOfDay?.call(candidateStartDate) ??
-              widget.controllerCalendar!.getEventsOfDay(candidateStartDate);
+        : widget.controllerCalendar!.getEventsOfDay(candidateStartDate);
     final conflicts = dayEvents
         .where(
           (event) =>

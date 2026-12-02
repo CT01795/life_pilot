@@ -1,7 +1,11 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 
 import 'package:life_pilot/auth/controller_offline_access.dart';
 import 'package:life_pilot/auth/model_offline_profile.dart';
+import 'package:life_pilot/game/social/model_game_social.dart';
+import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/game/game_question_row_rules.dart';
 import 'package:life_pilot/game/game_question_source_rules.dart';
 import 'package:life_pilot/game/grammar/model_game_grammar.dart';
@@ -37,6 +41,7 @@ final class ServiceOfflineGame extends ServiceGame {
     'Word Searching',
     'Word and Sentence Builder',
     'English RPG Adventure',
+    'Social',
     ..._builtInGames,
   ];
   static const _builtInGames = [
@@ -48,6 +53,7 @@ final class ServiceOfflineGame extends ServiceGame {
   ];
 
   Future<void> _checkUser(String user) async {
+    profile.requireResource(TableNames.gameUser);
     if (user != profile.account) throw StateError('offline_session_locked');
     await _access.confirmActive(profile);
   }
@@ -107,6 +113,7 @@ final class ServiceOfflineGame extends ServiceGame {
     int level,
     String game,
   ) async {
+    if (game.toLowerCase() == 'social') return _socialQuestions(user, level);
     if (game.toLowerCase() == 'word and sentence builder') {
       return _sentenceQuestions(user, level);
     }
@@ -138,6 +145,112 @@ final class ServiceOfflineGame extends ServiceGame {
                     ))))
           row,
     ];
+  }
+
+  static List<Map<String, dynamic>> _socialChoices(Map row) {
+    final raw = row['choices'];
+    if (raw is! List) return [];
+    final choices =
+        <Map<String, dynamic>>[
+          for (final choice in raw.whereType<Map>())
+            if (choice['option_text'] is String &&
+                (choice['option_text'] as String).trim().isNotEmpty)
+              Map<String, dynamic>.from(choice),
+        ]..sort(
+          (a, b) =>
+              parseIntValue(b['score']).compareTo(parseIntValue(a['score'])),
+        );
+    final seen = <String>{};
+    return choices
+        .where((choice) => seen.add((choice['option_text'] as String).trim()))
+        .take(3)
+        .toList();
+  }
+
+  final _socialBank = <int, (int, Future<List<Map<String, dynamic>>>)>{};
+  final _random = Random();
+
+  void clearSocialBank() => _socialBank.clear();
+
+  Future<List<Map<String, dynamic>>> _socialQuestions(
+    String user,
+    int level,
+  ) async {
+    await _checkUser(user);
+    final revision = _store.socialBankRevision;
+    final saved = _socialBank[level];
+    final work = saved?.$1 == revision
+        ? saved!.$2
+        : _readSocialQuestions(user, level);
+    _socialBank[level] = (revision, work);
+    try {
+      final rows = await work;
+      await _checkUser(user);
+      if (_store.socialBankRevision != revision) {
+        return await _socialQuestions(user, level);
+      }
+      return rows;
+    } catch (_) {
+      if (identical(_socialBank[level]?.$2, work)) _socialBank.remove(level);
+      rethrow;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _readSocialQuestions(
+    String user,
+    int level,
+  ) async {
+    await _checkUser(user);
+    final rows = await _store.readOnlyMatchingRows(
+      owner: profile.account,
+      resource: TableNames.gameSocialScenarios,
+      matches: (row) =>
+          GameQuestionRowRules.isPlayableAtLevel(
+            Map<String, dynamic>.from(row),
+            level,
+          ) &&
+          parseStringValue(row['scene']).trim().isNotEmpty &&
+          _socialChoices(row).length == 3,
+    );
+    await _checkUser(user);
+    return rows.toList();
+  }
+
+  @override
+  Future<ModelGameSocial> fetchSocialQuestion(
+    String userName,
+    int level, {
+    String questionBank = 'admin',
+  }) async {
+    final rows = await _socialQuestions(userName, level);
+    if (rows.isEmpty) throw StateError('local_question_bank_empty');
+    final row = rows[_random.nextInt(rows.length)];
+    final choices = _socialChoices(row);
+    final correct = choices.first['option_text'] as String;
+    choices.shuffle();
+    return ModelGameSocial(
+      id: parseStringValue(row['id']),
+      scene: parseStringValue(row['scene']),
+      correctAnswer: correct,
+      options: [for (final choice in choices) choice['option_text'] as String],
+      scores: [for (final choice in choices) parseIntValue(choice['score'])],
+    );
+  }
+
+  @override
+  Future<void> submitSocialAnswer({
+    required String userName,
+    required String questionId,
+    required String answer,
+    required bool isRightAnswer,
+  }) async {
+    await _checkUser(userName);
+    await _save(TableNames.gameSocialUser, {
+      'user': userName,
+      'question_id': questionId,
+      'answer': answer,
+      'is_right': isRightAnswer,
+    });
   }
 
   Future<List<Map<String, dynamic>>> _grammarQuestions(

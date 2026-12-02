@@ -10,6 +10,7 @@ import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/utils/logger.dart';
 
 class ControllerGameSocial extends SafeChangeNotifier {
+  final bool audioEnabled;
   final String userName;
   final ServiceGame service;
   final String gameId;
@@ -36,11 +37,13 @@ class ControllerGameSocial extends SafeChangeNotifier {
     this.questionBank = 'admin',
     required this.maxQuestions,
     ServiceGameSpeech? speech,
+    this.audioEnabled = true,
   }) : _speech = speech ?? ServiceGameSpeech();
 
   final ServiceGameSpeech _speech;
 
   Future<void> speak(String text) async {
+    if (!audioEnabled) return;
     if (notifierDisposed) return;
     await _speech.speak(text);
   }

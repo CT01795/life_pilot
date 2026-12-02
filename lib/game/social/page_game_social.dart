@@ -6,6 +6,7 @@ import 'package:life_pilot/game/social/widgets_social_option.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/game/service_game.dart';
+import 'package:life_pilot/game/service_offline_game.dart';
 import 'package:life_pilot/game/widgets_game_help_button.dart';
 import 'package:provider/provider.dart';
 
@@ -14,11 +15,13 @@ class PageGameSocial extends StatefulWidget {
   final String gameId;
   int gameLevel;
   final String questionBank;
+  final ServiceOfflineGame? offline;
   PageGameSocial({
     super.key,
     required this.gameId,
     required this.gameLevel,
     this.questionBank = 'admin',
+    this.offline,
   });
 
   @override
@@ -33,12 +36,16 @@ class _PageGameSocialState extends State<PageGameSocial> {
   void initState() {
     super.initState();
 
-    final auth = context.read<ControllerAuth>();
+    final offline = widget.offline;
     controller = ControllerGameSocial(
       gameId: widget.gameId,
       gameLevel: widget.gameLevel == -1 ? 1 : widget.gameLevel,
-      userName: auth.currentAccount ?? AuthConstants.guest,
-      service: ServiceGame(),
+      userName:
+          offline?.profile.account ??
+          context.read<ControllerAuth>().currentAccount ??
+          AuthConstants.guest,
+      service: offline ?? ServiceGame(),
+      audioEnabled: offline == null,
       questionBank: widget.questionBank,
       maxQuestions: widget.gameLevel == -1 ? 10 : 999,
     );
@@ -52,6 +59,7 @@ class _PageGameSocialState extends State<PageGameSocial> {
 
   @override
   void dispose() {
+    widget.offline?.clearSocialBank();
     controller.dispose();
     super.dispose();
   }

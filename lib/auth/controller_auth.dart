@@ -14,6 +14,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:life_pilot/subscription/model_subscription_usage.dart';
 import 'package:life_pilot/subscription/service_subscription.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
+import 'package:life_pilot/apps/service_module.dart';
 import 'package:life_pilot/auth/auth_session_guard.dart';
 import 'package:life_pilot/utils/text_normalization.dart';
 import 'package:http/http.dart' as http;
@@ -113,13 +114,62 @@ class ControllerAuth extends SafeChangeNotifier {
     }
     await refreshSubscriptionUsage(notify: false);
     if (!isCurrent()) throw StateError('offline_not_eligible');
+    final eligible = canEnrollOffline;
+    final grants = eligible
+        ? await _loadOfflineGrants(actor)
+        : <String, DateTime?>{};
+    if (!isCurrent() || eligible != canEnrollOffline) {
+      throw StateError('offline_not_eligible');
+    }
     await offline.profiles.enroll(
       account: normalizeText(actor),
       userId: user.id,
       pin: pin,
-      eligible: canEnrollOffline,
+      eligible: eligible,
+      modules: grants,
       planEnd: _offlinePlanEnd(),
       isCurrent: isCurrent,
+    );
+  }
+
+  Future<Map<String, DateTime?>> _loadOfflineGrants(String actor) async =>
+      isSysAdmin
+      ? {'pointsRecord': null, 'game': null}
+      : ServiceModule().loadOfflineGrants(
+          actor,
+          verification: moduleGrantVerification,
+        );
+
+  ModuleGrantVerification? _moduleGrantVerification;
+  ModuleGrantVerification? get moduleGrantVerification =>
+      _moduleGrantVerification;
+  void invalidateModuleGrantVerification() {
+    _moduleGrantVerification?.invalidate();
+    _moduleGrantVerification = null;
+  }
+
+  Future<void> _renewOfflineAccess(
+    String owner,
+    String userId, {
+    required bool Function() isCurrent,
+  }) async {
+    final email = normalizeText(owner);
+    if (await offline.profiles.store.offlineProfileRow(email) == null ||
+        !isCurrent()) {
+      return;
+    }
+    final eligible = canEnrollOffline;
+    final grants = eligible
+        ? await _loadOfflineGrants(email)
+        : <String, DateTime?>{};
+    if (!isCurrent() || eligible != canEnrollOffline) return;
+    await offline.profiles.renew(
+      email,
+      userId,
+      eligible: eligible,
+      planEnd: _offlinePlanEnd(),
+      isCurrent: isCurrent,
+      modules: grants,
     );
   }
 
@@ -383,21 +433,17 @@ class ControllerAuth extends SafeChangeNotifier {
           !accountVerificationBlocked &&
           !loaded.snapshot.configurationMissing) {
         unawaited(
-          offline.profiles
-              .renew(
-                normalizeText(owner),
-                userId,
-                eligible: canEnrollOffline,
-                planEnd: _offlinePlanEnd(),
-                isCurrent: () => current() && !accountVerificationBlocked,
-              )
-              .catchError((Object error, StackTrace stackTrace) {
-                logger.w(
-                  'Could not renew offline enrollment',
-                  error: error,
-                  stackTrace: stackTrace,
-                );
-              }),
+          _renewOfflineAccess(
+            owner,
+            userId,
+            isCurrent: () => current() && !accountVerificationBlocked,
+          ).catchError((Object error, StackTrace stackTrace) {
+            logger.w(
+              'Could not renew offline enrollment',
+              error: error,
+              stackTrace: stackTrace,
+            );
+          }),
         );
       }
       if (notify) notifyListeners();
@@ -971,6 +1017,7 @@ class ControllerAuth extends SafeChangeNotifier {
 
     _accountValidationTimer?.cancel();
     _accountValidationTimer = null;
+    invalidateModuleGrantVerification();
     final userId = supabase.auth.currentUser?.id;
     final retrying = accountVerificationFailed;
     if (retrying) _lastAccountValidationResult = null;
@@ -984,6 +1031,20 @@ class ControllerAuth extends SafeChangeNotifier {
       }
       if (result != AccountValidationResult.signedOut &&
           _queuedAccountValidation == null) {
+        final account = _currentAccount;
+        if (result == AccountValidationResult.valid &&
+            account != null &&
+            userId != null) {
+          final token = supabase.auth.currentSession?.accessToken;
+          _moduleGrantVerification = ModuleGrantVerification(
+            normalizeText(account),
+            () =>
+                current() &&
+                _isLoggedIn &&
+                _currentAccount == account &&
+                token == supabase.auth.currentSession?.accessToken,
+          );
+        }
         final changed = _lastAccountValidationResult != result;
         _lastAccountValidationResult = result;
         if (changed) notifyListeners();

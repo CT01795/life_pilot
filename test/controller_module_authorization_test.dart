@@ -50,6 +50,36 @@ class _Auth extends ControllerAuth {
 
 void main() {
   test(
+    'one verification shares completed reads and never reuses a failed read',
+    () async {
+      var calls = 0;
+      var fail = true;
+      final verification = ModuleGrantVerification('a@example.com', () => true);
+      Future<Map<String, DateTime?>> fetch() async {
+        calls++;
+        if (fail) throw StateError('no connection');
+        return {'game': null};
+      }
+
+      await expectLater(
+        verification.read('a@example.com', fetch),
+        throwsStateError,
+      );
+      fail = false;
+      expect(await verification.read('a@example.com', fetch), {'game': null});
+      expect(await verification.read('A@example.com', fetch), {'game': null});
+      expect(calls, 2);
+      verification.invalidate();
+      fail = true;
+      await expectLater(
+        verification.read('a@example.com', fetch),
+        throwsStateError,
+      );
+      expect(calls, 3);
+    },
+  );
+
+  test(
     'read timeout releases busy state; late result cannot enable editing',
     () async {
       final service = _Service()..pending = Completer<List<String>>();

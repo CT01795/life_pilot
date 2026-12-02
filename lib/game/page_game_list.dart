@@ -739,6 +739,12 @@ class _PageGameListState extends State<PageGameList> {
                               : game.level;
                           final gamePage = switch (game.gameName
                               .toLowerCase()) {
+                            'social' => PageGameSocial(
+                              gameId: game.id,
+                              gameLevel: level,
+                              questionBank: 'my',
+                              offline: offline,
+                            ),
                             'puzzle map' => PageGamePuzzleMap(
                               gameId: game.id,
                               gameLevel: game.level,

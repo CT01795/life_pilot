@@ -85,6 +85,7 @@ class ServiceGame implements TranslationGameSource {
 
   Future<bool> get _storesLocally async {
     if (_deviceQuestions case final local?) {
+      local.profile.requireResource(TableNames.gameUser);
       await local.access.confirmActive(local.profile);
       return true;
     }

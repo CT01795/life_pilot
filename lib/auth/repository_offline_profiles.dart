@@ -43,6 +43,7 @@ final class RepositoryOfflineProfiles {
     required DateTime? planEnd,
     required bool Function() isCurrent,
     bool eligible = true,
+    Map<String, DateTime?> modules = const {},
   }) async {
     if (!_pinPattern.hasMatch(pin)) throw const FormatException('offline_pin');
     final now = _clock().toUtc();
@@ -67,6 +68,7 @@ final class RepositoryOfflineProfiles {
       'salt': base64Encode(salt),
       'proof': base64Encode(proof),
       'failure_count': 0,
+      'offline_modules': OfflineProfile.encodeModules(modules),
     }, isCurrent: isCurrent);
   }
 
@@ -118,6 +120,10 @@ final class RepositoryOfflineProfiles {
     return row?['version'] == 1 &&
         row?['salt'] == profile.credentialId &&
         row?['user_id'] == profile.userId &&
+        mapEquals(
+          OfflineProfile.decodeModules(row?['offline_modules']),
+          profile.modules,
+        ) &&
         end != null &&
         _clock().isBefore(end) &&
         await store.preferredLocation(profile.account) ==
@@ -130,6 +136,7 @@ final class RepositoryOfflineProfiles {
     required bool eligible,
     required DateTime? planEnd,
     required bool Function() isCurrent,
+    Map<String, DateTime?> modules = const {},
   }) {
     final now = _clock().toUtc();
     final horizon = now.add(validity);
@@ -142,6 +149,7 @@ final class RepositoryOfflineProfiles {
       verifiedAt: now,
       expiresAt: eligible && end.isAfter(now) ? end : null,
       isCurrent: isCurrent,
+      modules: OfflineProfile.encodeModules(modules),
     );
   }
 

@@ -77,6 +77,39 @@ void main() {
   });
   tearDown(() => client.dispose());
 
+  test(
+    'one verified module round serves sequential menu and offline reads',
+    () async {
+      payload = [
+        {'module_key': 'game', 'stop_at': null},
+        {'module_key': 'stock', 'stop_at': null},
+      ];
+      final verification = ModuleGrantVerification(
+        'one@example.com',
+        () => true,
+      );
+      final service = ServiceModule();
+      expect(await service.loadVerifiedMenu('one@example.com', verification), [
+        'game',
+        'stock',
+      ]);
+      expect(
+        await service.loadOfflineGrants(
+          'one@example.com',
+          verification: verification,
+        ),
+        {'game': null},
+      );
+      expect(requests, hasLength(1));
+      verification.invalidate();
+      expect(
+        await service.loadModulesFromServer('one@example.com', force: true),
+        ['game', 'stock'],
+      );
+      expect(requests, hasLength(2));
+    },
+  );
+
   final operations = <String, Future<Object?> Function()>{
     'module admin': () =>
         ServiceModule().loadUserModulesAsAdmin('one@example.com'),

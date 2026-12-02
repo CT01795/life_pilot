@@ -1,10 +1,11 @@
 import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
 import 'package:flutter/material.dart';
+import 'package:life_pilot/utils/widgets/widgets_ledger_list_viewport.dart';
+import 'package:life_pilot/utils/widgets/widgets_ledger_detail_app_bar.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_record_tile.dart';
 import 'package:life_pilot/record_statistics/widgets_record_totals.dart';
 import 'package:life_pilot/record_statistics/model_record_statistics.dart';
 import 'package:life_pilot/record_statistics/model_record_explorer_metrics.dart';
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:intl/intl.dart';
 import 'package:life_pilot/accounting/controller_accounting_detail.dart';
 import 'package:life_pilot/accounting/model_accounting_detail.dart';
@@ -217,18 +218,11 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
         .toList(growable: false);
     final visibleRecords = _filterRecords(loadedRecords, loc);
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: loc.back,
-          icon: Icon(Icons.arrow_back),
-          onPressed: () {
-            Navigator.pop(context, true); // 返回上一頁並通知需要刷新
-          },
-        ),
-        title: Text(account.accountName),
+      appBar: WidgetsLedgerDetailAppBar(
+        accountName: account.accountName,
+        onBack: () => Navigator.pop(context, true),
       ),
-      body: CustomScrollView(
-        scrollCacheExtent: const ScrollCacheExtent.pixels(240),
+      body: WidgetsLedgerListViewport(
         slivers: [
           SliverToBoxAdapter(
             child: Column(

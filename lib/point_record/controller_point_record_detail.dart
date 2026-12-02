@@ -1,6 +1,5 @@
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/point_record/model_point_record_detail.dart';
-import 'package:life_pilot/point_record/model_point_record_account.dart';
 import 'package:life_pilot/point_record/model_point_record_preview.dart';
 import 'package:life_pilot/point_record/service_point_record.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
@@ -206,15 +205,6 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
         .where((r) => r.localTime.isAfter(todayStart))
         .fold(0, (s, r) => s + r.value);
     total = todayRecords.isEmpty ? 0 : todayRecords.first.points;
-  }
-
-  Future<ModelPointRecordAccount?> findAccountByEventId({
-    required String eventId,
-  }) async {
-    return await service.findAccountByEventId(
-      eventId: eventId,
-      user: auth?.currentAccount ?? '',
-    );
   }
 
   List<PointRecordPreview> parseFromSpeech(String text) {

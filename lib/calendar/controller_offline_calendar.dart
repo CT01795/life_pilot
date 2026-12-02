@@ -1,4 +1,7 @@
+import 'dart:ui';
+
 import 'package:life_pilot/calendar/model_calendar.dart';
+import 'package:life_pilot/calendar/service_calendar.dart';
 import 'package:life_pilot/calendar/controller_notification.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/local_storage/controller_offline_records.dart';
@@ -13,6 +16,7 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
   int _revision = 0;
   bool loading = false;
   Object? error;
+  Locale locale = const Locale('zh');
 
   DateTime get month => grid.currentMonth;
   String get account => records.profile.account;
@@ -33,14 +37,24 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
       for (final event in nextEvents) {
         await _syncReminder(event, cancelled: false);
       }
-      final rows = await records.readCalendarWindow(
-        weeks.first.first,
-        weeks.last.last,
-      );
+      final start = weeks.first.first;
+      final end = weeks.last.last;
+      final (rows, holidays) = await (
+        records.readCalendarWindow(start, end),
+        ServiceCalendar.readDeviceHolidays(
+          records.access.profiles.store,
+          start,
+          DateTime(end.year, end.month, end.day + 1),
+          locale,
+        ).onError((_, _) => <EventItem>[]),
+      ).wait;
       if (notifierDisposed || revision != _revision) return;
       // Keep only the visible projection; account changes create a new model.
       grid.clearAll();
-      grid.cacheMonthEvents(month, ModelCalendar.orderedEvents(rows));
+      grid.cacheMonthEvents(
+        month,
+        ModelCalendar.orderedEvents([...rows, ...holidays]),
+      );
     } catch (e) {
       if (!notifierDisposed && revision == _revision) error = e;
     } finally {

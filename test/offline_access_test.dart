@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -6,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:life_pilot/auth/controller_offline_access.dart';
 import 'package:life_pilot/auth/offline_network_boundary.dart';
 import 'package:life_pilot/auth/repository_offline_profiles.dart';
+import 'package:life_pilot/calendar/service_calendar.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/game/service_offline_game.dart';
 import 'package:life_pilot/game/service_game.dart';
@@ -54,12 +56,175 @@ void main() {
     String pin, {
     DateTime? end,
     String? userId,
+    Map<String, DateTime?> modules = const {'pointsRecord': null, 'game': null},
   }) => profiles.enroll(
     account: account,
     userId: userId ?? 'id:$account',
     pin: pin,
     planEnd: end,
+    modules: modules,
     isCurrent: () => true,
+  );
+
+  test(
+    'event ledger index tracks edits and grouped totals span all pages',
+    () async {
+      await enroll(a, aPin);
+      expect(await access.unlock(a, aPin), isTrue);
+      final records = ControllerOfflineRecords(
+        access,
+        access.active!,
+        store: store,
+      );
+      final account = OfflineRecordKind.accounting.resource;
+      final details = OfflineRecordKind.accountingEntry.resource;
+      await store.put(
+        owner: a,
+        resource: account,
+        id: 'wallet',
+        data: {'id': 'wallet', 'account': 'Wallet', 'is_valid': true},
+      );
+      for (var i = 0; i < 45; i++) {
+        final id = 'line-$i';
+        await store.put(
+          owner: a,
+          resource: details,
+          id: id,
+          data: {
+            'id': id,
+            'account_id': 'wallet',
+            'event_id': i < 2 ? 'linked' : 'other',
+            'currency': i == 44 ? 'USD' : 'TWD',
+            'value': 10,
+          },
+        );
+      }
+      final page = await records.readLedgerFirstPage(
+        OfflineRecordKind.accountingEntry,
+        parentId: 'wallet',
+        ledgerSearch: '',
+        positiveEntry: null,
+        primaryCategory: null,
+        categorySearchKeys: {},
+        currency: 'TWD',
+      );
+      expect(page.rows, hasLength(41));
+      expect(page.positive, 440);
+      expect(
+        (await records.linkedLedger(
+          OfflineRecordKind.accounting,
+          'linked',
+        ))?['id'],
+        'wallet',
+      );
+      await records.delete(OfflineRecordKind.accountingEntry, 'line-0');
+      expect(
+        await records.linkedLedger(OfflineRecordKind.accounting, 'linked'),
+        isNotNull,
+      );
+      await records.save(
+        OfflineRecordKind.accountingEntry,
+        {'event_id': 'new-link'},
+        id: 'line-1',
+        parentId: 'wallet',
+      );
+      expect(
+        await records.linkedLedger(OfflineRecordKind.accounting, 'linked'),
+        isNull,
+      );
+      expect(
+        await records.linkedLedger(OfflineRecordKind.accounting, 'new-link'),
+        isNotNull,
+      );
+    },
+  );
+
+  test(
+    'device export pages project fields and preserve sub-event text',
+    () async {
+      await enroll(a, aPin);
+      expect(await access.unlock(a, aPin), isTrue);
+      final records = ControllerOfflineRecords(
+        access,
+        access.active!,
+        store: store,
+      );
+      final resource = OfflineRecordKind.memories.resource;
+      for (var i = 0; i < 130; i++) {
+        final id = 'export-$i';
+        await store.put(
+          owner: a,
+          resource: resource,
+          id: id,
+          data: {
+            'id': id,
+            'name': 'Memory $i',
+            'master_graph_url': 'image',
+            'sub_events': [
+              {'name': 'Child', 'master_graph_url': 'image'},
+            ],
+          },
+        );
+      }
+      final rows = await records.readDeviceExport();
+      expect(rows, hasLength(130));
+      for (final entry in rows) {
+        final row = entry['record'] as Map;
+        expect(row.containsKey('master_graph_url'), isFalse);
+        expect(row['sub_events'], [
+          {'name': 'Child'},
+        ]);
+      }
+    },
+  );
+
+  test('offline modules fail closed and respect grant end dates', () async {
+    await enroll(
+      a,
+      aPin,
+      modules: {'game': DateTime.now().subtract(const Duration(minutes: 1))},
+    );
+    expect(await access.unlock(a, aPin), isTrue);
+    final profile = access.active!;
+    final records = ControllerOfflineRecords(access, profile, store: store);
+    expect(await records.read(OfflineRecordKind.accounting), isEmpty);
+    await expectLater(records.read(OfflineRecordKind.points), throwsStateError);
+    await expectLater(
+      records.save(OfflineRecordKind.points, {'account': 'no'}),
+      throwsStateError,
+    );
+    await expectLater(
+      ServiceOfflineGame(access, profile).fetchGames(),
+      throwsStateError,
+    );
+  });
+
+  test(
+    'device holidays reuse language and year without a network call',
+    () async {
+      await store.writeDeviceHolidayYear('zh', 2026, [
+        {'date': '2026-12-25', 'summary': '節日'},
+      ]);
+      final start = DateTime(2026, 12, 24);
+      final end = DateTime(2027, 1, 2);
+      final zh = await ServiceCalendar.readDeviceHolidays(
+        store,
+        start,
+        end,
+        const Locale('zh'),
+      );
+      expect(zh.single.name, '節日');
+      expect(zh.single.isHoliday, isTrue);
+      expect(
+        await ServiceCalendar.readDeviceHolidays(
+          store,
+          start,
+          end,
+          const Locale('en'),
+        ),
+        isEmpty,
+      );
+    },
   );
 
   test(
@@ -784,7 +949,14 @@ void main() {
       expect(home.accounting?['id'], 'wallet');
       expect(home.accountingToday, 400);
       await records.selectHomeLedger(OfflineRecordKind.accounting, null);
-      expect((await records.readHome(day)).accounting, isNull);
+      final cleared = await records.refreshHomeLedger(
+        home,
+        OfflineRecordKind.accounting,
+        day,
+      );
+      expect(cleared.accounting, isNull);
+      expect(identical(cleared.events, home.events), isTrue);
+      expect(cleared.pointsToday, home.pointsToday);
       await records.selectHomeLedger(OfflineRecordKind.accounting, 'wallet');
       expect((await records.readHome(day)).accountingToday, 400);
       expect(
@@ -856,10 +1028,39 @@ void main() {
         parentId: 'wallet',
       );
       expect(rows.single['value'], -100);
+      expect(
+        (await records.linkedLedger(
+          OfflineRecordKind.accounting,
+          'calendar-transaction',
+        ))?['id'],
+        'wallet',
+      );
+      expect(
+        await records.linkedLedger(
+          OfflineRecordKind.accounting,
+          'another-event',
+        ),
+        isNull,
+      );
       final next = await records.generateDueCalendarRepeats(day);
       expect(next.single.startDate, DateTime(2026, 12, 3));
       expect(next.single.isCompleted, isFalse);
       expect(await records.generateDueCalendarRepeats(day), isEmpty);
+      await records.saveCalendarEvent(
+        EventItem.fromJson(
+          json: {
+            'id': 'repeat-after-first-check',
+            'name': 'Added after checking',
+            'start_date': '2026-12-02',
+            'repeat_options': 'every_day',
+          },
+        ),
+        isNew: true,
+      );
+      expect(
+        (await records.generateDueCalendarRepeats(day)).single.name,
+        'Added after checking',
+      );
       final exported = await records.readDeviceExport();
       expect(
         exported.map((item) => item['table_name']),
@@ -917,6 +1118,40 @@ void main() {
             .single
             .title,
         'Greeting',
+      );
+      final gameService = ServiceOfflineGame(
+        access,
+        access.active!,
+        store: store,
+      );
+      expect(
+        (await gameService.getQuestionBankAvailability(
+          gameName: 'Social',
+          level: 1,
+        )).canPlay,
+        isTrue,
+      );
+      final scenario = await gameService.fetchSocialQuestion(a, 1);
+      await gameService.submitSocialAnswer(
+        userName: a,
+        questionId: scenario.id,
+        answer: scenario.correctAnswer,
+        isRightAnswer: true,
+      );
+      expect(
+        (await store.readOnlyRows(
+          owner: a,
+          resource: 'game_social_user',
+        )).single['question_id'],
+        scenario.id,
+      );
+      await service.setMySocialQuestionActive(id: scenario.id, isActive: false);
+      expect(
+        (await gameService.getQuestionBankAvailability(
+          gameName: 'Social',
+          level: 1,
+        )).canPlay,
+        isFalse,
       );
       access.lock();
       await expectLater(

@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:flutter/foundation.dart' show compute, Uint8List;
 import 'package:life_pilot/accounting/repository_account_image.dart';
 import 'package:life_pilot/accounting/model_ledger_account_category.dart';
@@ -39,31 +37,47 @@ final class ControllerOfflineRecords {
   static bool _usableLedger(Map? row) =>
       ModelLedgerAccountCategory.isActive(row);
 
+  Future<Map<String, dynamic>?> linkedLedger(
+    OfflineRecordKind kind,
+    String eventId,
+  ) async {
+    if (!kind.isLedger || eventId.isEmpty) {
+      throw ArgumentError('Invalid ledger link');
+    }
+    profile.requireResource(kind.resource);
+    await access.confirmActive(profile);
+    final accountIds = await _store.readOfflineEventLedgerIds(
+      profile: profile,
+      resource: kind.child!.resource,
+      eventId: eventId,
+    );
+    for (final id in accountIds) {
+      final account = await _row(kind, id);
+      if (account != null && _usableLedger(account)) {
+        await access.confirmActive(profile);
+        return account;
+      }
+    }
+    await access.confirmActive(profile);
+    return null;
+  }
+
   Future<List<Map<String, dynamic>>> readDeviceExport() async {
     final result = <Map<String, dynamic>>[];
     for (final table in RepositoryPersonalExportRows.tables) {
-      await access.confirmActive(profile);
-      final rows = await _store.readOnlyRows(
-        owner: profile.account,
-        resource: table,
-      );
-      for (final row in rows) {
-        result.add({
-          'table_name': table,
-          'record': {
-            for (final field in RepositoryPersonalExportRows.fields)
-              if (row.containsKey(field)) field: row[field],
-            if (row['sub_events'] case final List subEvents)
-              'sub_events': [
-                for (final event in subEvents.whereType<Map>())
-                  {
-                    for (final field in RepositoryPersonalExportRows.fields)
-                      if (event.containsKey(field)) field: event[field],
-                  },
-              ],
-          },
-        });
-      }
+      if (!profile.allowsResource(table)) continue;
+      String? cursor;
+      do {
+        await access.confirmActive(profile);
+        final page = await _store.readOfflineExportPage(
+          profile: profile,
+          resource: table,
+          fields: RepositoryPersonalExportRows.fields,
+          afterId: cursor,
+        );
+        result.addAll(page.rows);
+        cursor = page.nextId;
+      } while (cursor != null);
     }
     await access.confirmActive(profile);
     return result;
@@ -105,6 +119,7 @@ final class ControllerOfflineRecords {
     DateTime day, {
     String? currency,
   }) async {
+    profile.requireResource(kind.resource);
     await access.confirmActive(profile);
     final result = await _store.ledgerDaySummary(
       owner: profile.account,
@@ -117,62 +132,85 @@ final class ControllerOfflineRecords {
     return result.rows;
   }
 
+  Future<Map<String, dynamic>?> _readHomeSettings() => _store.readOnlyRow(
+    owner: profile.account,
+    resource: TableNames.dashboardSetting,
+    id: profile.account,
+  );
+
+  Future<({Map<String, dynamic>? account, String currency, num total})>
+  _homeLedger(
+    OfflineRecordKind kind,
+    DateTime now,
+    Map<String, dynamic>? settings,
+  ) async {
+    if (!profile.allowsResource(kind.resource)) {
+      return (account: null, currency: '', total: 0);
+    }
+    final key = '${_homeAccountKey(kind)}_id';
+    final id = parseStringValue(settings?[key]);
+    Map<String, dynamic>? account;
+    if (id.isNotEmpty) account = await _row(kind, id);
+    if (!_usableLedger(account) &&
+        (id.isNotEmpty || settings?.containsKey(key) != true)) {
+      account = await _store.defaultAccount(
+        owner: profile.account,
+        resource: kind.resource,
+      );
+    }
+    if (!_usableLedger(account)) account = null;
+    final currency = kind.needsCurrency
+        ? parseOptionalStringValue(account?['main_currency']) ??
+              currencyList.first
+        : '';
+    final accountId = parseStringValue(account?['id']);
+    if (accountId.isEmpty) return (account: null, currency: currency, total: 0);
+    final day = await _store.ledgerDaySummary(
+      owner: profile.account,
+      resource: kind.child!.resource,
+      accountId: accountId,
+      day: now,
+      currency: kind.needsCurrency ? currency : null,
+      previewLimit: 0,
+    );
+    return (account: account, currency: currency, total: day.total);
+  }
+
+  Future<OfflineHomeSummary> refreshHomeLedger(
+    OfflineHomeSummary current,
+    OfflineRecordKind kind,
+    DateTime now,
+  ) async {
+    profile.requireResource(kind.resource);
+    await access.confirmActive(profile);
+    final data = await _homeLedger(kind, now, await _readHomeSettings());
+    await access.confirmActive(profile);
+    profile.requireResource(kind.resource);
+    final points = kind == OfflineRecordKind.points;
+    return (
+      events: current.events,
+      accounting: points ? current.accounting : data.account,
+      points: points ? data.account : current.points,
+      currency: points ? current.currency : data.currency,
+      accountingToday: points ? current.accountingToday : data.total,
+      pointsToday: points ? data.total.toInt() : current.pointsToday,
+    );
+  }
+
   Future<OfflineHomeSummary> readHome(DateTime now) async {
     await access.confirmActive(profile);
     final owner = profile.account;
     final schedule = ModelDashboardScheduleQuery(now);
-    final settings = await _store.readOnlyRow(
-      owner: owner,
-      resource: TableNames.dashboardSetting,
-      id: owner,
-    );
-    Future<Map<String, dynamic>?> selectedAccount(
-      String resource,
-      String settingKey,
-    ) async {
-      final id = parseStringValue(settings?[settingKey]);
-      if (settings?.containsKey(settingKey) == true && id.isEmpty) return null;
-      if (id.isNotEmpty) {
-        final row = await _store.readOnlyRow(
-          owner: owner,
-          resource: resource,
-          id: id,
-        );
-        if (row != null && _usableLedger(row)) return row;
-      }
-      return _store.defaultAccount(owner: owner, resource: resource);
-    }
-
+    final settings = await _readHomeSettings();
     final (accounting, points, calendar) = await (
-      selectedAccount(TableNames.accountingAccount, 'accounting_account_id'),
-      selectedAccount(TableNames.pointRecordAccount, 'point_account_id'),
+      _homeLedger(OfflineRecordKind.accounting, now, settings),
+      _homeLedger(OfflineRecordKind.points, now, settings),
       _store.calendarRowsInRange(
         owner: owner,
         resource: TableNames.calendarEvents,
         start: schedule.reviewStart,
         end: schedule.rangeEnd,
       ),
-    ).wait;
-    final currency =
-        parseOptionalStringValue(accounting?['main_currency']) ??
-        currencyList.first;
-    Future<num> total(String resource, Map? account, {String? currency}) async {
-      final id = parseStringValue(account?['id']);
-      if (id.isEmpty) return 0;
-      final day = await _store.ledgerDaySummary(
-        owner: owner,
-        resource: resource,
-        accountId: id,
-        day: now,
-        currency: currency,
-        previewLimit: 0,
-      );
-      return day.total;
-    }
-
-    final (accountingToday, pointsToday) = await (
-      total(TableNames.accountingDetail, accounting, currency: currency),
-      total(TableNames.pointRecordDetail, points),
     ).wait;
     await access.confirmActive(profile);
     return (
@@ -184,11 +222,11 @@ final class ControllerOfflineRecords {
           return eventOwner.isEmpty || eventOwner == owner;
         }),
       ),
-      accounting: accounting,
-      points: points,
-      currency: currency,
-      accountingToday: accountingToday,
-      pointsToday: pointsToday.toInt(),
+      accounting: accounting.account,
+      points: points.account,
+      currency: accounting.currency,
+      accountingToday: accounting.total,
+      pointsToday: points.total.toInt(),
     );
   }
 
@@ -202,7 +240,8 @@ final class ControllerOfflineRecords {
     bool? positiveEntry,
     String? primaryCategory,
     Set<String> categorySearchKeys = const {},
-    int? limit = pageSize + 1,
+    int limit = pageSize + 1,
+    void Function(Map row)? onMatch,
   }) async {
     await access.confirmActive(profile);
     if (kind.isEntry && (parentId == null || parentId.isEmpty)) {
@@ -256,12 +295,14 @@ final class ControllerOfflineRecords {
           : null,
       offset: offset,
       limit: limit,
+      onMatch: onMatch,
     );
     await access.confirmActive(profile);
     return result;
   }
 
-  Future<({num positive, num negative})> ledgerFilterTotals(
+  Future<({List<Map<String, dynamic>> rows, num positive, num negative})>
+  readLedgerFirstPage(
     OfflineRecordKind kind, {
     required String parentId,
     required String ledgerSearch,
@@ -270,6 +311,7 @@ final class ControllerOfflineRecords {
     required Set<String> categorySearchKeys,
     String? currency,
   }) async {
+    num positive = 0, negative = 0;
     final rows = await read(
       kind,
       parentId: parentId,
@@ -277,16 +319,14 @@ final class ControllerOfflineRecords {
       positiveEntry: positiveEntry,
       primaryCategory: primaryCategory,
       categorySearchKeys: categorySearchKeys,
-      limit: null,
+      onMatch: (row) {
+        if (currency != null && row['currency'] != currency) return;
+        final value = parseNumValue(row['value']);
+        if (value > 0) positive += value;
+        if (value < 0) negative += value;
+      },
     );
-    num positive = 0, negative = 0;
-    for (final row in rows) {
-      if (currency != null && row['currency'] != currency) continue;
-      final value = parseNumValue(row['value']);
-      if (value > 0) positive += value;
-      if (value < 0) negative += value;
-    }
-    return (positive: positive, negative: negative);
+    return (rows: rows, positive: positive, negative: negative);
   }
 
   Future<void> save(
@@ -295,6 +335,9 @@ final class ControllerOfflineRecords {
     String? id,
     String? parentId,
   }) async {
+    if (kind.isQuestion) {
+      throw ArgumentError('Use the question management service');
+    }
     _ensureCurrent();
     final previous = id == null ? null : await _row(kind, id);
     if (id != null && previous == null) {
@@ -325,13 +368,6 @@ final class ControllerOfflineRecords {
             : 'points',
         'primary_category': RecordCategories.uncategorized,
         'group': '',
-      },
-      if (kind.isQuestion) ...{
-        'owner_id': profile.userId,
-        'level': 1,
-        'is_active': true,
-        if (kind != OfflineRecordKind.social)
-          'rand_key': Random.secure().nextDouble(),
       },
       'created_at': now,
       ...?previous,
@@ -392,6 +428,7 @@ final class ControllerOfflineRecords {
     String id, {
     required bool thumbnail,
   }) async {
+    profile.requireResource(kind.resource);
     if (!kind.isLedger) throw ArgumentError('offline_entry_account_required');
     final row = await readDetail(kind, id);
     if (!_usableLedger(row)) return null;
@@ -511,7 +548,40 @@ final class ControllerOfflineRecords {
     return memory != null;
   }
 
+  (DateTime, int)? _repeatChecked;
+  Future<List<EventItem>>? _repeatCheckInFlight;
+  (DateTime, int)? _repeatChecking;
+
   Future<List<EventItem>> generateDueCalendarRepeats(DateTime date) async {
+    await access.confirmActive(profile);
+    final today = DateTime(date.year, date.month, date.day);
+    final key = (today, _store.calendarRevision(profile.account));
+    if (_repeatChecked == key) return [];
+    final existing = _repeatChecking == key ? _repeatCheckInFlight : null;
+    if (existing != null) {
+      await existing;
+      return []; // only the caller that created the events schedules them
+    }
+    final operation = _generateDueCalendarRepeats(today);
+    _repeatChecking = key;
+    _repeatCheckInFlight = operation;
+    try {
+      final created = await operation;
+      final after = _store.calendarRevision(profile.account);
+      final expected = key.$2 + (created.isEmpty ? 0 : 1);
+      if (identical(_repeatCheckInFlight, operation) && after == expected) {
+        _repeatChecked = (today, after);
+      }
+      return created;
+    } finally {
+      if (identical(_repeatCheckInFlight, operation)) {
+        _repeatCheckInFlight = null;
+        _repeatChecking = null;
+      }
+    }
+  }
+
+  Future<List<EventItem>> _generateDueCalendarRepeats(DateTime date) async {
     final today = DateTime(date.year, date.month, date.day);
     final events = await readCalendarWindow(today, today);
     final due = events
@@ -773,12 +843,14 @@ final class ControllerOfflineRecords {
     );
   }
 
-  Future<Map<String, dynamic>?> _row(OfflineRecordKind kind, String id) =>
-      _store.readOnlyRow(
-        owner: profile.account,
-        resource: kind.resource,
-        id: id,
-      );
+  Future<Map<String, dynamic>?> _row(OfflineRecordKind kind, String id) {
+    profile.requireResource(kind.resource);
+    return _store.readOnlyRow(
+      owner: profile.account,
+      resource: kind.resource,
+      id: id,
+    );
+  }
 
   static Set<String> _fields(OfflineRecordKind kind) => {
     kind.title,
@@ -805,12 +877,5 @@ final class ControllerOfflineRecords {
       'event_id',
     },
     if (kind.needsCurrency) kind.isLedger ? 'main_currency' : 'currency',
-    if (kind.isQuestion) 'level',
-    if (kind.isQuestion && kind != OfflineRecordKind.social) ...{
-      'answer',
-      'group',
-    },
-    if (kind == OfflineRecordKind.grammar) 'options',
-    if (kind == OfflineRecordKind.social) ...{'scene', 'category', 'choices'},
   };
 }

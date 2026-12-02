@@ -22,6 +22,7 @@ class ServiceOfflineRecordStatistics {
     await access.confirmActive(profile);
     if (!shouldContinue()) return null;
     final points = kind == RecordStatisticsKind.points;
+    if (points) profile.requireResource(TableNames.pointRecordDetail);
     final store = access.profiles.store;
     final account = await store.readOnlyRow(
       owner: profile.account,

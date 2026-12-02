@@ -5,14 +5,35 @@ final class OfflineProfile {
     this.userId,
     this.verifiedAt,
     this.expiresAt,
-    this.credentialId,
-  );
+    this.credentialId, {
+    this.modules = const {},
+  });
 
   final String account;
   final String userId;
   final DateTime verifiedAt;
   final DateTime expiresAt;
   final String credentialId;
+  final Map<String, DateTime?> modules;
+
+  bool allowsModule(String key, [DateTime? now]) =>
+      modules.containsKey(key) &&
+      (modules[key]?.isAfter(now ?? DateTime.now()) ?? true);
+
+  bool allowsResource(String resource) {
+    final module = resource.startsWith('point_record_')
+        ? 'pointsRecord'
+        : resource.startsWith('game_') || resource == 'local_game_list_cache'
+        ? 'game'
+        : null;
+    return module == null || allowsModule(module);
+  }
+
+  void requireResource(String resource) {
+    if (!allowsResource(resource)) {
+      throw StateError('offline_module_not_authorized');
+    }
+  }
 
   bool validAt(DateTime now) =>
       !now.isBefore(verifiedAt) && now.isBefore(expiresAt);
@@ -23,5 +44,19 @@ final class OfflineProfile {
     DateTime.parse(row['verified_at'] as String),
     DateTime.parse(row['expires_at'] as String),
     row['salt'] as String,
+    modules: Map.unmodifiable(decodeModules(row['offline_modules'])),
   );
+
+  static Map<String, DateTime?> decodeModules(Object? value) => {
+    if (value is Map)
+      for (final key in const ['pointsRecord', 'game'])
+        if (value.containsKey(key) &&
+            (value[key] == null || DateTime.tryParse('${value[key]}') != null))
+          key: DateTime.tryParse('${value[key] ?? ''}'),
+  };
+
+  static Map<String, String?> encodeModules(Map<String, DateTime?> value) => {
+    for (final entry in value.entries)
+      entry.key: entry.value?.toUtc().toIso8601String(),
+  };
 }

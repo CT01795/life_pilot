@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:life_pilot/calendar/widgets_calendar_day_frame.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/calendar/controller_offline_calendar.dart';
 import 'package:life_pilot/calendar/controller_notification.dart';
@@ -19,8 +20,15 @@ import 'package:life_pilot/utils/widgets/widgets_confirmation_dialog.dart';
 import 'package:provider/provider.dart';
 
 class PageOfflineCalendar extends StatefulWidget {
-  const PageOfflineCalendar({required this.records, super.key});
+  const PageOfflineCalendar({
+    required this.records,
+    super.key,
+    this.onCopy,
+    this.onAccounting,
+    this.onPoints,
+  });
   final ControllerOfflineRecords records;
+  final Future<void> Function(EventItem)? onCopy, onAccounting, onPoints;
 
   @override
   State<PageOfflineCalendar> createState() => _PageOfflineCalendarState();
@@ -33,10 +41,16 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
   );
 
   @override
-  void initState() {
-    super.initState();
-    unawaited(_controller.goTo(DateTime.now()));
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final locale = Localizations.localeOf(context);
+    if (_loadedLocale == locale) return;
+    _loadedLocale = locale;
+    _controller.locale = locale;
+    unawaited(_controller.goTo(_controller.month));
   }
+
+  Locale? _loadedLocale;
 
   @override
   void dispose() {
@@ -49,7 +63,8 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
       MaterialPageRoute(
         builder: (_) => PageCalendarAdd.offline(
           offlineAccount: _controller.account,
-          offlineEventsOfDay: _controller.eventsOfDay,
+          loadOfflineEventsOfDay: (day) =>
+              widget.records.readCalendarWindow(day, day),
           saveOffline: _controller.save,
           existingEvent: event,
           initialDate: day,
@@ -72,28 +87,53 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
     await showDialog<void>(
       context: context,
       builder: (dialog) => StatefulBuilder(
-        builder: (dialog, update) => AlertDialog(
-          title: Text(DateFormat.Md(loc.localeName).format(day)),
-          content: SizedBox(
-            width: 680,
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                for (final event in events)
-                  WidgetsCalendarCard(
-                    eventViewModel: EventViewModel.buildEventViewModel(
-                      event: event,
-                      parentLocation: '',
-                      canDelete: true,
-                      showSubEvents: true,
-                      loc: loc,
-                      tableName: TableNames.calendarEvents,
-                    ),
-                    tableName: TableNames.calendarEvents,
-                    offline: true,
-                    onOpenLink: null,
-                    onOpenMap: null,
-                    trailing: Row(
+        builder: (dialog, update) => CalendarDayDialogFrame(
+          date: day,
+          count: events.length,
+          onClose: () => Navigator.pop(dialog),
+          onAdd: () {
+            Navigator.pop(dialog);
+            unawaited(_edit(day));
+          },
+          eventBuilder: (_, index) {
+            final event = events[index];
+            return WidgetsCalendarCard(
+              eventViewModel: EventViewModel.buildEventViewModel(
+                event: event,
+                parentLocation: '',
+                canDelete: !event.isHoliday,
+                showSubEvents: true,
+                loc: loc,
+                tableName: TableNames.calendarEvents,
+              ),
+              tableName: TableNames.calendarEvents,
+              offline: true,
+              onOpenLink: null,
+              onOpenMap: null,
+              onCopy: event.isHoliday || widget.onCopy == null
+                  ? null
+                  : () async {
+                      Navigator.pop(dialog);
+                      await widget.onCopy!(event);
+                      if (mounted) {
+                        await _controller.goTo(_controller.month);
+                      }
+                    },
+              onAccounting: event.isHoliday || widget.onAccounting == null
+                  ? null
+                  : () {
+                      Navigator.pop(dialog);
+                      unawaited(widget.onAccounting!(event));
+                    },
+              onPoints: event.isHoliday || widget.onPoints == null
+                  ? null
+                  : () {
+                      Navigator.pop(dialog);
+                      unawaited(widget.onPoints!(event));
+                    },
+              trailing: event.isHoliday
+                  ? null
+                  : Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Tooltip(
@@ -177,7 +217,9 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
                         ),
                       ],
                     ),
-                    onDelete: () async {
+              onDelete: event.isHoliday
+                  ? null
+                  : () async {
                       final confirm = await showConfirmationDialog(
                         content: '${loc.eventDelete}「${event.name}」？',
                         confirmText: loc.delete,
@@ -190,23 +232,8 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
                         );
                       }
                     },
-                  ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog),
-              child: Text(loc.close),
-            ),
-            FilledButton(
-              onPressed: () {
-                Navigator.pop(dialog);
-                unawaited(_edit(day));
-              },
-              child: Text(loc.addSchedule),
-            ),
-          ],
+            );
+          },
         ),
       ),
     );
@@ -303,35 +330,28 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
               onChanged: _controller.goTo,
             ),
           ),
-          WeekDayHeader(isCurrentMonth: current),
-          if (_controller.loading) const LinearProgressIndicator(),
-          if (_controller.error != null)
-            TextButton(
-              onPressed: () => _controller.goTo(month),
-              child: Text(loc.retry),
-            ),
           Expanded(
-            child: GestureDetector(
-              onHorizontalDragEnd: (details) {
-                final velocity = details.primaryVelocity ?? 0;
-                if (velocity.abs() > 100) _step(velocity < 0 ? 1 : -1);
-              },
-              child: Column(
-                children: [
-                  for (var index = 0; index < weeks.length; index++)
-                    Expanded(
-                      child: CalendarWeekGrid(
-                        week: weeks[index],
-                        displayedMonth: month,
-                        weekEvents: _controller.grid.eventRowsForWeek(
-                          month,
-                          index,
-                        ),
-                        onDayPressed: _openDay,
-                        eventColor: (_) => Colors.lightBlue,
-                      ),
-                    ),
-                ],
+            child: CalendarViewport(
+              weekdayHeader: WeekDayHeader(isCurrentMonth: current),
+              loading: _controller.loading,
+              onRetry: _controller.error == null
+                  ? null
+                  : () => unawaited(_controller.goTo(month)),
+              monthView: GestureDetector(
+                onHorizontalDragEnd: (details) {
+                  final velocity = details.primaryVelocity ?? 0;
+                  if (velocity.abs() > 100) _step(velocity < 0 ? 1 : -1);
+                },
+                child: CalendarMonthRows(
+                  weeks: weeks,
+                  buildWeek: (index, week) => CalendarWeekGrid(
+                    week: week,
+                    displayedMonth: month,
+                    weekEvents: _controller.grid.eventRowsForWeek(month, index),
+                    onDayPressed: _openDay,
+                    eventColor: (_) => Colors.lightBlue,
+                  ),
+                ),
               ),
             ),
           ),

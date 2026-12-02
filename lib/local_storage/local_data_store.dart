@@ -1,4 +1,5 @@
 import 'package:sembast/sembast.dart';
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:life_pilot/local_storage/local_database_factory.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/auth/model_offline_profile.dart';
@@ -9,6 +10,23 @@ enum DataStorageLocation { cloud, local }
 enum LocalSyncState { localOnly, movedFromCloud, modifiedLocally }
 
 class LocalDataStore {
+  Future<List?> readDeviceHolidayYear(String language, int year) async {
+    final row = await _settings
+        .record('public_holiday:$language:$year')
+        .get(await _db);
+    return row?['items'] as List?;
+  }
+
+  Future<void> writeDeviceHolidayYear(
+    String language,
+    int year,
+    List<Map<String, Object?>> items,
+  ) async {
+    await _settings.record('public_holiday:$language:$year').put(await _db, {
+      'items': items,
+    });
+  }
+
   LocalDataStore._();
 
   /// Uses an isolated, already-open database without changing the singleton.
@@ -470,12 +488,32 @@ class LocalDataStore {
     await _setCount(database, owner, resource, cached + delta);
   }
 
+  int _socialBankRevision = 0;
+  int get socialBankRevision => _socialBankRevision;
+  final _calendarRevisions = <String, int>{};
+  int calendarRevision(String owner) =>
+      _calendarRevisions[owner.toLowerCase()] ?? 0;
+
   void _invalidateResource(String owner, String resource) {
+    if (resource == 'game_social_scenarios') _socialBankRevision++;
+    if (resource == 'calendar_events') {
+      _calendarRevisions.update(
+        owner.toLowerCase(),
+        (value) => value + 1,
+        ifAbsent: () => 1,
+      );
+    }
     _listCache.remove(_resourceCacheKey(owner, resource));
     _scopedLists.remove(_resourceCacheKey(owner, resource));
   }
 
   void _invalidateOwner(String owner) {
+    _socialBankRevision++;
+    _calendarRevisions.update(
+      owner.toLowerCase(),
+      (value) => value + 1,
+      ifAbsent: () => 1,
+    );
     final prefix = '${owner.toLowerCase()}::';
     _listCache.removeWhere((key, _) => key.startsWith(prefix));
     _scopedLists.removeWhere((key, _) => key.startsWith(prefix));
@@ -567,6 +605,7 @@ class LocalDataStore {
     required DateTime verifiedAt,
     required DateTime? expiresAt,
     required bool Function() isCurrent,
+    Map<String, String?> modules = const {},
   }) async {
     await (await _db).transaction((txn) async {
       final record = _offlineProfiles.record(account);
@@ -581,6 +620,7 @@ class LocalDataStore {
         ...previous,
         'verified_at': verifiedAt.toIso8601String(),
         'expires_at': expiresAt?.toUtc().toIso8601String(),
+        'offline_modules': modules,
       });
     });
   }
@@ -757,6 +797,7 @@ class LocalDataStore {
       await operation(
         (resource, id) async {
           assertActive();
+          profile.requireResource(resource);
           final row = await _records
               .record(_recordKey(owner, resource, id))
               .get(transaction);
@@ -799,6 +840,7 @@ class LocalDataStore {
     void Function()? assertActive,
     bool? expectedExisting,
   }) async {
+    offlineProfile?.requireResource(resource);
     final record = _records.record(_recordKey(owner, resource, id));
     final previous = await record.get(transaction);
     if (offlineProfile != null) {
@@ -911,6 +953,55 @@ class LocalDataStore {
         .timeout(const Duration(seconds: 10));
     if (snapshot == null) return null;
     return Map<String, dynamic>.unmodifiable(snapshot['data']! as Map);
+  }
+
+  /// Bounded export read; only the projection leaves the local data layer.
+  Future<({List<Map<String, dynamic>> rows, String? nextId})>
+  readOfflineExportPage({
+    required OfflineProfile profile,
+    required String resource,
+    required Iterable<String> fields,
+    String? afterId,
+  }) async {
+    profile.requireResource(resource);
+    const batch = 128;
+    final snapshots = await _records.find(
+      await _db,
+      finder: Finder(
+        filter: Filter.and([
+          Filter.equals('owner', profile.account),
+          Filter.equals('resource', resource),
+          if (afterId != null) Filter.greaterThan('id', afterId),
+        ]),
+        sortOrders: [SortOrder('id')],
+        limit: batch + 1,
+      ),
+    );
+    Map<String, dynamic> project(Map row) => {
+      for (final field in fields)
+        if (row.containsKey(field)) field: row[field],
+    };
+    final page = snapshots.take(batch);
+    final rows = <Map<String, dynamic>>[];
+    for (final snapshot in page) {
+      final row = snapshot.value['data'];
+      if (row is! Map) continue;
+      rows.add({
+        'table_name': resource,
+        'record': {
+          ...project(row),
+          if (row['sub_events'] case final List subEvents)
+            'sub_events': [
+              for (final event in subEvents.whereType<Map>()) project(event),
+            ],
+        },
+      });
+    }
+    profile.requireResource(resource);
+    return (
+      rows: rows,
+      nextId: snapshots.length > batch ? page.last.value['id'] as String : null,
+    );
   }
 
   Future<List<Map<String, dynamic>>> list({
@@ -1043,16 +1134,36 @@ class LocalDataStore {
     required int offset,
     required int? limit,
     bool Function(Map data)? matchesSearch,
-  }) async => RepositoryLocalOfflineRecordIndex.read(
-    await _db,
-    records: _records,
-    owner: profile.account,
-    resource: resource,
-    matches: matches,
-    offset: offset,
-    limit: limit,
-    matchesSearch: matchesSearch,
-  );
+    void Function(Map data)? onMatch,
+  }) async {
+    profile.requireResource(resource);
+    return RepositoryLocalOfflineRecordIndex.read(
+      await _db,
+      records: _records,
+      owner: profile.account,
+      resource: resource,
+      matches: matches,
+      offset: offset,
+      limit: limit,
+      matchesSearch: matchesSearch,
+      onMatch: onMatch,
+    );
+  }
+
+  Future<List<String>> readOfflineEventLedgerIds({
+    required OfflineProfile profile,
+    required String resource,
+    required String eventId,
+  }) async {
+    profile.requireResource(resource);
+    return RepositoryLocalOfflineRecordIndex.linkedAccounts(
+      await _db,
+      records: _records,
+      owner: profile.account,
+      resource: resource,
+      eventId: eventId,
+    );
+  }
 
   Future<List<Map<String, dynamic>>> _readMatchingPage({
     required String owner,
@@ -1112,6 +1223,7 @@ class LocalDataStore {
     OfflineProfile? offlineProfile,
     void Function()? assertActive,
   }) async {
+    offlineProfile?.requireResource(resource);
     if (offlineProfile == null) _assertDeleteAllowed(owner);
     final database = await _db;
     await database.transaction((transaction) async {
@@ -1202,6 +1314,10 @@ class LocalDataStore {
     if (current?['version'] != 1 ||
         current?['user_id'] != profile.userId ||
         current?['salt'] != profile.credentialId ||
+        !mapEquals(
+          OfflineProfile.decodeModules(current?['offline_modules']),
+          profile.modules,
+        ) ||
         end == null ||
         !DateTime.now().isBefore(end) ||
         _storedLocation(location) != DataStorageLocation.local) {

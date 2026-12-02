@@ -127,10 +127,12 @@ class ControllerPageMain extends SafeChangeNotifier {
     modulesError = null;
     if (force) _notifyDebounced();
     try {
-      final keys = await _serviceModule.loadModulesFromServer(
-        account,
-        force: force,
-      );
+      if (force) auth.invalidateModuleGrantVerification();
+      final verification = auth.moduleGrantVerification;
+      final keys =
+          await (!force && verification != null && verification.accepts(account)
+              ? _serviceModule.loadVerifiedMenu(account, verification)
+              : _serviceModule.loadModulesFromServer(account, force: force));
       if (request != _moduleRequest || account != _accountKey) return;
       _moduleKeys = keys.toSet();
       _validateSelectedPage();
