@@ -3,7 +3,9 @@ import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:life_pilot/local_storage/local_database_factory.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/auth/model_offline_profile.dart';
+import 'package:life_pilot/game/game_question_source_rules.dart';
 import 'package:life_pilot/local_storage/repository_local_offline_record_index.dart';
+import 'package:life_pilot/utils/const.dart';
 
 enum DataStorageLocation { cloud, local }
 
@@ -488,14 +490,27 @@ class LocalDataStore {
     await _setCount(database, owner, resource, cached + delta);
   }
 
-  int _socialBankRevision = 0;
-  int get socialBankRevision => _socialBankRevision;
+  final _questionRevisions = <(String, String), int>{};
+  final _ownerQuestionRevisions = <String, int>{};
+  int _questionRevision = 0;
+  int questionBankRevision(String owner, String resource) =>
+      _questionRevisions[(owner.toLowerCase(), resource)] ??
+      _ownerQuestionRevisions[owner.toLowerCase()] ??
+      0;
+
+  static const _indexedQuestionBanks = {
+    TableNames.gameSocialScenarios,
+    GameQuestionSourceRules.grammarTable,
+    GameQuestionSourceRules.sentenceTable,
+  };
   final _calendarRevisions = <String, int>{};
   int calendarRevision(String owner) =>
       _calendarRevisions[owner.toLowerCase()] ?? 0;
 
   void _invalidateResource(String owner, String resource) {
-    if (resource == 'game_social_scenarios') _socialBankRevision++;
+    if (_indexedQuestionBanks.contains(resource)) {
+      _questionRevisions[(owner.toLowerCase(), resource)] = ++_questionRevision;
+    }
     if (resource == 'calendar_events') {
       _calendarRevisions.update(
         owner.toLowerCase(),
@@ -508,7 +523,8 @@ class LocalDataStore {
   }
 
   void _invalidateOwner(String owner) {
-    _socialBankRevision++;
+    _questionRevisions.removeWhere((key, _) => key.$1 == owner.toLowerCase());
+    _ownerQuestionRevisions[owner.toLowerCase()] = ++_questionRevision;
     _calendarRevisions.update(
       owner.toLowerCase(),
       (value) => value + 1,

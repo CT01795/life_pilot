@@ -6,6 +6,7 @@ import 'package:life_pilot/auth/widgets_offline_access.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
+import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_body.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/today_life_overview_card.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/today_schedule_card.dart';
 import 'package:provider/provider.dart';
@@ -118,8 +119,9 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: Scaffold(
-          body: ListView(
-            children: [
+          body: DashboardBody(
+            onRefresh: () async {},
+            sections: [
               TodayLifeOverviewCard(
                 offlineSummary: (
                   events: [event],
@@ -155,6 +157,33 @@ void main() {
     await tester.tap(checkbox);
     await tester.pumpAndSettle();
     expect(completed, event.id);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('shared dashboard retry calls only the injected action', (
+    tester,
+  ) async {
+    var retries = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('zh'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(
+          body: DashboardBody(
+            failed: true,
+            onRefresh: () async {
+              retries++;
+            },
+            sections: const [Text('stale data')],
+          ),
+        ),
+      ),
+    );
+    expect(find.text('stale data'), findsNothing);
+    await tester.tap(find.text(loc.retry));
+    await tester.pumpAndSettle();
+    expect(retries, 1);
     expect(tester.takeException(), isNull);
   });
 }

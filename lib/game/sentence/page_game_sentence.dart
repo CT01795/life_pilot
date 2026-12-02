@@ -76,6 +76,7 @@ class _PageGameSentenceState extends State<PageGameSentence> {
 
   @override
   void dispose() {
+    widget.offline?.clearSentenceBank();
     controller.dispose();
     super.dispose();
   }

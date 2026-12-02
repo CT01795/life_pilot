@@ -5,6 +5,7 @@ import 'package:life_pilot/auth/model_auth_view.dart';
 import 'package:life_pilot/apps/controller_page_main.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/pages/home/controller_dashboard.dart';
+import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_body.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/income_expense_summary_card.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/home_quick_record_navigation.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/point_summary_card.dart';
@@ -12,7 +13,6 @@ import 'package:life_pilot/pages/home/widgets/dashboard/recommend_event_card.dar
 import 'package:life_pilot/pages/home/widgets/dashboard/recommend_place_card.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/today_schedule_card.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/today_life_overview_card.dart';
-import 'package:life_pilot/utils/const.dart';
 import 'package:provider/provider.dart';
 
 class PageHome extends StatefulWidget {
@@ -136,7 +136,7 @@ class _PageHomeState extends State<PageHome> {
         }
       });
     }
-    return RefreshIndicator(
+    return DashboardBody(
       onRefresh: () async {
         final account = context.read<ModelAuthView>().account;
 
@@ -159,94 +159,68 @@ class _PageHomeState extends State<PageHome> {
             _ensureRecommendPlaces(forceRefresh: true),
         ]);
       },
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: Insets.all12,
-        children: [
-          Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 960),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TodayLifeOverviewCard(
-                    showPoints: pointsEnabled,
-                    onSchedulePressed: () => _openSection(
-                      _scheduleKey,
-                      () => _todayScheduleExpanded = true,
-                    ),
-                    onAccountingPressed: () => _openSection(
-                      _accountingKey,
-                      () => _accountingExpanded = true,
-                    ),
-                    onPointsPressed: () =>
-                        _openSection(_pointsKey, () => _pointsExpanded = true),
-                    onAccountingQuickAdd: () =>
-                        unawaited(openHomeAccountingQuickAdd(context)),
-                    onPointsQuickAdd: () =>
-                        unawaited(openHomePointQuickAdd(context)),
-                    onDiscoverEvents: () => _openSection(
-                      _recommendEventsKey,
-                      () => _recommendEventsExpanded = true,
-                      load: _ensureRecommendEvents,
-                    ),
-                    onDiscoverPlaces: () => _openSection(
-                      _recommendPlacesKey,
-                      () => _recommendPlacesExpanded = true,
-                      load: _ensureRecommendPlaces,
-                    ),
-                  ),
-                  Gaps.h16,
-                  TodayScheduleCard(
-                    key: _scheduleKey,
-                    showPoints: pointsEnabled,
-                    isExpanded: _todayScheduleExpanded,
-                    onExpansionChanged: (value) =>
-                        setState(() => _todayScheduleExpanded = value),
-                  ),
-                  Gaps.h16,
-                  RecommendEventCard(
-                    key: _recommendEventsKey,
-                    isExpanded: _recommendEventsExpanded,
-                    hasRequestedData: _recommendEventsLoad != null,
-                    onExpansionChanged: (value) {
-                      setState(() => _recommendEventsExpanded = value);
-                      if (value) unawaited(_ensureRecommendEvents());
-                    },
-                  ),
-                  Gaps.h16,
-                  RecommendPlaceCard(
-                    key: _recommendPlacesKey,
-                    isExpanded: _recommendPlacesExpanded,
-                    hasRequestedData: _recommendPlacesLoad != null,
-                    onExpansionChanged: (value) {
-                      setState(() => _recommendPlacesExpanded = value);
-                      if (value) unawaited(_ensureRecommendPlaces());
-                    },
-                  ),
-                  Gaps.h16,
-                  IncomeExpenseSummaryCard(
-                    key: _accountingKey,
-                    isExpanded: _accountingExpanded,
-                    onExpansionChanged: (value) =>
-                        setState(() => _accountingExpanded = value),
-                  ),
-                  if (pointsEnabled) ...[
-                    Gaps.h16,
-                    PointSummaryCard(
-                      key: _pointsKey,
-                      isExpanded: _pointsExpanded,
-                      onExpansionChanged: (value) =>
-                          setState(() => _pointsExpanded = value),
-                    ),
-                  ],
-                ],
-              ),
-            ),
+      sections: [
+        TodayLifeOverviewCard(
+          showPoints: pointsEnabled,
+          onSchedulePressed: () =>
+              _openSection(_scheduleKey, () => _todayScheduleExpanded = true),
+          onAccountingPressed: () =>
+              _openSection(_accountingKey, () => _accountingExpanded = true),
+          onPointsPressed: () =>
+              _openSection(_pointsKey, () => _pointsExpanded = true),
+          onAccountingQuickAdd: () =>
+              unawaited(openHomeAccountingQuickAdd(context)),
+          onPointsQuickAdd: () => unawaited(openHomePointQuickAdd(context)),
+          onDiscoverEvents: () => _openSection(
+            _recommendEventsKey,
+            () => _recommendEventsExpanded = true,
+            load: _ensureRecommendEvents,
           ),
-        ],
-      ),
+          onDiscoverPlaces: () => _openSection(
+            _recommendPlacesKey,
+            () => _recommendPlacesExpanded = true,
+            load: _ensureRecommendPlaces,
+          ),
+        ),
+        TodayScheduleCard(
+          key: _scheduleKey,
+          showPoints: pointsEnabled,
+          isExpanded: _todayScheduleExpanded,
+          onExpansionChanged: (value) =>
+              setState(() => _todayScheduleExpanded = value),
+        ),
+        RecommendEventCard(
+          key: _recommendEventsKey,
+          isExpanded: _recommendEventsExpanded,
+          hasRequestedData: _recommendEventsLoad != null,
+          onExpansionChanged: (value) {
+            setState(() => _recommendEventsExpanded = value);
+            if (value) unawaited(_ensureRecommendEvents());
+          },
+        ),
+        RecommendPlaceCard(
+          key: _recommendPlacesKey,
+          isExpanded: _recommendPlacesExpanded,
+          hasRequestedData: _recommendPlacesLoad != null,
+          onExpansionChanged: (value) {
+            setState(() => _recommendPlacesExpanded = value);
+            if (value) unawaited(_ensureRecommendPlaces());
+          },
+        ),
+        IncomeExpenseSummaryCard(
+          key: _accountingKey,
+          isExpanded: _accountingExpanded,
+          onExpansionChanged: (value) =>
+              setState(() => _accountingExpanded = value),
+        ),
+        if (pointsEnabled)
+          PointSummaryCard(
+            key: _pointsKey,
+            isExpanded: _pointsExpanded,
+            onExpansionChanged: (value) =>
+                setState(() => _pointsExpanded = value),
+          ),
+      ],
     );
   }
 }

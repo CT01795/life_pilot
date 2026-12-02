@@ -53,9 +53,14 @@ final class ServiceOfflineGame extends ServiceGame {
   ];
 
   Future<void> _checkUser(String user) async {
-    profile.requireResource(TableNames.gameUser);
     if (user != profile.account) throw StateError('offline_session_locked');
-    await _access.confirmActive(profile);
+    try {
+      profile.requireResource(TableNames.gameUser);
+      await _access.confirmActive(profile);
+    } catch (_) {
+      clearQuestionBanks();
+      rethrow;
+    }
   }
 
   @override
@@ -167,53 +172,82 @@ final class ServiceOfflineGame extends ServiceGame {
         .toList();
   }
 
-  final _socialBank = <int, (int, Future<List<Map<String, dynamic>>>)>{};
+  final _questionBanks =
+      <(String, int), (int, Future<List<Map<String, dynamic>>>)>{};
+  final _bankEpochs = <String, int>{};
+  int _sessionEpoch = 0;
   final _random = Random();
 
-  void clearSocialBank() => _socialBank.clear();
-
-  Future<List<Map<String, dynamic>>> _socialQuestions(
-    String user,
-    int level,
-  ) async {
-    await _checkUser(user);
-    final revision = _store.socialBankRevision;
-    final saved = _socialBank[level];
-    final work = saved?.$1 == revision
-        ? saved!.$2
-        : _readSocialQuestions(user, level);
-    _socialBank[level] = (revision, work);
-    try {
-      final rows = await work;
-      await _checkUser(user);
-      if (_store.socialBankRevision != revision) {
-        return await _socialQuestions(user, level);
-      }
-      return rows;
-    } catch (_) {
-      if (identical(_socialBank[level]?.$2, work)) _socialBank.remove(level);
-      rethrow;
-    }
+  void clearSocialBank() => _clearBank(TableNames.gameSocialScenarios);
+  void clearGrammarBank() => _clearBank(GameQuestionSourceRules.grammarTable);
+  void clearSentenceBank() => _clearBank(GameQuestionSourceRules.sentenceTable);
+  void _clearBank(String table) {
+    _bankEpochs.update(table, (epoch) => epoch + 1, ifAbsent: () => 1);
+    _questionBanks.removeWhere((key, _) => key.$1 == table);
   }
 
-  Future<List<Map<String, dynamic>>> _readSocialQuestions(
+  void clearQuestionBanks() {
+    _sessionEpoch++;
+    _bankEpochs.clear();
+    _questionBanks.clear();
+  }
+
+  Future<List<Map<String, dynamic>>> _socialQuestions(String user, int level) =>
+      _cachedQuestions(
+        user,
+        level,
+        TableNames.gameSocialScenarios,
+        (row) =>
+            GameQuestionRowRules.isPlayableAtLevel(
+              Map<String, dynamic>.from(row),
+              level,
+            ) &&
+            parseStringValue(row['scene']).trim().isNotEmpty &&
+            _socialChoices(row).length == 3,
+      );
+
+  Future<List<Map<String, dynamic>>> _cachedQuestions(
     String user,
     int level,
+    String resource,
+    bool Function(Map row) matches,
   ) async {
-    await _checkUser(user);
-    final rows = await _store.readOnlyMatchingRows(
-      owner: profile.account,
-      resource: TableNames.gameSocialScenarios,
-      matches: (row) =>
-          GameQuestionRowRules.isPlayableAtLevel(
-            Map<String, dynamic>.from(row),
-            level,
-          ) &&
-          parseStringValue(row['scene']).trim().isNotEmpty &&
-          _socialChoices(row).length == 3,
-    );
-    await _checkUser(user);
-    return rows.toList();
+    final key = (resource, level);
+    final session = _sessionEpoch;
+    final bank = _bankEpochs[resource];
+    void assertBankOpen() {
+      if (_sessionEpoch != session || _bankEpochs[resource] != bank) {
+        throw StateError('local_question_bank_closed');
+      }
+    }
+
+    while (true) {
+      await _checkUser(user);
+      assertBankOpen();
+      final revision = _store.questionBankRevision(user, resource);
+      final saved = _questionBanks[key];
+      final work = saved?.$1 == revision
+          ? saved!.$2
+          : _store.readOnlyMatchingRows(
+              owner: user,
+              resource: resource,
+              matches: matches,
+            );
+      _questionBanks[key] = (revision, work);
+      try {
+        final rows = await work;
+        await _checkUser(user);
+        assertBankOpen();
+        if (_store.questionBankRevision(user, resource) == revision) {
+          return rows;
+        }
+      } catch (_) {
+        if (identical(_questionBanks[key]?.$2, work)) {
+          _questionBanks.remove(key);
+        }
+        rethrow;
+      }
+    }
   }
 
   @override
@@ -256,33 +290,26 @@ final class ServiceOfflineGame extends ServiceGame {
   Future<List<Map<String, dynamic>>> _grammarQuestions(
     String user,
     int level,
-  ) async {
-    await _checkUser(user);
-    final rows = await _store.readOnlyMatchingRows(
-      owner: profile.account,
-      resource: GameQuestionSourceRules.grammarTable,
-      matches: (row) {
-        if (!GameQuestionRowRules.isPlayableAtLevel(
-              Map<String, dynamic>.from(row),
-              level,
-            ) ||
-            row['question'] is! String ||
-            (row['question'] as String).trim().isEmpty ||
-            row['answer'] is! String ||
-            (row['answer'] as String).trim().isEmpty ||
-            row['options'] is! String) {
-          return false;
-        }
-        final options = (row['options'] as String)
-            .split('_')
-            .where((part) => part.trim().isNotEmpty)
-            .toSet();
-        return options.length >= 2 && options.contains(row['answer']);
-      },
-    );
-    await _checkUser(user);
-    return rows;
-  }
+  ) => _cachedQuestions(user, level, GameQuestionSourceRules.grammarTable, (
+    row,
+  ) {
+    if (!GameQuestionRowRules.isPlayableAtLevel(
+          Map<String, dynamic>.from(row),
+          level,
+        ) ||
+        row['question'] is! String ||
+        (row['question'] as String).trim().isEmpty ||
+        row['answer'] is! String ||
+        (row['answer'] as String).trim().isEmpty ||
+        row['options'] is! String) {
+      return false;
+    }
+    final options = (row['options'] as String)
+        .split('_')
+        .where((part) => part.trim().isNotEmpty)
+        .toSet();
+    return options.length >= 2 && options.contains(row['answer']);
+  });
 
   @override
   Future<ModelGameGrammarQuestion> fetchGrammarQuestion(
@@ -290,9 +317,9 @@ final class ServiceOfflineGame extends ServiceGame {
     int level, {
     String questionBank = 'admin',
   }) async {
-    final rows = (await _grammarQuestions(userName, level)).toList()..shuffle();
+    final rows = await _grammarQuestions(userName, level);
     if (rows.isEmpty) throw StateError('local_question_bank_empty');
-    final row = rows.first;
+    final row = rows[_random.nextInt(rows.length)];
     return ModelGameGrammarQuestion(
       questionId: row['id'] as String,
       question: row['question'] as String,
@@ -325,26 +352,22 @@ final class ServiceOfflineGame extends ServiceGame {
   Future<List<Map<String, dynamic>>> _sentenceQuestions(
     String user,
     int level,
-  ) async {
-    await _checkUser(user);
-    final rows = await _store.readOnlyMatchingRows(
-      owner: profile.account,
-      resource: GameQuestionSourceRules.sentenceTable,
-      matches: (row) =>
-          GameQuestionRowRules.isPlayableAtLevel(
-            Map<String, dynamic>.from(row),
-            level,
-          ) &&
-          row['answer'] is String &&
-          (row['answer'] as String).trim().isNotEmpty &&
-          row['question'] is String &&
-          (row['question'] as String)
-              .split('_')
-              .every((part) => part.trim().isNotEmpty),
-    );
-    await _checkUser(user);
-    return rows;
-  }
+  ) => _cachedQuestions(
+    user,
+    level,
+    GameQuestionSourceRules.sentenceTable,
+    (row) =>
+        GameQuestionRowRules.isPlayableAtLevel(
+          Map<String, dynamic>.from(row),
+          level,
+        ) &&
+        row['answer'] is String &&
+        (row['answer'] as String).trim().isNotEmpty &&
+        row['question'] is String &&
+        (row['question'] as String)
+            .split('_')
+            .every((part) => part.trim().isNotEmpty),
+  );
 
   @override
   Future<ModelGameSentence> fetchSentenceQuestion(
@@ -352,10 +375,9 @@ final class ServiceOfflineGame extends ServiceGame {
     int level, {
     String questionBank = 'admin',
   }) async {
-    final rows = (await _sentenceQuestions(userName, level)).toList()
-      ..shuffle();
+    final rows = await _sentenceQuestions(userName, level);
     if (rows.isEmpty) throw StateError('local_question_bank_empty');
-    final row = rows.first;
+    final row = rows[_random.nextInt(rows.length)];
     final question = row['question'] as String;
     return ModelGameSentence(
       questionId: row['id'] as String,

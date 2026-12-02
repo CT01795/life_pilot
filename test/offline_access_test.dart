@@ -10,6 +10,7 @@ import 'package:life_pilot/auth/repository_offline_profiles.dart';
 import 'package:life_pilot/calendar/service_calendar.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/game/service_offline_game.dart';
+import 'package:life_pilot/game/game_question_source_rules.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/local_storage/controller_offline_records.dart';
 import 'package:life_pilot/local_storage/controller_offline_memory.dart';
@@ -109,6 +110,13 @@ void main() {
         currency: 'TWD',
       );
       expect(page.rows, hasLength(41));
+      expect(
+        page.rows,
+        await records.read(
+          OfflineRecordKind.accountingEntry,
+          parentId: 'wallet',
+        ),
+      );
       expect(page.positive, 440);
       expect(
         (await records.linkedLedger(
@@ -553,7 +561,7 @@ void main() {
       for (var i = 0; i < 4; i++) {
         await store.put(
           owner: a,
-          resource: OfflineRecordKind.translation.resource,
+          resource: GameQuestionSourceRules.translationTable,
           id: 'q$i',
           data: {
             'id': 'q$i',
@@ -594,7 +602,7 @@ void main() {
       );
       await store.put(
         owner: a,
-        resource: OfflineRecordKind.translation.resource,
+        resource: GameQuestionSourceRules.translationTable,
         id: 'word-search',
         data: {
           'id': 'word-search',
@@ -718,6 +726,60 @@ void main() {
       await expectLater(game.fetchGrammarQuestion(a, 1), throwsStateError);
     },
   );
+
+  test('offline language games reuse and invalidate the active bank', () async {
+    await enroll(a, aPin);
+    expect(await access.unlock(a, aPin), isTrue);
+    final tracked = _QuestionReadStore(db);
+    final game = ServiceOfflineGame(access, access.active!, store: tracked);
+    for (final (resource, gameName, fetch, close) in [
+      (
+        GameQuestionSourceRules.grammarTable,
+        'English RPG Adventure',
+        () async => (await game.fetchGrammarQuestion(a, 1)).correctAnswer,
+        game.clearGrammarBank,
+      ),
+      (
+        GameQuestionSourceRules.sentenceTable,
+        'Word and Sentence Builder',
+        () async => (await game.fetchSentenceQuestion(a, 1)).correctAnswer,
+        game.clearSentenceBank,
+      ),
+    ]) {
+      Future<void> write(String answer) => tracked.put(
+        owner: a,
+        resource: resource,
+        id: 'question',
+        data: {
+          'id': 'question',
+          'level': 1,
+          'is_active': true,
+          'question': 'We_learn',
+          'answer': answer,
+          'options': 'first_second',
+        },
+      );
+      await write('first');
+      expect(
+        (await game.getQuestionBankAvailability(
+          gameName: gameName,
+          level: 1,
+        )).canPlay,
+        isTrue,
+      );
+      expect(await fetch(), 'first');
+      expect(await fetch(), 'first');
+      expect(tracked.reads[resource], 1);
+      await write('second');
+      expect(await fetch(), 'second');
+      expect(tracked.reads[resource], 2);
+      close();
+      expect(await fetch(), 'second');
+      expect(tracked.reads[resource], 3);
+    }
+    access.lock();
+    await expectLater(game.fetchSentenceQuestion(a, 1), throwsStateError);
+  });
 
   for (final kind in [OfflineRecordKind.accounting, OfflineRecordKind.points]) {
     test(
@@ -1453,4 +1515,26 @@ void main() {
       '/rest/v1/rpc/is_my_life_pilot_account_disabled',
     ]);
   });
+}
+
+class _QuestionReadStore extends LocalDataStore {
+  _QuestionReadStore(super.database) : super.withDatabase();
+
+  final reads = <String, int>{};
+
+  @override
+  Future<List<Map<String, dynamic>>> readOnlyMatchingRows({
+    required String owner,
+    required String resource,
+    required bool Function(Map data) matches,
+    Object? cacheScope,
+  }) {
+    reads.update(resource, (count) => count + 1, ifAbsent: () => 1);
+    return super.readOnlyMatchingRows(
+      owner: owner,
+      resource: resource,
+      matches: matches,
+      cacheScope: cacheScope,
+    );
+  }
 }
