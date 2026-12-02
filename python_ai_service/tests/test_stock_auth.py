@@ -181,6 +181,26 @@ class StockAuthorizationTest(unittest.TestCase):
             exchange.assert_not_called()
             session.assert_not_called()
 
+    def test_open_day_without_current_tpex_quotes_does_not_delete(self):
+        with (
+            patch.object(service_stock, "_exchange_traded_on", return_value=True),
+            patch.object(service_stock.requests, "get") as provider,
+            patch.object(service_stock, "SessionLocal") as session,
+        ):
+            provider.return_value.json.return_value = {
+                "stat": "ok",
+                "date": "20260819",
+                "tables": [{"fields": ["代號", "名稱", "收盤"], "data": [["6488", "環球晶", 500]]}],
+            }
+            payload = service_stock.StockSelectedDateRequest(date=date(2026, 8, 20), target="training")
+            with self.assertRaises(service_stock.HTTPException) as raised:
+                service_stock.route_reset_selected_date(payload)
+            self.assertEqual(raised.exception.status_code, 503)
+            session.assert_not_called()
+
+            provider.return_value.json.return_value["date"] = "20260820"
+            self.assertTrue(service_stock._tpex_prices_ready(payload.date))
+
     def test_selected_date_reset_preserves_adjacent_dates(self):
         engine = create_engine("sqlite://")
         session = sessionmaker(bind=engine)
@@ -211,6 +231,7 @@ class StockAuthorizationTest(unittest.TestCase):
             with (
                 patch.object(service_stock, "SessionLocal", session),
                 patch.object(service_stock, "_exchange_traded_on", return_value=True),
+                patch.object(service_stock, "_tpex_prices_ready", return_value=True),
             ):
                 for target, expected_deleted in (("published", 4), ("training", 2)):
                     payload = service_stock.StockSelectedDateRequest(date=day.date(), target=target)
@@ -232,6 +253,7 @@ class StockAuthorizationTest(unittest.TestCase):
         with (
             patch.object(service_stock, "SessionLocal") as session,
             patch.object(service_stock, "_exchange_traded_on", return_value=True),
+            patch.object(service_stock, "_tpex_prices_ready", return_value=True),
         ):
             db = session.return_value.__enter__.return_value
             db.query.return_value.filter.return_value.delete.side_effect = SQLAlchemyError("delete failed")
