@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/game/service_offline_game.dart';
 import 'package:life_pilot/game/steam_scratch_maze/controller_game_steam_scratch_maze.dart';
 import 'package:life_pilot/game/steam_scratch_maze/model_scratch_maze_generator.dart';
 import 'package:life_pilot/utils/const.dart';
@@ -23,10 +24,12 @@ import 'package:provider/provider.dart';
 class PageGameSteamScratchMaze extends StatefulWidget {
   final String gameId;
   final int gameLevel;
+  final ServiceOfflineGame? offline;
   const PageGameSteamScratchMaze({
     super.key,
     required this.gameId,
     required this.gameLevel,
+    this.offline,
   });
 
   @override
@@ -47,12 +50,14 @@ class _PageGameSteamScratchMazeState extends State<PageGameSteamScratchMaze> {
     super.initState();
 
     final level = ModelScratchMazeGenerator().generateLevel(widget.gameLevel);
-    final auth = context.read<ControllerAuth>();
 
     game = ControllerGameSteamScratchMaze(
       gameId: widget.gameId,
-      userName: auth.currentAccount ?? AuthConstants.guest,
-      service: ServiceGame(),
+      userName:
+          widget.offline?.profile.account ??
+          context.read<ControllerAuth>().currentAccount ??
+          AuthConstants.guest,
+      service: widget.offline ?? ServiceGame(),
       level: level,
     );
 
@@ -265,6 +270,10 @@ class _PageGameSteamScratchMazeState extends State<PageGameSteamScratchMaze> {
       if (!mounted) return; // widget 已卸載，直接 return
       Navigator.of(pageContext, rootNavigator: true).pop(); // 關 dialog
 
+      if (widget.offline != null) {
+        Navigator.of(pageContext).pop(true);
+        return;
+      }
       // 強制跳轉到遊戲頁（不能跳過）
       int value = widget.gameLevel % 5;
       value == 0

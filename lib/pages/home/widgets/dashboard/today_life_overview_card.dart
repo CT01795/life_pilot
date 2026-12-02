@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/pages/home/controller_dashboard.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_schedule_overview.dart';
+import 'package:life_pilot/pages/home/model/dashboard/model_offline_home_summary.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_schedule_timing.dart';
 import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
 import 'package:life_pilot/utils/const.dart';
@@ -16,79 +17,104 @@ class TodayLifeOverviewCard extends StatelessWidget {
     required this.onPointsPressed,
     required this.onAccountingQuickAdd,
     required this.onPointsQuickAdd,
-    required this.onDiscoverEvents,
-    required this.onDiscoverPlaces,
+    this.onDiscoverEvents,
+    this.onDiscoverPlaces,
+    this.offlineSummary,
     this.showPoints = true,
   });
 
   final VoidCallback onSchedulePressed;
   final VoidCallback onAccountingPressed;
   final VoidCallback onPointsPressed;
-  final VoidCallback onAccountingQuickAdd;
-  final VoidCallback onPointsQuickAdd;
-  final VoidCallback onDiscoverEvents;
-  final VoidCallback onDiscoverPlaces;
+  final VoidCallback? onAccountingQuickAdd;
+  final VoidCallback? onPointsQuickAdd;
+  final VoidCallback? onDiscoverEvents;
+  final VoidCallback? onDiscoverPlaces;
+  final OfflineHomeSummary? offlineSummary;
   final bool showPoints;
 
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
     final colors = Theme.of(context).colorScheme;
-    final todayEvents = context
-        .select<ControllerDashboard, List<CalendarEvent>>(
+    final offline = offlineSummary;
+    final todayEvents =
+        offline?.events ??
+        context.select<ControllerDashboard, List<CalendarEvent>>(
           (model) => model.state.todayEvents,
         );
     final now = DateTime.now();
     final scheduleOverview = ModelScheduleOverview.from(todayEvents, now);
     final eventCount = scheduleOverview.todayCount;
     final nextEvent = scheduleOverview.nextEvent;
-    final accountingTotal = context.select<ControllerDashboard, num>(
-      (model) => model.sharedLedger(points: false) == null
-          ? model.state.todayAccountingTotal
-          : num.tryParse('${model.sharedToday(points: false)?['today']}') ?? 0,
-    );
-    final currency = context.select<ControllerDashboard, String>(
-      (model) => model.sharedLedger(points: false) == null
-          ? model.state.accountingCurrency
-          : model.sharedToday(points: false)?['currency']?.toString() ?? '',
-    );
-    final pointsTotal = context.select<ControllerDashboard, int>(
-      (model) => model.sharedLedger(points: true) == null
-          ? model.state.todayPointsTotal
-          : num.tryParse(
-                  '${model.sharedToday(points: true)?['today']}',
-                )?.toInt() ??
-                0,
-    );
-    final hasAccountingAccount = context.select<ControllerDashboard, bool>(
-      (model) =>
-          model.sharedLedger(points: false) != null ||
-          model.setting.accountingAccountId != null,
-    );
-    final hasPointAccount = context.select<ControllerDashboard, bool>(
-      (model) =>
-          model.sharedLedger(points: true) != null ||
-          model.setting.pointAccountId != null,
-    );
-    final accountingUnavailable = context.select<ControllerDashboard, bool>(
-      (model) =>
-          model.sharedLedger(points: false) != null &&
-          model.sharedToday(points: false) == null,
-    );
-    final pointsUnavailable = context.select<ControllerDashboard, bool>(
-      (model) =>
-          model.sharedLedger(points: true) != null &&
-          model.sharedToday(points: true) == null,
-    );
-    final scheduleLoading = context.select<ControllerDashboard, bool>(
-      (model) => model.isLoading(DashboardSection.todaySchedule),
-    );
-    final accountingLoading = context.select<ControllerDashboard, bool>(
-      (model) => model.isLoading(DashboardSection.accounting),
-    );
-    final pointsLoading = context.select<ControllerDashboard, bool>(
-      (model) => model.isLoading(DashboardSection.points),
-    );
+    final accountingTotal =
+        offline?.accountingToday ??
+        context.select<ControllerDashboard, num>(
+          (model) => model.sharedLedger(points: false) == null
+              ? model.state.todayAccountingTotal
+              : num.tryParse('${model.sharedToday(points: false)?['today']}') ??
+                    0,
+        );
+    final currency =
+        offline?.currency ??
+        context.select<ControllerDashboard, String>(
+          (model) => model.sharedLedger(points: false) == null
+              ? model.state.accountingCurrency
+              : model.sharedToday(points: false)?['currency']?.toString() ?? '',
+        );
+    final pointsTotal =
+        offline?.pointsToday ??
+        context.select<ControllerDashboard, int>(
+          (model) => model.sharedLedger(points: true) == null
+              ? model.state.todayPointsTotal
+              : num.tryParse(
+                      '${model.sharedToday(points: true)?['today']}',
+                    )?.toInt() ??
+                    0,
+        );
+    final hasAccountingAccount = offline != null
+        ? offline.accounting != null
+        : context.select<ControllerDashboard, bool>(
+            (model) =>
+                model.sharedLedger(points: false) != null ||
+                model.setting.accountingAccountId != null,
+          );
+    final hasPointAccount = offline != null
+        ? offline.points != null
+        : context.select<ControllerDashboard, bool>(
+            (model) =>
+                model.sharedLedger(points: true) != null ||
+                model.setting.pointAccountId != null,
+          );
+    final accountingUnavailable =
+        offline == null &&
+        context.select<ControllerDashboard, bool>(
+          (model) =>
+              model.sharedLedger(points: false) != null &&
+              model.sharedToday(points: false) == null,
+        );
+    final pointsUnavailable =
+        offline == null &&
+        context.select<ControllerDashboard, bool>(
+          (model) =>
+              model.sharedLedger(points: true) != null &&
+              model.sharedToday(points: true) == null,
+        );
+    final scheduleLoading =
+        offline == null &&
+        context.select<ControllerDashboard, bool>(
+          (model) => model.isLoading(DashboardSection.todaySchedule),
+        );
+    final accountingLoading =
+        offline == null &&
+        context.select<ControllerDashboard, bool>(
+          (model) => model.isLoading(DashboardSection.accounting),
+        );
+    final pointsLoading =
+        offline == null &&
+        context.select<ControllerDashboard, bool>(
+          (model) => model.isLoading(DashboardSection.points),
+        );
     final numberFormats = _OverviewNumberFormats.forLocale(loc.localeName);
 
     return Card(
@@ -270,22 +296,25 @@ class TodayLifeOverviewCard extends StatelessWidget {
                   onPressed: onSchedulePressed,
                 ),
               ],
-              if (eventCount == 0) ...[
+              if (eventCount == 0 &&
+                  (onDiscoverEvents != null || onDiscoverPlaces != null)) ...[
                 Gaps.h12,
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    _OverviewAction(
-                      icon: Icons.celebration_outlined,
-                      label: loc.findRecommendedEvent,
-                      onPressed: onDiscoverEvents,
-                    ),
-                    _OverviewAction(
-                      icon: Icons.attractions_outlined,
-                      label: loc.findRecommendedPlace,
-                      onPressed: onDiscoverPlaces,
-                    ),
+                    if (onDiscoverEvents case final openEvents?)
+                      _OverviewAction(
+                        icon: Icons.celebration_outlined,
+                        label: loc.findRecommendedEvent,
+                        onPressed: openEvents,
+                      ),
+                    if (onDiscoverPlaces case final openPlaces?)
+                      _OverviewAction(
+                        icon: Icons.attractions_outlined,
+                        label: loc.findRecommendedPlace,
+                        onPressed: openPlaces,
+                      ),
                   ],
                 ),
               ],
@@ -373,16 +402,17 @@ class TodayLifeOverviewCard extends StatelessWidget {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  _OverviewAction(
-                    icon: Icons.add_card_outlined,
-                    label: loc.quickAddAccounting,
-                    onPressed: onAccountingQuickAdd,
-                  ),
-                  if (showPoints)
+                  if (onAccountingQuickAdd case final quickAccounting?)
+                    _OverviewAction(
+                      icon: Icons.add_card_outlined,
+                      label: loc.quickAddAccounting,
+                      onPressed: quickAccounting,
+                    ),
+                  if (showPoints && onPointsQuickAdd != null)
                     _OverviewAction(
                       icon: Icons.add_circle_outline,
                       label: loc.quickAddPoints,
-                      onPressed: onPointsQuickAdd,
+                      onPressed: onPointsQuickAdd!,
                     ),
                 ],
               ),

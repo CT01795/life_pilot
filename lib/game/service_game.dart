@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:math';
+import 'package:life_pilot/auth/controller_offline_access.dart';
+import 'package:life_pilot/auth/model_offline_profile.dart';
 import 'package:life_pilot/game/question_page_reader.dart';
 import 'package:life_pilot/game/game_question_source_rules.dart';
 import 'package:life_pilot/game/game_question_row_rules.dart';
@@ -44,7 +46,29 @@ class GameQuestionHasAnswersException implements Exception {
 
 class ServiceGame implements TranslationGameSource {
   ServiceGame({LocalDataStore? catalogStore})
-    : _catalogStore = catalogStore ?? LocalDataStore.instance;
+    : _deviceQuestions = null,
+      _catalogStore = catalogStore ?? LocalDataStore.instance;
+
+  ServiceGame.offlineQuestions(
+    ControllerOfflineAccess access,
+    OfflineProfile profile,
+  ) : _deviceQuestions = (access: access, profile: profile),
+      _catalogStore = access.profiles.store;
+
+  final ({ControllerOfflineAccess access, OfflineProfile profile})?
+  _deviceQuestions;
+  bool get isOfflineQuestionManagement => _deviceQuestions != null;
+  ControllerOfflineAccess? get offlineQuestionAccess =>
+      _deviceQuestions?.access;
+  bool get offlineQuestionActive {
+    final local = _deviceQuestions;
+    return local == null || identical(local.access.active, local.profile);
+  }
+
+  LocalDataStore get _questionStore =>
+      _deviceQuestions?.access.profiles.store ?? LocalDataStore.instance;
+  String? get _questionUserId =>
+      _deviceQuestions?.profile.userId ?? supabase.auth.currentUser?.id;
 
   final LocalDataStore _catalogStore;
   static const _grammarQuestionTable = GameQuestionSourceRules.grammarTable;
@@ -55,18 +79,74 @@ class ServiceGame implements TranslationGameSource {
   final Map<String, Future<List<ModelGameUser>>> _localProgressRequests = {};
 
   String get _ownerEmail =>
+      _deviceQuestions?.profile.account ??
       supabase.auth.currentUser?.email?.toLowerCase() ??
       (throw StateError('User must be signed in'));
 
-  Future<bool> get _storesLocally async =>
-      await LocalDataStore.instance.preferredLocation(_ownerEmail) ==
-      DataStorageLocation.local;
+  Future<bool> get _storesLocally async {
+    if (_deviceQuestions case final local?) {
+      await local.access.confirmActive(local.profile);
+      return true;
+    }
+    return await LocalDataStore.instance.preferredLocation(_ownerEmail) ==
+        DataStorageLocation.local;
+  }
 
-  Future<List<Map<String, dynamic>>> _localQuestions(String tableName) =>
-      LocalDataStore.instance.readOnlyRows(
-        owner: _ownerEmail,
-        resource: tableName,
+  Future<List<Map<String, dynamic>>> _localQuestions(String tableName) async {
+    final rows = await _questionStore.readOnlyRows(
+      owner: _ownerEmail,
+      resource: tableName,
+    );
+    if (_deviceQuestions case final local?) {
+      await local.access.confirmActive(local.profile);
+    }
+    return rows;
+  }
+
+  Future<void> _putLocalQuestion({
+    required String resource,
+    required String id,
+    required Map<String, Object?> data,
+    LocalSyncState syncState = LocalSyncState.localOnly,
+  }) {
+    if (_deviceQuestions case final local?) {
+      return _questionStore.putOffline(
+        profile: local.profile,
+        assertActive: () => local.access.assertActive(local.profile),
+        resource: resource,
+        id: id,
+        data: data,
+        syncState: syncState,
+        expectedExisting: syncState == LocalSyncState.modifiedLocally,
       );
+    }
+    return _questionStore.put(
+      owner: _ownerEmail,
+      resource: resource,
+      id: id,
+      data: data,
+      syncState: syncState,
+    );
+  }
+
+  Future<void> _deleteLocalQuestion({
+    required String resource,
+    required String id,
+  }) {
+    if (_deviceQuestions case final local?) {
+      return _questionStore.deleteOffline(
+        profile: local.profile,
+        resource: resource,
+        id: id,
+        assertActive: () => local.access.assertActive(local.profile),
+      );
+    }
+    return _questionStore.delete(
+      owner: _ownerEmail,
+      resource: resource,
+      id: id,
+    );
+  }
 
   Future<bool> _hasLocalDuplicate({
     required String tableName,
@@ -78,7 +158,7 @@ class ServiceGame implements TranslationGameSource {
     final questionKey = GameQuestionRowRules.duplicateKey(question);
     final answerKey = GameQuestionRowRules.duplicateKey(answer);
     final groupKey = normalizeStringValue(group);
-    return await LocalDataStore.instance.readOnlyFirstMatchingRow(
+    return await _questionStore.readOnlyFirstMatchingRow(
           owner: _ownerEmail,
           resource: tableName,
           matches: (row) => GameQuestionRowRules.isDuplicateRow(
@@ -110,7 +190,7 @@ class ServiceGame implements TranslationGameSource {
   }
 
   String get _currentUserId {
-    final userId = supabase.auth.currentUser?.id;
+    final userId = _questionUserId;
     if (userId == null) throw StateError('User must be signed in');
     return userId;
   }
@@ -462,8 +542,7 @@ class ServiceGame implements TranslationGameSource {
           throw const DuplicateGameQuestionException();
         }
         final id = const Uuid().v4();
-        await LocalDataStore.instance.put(
-          owner: _ownerEmail,
+        await _putLocalQuestion(
           resource: TableNames.gameSocialScenarios,
           id: id,
           data: {
@@ -524,8 +603,7 @@ class ServiceGame implements TranslationGameSource {
         if (duplicate) {
           throw const DuplicateGameQuestionException();
         }
-        await LocalDataStore.instance.put(
-          owner: _ownerEmail,
+        await _putLocalQuestion(
           resource: TableNames.gameSocialScenarios,
           id: id,
           data: {
@@ -745,8 +823,7 @@ class ServiceGame implements TranslationGameSource {
       if (row == null) {
         throw StateError('Local social question not found.');
       }
-      await LocalDataStore.instance.put(
-        owner: _ownerEmail,
+      await _putLocalQuestion(
         resource: TableNames.gameSocialScenarios,
         id: id,
         data: {...row, 'is_active': isActive},
@@ -762,7 +839,7 @@ class ServiceGame implements TranslationGameSource {
 
   Future<void> deleteMySocialQuestion(String id) async {
     if (await _storesLocally) {
-      final exists = await LocalDataStore.instance.contains(
+      final exists = await _questionStore.contains(
         owner: _ownerEmail,
         resource: TableNames.gameSocialScenarios,
         id: id,
@@ -770,8 +847,7 @@ class ServiceGame implements TranslationGameSource {
       if (!exists) {
         throw StateError('Local social question not found.');
       }
-      await LocalDataStore.instance.delete(
-        owner: _ownerEmail,
+      await _deleteLocalQuestion(
         resource: TableNames.gameSocialScenarios,
         id: id,
       );
@@ -850,7 +926,7 @@ class ServiceGame implements TranslationGameSource {
     required int level,
     required String questionBank,
   }) async {
-    final userId = supabase.auth.currentUser?.id;
+    final userId = _questionUserId;
     if (userId == null) throw StateError('User must be signed in');
     final normalizedName = gameName.toLowerCase();
     if (normalizedName == 'social') {
@@ -935,7 +1011,7 @@ class ServiceGame implements TranslationGameSource {
     int offset = 0,
     int limit = 20,
   }) async {
-    if (supabase.auth.currentUser == null) {
+    if (_questionUserId == null) {
       throw StateError('User must be signed in');
     }
     final tableName = _questionTableForGame(gameName);
@@ -1030,7 +1106,7 @@ class ServiceGame implements TranslationGameSource {
     int offset = 0,
     int limit = 20,
   }) async {
-    if (supabase.auth.currentUser == null) {
+    if (_questionUserId == null) {
       throw StateError('User must be signed in');
     }
     if (offset < 0 || limit < 1 || limit > 100) {
@@ -1099,7 +1175,7 @@ class ServiceGame implements TranslationGameSource {
   }
 
   Future<List<String>> fetchMyQuestionGroups({required String gameName}) async {
-    if (supabase.auth.currentUser == null) {
+    if (_questionUserId == null) {
       throw StateError('User must be signed in');
     }
     if (await _storesLocally) {
@@ -1165,11 +1241,11 @@ class ServiceGame implements TranslationGameSource {
     required String gameName,
     required String questionId,
   }) async {
-    final userId = supabase.auth.currentUser?.id;
+    final userId = _questionUserId;
     if (userId == null) throw StateError('User must be signed in');
     final tableName = _questionTableForGame(gameName);
     if (await _storesLocally) {
-      final exists = await LocalDataStore.instance.contains(
+      final exists = await _questionStore.contains(
         owner: _ownerEmail,
         resource: tableName,
         id: questionId,
@@ -1177,11 +1253,7 @@ class ServiceGame implements TranslationGameSource {
       if (!exists) {
         throw StateError('Local question not found.');
       }
-      await LocalDataStore.instance.delete(
-        owner: _ownerEmail,
-        resource: tableName,
-        id: questionId,
-      );
+      await _deleteLocalQuestion(resource: tableName, id: questionId);
       return;
     }
     late final List<Map<String, dynamic>> deletedRows;
@@ -1208,7 +1280,7 @@ class ServiceGame implements TranslationGameSource {
     required String questionId,
     required bool isActive,
   }) async {
-    final userId = supabase.auth.currentUser?.id;
+    final userId = _questionUserId;
     if (userId == null) throw StateError('User must be signed in');
     final tableName = _questionTableForGame(gameName);
     if (await _storesLocally) {
@@ -1221,8 +1293,7 @@ class ServiceGame implements TranslationGameSource {
       if (row == null) {
         throw StateError('Local question not found.');
       }
-      await LocalDataStore.instance.put(
-        owner: _ownerEmail,
+      await _putLocalQuestion(
         resource: tableName,
         id: questionId,
         data: {...row, 'is_active': isActive},
@@ -1262,8 +1333,7 @@ class ServiceGame implements TranslationGameSource {
           throw const DuplicateGameQuestionException();
         }
         final id = const Uuid().v4();
-        await LocalDataStore.instance.put(
-          owner: _ownerEmail,
+        await _putLocalQuestion(
           resource: tableName,
           id: id,
           data: {
@@ -1295,7 +1365,7 @@ class ServiceGame implements TranslationGameSource {
     required int level,
     Map<String, Object?> extraValues = const {},
   }) async {
-    final userId = supabase.auth.currentUser?.id;
+    final userId = _questionUserId;
     if (userId == null) throw StateError('User must be signed in');
 
     try {
@@ -1316,8 +1386,7 @@ class ServiceGame implements TranslationGameSource {
         )) {
           throw const DuplicateGameQuestionException();
         }
-        await LocalDataStore.instance.put(
-          owner: _ownerEmail,
+        await _putLocalQuestion(
           resource: tableName,
           id: id,
           data: {

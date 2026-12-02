@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:life_pilot/game/widgets_my_game_question_card.dart';
 import 'package:life_pilot/game/controller_game_my_questions.dart';
 import 'package:life_pilot/game/service_game.dart';
+import 'package:life_pilot/game/widgets_question_management_lease.dart';
 import 'package:life_pilot/game/page_game_question_create.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
@@ -112,9 +113,11 @@ class _PageGameMyQuestionsState extends State<PageGameMyQuestions> {
       if (!mounted) return;
       await _load();
       if (!mounted) return;
-      await context.read<ControllerAuth>().refreshSubscriptionResource(
-        'game_questions',
-      );
+      if (widget.service?.isOfflineQuestionManagement != true) {
+        await context.read<ControllerAuth>().refreshSubscriptionResource(
+          'game_questions',
+        );
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
@@ -140,10 +143,14 @@ class _PageGameMyQuestionsState extends State<PageGameMyQuestions> {
     final updated = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (_) => PageGameQuestionCreate(
-          gameName: widget.gameName,
-          initialLevel: question.level,
-          existingQuestion: question,
+        builder: (_) => WidgetsQuestionManagementLease(
+          service: widget.service,
+          child: PageGameQuestionCreate(
+            gameName: widget.gameName,
+            initialLevel: question.level,
+            existingQuestion: question,
+            service: widget.service,
+          ),
         ),
       ),
     );
@@ -161,11 +168,17 @@ class _PageGameMyQuestionsState extends State<PageGameMyQuestions> {
           gameName: widget.gameName,
           initialLevel: widget.initialLevel,
           initialQuestion: _appliedKeyword,
+          service: widget.service,
           initialGroup: _selectedGroup,
         );
     final added = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => createPage),
+      MaterialPageRoute(
+        builder: (_) => WidgetsQuestionManagementLease(
+          service: widget.service,
+          child: createPage,
+        ),
+      ),
     );
     if (added == true && mounted) await _load();
   }
@@ -207,7 +220,8 @@ class _PageGameMyQuestionsState extends State<PageGameMyQuestions> {
   Widget _buildFilters(AppLocalizations loc) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const SubscriptionUsageBanner(resource: 'game_questions'),
+      if (widget.service?.isOfflineQuestionManagement != true)
+        const SubscriptionUsageBanner(resource: 'game_questions'),
       if (_isLoading) ...[const LinearProgressIndicator(), Gaps.h16],
       TextField(
         controller: _searchController,

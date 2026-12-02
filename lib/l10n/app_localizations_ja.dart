@@ -27,10 +27,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get offlineUnlockFailed => 'PIN が違うか、一時的にロックされているか、オフラインの有効期限が切れています。';
 
   @override
-  String get offlinePinSaved => 'オフライン PIN を保存しました。通常のログアウトではなく、アプリを閉じるか「ログイン画面に戻る（オフライン利用を維持）」を選択してください。';
+  String get offlinePinSaved => 'オフライン PIN をこの端末に保存しました。ログアウトや保存先の切り替えで PIN は消えません。解除には「この端末」と有効なオフライン利用権限が必要です。';
 
   @override
-  String get offlineNoEligibleAccounts => 'この端末にはオフラインで解除できるアカウントがありません。通常のログアウトでオフライン利用権限は取り消されます。同じ端末・ブラウザーでオンラインログインし、データ保存設定で PIN を再設定してください。';
+  String get offlineNoEligibleAccounts => '現在この端末でオフライン解除できるアカウントはありません。同じブラウザーまたはアプリでオンラインログインし、保存先とオフライン利用権限を確認してください。PIN はデータ保存設定で再設定できます。';
 
   @override
   String get offlineLockSwitch => 'ロックしてアカウントを切り替える';

@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/game/service_offline_game.dart';
 import 'package:life_pilot/game/steam_scratch/controller_game_steam_scratch.dart';
 import 'package:life_pilot/game/steam_scratch/model_scratch_level_generator.dart';
 import 'package:life_pilot/utils/const.dart';
@@ -23,10 +24,12 @@ import 'package:provider/provider.dart';
 class PageGameSteamScratch extends StatefulWidget {
   final String gameId;
   final int gameLevel;
+  final ServiceOfflineGame? offline;
   const PageGameSteamScratch({
     super.key,
     required this.gameId,
     required this.gameLevel,
+    this.offline,
   });
 
   @override
@@ -46,12 +49,14 @@ class _PageGameSteamScratchState extends State<PageGameSteamScratch> {
     super.initState();
 
     final level = ModelScratchLevelGenerator().generateLevel(widget.gameLevel);
-    final auth = context.read<ControllerAuth>();
 
     game = ControllerGameSteamScratch(
       gameId: widget.gameId,
-      userName: auth.currentAccount ?? AuthConstants.guest,
-      service: ServiceGame(),
+      userName:
+          widget.offline?.profile.account ??
+          context.read<ControllerAuth>().currentAccount ??
+          AuthConstants.guest,
+      service: widget.offline ?? ServiceGame(),
       level: level,
     );
 
@@ -264,6 +269,10 @@ class _PageGameSteamScratchState extends State<PageGameSteamScratch> {
       if (!mounted) return; // widget 已卸載，直接 return
       Navigator.of(pageContext, rootNavigator: true).pop(); // 關 dialog
 
+      if (widget.offline != null) {
+        Navigator.of(pageContext).pop(true);
+        return;
+      }
       // 強制跳轉到遊戲頁（不能跳過）
       int value = widget.gameLevel % 5;
       value == 0

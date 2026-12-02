@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:life_pilot/accounting/page_ledger_sharing.dart';
 import 'package:life_pilot/accounting/service_ledger_sharing.dart';
 import 'package:life_pilot/record_statistics/widgets_record_totals.dart';
+import 'package:life_pilot/record_statistics/service_offline_record_statistics.dart';
 import 'package:life_pilot/record_statistics/model_record_statistics.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/apps/controller_page_main.dart';
@@ -24,46 +25,84 @@ class IncomeExpenseSummaryCard extends StatelessWidget {
 
   final bool isExpanded;
   final ValueChanged<bool> onExpansionChanged;
+  final ServiceOfflineRecordStatistics? offline;
+  final String? localAccountId;
+  final List<IncomeExpenseItem> localRecords;
+  final num localToday;
+  final String localCurrency;
+  final VoidCallback? localOpenAccount;
+  final VoidCallback? localQuickAdd;
+  final Widget? localSelector;
+  final bool localLoading;
+  final Future<void> Function()? localRetry;
 
   const IncomeExpenseSummaryCard({
     super.key,
     required this.isExpanded,
     required this.onExpansionChanged,
+    this.offline,
+    this.localAccountId,
+    this.localRecords = const [],
+    this.localToday = 0,
+    this.localCurrency = '',
+    this.localOpenAccount,
+    this.localQuickAdd,
+    this.localSelector,
+    this.localLoading = false,
+    this.localRetry,
   });
 
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
-    final shared = context.select(
-      (ControllerDashboard c) => c.sharedLedger(points: false),
-    );
+    final local = offline != null;
+    final shared = local
+        ? null
+        : context.select(
+            (ControllerDashboard c) => c.sharedLedger(points: false),
+          );
     final colorScheme = Theme.of(context).colorScheme;
-    final records = context
-        .select<ControllerDashboard, List<IncomeExpenseItem>>(
-          (m) => m.state.todayIncomeExpense,
-        );
-    final hasLoadFailed = context.select<ControllerDashboard, bool>(
-      (m) => m.hasFailed(DashboardSection.accounting),
-    );
-    final isLoading = context.select<ControllerDashboard, bool>(
-      (m) => m.isLoading(DashboardSection.accounting),
-    );
-    final hasSelectedAccount = context.select<ControllerDashboard, bool>(
-      (m) => m.setting.accountingAccountId != null,
-    );
+    final records = local
+        ? localRecords
+        : context.select<ControllerDashboard, List<IncomeExpenseItem>>(
+            (m) => m.state.todayIncomeExpense,
+          );
+    final hasLoadFailed = local
+        ? localRetry != null
+        : context.select<ControllerDashboard, bool>(
+            (m) => m.hasFailed(DashboardSection.accounting),
+          );
+    final isLoading = local
+        ? localLoading
+        : context.select<ControllerDashboard, bool>(
+            (m) => m.isLoading(DashboardSection.accounting),
+          );
+    final hasSelectedAccount = local
+        ? localAccountId != null
+        : context.select<ControllerDashboard, bool>(
+            (m) => m.setting.accountingAccountId != null,
+          );
 
-    final todayTotal = context.select<ControllerDashboard, num>(
-      (m) => m.state.todayAccountingTotal,
-    );
-    final accountTotal = context.select<ControllerDashboard, num>(
-      (m) => m.state.accountingTotal,
-    );
-    final accountId = context.select<ControllerDashboard, String?>(
-      (m) => m.setting.accountingAccountId,
-    );
-    final currency = context.select<ControllerDashboard, String>(
-      (m) => m.state.accountingCurrency,
-    );
+    final todayTotal = local
+        ? localToday
+        : context.select<ControllerDashboard, num>(
+            (m) => m.state.todayAccountingTotal,
+          );
+    final accountTotal = local
+        ? null
+        : context.select<ControllerDashboard, num>(
+            (m) => m.state.accountingTotal,
+          );
+    final accountId = local
+        ? localAccountId
+        : context.select<ControllerDashboard, String?>(
+            (m) => m.setting.accountingAccountId,
+          );
+    final currency = local
+        ? localCurrency
+        : context.select<ControllerDashboard, String>(
+            (m) => m.state.accountingCurrency,
+          );
 
     final formatter = _formatters.putIfAbsent(
       loc.localeName,
@@ -90,11 +129,17 @@ class IncomeExpenseSummaryCard extends StatelessWidget {
                   if (isExpanded) ...[
                     IconButton(
                       tooltip: loc.addAccountingDetail,
-                      onPressed: () => openHomeAccountingQuickAdd(context),
+                      onPressed: local
+                          ? localQuickAdd
+                          : () => openHomeAccountingQuickAdd(context),
                       icon: const Icon(Icons.add_circle_outline),
                     ),
                     Gaps.w8,
-                    const Expanded(child: AccountSelectorButton()),
+                    Expanded(
+                      child: local
+                          ? (localSelector ?? const SizedBox.shrink())
+                          : const AccountSelectorButton(),
+                    ),
                   ],
                   if (!isExpanded && shared != null)
                     Text(loc.ledgerSharedAccount),
@@ -146,14 +191,16 @@ class IncomeExpenseSummaryCard extends StatelessWidget {
                   total: accountTotal,
                   revision: records,
                   showStatistics: false,
+                  offline: offline,
                 ),
                 const Divider(),
                 if (isLoading && records.isNotEmpty)
                   const LinearProgressIndicator(),
                 if (hasLoadFailed)
                   DashboardLoadFailure(
-                    onRetry: () =>
-                        context.read<ControllerDashboard>().retrySection(
+                    onRetry:
+                        localRetry ??
+                        () => context.read<ControllerDashboard>().retrySection(
                           section: DashboardSection.accounting,
                           account: context.read<ModelAuthView>().account!,
                         ),
@@ -198,6 +245,10 @@ class IncomeExpenseSummaryCard extends StatelessWidget {
                 alignment: Alignment.centerRight,
                 child: TextButton(
                   onPressed: () async {
+                    if (local) {
+                      localOpenAccount?.call();
+                      return;
+                    }
                     if (context.read<ControllerDashboard>().sharedLedger(
                               points: false,
                             ) !=

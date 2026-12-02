@@ -43,7 +43,7 @@ enum OfflineRecordKind {
       if (this == memories) ...['end_date', 'city'],
       if (isLedger) ...['is_valid', 'category'],
       if (this == accounting) 'main_currency',
-      if (isEntry) ...['account_id', 'value', 'primary_category'],
+      if (isEntry) ...['account_id', 'value', 'primary_category', 'group'],
       if (this == accountingEntry) 'currency',
       if (isQuestion) ...['is_active', 'level'],
       if (this == social) ...['category', 'scene'],

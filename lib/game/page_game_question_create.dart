@@ -17,12 +17,14 @@ class PageGameQuestionCreate extends StatefulWidget {
     required this.gameName,
     required this.initialLevel,
     this.existingQuestion,
+    this.service,
     this.initialQuestion,
     this.initialGroup,
   });
 
   final String gameName;
   final int initialLevel;
+  final ServiceGame? service;
   final MyGameQuestion? existingQuestion;
   final String? initialQuestion;
   final String? initialGroup;
@@ -38,7 +40,7 @@ class _PageGameQuestionCreateState extends State<PageGameQuestionCreate> {
   final _groupController = TextEditingController();
   final _customGroupLevelController = TextEditingController();
   final _optionsController = TextEditingController();
-  final _service = ServiceGame();
+  late final _service = widget.service ?? ServiceGame();
 
   late int _level;
   late final _QuestionKind _kind;
@@ -466,7 +468,8 @@ class _PageGameQuestionCreateState extends State<PageGameQuestionCreate> {
           break;
       }
       if (!mounted) return;
-      if (widget.existingQuestion == null) {
+      if (widget.existingQuestion == null &&
+          !_service.isOfflineQuestionManagement) {
         await context.read<ControllerAuth>().refreshSubscriptionResource(
           'game_questions',
         );
@@ -527,7 +530,8 @@ class _PageGameQuestionCreateState extends State<PageGameQuestionCreate> {
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: const EdgeInsets.all(16),
               children: [
-                if (widget.existingQuestion == null)
+                if (widget.existingQuestion == null &&
+                    !_service.isOfflineQuestionManagement)
                   const SubscriptionUsageBanner(resource: 'game_questions'),
                 Card(
                   color: Theme.of(context).colorScheme.secondaryContainer,

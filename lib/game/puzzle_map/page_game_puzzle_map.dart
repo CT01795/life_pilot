@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/game/service_offline_game.dart';
 import 'package:life_pilot/game/puzzle_map/controller_game_puzzle_map.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
@@ -19,10 +20,12 @@ import 'package:provider/provider.dart';
 class PageGamePuzzleMap extends StatefulWidget {
   final String gameId;
   final int gameLevel;
+  final ServiceOfflineGame? offline;
   const PageGamePuzzleMap({
     super.key,
     required this.gameId,
     required this.gameLevel,
+    this.offline,
   });
 
   @override
@@ -41,10 +44,12 @@ class _PageGamePuzzleMapState extends State<PageGamePuzzleMap> {
   void initState() {
     super.initState();
     gameSize = 4;
-    final auth = context.read<ControllerAuth>();
     controller = ControllerGamePuzzleMap(
-      userName: auth.currentAccount ?? AuthConstants.guest,
-      service: ServiceGame(),
+      userName:
+          widget.offline?.profile.account ??
+          context.read<ControllerAuth>().currentAccount ??
+          AuthConstants.guest,
+      service: widget.offline ?? ServiceGame(),
       gameId: widget.gameId,
       gameLevel: widget.gameLevel,
     );
@@ -462,6 +467,10 @@ class _PageGamePuzzleMapState extends State<PageGamePuzzleMap> {
             onPressed: () async {
               Navigator.pop(context);
               if (ok) {
+                if (widget.offline != null) {
+                  Navigator.of(context).pop(true);
+                  return;
+                }
                 // 強制跳轉到遊戲頁（不能跳過）
                 int value = widget.gameLevel % 5;
                 value == 0

@@ -44,9 +44,9 @@ class PageMemoryAdd extends StatefulWidget {
     required Future<void> Function(EventItem item, {required bool isNew})
     this.saveOffline,
     this.existingEvent,
+    this.templateEvent,
     this.initialDate,
-  }) : controllerEvent = null,
-       templateEvent = null;
+  }) : controllerEvent = null;
 
   @override
   State<PageMemoryAdd> createState() => _PageMemoryAddState();
@@ -76,6 +76,7 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
           offlineOwner: widget.offlineOwner,
           tableName: TableNames.memoryTrace,
           existingEvent: widget.existingEvent,
+          templateEvent: widget.templateEvent,
           initialDate: widget.initialDate,
         );
     controllerAdd.onContentChanged = _markUnsavedChanges;

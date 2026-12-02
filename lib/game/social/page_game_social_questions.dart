@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:life_pilot/game/widgets_my_game_question_card.dart';
 import 'package:life_pilot/game/social/controller_game_social_questions.dart';
 import 'package:life_pilot/game/service_game.dart';
+import 'package:life_pilot/game/widgets_question_management_lease.dart';
 import 'package:life_pilot/game/social/page_game_social_question_create.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
@@ -83,8 +84,13 @@ class _PageState extends State<PageGameSocialQuestions> {
     final changed = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (_) =>
-            PageGameSocialQuestionCreate(existingQuestion: question),
+        builder: (_) => WidgetsQuestionManagementLease(
+          service: widget.service,
+          child: PageGameSocialQuestionCreate(
+            existingQuestion: question,
+            service: widget.service,
+          ),
+        ),
       ),
     );
     if (mounted && changed == true) {
@@ -98,11 +104,17 @@ class _PageState extends State<PageGameSocialQuestions> {
         widget.createPageBuilder?.call(_appliedKeyword, _selectedCategory) ??
         PageGameSocialQuestionCreate(
           initialTitle: _appliedKeyword,
+          service: widget.service,
           initialCategory: _selectedCategory,
         );
     final added = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => createPage),
+      MaterialPageRoute(
+        builder: (_) => WidgetsQuestionManagementLease(
+          service: widget.service,
+          child: createPage,
+        ),
+      ),
     );
     if (added == true && mounted) {
       _controller.invalidateCategories();
@@ -171,9 +183,11 @@ class _PageState extends State<PageGameSocialQuestions> {
       if (!mounted) return;
       await _load();
       if (!mounted) return;
-      await context.read<ControllerAuth>().refreshSubscriptionResource(
-        'game_questions',
-      );
+      if (widget.service?.isOfflineQuestionManagement != true) {
+        await context.read<ControllerAuth>().refreshSubscriptionResource(
+          'game_questions',
+        );
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
@@ -215,9 +229,10 @@ class _PageState extends State<PageGameSocialQuestions> {
                     padding: const EdgeInsets.all(16),
                     sliver: SliverList.list(
                       children: [
-                        const SubscriptionUsageBanner(
-                          resource: 'game_questions',
-                        ),
+                        if (widget.service?.isOfflineQuestionManagement != true)
+                          const SubscriptionUsageBanner(
+                            resource: 'game_questions',
+                          ),
                         if (_loading) ...[
                           const LinearProgressIndicator(),
                           Gaps.h16,

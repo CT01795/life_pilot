@@ -3,10 +3,23 @@ import 'package:life_pilot/apps/page_main.dart';
 import 'package:life_pilot/auth/page_auth_check.dart';
 
 class AppShell extends StatelessWidget {
-  const AppShell({super.key});
+  const AppShell({
+    super.key,
+    this.appBar = const MainPageBar(),
+    this.body = const PageMain(),
+    this.bottomNavigationBar,
+  });
+
+  final MainPageBar appBar;
+  final Widget body;
+  final Widget? bottomNavigationBar;
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(appBar: const MainPageBar(), body: const PageMain());
+    return Scaffold(
+      appBar: appBar,
+      body: body,
+      bottomNavigationBar: bottomNavigationBar,
+    );
   }
 }

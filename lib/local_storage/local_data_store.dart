@@ -577,16 +577,11 @@ class LocalDataStore {
           !isCurrent()) {
         return;
       }
-      await record.put(
-        txn,
-        expiresAt == null
-            ? {'user_id': userId, 'revoked': true}
-            : {
-                ...previous,
-                'verified_at': verifiedAt.toIso8601String(),
-                'expires_at': expiresAt.toUtc().toIso8601String(),
-              },
-      );
+      await record.put(txn, {
+        ...previous,
+        'verified_at': verifiedAt.toIso8601String(),
+        'expires_at': expiresAt?.toUtc().toIso8601String(),
+      });
     });
   }
 
@@ -720,106 +715,187 @@ class LocalDataStore {
   }) async {
     if (offlineProfile == null) _assertDeleteAllowed(owner);
     final database = await _db;
-    await database.transaction((transaction) async {
-      final record = _records.record(_recordKey(owner, resource, id));
-      final previous = await record.get(transaction);
-      if (offlineProfile != null) {
-        await _assertOfflineWrite(
-          transaction,
-          owner,
-          offlineProfile,
-          assertActive,
-        );
-      }
-      assertActive?.call();
-      final existed = previous != null;
-      if (expectedExisting != null && expectedExisting != existed) {
-        throw StateError('offline_record_changed');
-      }
-      final ownerKey = owner.toLowerCase();
-      if (offlineProfile == null &&
-          (_createAllowed[ownerKey] == false ||
-              _writeChecks[ownerKey]?.call() == false)) {
-        throw StateError('local_subscription_expired_read_only');
-      }
-      final updatedAt = DateTime.now().toUtc().toIso8601String();
-      await record.put(transaction, {
-        'owner': owner.toLowerCase(),
-        'resource': resource,
-        'id': id,
-        'data': data,
-        'sync_state': syncState.name,
-        'original_cloud_id':
-            originalCloudId ??
-            (offlineProfile == null ? null : previous?['original_cloud_id']),
-        'updated_at': updatedAt,
-      });
-      await RepositoryLocalOfflineRecordIndex.put(
+    await database.transaction(
+      (transaction) => _putInTransaction(
         transaction,
-        key: _recordKey(owner, resource, id),
-        owner: ownerKey,
+        owner: owner,
         resource: resource,
         id: id,
         data: data,
-        updatedAt: updatedAt,
-      );
-      await _adjustLedgerTotal(
-        transaction,
-        owner,
-        resource,
-        previous?['data'] as Map?,
-        -1,
-      );
-      await _adjustLedgerStatistics(
-        transaction,
-        owner,
-        resource,
-        previous?['data'] as Map?,
-        -1,
-      );
-      await _adjustLedgerDay(
-        transaction,
-        owner,
-        resource,
-        id,
-        previous?['data'] as Map?,
-        -1,
-      );
-      await _adjustDetailScope(
-        transaction,
-        owner,
-        resource,
-        id,
-        previous?['data'] as Map?,
-        false,
-      );
-      await _adjustCalendarWindow(
-        transaction,
-        owner,
-        resource,
-        id,
-        previous?['data'] as Map?,
-        false,
-      );
-      await _adjustEventDateIndex(
-        transaction,
-        owner,
-        resource,
-        id,
-        previous?['data'] as Map?,
-        false,
-      );
-      await _adjustLedgerTotal(transaction, owner, resource, data, 1);
-      await _adjustLedgerStatistics(transaction, owner, resource, data, 1);
-      await _adjustLedgerDay(transaction, owner, resource, id, data, 1);
-      await _adjustDetailScope(transaction, owner, resource, id, data, true);
-      await _adjustCalendarWindow(transaction, owner, resource, id, data, true);
-      await _adjustEventDateIndex(transaction, owner, resource, id, data, true);
-      await _seedDefaultAccount(transaction, owner, resource, id, data);
-      if (!existed) await _adjustCount(transaction, owner, resource, 1);
-      assertActive?.call();
-    });
+        syncState: syncState,
+        originalCloudId: originalCloudId,
+        offlineProfile: offlineProfile,
+        assertActive: assertActive,
+        expectedExisting: expectedExisting,
+      ),
+    );
     _invalidateResource(owner, resource);
+  }
+
+  /// Reads and writes using one account-bound transaction. Returning or throwing
+  /// before commit cannot leave partially applied calendar or ledger records.
+  Future<void> writeOfflineAtomically({
+    required OfflineProfile profile,
+    required void Function() assertActive,
+    required Future<void> Function(
+      Future<Map<String, dynamic>?> Function(String resource, String id) read,
+      Future<void> Function(
+        String resource,
+        String id,
+        Map<String, Object?> data, {
+        required bool exists,
+      })
+      write,
+    )
+    operation,
+  }) async {
+    final owner = profile.account;
+    final touched = <String>{};
+    final database = await _db;
+    await database.transaction((transaction) async {
+      await _assertOfflineWrite(transaction, owner, profile, assertActive);
+      await operation(
+        (resource, id) async {
+          assertActive();
+          final row = await _records
+              .record(_recordKey(owner, resource, id))
+              .get(transaction);
+          final data = row?['data'];
+          return data is Map ? Map<String, dynamic>.from(data) : null;
+        },
+        (resource, id, data, {required exists}) async {
+          await _putInTransaction(
+            transaction,
+            owner: owner,
+            resource: resource,
+            id: id,
+            data: data,
+            syncState: exists
+                ? LocalSyncState.modifiedLocally
+                : LocalSyncState.localOnly,
+            offlineProfile: profile,
+            assertActive: assertActive,
+            expectedExisting: exists,
+          );
+          touched.add(resource);
+        },
+      );
+      assertActive();
+    });
+    for (final resource in touched) {
+      _invalidateResource(owner, resource);
+    }
+  }
+
+  Future<void> _putInTransaction(
+    Transaction transaction, {
+    required String owner,
+    required String resource,
+    required String id,
+    required Map<String, Object?> data,
+    required LocalSyncState syncState,
+    String? originalCloudId,
+    OfflineProfile? offlineProfile,
+    void Function()? assertActive,
+    bool? expectedExisting,
+  }) async {
+    final record = _records.record(_recordKey(owner, resource, id));
+    final previous = await record.get(transaction);
+    if (offlineProfile != null) {
+      await _assertOfflineWrite(
+        transaction,
+        owner,
+        offlineProfile,
+        assertActive,
+      );
+    }
+    assertActive?.call();
+    final existed = previous != null;
+    if (expectedExisting != null && expectedExisting != existed) {
+      throw StateError('offline_record_changed');
+    }
+    final ownerKey = owner.toLowerCase();
+    if (offlineProfile == null &&
+        (_createAllowed[ownerKey] == false ||
+            _writeChecks[ownerKey]?.call() == false)) {
+      throw StateError('local_subscription_expired_read_only');
+    }
+    final updatedAt = DateTime.now().toUtc().toIso8601String();
+    await record.put(transaction, {
+      'owner': owner.toLowerCase(),
+      'resource': resource,
+      'id': id,
+      'data': data,
+      'sync_state': syncState.name,
+      'original_cloud_id':
+          originalCloudId ??
+          (offlineProfile == null ? null : previous?['original_cloud_id']),
+      'updated_at': updatedAt,
+    });
+    await RepositoryLocalOfflineRecordIndex.put(
+      transaction,
+      key: _recordKey(owner, resource, id),
+      owner: ownerKey,
+      resource: resource,
+      id: id,
+      data: data,
+      updatedAt: updatedAt,
+    );
+    await _adjustLedgerTotal(
+      transaction,
+      owner,
+      resource,
+      previous?['data'] as Map?,
+      -1,
+    );
+    await _adjustLedgerStatistics(
+      transaction,
+      owner,
+      resource,
+      previous?['data'] as Map?,
+      -1,
+    );
+    await _adjustLedgerDay(
+      transaction,
+      owner,
+      resource,
+      id,
+      previous?['data'] as Map?,
+      -1,
+    );
+    await _adjustDetailScope(
+      transaction,
+      owner,
+      resource,
+      id,
+      previous?['data'] as Map?,
+      false,
+    );
+    await _adjustCalendarWindow(
+      transaction,
+      owner,
+      resource,
+      id,
+      previous?['data'] as Map?,
+      false,
+    );
+    await _adjustEventDateIndex(
+      transaction,
+      owner,
+      resource,
+      id,
+      previous?['data'] as Map?,
+      false,
+    );
+    await _adjustLedgerTotal(transaction, owner, resource, data, 1);
+    await _adjustLedgerStatistics(transaction, owner, resource, data, 1);
+    await _adjustLedgerDay(transaction, owner, resource, id, data, 1);
+    await _adjustDetailScope(transaction, owner, resource, id, data, true);
+    await _adjustCalendarWindow(transaction, owner, resource, id, data, true);
+    await _adjustEventDateIndex(transaction, owner, resource, id, data, true);
+    await _seedDefaultAccount(transaction, owner, resource, id, data);
+    if (!existed) await _adjustCount(transaction, owner, resource, 1);
+    assertActive?.call();
   }
 
   /// Reads one owner/resource-scoped key without loading the resource list.
@@ -965,7 +1041,7 @@ class LocalDataStore {
     required String resource,
     required bool Function(Map data) matches,
     required int offset,
-    required int limit,
+    required int? limit,
     bool Function(Map data)? matchesSearch,
   }) async => RepositoryLocalOfflineRecordIndex.read(
     await _db,

@@ -19,6 +19,7 @@ class PageCalendarAdd extends StatefulWidget {
   final ControllerCalendar? controllerCalendar;
   final String? offlineAccount;
   final List<EventItem> Function(DateTime)? offlineEventsOfDay;
+  final Future<List<EventItem>> Function(DateTime)? loadOfflineEventsOfDay;
   final Future<void> Function(EventItem, {required bool isNew})? saveOffline;
   final EventItem? existingEvent;
   final EventItem? templateEvent;
@@ -32,18 +33,20 @@ class PageCalendarAdd extends StatefulWidget {
     this.initialDate,
   }) : offlineAccount = null,
        offlineEventsOfDay = null,
+       loadOfflineEventsOfDay = null,
        saveOffline = null;
 
   const PageCalendarAdd.offline({
     super.key,
     required String this.offlineAccount,
-    required List<EventItem> Function(DateTime) this.offlineEventsOfDay,
+    this.offlineEventsOfDay,
+    this.loadOfflineEventsOfDay,
     required Future<void> Function(EventItem, {required bool isNew})
     this.saveOffline,
     this.existingEvent,
+    this.templateEvent,
     this.initialDate,
-  }) : controllerCalendar = null,
-       templateEvent = null;
+  }) : controllerCalendar = null;
 
   @override
   State<PageCalendarAdd> createState() => _PageCalendarAddState();
@@ -71,6 +74,7 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
           offlineAccount: widget.offlineAccount,
           tableName: TableNames.calendarEvents,
           existingEvent: widget.existingEvent,
+          templateEvent: widget.templateEvent,
           initialDate: widget.initialDate,
         );
     controllerAdd.onContentChanged = _markUnsavedChanges;
@@ -118,7 +122,8 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
       FocusScope.of(context).unfocus();
 
       EventItem event = controllerAdd.toEventItem();
-      final conflicts = _scheduleConflicts(event);
+      final conflicts = await _scheduleConflicts(event);
+      if (!mounted) return;
       if (conflicts.isNotEmpty) {
         final details = conflicts
             .take(3)
@@ -168,15 +173,17 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
     }
   }
 
-  List<EventItem> _scheduleConflicts(EventItem candidate) {
+  Future<List<EventItem>> _scheduleConflicts(EventItem candidate) async {
     final candidateStartDate = candidate.startDate;
     if (candidateStartDate == null || candidate.isCompleted) return const [];
     final candidateInterval = _eventInterval(candidate);
     if (candidateInterval == null) return const [];
 
-    final dayEvents =
-        widget.offlineEventsOfDay?.call(candidateStartDate) ??
-        widget.controllerCalendar!.getEventsOfDay(candidateStartDate);
+    final loadDay = widget.loadOfflineEventsOfDay;
+    final dayEvents = loadDay != null
+        ? await loadDay(candidateStartDate)
+        : widget.offlineEventsOfDay?.call(candidateStartDate) ??
+              widget.controllerCalendar!.getEventsOfDay(candidateStartDate);
     final conflicts = dayEvents
         .where(
           (event) =>

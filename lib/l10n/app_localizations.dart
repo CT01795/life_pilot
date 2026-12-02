@@ -99,97 +99,97 @@ abstract class AppLocalizations {
     Locale('zh')
   ];
 
-  /// No description provided for @offlineUseDevice.
+  /// Label for offline use of this device
   ///
   /// In en, this message translates to:
   /// **'Use this device offline'**
   String get offlineUseDevice;
 
-  /// No description provided for @offlineSetPin.
+  /// Label for setting or resetting offline PIN
   ///
   /// In en, this message translates to:
   /// **'Set or reset offline PIN'**
   String get offlineSetPin;
 
-  /// No description provided for @offlineSetupHint.
+  /// Hint for offline PIN setup
   ///
   /// In en, this message translates to:
   /// **'Choose an 8–12 digit PIN. Offline access lasts up to 7 days and never extends a paid plan.'**
   String get offlineSetupHint;
 
-  /// No description provided for @offlinePin.
+  /// Label for offline PIN
   ///
   /// In en, this message translates to:
   /// **'Offline PIN'**
   String get offlinePin;
 
-  /// No description provided for @offlineConfirmPin.
+  /// Label for confirming offline PIN
   ///
   /// In en, this message translates to:
   /// **'Confirm offline PIN'**
   String get offlineConfirmPin;
 
-  /// No description provided for @offlineUnlockFailed.
+  /// Shown when offline PIN unlock fails
   ///
   /// In en, this message translates to:
   /// **'The PIN is incorrect, access is temporarily locked, or offline permission expired.'**
   String get offlineUnlockFailed;
 
-  /// No description provided for @offlinePinSaved.
+  /// Shown when offline PIN is saved successfully
   ///
   /// In en, this message translates to:
-  /// **'Offline PIN saved. Close the app or use “Return to sign-in (keep offline access)” instead of signing out.'**
+  /// **'Offline PIN saved on this device. Signing out or switching storage does not erase it. Offline unlock requires an active offline authorization and This Device storage.'**
   String get offlinePinSaved;
 
-  /// No description provided for @offlineNoEligibleAccounts.
+  /// Shown when no accounts are eligible for offline access
   ///
   /// In en, this message translates to:
-  /// **'No account on this device can be unlocked offline. Signing out revokes offline access. Sign in online on this device and in the same browser, then set your PIN again in Data Storage.'**
+  /// **'No account can currently be unlocked offline. Sign in online in the same browser or app and check that This Device storage and offline access are active. You can reset a forgotten PIN in Data Storage.'**
   String get offlineNoEligibleAccounts;
 
-  /// No description provided for @offlineLockSwitch.
+  /// Label for locking and switching account
   ///
   /// In en, this message translates to:
   /// **'Lock and switch account'**
   String get offlineLockSwitch;
 
-  /// No description provided for @offlineOnlineSwitch.
+  /// Label for returning to sign-in while keeping offline access
   ///
   /// In en, this message translates to:
   /// **'Return to sign-in (keep offline access)'**
   String get offlineOnlineSwitch;
 
-  /// No description provided for @offlineWorkspaceHint.
+  /// Hint for offline workspace
   ///
   /// In en, this message translates to:
   /// **'Offline mode. Changes are saved only on this device.'**
   String get offlineWorkspaceHint;
 
-  /// No description provided for @offlineReconnectHint.
+  /// Hint for reconnecting to online mode
   ///
   /// In en, this message translates to:
   /// **'If you are back online, sign in again with your account password.'**
   String get offlineReconnectHint;
 
-  /// No description provided for @offlineSetupFailed.
+  /// Shown when offline PIN setup fails
   ///
   /// In en, this message translates to:
   /// **'Could not save the offline PIN. Check your account, connection, and local plan.'**
   String get offlineSetupFailed;
 
-  /// No description provided for @offlineInvalidValue.
+  /// Shown when an invalid value is entered
   ///
   /// In en, this message translates to:
   /// **'Enter a valid value.'**
   String get offlineInvalidValue;
 
-  /// No description provided for @offlineDateFormat.
+  /// Label for offline date format
   ///
   /// In en, this message translates to:
   /// **'Date (YYYY-MM-DD)'**
   String get offlineDateFormat;
 
-  /// No description provided for @offlineOptions.
+  /// Label for offline options
   ///
   /// In en, this message translates to:
   /// **'Options (separated by underscores)'**

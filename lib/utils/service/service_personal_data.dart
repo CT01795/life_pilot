@@ -21,19 +21,57 @@ class ServicePersonalData {
     final repository = RepositoryPersonalExportRows();
     final owner = supabase.auth.currentUser?.id;
     final cloudRows = await repository.read(email);
+    return _writeExcel(
+      email: email,
+      exporter: exporter,
+      loc: loc,
+      rows: cloudRows,
+      beforeExport: () async => repository.assertOwner(owner, email),
+    );
+  }
+
+  Future<String> exportDevice({
+    required String email,
+    required List<Map<String, dynamic>> rows,
+    required Future<void> Function() confirmAccess,
+    required ServiceExportPlatform exporter,
+    required AppLocalizations loc,
+  }) => _writeExcel(
+    email: email,
+    exporter: exporter,
+    loc: loc,
+    rows: rows,
+    beforeExport: confirmAccess,
+    deviceOnly: true,
+  );
+
+  Future<String> _writeExcel({
+    required String email,
+    required List<Map<String, dynamic>> rows,
+    required Future<void> Function() beforeExport,
+    required ServiceExportPlatform exporter,
+    required AppLocalizations loc,
+    bool deviceOnly = false,
+  }) async {
     final workbook = Excel.createExcel();
     final meta = workbook[loc.dataExportSummarySheet];
     workbook.delete('Sheet1');
     meta.appendRow([TextCellValue(loc.accountName), TextCellValue(email)]);
+    if (deviceOnly) meta.appendRow([TextCellValue(loc.dataStorageLocal)]);
     meta.appendRow([
       TextCellValue(loc.description),
       TextCellValue(loc.dataExportIncludedPages),
     ]);
-    _appendRowsByTable(workbook, cloudRows, loc);
+    _appendRowsByTable(workbook, rows, loc);
     final bytes = Uint8List.fromList(workbook.encode()!);
     final stamp = DateTime.now().toLocal().toIso8601String().split('T').first;
-    repository.assertOwner(owner, email);
-    return exporter.exportFile('life_pilot_data_$stamp.xlsx', bytes);
+    await beforeExport();
+    return exporter.exportFile(
+      deviceOnly
+          ? 'life_pilot_device_$stamp.xlsx'
+          : 'life_pilot_data_$stamp.xlsx',
+      bytes,
+    );
   }
 
   void _appendRowsByTable(Excel workbook, Object? rows, AppLocalizations loc) {

@@ -8,6 +8,7 @@ import 'package:life_pilot/auth/offline_network_boundary.dart';
 import 'package:life_pilot/auth/repository_offline_profiles.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/game/service_offline_game.dart';
+import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/local_storage/controller_offline_records.dart';
 import 'package:life_pilot/local_storage/controller_offline_memory.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
@@ -59,6 +60,63 @@ void main() {
     pin: pin,
     planEnd: end,
     isCurrent: () => true,
+  );
+
+  test(
+    'PIN proof survives cloud storage and reset restores access only after revalidation',
+    () async {
+      const id = 'id:alice@example.test';
+      await enroll(a, aPin, userId: id);
+      final original = (await store.offlineProfileRow(a))!;
+      await store.setPreferredLocation(a, DataStorageLocation.cloud);
+      await profiles.renew(
+        a,
+        id,
+        eligible: false,
+        planEnd: null,
+        isCurrent: () => true,
+      );
+      final suspended = (await store.offlineProfileRow(a))!;
+      expect(suspended['proof'], original['proof']);
+      expect(suspended['salt'], original['salt']);
+      expect(suspended['expires_at'], isNull);
+      expect(await profiles.available(), isEmpty);
+      expect(await access.unlock(a, aPin), isFalse);
+
+      await store.setPreferredLocation(a, DataStorageLocation.local);
+      await profiles.renew(
+        a,
+        id,
+        eligible: true,
+        planEnd: null,
+        isCurrent: () => true,
+      );
+      expect(await access.unlock(a, aPin), isTrue);
+      access.lock();
+      expect(await access.unlock(a, aPin), isTrue);
+      access.lock();
+
+      await store.setPreferredLocation(a, DataStorageLocation.cloud);
+      await profiles.enroll(
+        account: a,
+        userId: id,
+        pin: bPin,
+        planEnd: null,
+        eligible: false,
+        isCurrent: () => true,
+      );
+      expect(await access.unlock(a, bPin), isFalse);
+      await store.setPreferredLocation(a, DataStorageLocation.local);
+      await profiles.renew(
+        a,
+        id,
+        eligible: true,
+        planEnd: null,
+        isCurrent: () => true,
+      );
+      expect(await access.unlock(a, aPin), isFalse);
+      expect(await access.unlock(a, bPin), isTrue);
+    },
   );
 
   test(
@@ -385,7 +443,14 @@ void main() {
       const wordGame = 'Word Searching';
       expect(
         (await game.fetchGames()).map((item) => item.gameName),
-        contains(wordGame),
+        containsAll([
+          wordGame,
+          'Puzzle Map',
+          'Monomino',
+          'Polyomino',
+          'Scratch',
+          'Scratch (Maze)',
+        ]),
       );
       expect(
         (await game.getQuestionBankAvailability(
@@ -516,15 +581,30 @@ void main() {
         );
         expect((await records.read(kind)).single['id'], parent);
         expect(
-          (await records.read(kind, accountCategory: AccountCategory.personal)).single['id'],
+          (await records.read(
+            kind,
+            accountCategory: AccountCategory.personal,
+          )).single['id'],
           parent,
         );
-        expect(await records.read(kind, accountCategory: AccountCategory.project), isEmpty);
-        await records.save(kind, {'account': 'New team', 'category': AccountCategory.project.name});
-        final project = (await records.read(kind, accountCategory: AccountCategory.project)).single;
+        expect(
+          await records.read(kind, accountCategory: AccountCategory.project),
+          isEmpty,
+        );
+        await records.save(kind, {
+          'account': 'New team',
+          'category': AccountCategory.project.name,
+        });
+        final project = (await records.read(
+          kind,
+          accountCategory: AccountCategory.project,
+        )).single;
         expect(project['category'], 'project');
         await records.save(kind, {'account': 'Default account'});
-        final personal = await records.read(kind, accountCategory: AccountCategory.personal);
+        final personal = await records.read(
+          kind,
+          accountCategory: AccountCategory.personal,
+        );
         expect(personal.map((row) => row['category']), contains('personal'));
         final data = {
           'description': 'Offline entry',
@@ -655,6 +735,192 @@ void main() {
           DateTime(2026, 12, 1),
           DateTime(2026, 12, 3),
         ),
+        throwsStateError,
+      );
+    },
+  );
+
+  test(
+    'offline home and ledger search use only the unlocked account',
+    () async {
+      final day = DateTime(2026, 12, 2, 12);
+      final aAccount = OfflineRecordKind.accounting.resource;
+      final aEntry = OfflineRecordKind.accountingEntry.resource;
+      await store.put(
+        owner: a,
+        resource: aAccount,
+        id: 'wallet',
+        data: {
+          'id': 'wallet',
+          'account': 'Daily Wallet',
+          'main_currency': 'TWD',
+          'is_valid': true,
+        },
+      );
+      for (final (owner, id, amount) in [
+        (a, 'positive', 500),
+        (a, 'negative', -100),
+        (b, 'private', 999),
+      ]) {
+        await store.put(
+          owner: owner,
+          resource: aEntry,
+          id: id,
+          data: {
+            'id': id,
+            'account_id': 'wallet',
+            'date': day.toUtc().toIso8601String(),
+            'currency': 'TWD',
+            'description': 'Payments',
+            'group': 'Transit',
+            'value': amount,
+          },
+        );
+      }
+      await enroll(a, aPin);
+      expect(await access.unlock(a, aPin), isTrue);
+      final records = ControllerOfflineRecords(access, access.active!);
+      final home = await records.readHome(day);
+      expect(home.accounting?['id'], 'wallet');
+      expect(home.accountingToday, 400);
+      await records.selectHomeLedger(OfflineRecordKind.accounting, null);
+      expect((await records.readHome(day)).accounting, isNull);
+      await records.selectHomeLedger(OfflineRecordKind.accounting, 'wallet');
+      expect((await records.readHome(day)).accountingToday, 400);
+      expect(
+        await records.read(
+          OfflineRecordKind.accounting,
+          ledgerSearch: '  WALLET ',
+        ),
+        hasLength(1),
+      );
+      expect(
+        (await records.read(
+          OfflineRecordKind.accountingEntry,
+          parentId: 'wallet',
+          ledgerSearch: 'transit',
+          positiveEntry: false,
+        )).single['id'],
+        'negative',
+      );
+      access.lock();
+      await expectLater(records.readHome(day), throwsStateError);
+    },
+  );
+
+  test(
+    'offline calendar completion rolls back and does not duplicate writes',
+    () async {
+      await enroll(a, aPin);
+      expect(await access.unlock(a, aPin), isTrue);
+      final records = ControllerOfflineRecords(access, access.active!);
+      final day = DateTime(2026, 12, 2, 12);
+      await records.saveCalendarEvent(
+        EventItem.fromJson(
+          json: {
+            'id': 'calendar-transaction',
+            'name': 'Trip',
+            'start_date': '2026-12-02',
+            'repeat_options': 'every_day',
+          },
+        ),
+        isNew: true,
+      );
+      Future<void> complete(String account) => records.completeWithRecords(
+        id: 'calendar-transaction',
+        recordedAt: day,
+        addToMemory: true,
+        accountingId: account,
+        expense: 100,
+      );
+      await expectLater(complete('missing'), throwsStateError);
+      expect(await records.hasCalendarMemory('calendar-transaction'), isFalse);
+      expect(
+        (await records.readDetail(
+          OfflineRecordKind.calendar,
+          'calendar-transaction',
+        ))['is_completed'],
+        isFalse,
+      );
+      await store.put(
+        owner: a,
+        resource: OfflineRecordKind.accounting.resource,
+        id: 'wallet',
+        data: {'id': 'wallet', 'account': 'Wallet', 'is_valid': true},
+      );
+      await complete('wallet');
+      expect(await records.hasCalendarMemory('calendar-transaction'), isTrue);
+      await expectLater(complete('wallet'), throwsStateError);
+      final rows = await records.read(
+        OfflineRecordKind.accountingEntry,
+        parentId: 'wallet',
+      );
+      expect(rows.single['value'], -100);
+      final next = await records.generateDueCalendarRepeats(day);
+      expect(next.single.startDate, DateTime(2026, 12, 3));
+      expect(next.single.isCompleted, isFalse);
+      expect(await records.generateDueCalendarRepeats(day), isEmpty);
+      final exported = await records.readDeviceExport();
+      expect(
+        exported.map((item) => item['table_name']),
+        contains('accounting_detail'),
+      );
+    },
+  );
+
+  test(
+    'question management reads and writes only the unlocked device account',
+    () async {
+      await enroll(a, aPin);
+      expect(await access.unlock(a, aPin), isTrue);
+      final service = ServiceGame.offlineQuestions(access, access.active!);
+      const game = 'Translation (CH-EN)';
+      await service.addTranslationQuestion(
+        question: 'Hello',
+        answer: '你好',
+        group: '英翻中',
+        level: 1,
+      );
+      final page = await service.fetchMyQuestionManagementPage(gameName: game);
+      final question = page.page.questions.single;
+      expect(page.groups, ['英翻中']);
+      await service.setMyQuestionActive(
+        gameName: game,
+        questionId: question.id,
+        isActive: false,
+      );
+      expect(
+        (await service.fetchMyQuestions(
+          gameName: game,
+          status: 'active',
+        )).questions,
+        isEmpty,
+      );
+      await service.addSocialQuestion(
+        title: 'Greeting',
+        scene: 'Meet a classmate',
+        category: 'social',
+        level: 1,
+        choices: [
+          for (var index = 0; index < 3; index++)
+            {
+              'option_text': 'Choice $index',
+              'score': index == 0 ? 10 : 0,
+              'is_best': index == 0,
+            },
+        ],
+      );
+      expect(
+        (await service.fetchMySocialQuestionManagementPage())
+            .page
+            .questions
+            .single
+            .title,
+        'Greeting',
+      );
+      access.lock();
+      await expectLater(
+        service.deleteMyQuestion(gameName: game, questionId: question.id),
         throwsStateError,
       );
     },
