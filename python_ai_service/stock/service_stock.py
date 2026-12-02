@@ -196,6 +196,38 @@ def _exchange_traded_on(day: Date) -> bool:
     )
 
 
+def _tpex_prices_ready(day: Date) -> bool:
+    """Verify that the OTC closing quote report actually covers this date."""
+    try:
+        response = requests.get(
+            "https://www.tpex.org.tw/www/zh-tw/afterTrading/otc",
+            params={"date": day.strftime("%Y/%m/%d"), "type": "AL", "id": "", "response": "json"},
+            timeout=10,
+            allow_redirects=False,
+        )
+        response.raise_for_status()
+        report = response.json()
+    except (requests.RequestException, ValueError) as exception:
+        raise HTTPException(status_code=503, detail="Could not verify TPEx closing quotes") from exception
+
+    if not isinstance(report, dict):
+        raise HTTPException(status_code=503, detail="Invalid TPEx closing report")
+    if str(report.get("stat", "")).lower() != "ok" or str(report.get("date")) != day.strftime("%Y%m%d"):
+        return False
+    tables = report.get("tables")
+    if not isinstance(tables, list):
+        return False
+    for table in tables:
+        if not isinstance(table, dict):
+            continue
+        fields, rows = table.get("fields"), table.get("data")
+        if (isinstance(fields, list) and isinstance(rows, list)
+            and {"代號", "名稱", "收盤"}.issubset({str(field).strip() for field in fields})
+            and any(isinstance(row, list) and len(row) >= 3 and str(row[0]).strip().isdigit() for row in rows)):
+            return True
+    return False
+
+
 @router.post("/stock/selected_date_status", summary="檢查指定日的股票資料")
 def route_selected_date_status(payload: StockSelectedDateRequest):
     bounds = _selected_date_bounds(payload.date)
@@ -233,6 +265,7 @@ def route_selected_date_status(payload: StockSelectedDateRequest):
             ) > 0
             has_prediction = _rows_on_stock_day(db, prediction, bounds).filter(nonempty)
             row = db.execute(select(
+                has_market_inputs.label("market_inputs_complete"),
                 and_(has_market_inputs, has_futures).label("inputs_complete"),
                 has_prediction.exists().label("prediction_ready"),
             )).mappings().one()
@@ -249,6 +282,8 @@ def route_reset_selected_date(payload: StockSelectedDateRequest):
         payload.target == "training" and not _exchange_traded_on(payload.date)
     ):
         return {"status": "no_trading_data", "deleted_rows": 0}
+    if payload.target == "training" and not _tpex_prices_ready(payload.date):
+        raise HTTPException(status_code=503, detail="Selected trading day is missing TPEx closing quotes")
     # Prevent deleting training inputs or results while the model is writing.
     if not _model_training_lock.acquire(blocking=False):
         raise HTTPException(status_code=409, detail="Model training is already in progress")

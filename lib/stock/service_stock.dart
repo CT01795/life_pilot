@@ -2,7 +2,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart' hide Element;
 import 'package:intl/intl.dart';
 import 'package:life_pilot/stock/model_stock.dart';
 import 'package:life_pilot/stock/model_stock_predictions.dart';
@@ -44,7 +43,8 @@ class ServiceStock {
 
   List<ModelStock> stocks = [];
   Future<void> loadRawData() async {
-    DateTime today = DateUtils.dateOnly(DateTime.now()).add(Duration(hours: 8));
+    final taipeiNow = DateTime.now().toUtc().add(const Duration(hours: 8));
+    final today = DateTime.utc(taipeiNow.year, taipeiNow.month, taipeiNow.day);
     final cutoffDate = today.subtract(Duration(days: 370));
     await api.post('stock/delete_stock_daily_price', {
       'table_name': TableNames.stockDailyPrice,
@@ -56,7 +56,7 @@ class ServiceStock {
     });
     int checkDates = 10;
     int minDayValue = 1;
-    if (DateTime.now().hour >= 17) {
+    if (taipeiNow.hour >= 17) {
       minDayValue = 0;
     }
     for (int i = checkDates; i >= minDayValue; i--) {
@@ -64,13 +64,27 @@ class ServiceStock {
       logger.i(
         "Loading stock data for date: ${DateFormat('yyyy-MM-dd').format(targetDate)}",
       );
-      await _loadDateInputs(targetDate);
-      await quantitativeCalculation(500, targetDate);
+      await updateDailyStockDate(targetDate);
     }
   }
 
-  Future<void> _loadDateInputs(DateTime targetDate) async {
+  Future<void> updateDailyStockDate(DateTime date) async {
+    final targetDate = DateTime.utc(date.year, date.month, date.day);
+    if (targetDate.weekday >= DateTime.saturday) return;
     await _downloadStockMarketInputs(targetDate);
+    final status = await api.post('stock/selected_date_status', {
+      'date': DateFormat('yyyy-MM-dd').format(targetDate),
+      'target': 'training',
+    });
+    if (status is! Map || status['market_inputs_complete'] is! bool) {
+      throw const FormatException('Invalid daily stock market status');
+    }
+    if (status['market_inputs_complete'] != true) {
+      logger.i(
+        'Skipping stock update: TWSE and TPEx inputs are not both ready',
+      );
+      return;
+    }
     try {
       await insertStockInstitutionalToSupabase(targetDate);
     } catch (e) {
@@ -85,6 +99,7 @@ class ServiceStock {
     } catch (e) {
       logger.e("Error occurred while inserting futures data", error: e);
     }
+    await quantitativeCalculation(500, targetDate);
   }
 
   Future<void> _downloadStockMarketInputs(DateTime targetDate) async {
@@ -133,13 +148,17 @@ class ServiceStock {
       return false;
     }
     _requireStockReset(trainingReset);
-    _requireStockReset(await apiSupabase.post(reset, published));
     await _downloadStockMarketInputs(day);
     await loadFuturesInstitutional(day);
     final downloaded = _readSelectedDateStatus(
       await api.post(status, training),
     );
-    if (!downloaded.inputsComplete) return false;
+    if (!downloaded.inputsComplete) {
+      throw StateError('Selected trading day inputs are incomplete');
+    }
+    // A closed day or an incomplete feed must leave the published snapshot
+    // alone. Only replace it after both exchanges and futures have landed.
+    _requireStockReset(await apiSupabase.post(reset, published));
     // Keep the writes strict for manual repair. The normal rolling refresh
     // is best-effort, but a failed copy must not mark a repaired day successful.
     await insertStockInstitutionalToSupabase(day);
@@ -147,7 +166,9 @@ class ServiceStock {
     final synced = _readSelectedDateStatus(
       await apiSupabase.post(status, published),
     );
-    if (!synced.inputsComplete) return false;
+    if (!synced.inputsComplete) {
+      throw StateError('Selected trading day publication is incomplete');
+    }
     await quantitativeCalculation(500, day, runModel: false);
     await api.post('stock/update_model_for_date', {'prediction_date': dayKey});
     if (!await _waitForModelTraining(predictionDate: dayKey)) return false;
@@ -157,7 +178,9 @@ class ServiceStock {
     final finished = _readSelectedDateStatus(
       await apiSupabase.post(status, published),
     );
-    return finished.inputsComplete && finished.predictionReady;
+    if (!finished.inputsComplete || !finished.predictionReady) return false;
+    await _publishTechnicalMarker(day);
+    return true;
   }
 
   void _requireStockReset(dynamic result) {
@@ -182,6 +205,7 @@ class ServiceStock {
     });
     if (response['status'] != 'ok') return;
     final data = jsonDecode(response["data"]);
+    if (data is! Map || data['date']?.toString() != dateStr) return;
 
     final tables = data['tables'];
 
@@ -218,11 +242,13 @@ class ServiceStock {
       }
       List<dynamic> data = table["data"];
       List<Map<String, dynamic>> batch = [];
+      var hasQuotes = false;
       for (int j = 0; j < data.length; j++) {
         final stock = StockParser.parse(data[j], enToIndex, date, false, type);
         if (stock == null) {
           continue;
         }
+        hasQuotes = true;
         batch.add(stock.toJson());
         if (batch.length >= _stockDailyPriceBatchSize) {
           await api.postWithRetry('stock/insert_stock_daily_price_batch', {
@@ -240,6 +266,7 @@ class ServiceStock {
         batch.clear();
       }
 
+      if (!hasQuotes) continue;
       await api.post('stock/insert_stock_date_batch', {
         'table_name': TableNames.stockDate,
         'stocks': [
@@ -425,6 +452,10 @@ class ServiceStock {
     }
 
     final rawData = jsonDecode(response["data"]);
+    if (rawData is! Map ||
+        rawData['date']?.toString() != dateStr.replaceAll('/', '')) {
+      return;
+    }
     final tables = rawData['tables'];
 
     if (tables is! List || tables.isEmpty) {
@@ -456,11 +487,13 @@ class ServiceStock {
     }
     List<dynamic> data = tables[0]["data"];
     List<Map<String, dynamic>> batch = [];
+    var hasQuotes = false;
     for (int j = 0; j < data.length; j++) {
       final stock = StockParser.parse(data[j], enToIndex, date, true, type);
       if (stock == null) {
         continue;
       }
+      hasQuotes = true;
       batch.add(stock.toJson());
       if (batch.length >= _stockDailyPriceBatchSize) {
         await api.postWithRetry('stock/insert_stock_daily_price_batch', {
@@ -477,6 +510,7 @@ class ServiceStock {
       });
       batch.clear();
     }
+    if (!hasQuotes) return;
     await api.post('stock/insert_stock_date_batch', {
       'table_name': TableNames.stockDate,
       'stocks': [
@@ -748,32 +782,16 @@ class ServiceStock {
       'table_name': TableNames.stockDailyPrice,
       'date': date.toUtc().toIso8601String(),
     });
-    if (result["count"] == 0) {
-      // A manual request may be for a non-trading day. Do not advance the
-      // latest technical-update marker without any rows to process.
-      if (!runModel) return;
-      try {
-        await api.post('stock/insert_stock_date_batch', {
-          'table_name': TableNames.stockDate,
-          'stocks': [
-            {
-              'date': date.toUtc().toIso8601String(),
-              'type': Source.updateStockTechnicalForDate,
-            },
-          ],
-        });
-      } catch (ex) {
-        logger.e(ex);
-      }
-      return;
-    }
-
-    final int stocksLength = (result["count"] / batch).ceil();
+    final remaining = parseIntValue(result['count']);
+    if (remaining == 0 && !runModel) return;
+    // The normal workflow has verified market rows before entering. A zero
+    // count can mean all indicators are already done, not no trading data.
+    final int stocksLength = (remaining / batch).ceil();
     for (int i = 0; i < stocksLength; i++) {
       await api.post('stock/update_stock_technical_for_date', {
         'p_date': date.toUtc().toIso8601String(),
         'p_start': 1,
-        'p_end': i == stocksLength - 1 ? result["count"] - i * batch : batch,
+        'p_end': i == stocksLength - 1 ? remaining - i * batch : batch,
       });
     }
     await api.post('stock/insert_stock_date_batch', {
@@ -786,13 +804,31 @@ class ServiceStock {
       ],
     });
     if (!runModel) return;
+    final dayKey = DateFormat('yyyy-MM-dd').format(date);
     try {
-      await api.post('stock/update_model', {});
+      // Do not train the newest date implicitly when a later date may contain
+      // only one market's partial download.
+      await api.post('stock/update_model_for_date', {
+        'prediction_date': dayKey,
+      });
     } on ServiceApiException catch (error) {
       if (error.statusCode != 409) rethrow;
+      return;
     }
-    await _waitForModelTraining();
+    if (!await _waitForModelTraining(predictionDate: dayKey)) return;
 
+    try {
+      List<ModelStock>? apiStocks = await fetchStocksFromApiMac(date.toUtc());
+      if (apiStocks != null && apiStocks.isNotEmpty) {
+        await insertFromApi(apiStocks, date);
+        await _publishTechnicalMarker(date);
+      }
+    } catch (ex) {
+      logger.e(ex);
+    }
+  }
+
+  Future<void> _publishTechnicalMarker(DateTime date) async {
     await apiSupabase.post('stock/insert_stock_date_batch', {
       'table_name': TableNames.stockDate,
       'stocks': [
@@ -802,15 +838,6 @@ class ServiceStock {
         },
       ],
     });
-
-    try {
-      List<ModelStock>? apiStocks = await fetchStocksFromApiMac(date.toUtc());
-      if (apiStocks != null && apiStocks.isNotEmpty) {
-        await insertFromApi(apiStocks, date);
-      }
-    } catch (ex) {
-      logger.e(ex);
-    }
   }
 
   Future<bool> _waitForModelTraining({String? predictionDate}) async {

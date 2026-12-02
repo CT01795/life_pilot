@@ -9,6 +9,112 @@ import 'package:life_pilot/utils/api.dart';
 import 'package:life_pilot/utils/service/service_api.dart';
 
 void main() {
+  test(
+    'normal calculation trains only the checked date, even with indicators ready',
+    () async {
+      final savedApi = api;
+      final savedWriter = apiSupabase;
+      addTearDown(() {
+        api = savedApi;
+        apiSupabase = savedWriter;
+      });
+      final steps = <String>[];
+      api = ServiceApi(
+        'https://training.example.com',
+        client: MockClient((request) async {
+          final route = request.url.pathSegments.last;
+          steps.add(route);
+          switch (route) {
+            case 'select_stock_quantitative_count':
+              return http.Response('{"count":0}', 200);
+            case 'update_model_for_date':
+              expect(jsonDecode(request.body), {
+                'prediction_date': '2026-10-28',
+              });
+              return http.Response('{}', 200);
+            case 'model_training_status':
+              return http.Response(
+                '{"status":"succeeded","prediction_date":"2026-10-28"}',
+                200,
+              );
+            case 'insert_stock_date_batch':
+              return http.Response('{}', 200);
+            default:
+              fail('Unexpected stock request: $route');
+          }
+        }),
+      );
+      apiSupabase = ServiceApi(
+        'https://published.example.com',
+        client: MockClient((request) async {
+          expect(request.url.path, '/stock/insert_stock_date_batch');
+          steps.add('published marker');
+          return http.Response('{}', 200);
+        }),
+      );
+      await _PublicationService(
+        steps,
+      ).quantitativeCalculation(500, DateTime.utc(2026, 10, 28));
+      expect(steps, [
+        'select_stock_quantitative_count',
+        'insert_stock_date_batch',
+        'update_model_for_date',
+        'model_training_status',
+        'read prediction',
+        'publish prediction',
+        'published marker',
+      ]);
+    },
+  );
+
+  for (final scenario in ['ready', 'missing market', 'weekend']) {
+    test('daily stock update requires both exchanges: $scenario', () async {
+      final savedApi = api;
+      addTearDown(() => api = savedApi);
+      final steps = <String>[];
+      api = ServiceApi(
+        'https://training.example.com',
+        client: MockClient((request) async {
+          expect(request.url.path, '/stock/selected_date_status');
+          expect(jsonDecode(request.body), {
+            'date': '2026-10-28',
+            'target': 'training',
+          });
+          steps.add('market readiness');
+          return http.Response(
+            jsonEncode({
+              'market_inputs_complete': scenario == 'ready',
+              'inputs_complete': false,
+              'prediction_ready': false,
+            }),
+            200,
+          );
+        }),
+      );
+      await _RepairService(steps, daily: true).updateDailyStockDate(
+        DateTime(2026, 10, scenario == 'weekend' ? 31 : 28, 23),
+      );
+      expect(
+        steps,
+        scenario == 'weekend'
+            ? isEmpty
+            : [
+                'twse prices',
+                'tpex prices',
+                'twse institutional',
+                'tpex institutional',
+                'market readiness',
+                if (scenario == 'ready') ...[
+                  'sync institutional',
+                  'futures',
+                  'sync futures',
+                  'calculate',
+                ],
+              ],
+      );
+    });
+  }
+
   for (final scenario in [
     'complete',
     'repair',
@@ -67,6 +173,13 @@ void main() {
               result = {'status': 'ok'};
             case 'model_training_status':
               result = {'status': 'succeeded', 'prediction_date': '2026-10-28'};
+            case 'insert_stock_date_batch':
+              expect(target, 'published');
+              expect(
+                (jsonDecode(request.body)['stocks'] as List).single['date'],
+                '2026-10-28T00:00:00.000Z',
+              );
+              result = {'status': 'ok'};
             default:
               fail('Unexpected stock request: $path');
           }
@@ -80,6 +193,8 @@ void main() {
       );
       if (scenario == 'unavailable') {
         await expectLater(run, throwsA(isA<ServiceApiException>()));
+      } else if (scenario == 'still missing') {
+        await expectLater(run, throwsStateError);
       } else {
         expect(await run, ['complete', 'repair'].contains(scenario));
       }
@@ -99,9 +214,8 @@ void main() {
         expect(steps.skip(2), ['training:reset_selected_date']);
         return;
       }
-      expect(steps.skip(2).take(8), [
+      expect(steps.skip(2).take(7), [
         'training:reset_selected_date',
-        'published:reset_selected_date',
         'twse prices',
         'tpex prices',
         'twse institutional',
@@ -110,10 +224,11 @@ void main() {
         'training:selected_date_status',
       ]);
       expect(
-        steps.skip(10),
+        steps.skip(9),
         scenario == 'still missing'
             ? isEmpty
             : [
+                'published:reset_selected_date',
                 'sync institutional',
                 'sync futures',
                 'published:selected_date_status',
@@ -123,6 +238,7 @@ void main() {
                 'read prediction',
                 'publish prediction',
                 'published:selected_date_status',
+                'published:insert_stock_date_batch',
               ],
       );
     });
@@ -131,7 +247,8 @@ void main() {
 
 class _RepairService extends ServiceStock {
   final List<String> steps;
-  _RepairService(this.steps);
+  final bool daily;
+  _RepairService(this.steps, {this.daily = false});
 
   void _record(DateTime day, String step) {
     expect(day, DateTime.utc(2026, 10, 28));
@@ -165,7 +282,7 @@ class _RepairService extends ServiceStock {
     DateTime date, {
     bool runModel = true,
   }) async {
-    expect(runModel, isFalse);
+    expect(runModel, daily);
     _record(date, 'calculate');
   }
 
@@ -185,4 +302,15 @@ class _RepairService extends ServiceStock {
   @override
   Future<void> insertFromApi(List<ModelStock> stocks, DateTime date) async =>
       _record(date, 'publish prediction');
+}
+
+class _PublicationService extends ServiceStock {
+  _PublicationService(this.steps);
+  final List<String> steps;
+  @override
+  Future<List<ModelStock>?> fetchStocksFromApiMac(DateTime date) =>
+      _RepairService(steps).fetchStocksFromApiMac(date);
+  @override
+  Future<void> insertFromApi(List<ModelStock> stocks, DateTime date) =>
+      _RepairService(steps).insertFromApi(stocks, date);
 }
