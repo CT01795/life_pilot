@@ -11,9 +11,9 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: WidgetsEventMap(
-            regionData: EventRegionData.fromEvents([
+            counts: EventRegionData.fromEvents([
               EventItem(id: 'a', name: '', city: '臺北市'),
-            ]),
+            ]).counts,
             onCitySelected: (city) => selected = city,
           ),
         ),
@@ -33,10 +33,10 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: WidgetsEventMap(
-            regionData: EventRegionData.fromEvents([
+            counts: EventRegionData.fromEvents([
               EventItem(id: 'a', name: '', city: 'Singapore'),
               EventItem(id: 'b', name: '', city: '澎湖縣'),
-            ]),
+            ]).counts,
             onCitySelected: (city) => selected = city,
           ),
         ),

@@ -8,10 +8,6 @@ import 'package:life_pilot/utils/text_normalization.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/subscription/model_subscription_usage.dart';
 
-// Keep existing imports source-compatible while models live outside Service.
-export 'package:life_pilot/calendar/model_calendar_sharing.dart';
-export 'package:life_pilot/calendar/model_calendar_sharing_failure.dart';
-
 class ServiceCalendarSharing {
   ServiceCalendarSharing({LocalDataStore? localStore})
     : _localStore = localStore ?? LocalDataStore.instance;

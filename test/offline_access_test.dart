@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:life_pilot/accounting/model_ledger_account_category.dart';
 import 'package:life_pilot/auth/controller_offline_access.dart';
 import 'package:life_pilot/auth/offline_network_boundary.dart';
 import 'package:life_pilot/auth/repository_offline_profiles.dart';
@@ -307,6 +308,7 @@ void main() {
           data: {
             'id': id,
             'name': id,
+            'city': i < 41 ? '臺北市' : '臺南市',
             'start_date': date.toIso8601String(),
             'master_graph_url': 'photo-to-open-on-demand',
             if (i > 0)
@@ -353,10 +355,13 @@ void main() {
         )),
       );
       expect(controller.events.first.id, 'memory-0');
+      expect(controller.totalMatches, 43);
+      expect(controller.cityCounts, {'台北': 41, '台南': 2});
       await change(() => controller.submitKeywords('hidden keyword'));
       expect(controller.events.length, 40);
       expect(controller.events.first.id, 'memory-1');
       expect(controller.hasMore, isTrue);
+      expect(controller.cityCounts, {'台北': 40, '台南': 2});
       expect(controller.rows.values.first.keys, isNot(contains('sub_events')));
       expect(
         controller.rows.values.first.keys,
@@ -366,6 +371,11 @@ void main() {
       expect(controller.events.map((event) => event.id).toSet().length, 42);
       expect(controller.events.last.id, 'memory-42');
       expect(controller.hasMore, isFalse);
+      await change(() => controller.selectCity('台南'));
+      expect(controller.events.map((e) => e.id), ['memory-41', 'memory-42']);
+      expect(controller.cityCounts, {'台北': 40, '台南': 2});
+      expect(controller.hasMore, isFalse);
+      await change(() => controller.selectCity(null));
       await change(() => controller.updateEnd(DateTime(2026, 11, 21)));
       expect(controller.events.length, 33);
       expect(controller.events.first.id, 'memory-10');
@@ -781,7 +791,106 @@ void main() {
     await expectLater(game.fetchSentenceQuestion(a, 1), throwsStateError);
   });
 
+  test(
+    'offline translation variants and word search reuse isolated banks',
+    () async {
+      await enroll(a, aPin);
+      expect(await access.unlock(a, aPin), isTrue);
+      final tracked = _QuestionReadStore(db);
+      final game = ServiceOfflineGame(access, access.active!, store: tracked);
+      const resource = GameQuestionSourceRules.translationTable;
+      Future<void> save(String id, String group, String answer) => tracked.put(
+        owner: a,
+        resource: resource,
+        id: id,
+        data: {
+          'id': id,
+          'group': group,
+          'question': id,
+          'answer': answer,
+          'level': 1,
+          'is_active': true,
+        },
+      );
+      for (var i = 0; i < 3; i++) {
+        await save('en$i', '英翻中', 'English $i');
+        await save('jp$i', '日翻中', 'Japanese $i');
+      }
+      await save('word', '英翻中Word', 'words');
+      const en = 'Translation (CH-EN)';
+      const jp = 'Translation (CH-JP)';
+      await game.getQuestionBankAvailability(gameName: en, level: 1);
+      await game.fetchTranslationQuestion(a, 1, en);
+      await game.fetchTranslationQuestion(a, 1, en);
+      expect(tracked.reads[resource], 1);
+      expect(
+        (await game.getQuestionBankAvailability(
+          gameName: 'Mario Translation',
+          level: 1,
+        )).canPlay,
+        isTrue,
+      );
+      final mario = await game.fetchMarioTranslationQuestion(a, 1);
+      expect(mario.options, hasLength(3));
+      expect(mario.options, contains(mario.correctAnswer));
+      expect(tracked.reads[resource], 1);
+      final japanese = await game.fetchTranslationQuestion(a, 1, jp);
+      expect(japanese.options, everyElement(startsWith('Japanese')));
+      expect(tracked.reads[resource], 2);
+      await game.fetchWordSearchQuestion(a, 1);
+      await game.fetchWordSearchQuestion(a, 1);
+      expect(tracked.reads[resource], 3);
+      await save('jp0', '日翻中', 'Japanese replaced');
+      expect(
+        (await game.fetchTranslationQuestion(a, 1, jp)).options,
+        contains('Japanese replaced'),
+      );
+      expect(tracked.reads[resource], 4);
+      game.clearTranslationBank();
+      await game.fetchTranslationQuestion(a, 1, jp);
+      expect(tracked.reads[resource], 5);
+      access.lock();
+      await expectLater(game.fetchWordSearchQuestion(a, 1), throwsStateError);
+    },
+  );
+
   for (final kind in [OfflineRecordKind.accounting, OfflineRecordKind.points]) {
+    test('$kind rejects racing offline and signed-in local creates', () async {
+      await enroll(a, aPin);
+      expect(await access.unlock(a, aPin), isTrue);
+      final records = ControllerOfflineRecords(
+        access,
+        access.active!,
+        store: store,
+      );
+      final results = await Future.wait(
+        [
+          store.putNewLedgerAccount(
+            owner: a,
+            resource: kind.resource,
+            id: 'first',
+            data: {
+              'id': 'first',
+              'account': ' Wallet ',
+              'category': 'personal',
+              'is_valid': true,
+            },
+          ),
+          records.save(kind, {'account': 'wallet', 'category': 'personal'}),
+        ].map((write) async {
+          try {
+            await write;
+            return true;
+          } on DuplicateLedgerAccountName {
+            return false;
+          }
+        }),
+      );
+      expect(results.where((created) => created), hasLength(1));
+      await records.save(kind, {'account': 'wallet', 'category': 'project'});
+      expect(await records.read(kind), hasLength(2));
+    });
+
     test(
       '$kind accepts offline entries for legacy active accounts only',
       () async {

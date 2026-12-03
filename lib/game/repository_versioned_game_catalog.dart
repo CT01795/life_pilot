@@ -12,17 +12,13 @@ typedef VersionedGameCatalog = ({
 class RepositoryVersionedGameCatalog {
   const RepositoryVersionedGameCatalog(this.store);
   final LocalDataStore store;
-  static const _resource = 'local_game_catalog_snapshot';
-  static const _id = 'catalog';
+  static const _legacyResource = 'local_game_list_cache';
+  static const _legacyVersion = 'legacy:unverified';
   static final _latest = Expando<Map<String, Object>>();
   static final _writes = Expando<Map<String, Future<void>>>();
 
   Future<VersionedGameCatalog?> read(String owner) async {
-    final row = await store.readOnlyRow(
-      owner: owner,
-      resource: _resource,
-      id: _id,
-    );
+    final row = await store.readGameCatalogSnapshot(owner);
     final version = row?['version'];
     final rows = row?['rows'];
     if (version is! String ||
@@ -37,12 +33,75 @@ class RepositoryVersionedGameCatalog {
     );
   }
 
-  Future<void> write(String owner, VersionedGameCatalog catalog) => store.put(
-    owner: owner,
-    resource: _resource,
-    id: _id,
-    data: {'version': catalog.version, 'rows': catalog.rows},
+  Future<void> write(
+    String owner,
+    VersionedGameCatalog catalog, {
+    void Function()? ensureCurrent,
+  }) => store.writeGameCatalogSnapshot(
+    owner,
+    version: catalog.version,
+    rows: catalog.rows,
+    assertActive: ensureCurrent,
   );
+
+  bool isVerified(VersionedGameCatalog catalog) =>
+      catalog.version != _legacyVersion;
+
+  /// Upgrade old installations lazily, even when the device is offline.
+  /// A provisional snapshot is playable, but never claims a server version.
+  Future<VersionedGameCatalog?> readAvailable(
+    String owner, {
+    required void Function() ensureCurrent,
+  }) async {
+    final cached = await read(owner);
+    ensureCurrent();
+    if (cached != null) return cached;
+    final legacy = await store.list(owner: owner, resource: _legacyResource);
+    ensureCurrent();
+    final rows = [
+      for (final row in legacy)
+        if (parseStringValue(row['id']).isNotEmpty) row,
+    ];
+    if (rows.isEmpty) return read(owner);
+    final key = owner.trim().toLowerCase();
+    return _enqueueWrite(key, () async {
+      final saved = await read(owner);
+      ensureCurrent();
+      if (saved != null) return saved;
+      final snapshot = (version: _legacyVersion, rows: rows);
+      try {
+        await write(owner, snapshot, ensureCurrent: ensureCurrent);
+      } catch (_) {
+        // Read-only local plans and storage errors must not hide an existing bank.
+        ensureCurrent();
+        return snapshot;
+      }
+      ensureCurrent();
+      return snapshot;
+    });
+  }
+
+  Future<T> _enqueueWrite<T>(String key, Future<T> Function() action) async {
+    final writes = _writes[store] ??= {};
+    final previous = writes[key];
+    Future<T> persist() async {
+      try {
+        await previous;
+      } catch (_) {
+        // A previous rejected write cannot block the next one.
+      }
+      return action();
+    }
+
+    final operation = persist();
+    final saving = writes[key] = operation.then<void>((_) {});
+    try {
+      await saving;
+      return await operation;
+    } finally {
+      if (identical(writes[key], saving)) writes.remove(key);
+    }
+  }
 
   /// Reads rows and revision from the same server snapshot. A matching
   /// version does not download or rewrite the catalog.
@@ -53,6 +112,7 @@ class RepositoryVersionedGameCatalog {
     SupabaseClient client,
     String owner, {
     required void Function() ensureCurrent,
+    bool requirePersistence = true,
   }) async {
     final key = owner.trim().toLowerCase();
     final requests = _latest[store] ??= {};
@@ -67,9 +127,12 @@ class RepositoryVersionedGameCatalog {
     try {
       final cached = await read(owner);
       current();
+      final knownVersion = cached != null && isVerified(cached)
+          ? cached.version
+          : null;
       final setup = await client.rpc(
         'get_my_cloud_transfer_setup',
-        params: {'p_catalog_version': cached?.version},
+        params: {'p_catalog_version': knownVersion},
       );
       current();
       if (setup is! Map) throw const FormatException('Invalid transfer setup');
@@ -78,7 +141,7 @@ class RepositoryVersionedGameCatalog {
       final setting = setup['dashboard_setting'];
       if (version is! String ||
           version.isEmpty ||
-          (rows == null && cached?.version != version) ||
+          (rows == null && knownVersion != version) ||
           (rows != null && rows is! List)) {
         throw const FormatException('Invalid game catalog version response');
       }
@@ -92,23 +155,14 @@ class RepositoryVersionedGameCatalog {
           throw const FormatException('Invalid game catalog row');
         }
         final snapshot = (version: version, rows: gameRows);
-        final writes = _writes[store] ??= {};
-        final previous = writes[key];
-        Future<void> persist() async {
-          try {
-            await previous;
-          } catch (_) {
-            // An earlier rejected snapshot must not block the latest write.
-          }
-          current();
-          await write(owner, snapshot);
-        }
-
-        final saving = writes[key] = persist();
         try {
-          await saving;
-        } finally {
-          if (identical(writes[key], saving)) writes.remove(key);
+          await _enqueueWrite(key, () async {
+            current();
+            await write(owner, snapshot, ensureCurrent: current);
+          });
+        } catch (_) {
+          current();
+          if (requirePersistence) rethrow;
         }
         catalog = snapshot;
       }

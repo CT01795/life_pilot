@@ -32,27 +32,6 @@ class GameQuestionRowRules {
         (status == 'inactive' && !active);
   }
 
-  static bool hasDuplicateQuestion(
-    Iterable<Map<String, dynamic>> rows, {
-    required String question,
-    required String answer,
-    required String group,
-    String? excludingId,
-  }) {
-    final questionKey = duplicateKey(question);
-    final answerKey = duplicateKey(answer);
-    final groupKey = normalizeStringValue(group);
-    return rows.any(
-      (row) => isDuplicateRow(
-        row,
-        questionKey: questionKey,
-        answerKey: answerKey,
-        groupKey: groupKey,
-        excludingId: excludingId,
-      ),
-    );
-  }
-
   static bool isDuplicateRow(
     Map row, {
     required String questionKey,

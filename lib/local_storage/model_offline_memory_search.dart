@@ -1,9 +1,16 @@
 import 'package:life_pilot/event/model_event_date_range.dart';
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/event/model_event_regions.dart';
 import 'package:life_pilot/event/model_event_search_index.dart';
 import 'package:life_pilot/event/model_event_search_query.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/json_object_list_parser.dart';
+
+typedef OfflineMemoryPage = ({
+  List<Map<String, dynamic>> rows,
+  Map<String, int> cityCounts,
+  int total,
+});
 
 /// Reuses the event matching rules without retaining full memory records.
 class ModelOfflineMemorySearch {
@@ -25,6 +32,9 @@ class ModelOfflineMemorySearch {
       _dates.matches(EventItem.fromJson(json: Map<String, dynamic>.from(row)));
 
   bool get hasKeywords => !_keywords.isEmpty;
+
+  static String cityOf(Map row) =>
+      eventRegionKey(row[EventFields.city]?.toString() ?? '');
 
   bool matchesKeywords(Map row) {
     final event = EventItem.fromJson(json: Map<String, dynamic>.from(row));

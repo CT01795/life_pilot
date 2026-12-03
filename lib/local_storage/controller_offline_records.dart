@@ -234,7 +234,6 @@ final class ControllerOfflineRecords {
     OfflineRecordKind kind, {
     String? parentId,
     int offset = 0,
-    ModelOfflineMemorySearch? memorySearch,
     AccountCategory? accountCategory,
     String ledgerSearch = '',
     bool? positiveEntry,
@@ -288,17 +287,32 @@ final class ControllerOfflineRecords {
               positiveEntry == null ||
               (positiveEntry
                   ? parseNumValue(row['value']) > 0
-                  : parseNumValue(row['value']) < 0)) &&
-          (memorySearch?.matchesDates(row) ?? true),
-      matchesSearch: memorySearch?.hasKeywords == true
-          ? memorySearch!.matchesKeywords
-          : null,
+                  : parseNumValue(row['value']) < 0)),
       offset: offset,
       limit: limit,
       onMatch: onMatch,
     );
     await access.confirmActive(profile);
     return result;
+  }
+
+  Future<OfflineMemoryPage> readMemoryPage(
+    ModelOfflineMemorySearch search, {
+    required int offset,
+    required bool includeCounts,
+    String? city,
+  }) async {
+    await access.confirmActive(profile);
+    final page = await _store.readOfflineMemoryPage(
+      profile: profile,
+      search: search,
+      offset: offset,
+      limit: pageSize + 1,
+      city: city,
+      includeCounts: includeCounts,
+    );
+    await access.confirmActive(profile);
+    return page;
   }
 
   Future<({List<Map<String, dynamic>> rows, num positive, num negative})>

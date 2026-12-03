@@ -75,7 +75,6 @@ class ServiceGame implements TranslationGameSource {
   static const _sentenceQuestionTable = GameQuestionSourceRules.sentenceTable;
   static const _translationQuestionTable =
       GameQuestionSourceRules.translationTable;
-  static const localGameListCache = 'local_game_list_cache';
   final Map<String, Future<List<ModelGameUser>>> _localProgressRequests = {};
 
   String get _ownerEmail =>
@@ -250,87 +249,39 @@ class ServiceGame implements TranslationGameSource {
     }
     return RepositorySessionReads(client).read(
       'game-catalog',
-      (owner, local, force && local),
+      (owner, local, force),
       () async {
-        if (force && local) {
-          final result = await RepositoryVersionedGameCatalog(_catalogStore)
-              .refresh(
-                client,
-                owner,
-                ensureCurrent: () {
-                  if (client.auth.currentSession?.accessToken !=
-                      session.accessToken) {
-                    throw StateError('Game catalog account changed');
-                  }
-                },
-              );
-          return _mapAndSortGames(result.catalog.rows);
+        void ensureCurrent() {
+          if (client.auth.currentSession?.accessToken != session.accessToken) {
+            throw StateError('Game catalog account changed');
+          }
         }
-        return _readGameCatalog(client, owner, local, session.accessToken);
+
+        final repository = RepositoryVersionedGameCatalog(_catalogStore);
+        VersionedGameCatalog? cached;
+        if (local && !force) {
+          cached = await repository.readAvailable(
+            owner,
+            ensureCurrent: ensureCurrent,
+          );
+          if (cached != null && repository.isVerified(cached)) {
+            return _mapAndSortGames(cached.rows);
+          }
+        }
+        try {
+          final result = await repository.refresh(
+            client,
+            owner,
+            ensureCurrent: ensureCurrent,
+            requirePersistence: local,
+          );
+          return _mapAndSortGames(result.catalog.rows);
+        } catch (_) {
+          ensureCurrent();
+          if (cached == null) rethrow;
+          return _mapAndSortGames(cached.rows);
+        }
       },
-    );
-  }
-
-  Future<List<ModelGameItem>> _readGameCatalog(
-    SupabaseClient client,
-    String owner,
-    bool local,
-    String token,
-  ) async {
-    if (local) {
-      final snapshot = await RepositoryVersionedGameCatalog(
-        _catalogStore,
-      ).read(owner);
-      if (snapshot != null) return _mapAndSortGames(snapshot.rows);
-      final cached = await _catalogStore.list(
-        owner: owner,
-        resource: localGameListCache,
-      );
-      if (cached.isNotEmpty) return _mapAndSortGames(cached);
-    }
-
-    if (client.auth.currentSession?.accessToken != token) {
-      throw StateError('Game catalog account changed');
-    }
-    final data = await client
-        .from(TableNames.gameList)
-        .select('id,game_type,game_name,level')
-        .order('game_type', ascending: true)
-        .order('game_name', ascending: true)
-        .order('level', ascending: true);
-
-    // 轉成 GameItem
-    final rows = (data as List<dynamic>)
-        .map((row) => Map<String, dynamic>.from(row as Map))
-        .toList(growable: false);
-    // Do not block the first game screen on hundreds of IndexedDB writes.
-    // The cloud response is already usable; the cache is warmed in the
-    // background for the next visit.
-    if (client.auth.currentSession?.accessToken == token) {
-      unawaited(
-        _cacheGameListFor(owner, rows).catchError((Object _) {
-          // The cloud list remains usable if the optional local cache fails.
-        }),
-      );
-    }
-    return _mapAndSortGames(rows);
-  }
-
-  Future<void> _cacheGameListFor(
-    String owner,
-    Iterable<Map<String, dynamic>> rows,
-  ) async {
-    await Future.wait(
-      rows.map((row) {
-        final id = parseStringValue(row[Fields.id]);
-        if (id.isEmpty) return Future<void>.value();
-        return _catalogStore.put(
-          owner: owner,
-          resource: localGameListCache,
-          id: id,
-          data: Map<String, Object?>.from(row),
-        );
-      }),
     );
   }
 

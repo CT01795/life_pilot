@@ -6,6 +6,15 @@ import 'package:life_pilot/game/service_game.dart';
 class _Service extends ServiceGame {
   int synonymReads = 0;
   final submitted = <bool>[];
+  final scores = <double>[];
+
+  @override
+  Future<void> saveUserGameScore({
+    required String newUserName,
+    required double newScore,
+    required String? newGameId,
+    bool? newIsPass,
+  }) async => scores.add(newScore);
 
   @override
   Future<Set<String>> getSynonyms(String question) async {
@@ -26,6 +35,33 @@ class _Service extends ServiceGame {
 }
 
 void main() {
+  test(
+    'Mario saves a completed short round once through its injected service',
+    () async {
+      final service = _Service();
+      final controller =
+          ControllerGameMarioTranslation(
+              userName: 'owner',
+              service: service,
+              gameId: 'local-level',
+              gameLevel: 1,
+              maxQuestions: 1,
+              audioEnabled: false,
+            )
+            ..currentQuestion = ModelGameMarioTranslation(
+              questionId: 'one',
+              question: 'House',
+              options: [],
+              correctAnswer: 'home',
+            );
+      addTearDown(controller.dispose);
+      expect(await controller.answer('home'), isTrue);
+      expect(controller.isFinished, isTrue);
+      await controller.loadNextQuestion();
+      expect(service.scores, [4]);
+    },
+  );
+
   test(
     'Mario skips synonyms for exact answers and reuses alternatives',
     () async {

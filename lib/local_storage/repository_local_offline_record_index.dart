@@ -125,6 +125,7 @@ abstract final class RepositoryLocalOfflineRecordIndex {
     required int? limit,
     bool Function(Map data)? matchesSearch,
     void Function(Map data)? onMatch,
+    bool Function(Map data)? includeInPage,
   }) async {
     if (offset < 0 ||
         (limit != null && limit < 1) ||
@@ -146,25 +147,41 @@ abstract final class RepositoryLocalOfflineRecordIndex {
           return search is Map && matchesSearch(search);
         }),
       ]);
-      if (onMatch != null && limit != null && kind.isEntry) {
+      if (onMatch != null && limit != null) {
         // Keep the worst retained row at the head so a better one can replace
         // it without sorting every matching summary. Totals still see all rows.
         final capacity = offset + limit;
+        int order(Map a, Map b) {
+          if (kind == OfflineRecordKind.memories) {
+            final first = a['data']['start_date'];
+            final second = b['data']['start_date'];
+            final date = first is! String
+                ? (second is! String ? 0 : 1)
+                : second is! String
+                ? -1
+                : second.compareTo(first);
+            if (date != 0) return date;
+          }
+          return _entryOrder(a, b);
+        }
+
         final page =
             HeapPriorityQueue<RecordSnapshot<String, Map<String, Object?>>>(
-              (a, b) => _entryOrder(b.value, a.value),
+              (a, b) => order(b.value, a.value),
             );
         await for (final summary in _summaries.stream(txn, filter: filter)) {
-          onMatch(summary.value['data']! as Map);
+          final data = summary.value['data']! as Map;
+          onMatch(data);
+          if (includeInPage != null && !includeInPage(data)) continue;
           if (page.length < capacity) {
             page.add(summary);
-          } else if (_entryOrder(summary.value, page.first.value) < 0) {
+          } else if (order(summary.value, page.first.value) < 0) {
             page.removeFirst();
             page.add(summary);
           }
         }
         final ordered = page.toUnorderedList()
-          ..sort((a, b) => _entryOrder(a.value, b.value));
+          ..sort((a, b) => order(a.value, b.value));
         return _visibleRows(ordered.skip(offset));
       }
       final summaries = await _summaries.find(
@@ -193,6 +210,48 @@ abstract final class RepositoryLocalOfflineRecordIndex {
           : summaries.skip(offset).take(limit);
       return _visibleRows(visible);
     });
+  }
+
+  static Future<OfflineMemoryPage> readMemoryPage(
+    Database db, {
+    required StoreRef<String, Map<String, Object?>> records,
+    required String owner,
+    required ModelOfflineMemorySearch search,
+    required int offset,
+    required int limit,
+    String? city,
+    required bool includeCounts,
+  }) async {
+    final counts = <String, int>{};
+    var total = 0;
+    bool matchesCity(Map row) =>
+        city == null || ModelOfflineMemorySearch.cityOf(row) == city;
+    final rows = await read(
+      db,
+      records: records,
+      owner: owner,
+      resource: OfflineRecordKind.memories.resource,
+      matches: (row) =>
+          (includeCounts || matchesCity(row)) && search.matchesDates(row),
+      matchesSearch: search.hasKeywords ? search.matchesKeywords : null,
+      offset: offset,
+      limit: limit,
+      onMatch: includeCounts
+          ? (row) {
+              total++;
+              final name = ModelOfflineMemorySearch.cityOf(row);
+              if (name.isNotEmpty) {
+                counts.update(name, (n) => n + 1, ifAbsent: () => 1);
+              }
+            }
+          : null,
+      includeInPage: includeCounts && city != null ? matchesCity : null,
+    );
+    return (
+      rows: rows,
+      cityCounts: Map<String, int>.unmodifiable(counts),
+      total: total,
+    );
   }
 
   static int _entryOrder(Map a, Map b) {

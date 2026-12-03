@@ -19,6 +19,7 @@ class ControllerGameMarioTranslation extends SafeChangeNotifier {
   final String gameId;
   final int gameLevel;
   final String questionBank;
+  final bool audioEnabled;
 
   ModelGameMarioTranslation? currentQuestion;
   int score = 0; // +1 / -1
@@ -36,11 +37,13 @@ class ControllerGameMarioTranslation extends SafeChangeNotifier {
     required this.gameId, // 初始化
     required this.gameLevel,
     this.questionBank = 'admin',
+    this.audioEnabled = true,
     required this.maxQuestions,
   });
 
-  final GoogleTtsAudio _ttsAudio = GoogleTtsAudio();
+  late final GoogleTtsAudio? _ttsAudio = audioEnabled ? GoogleTtsAudio() : null;
   Future<void> speak(String text) async {
+    if (!audioEnabled || notifierDisposed) return;
     try {
       if (text.isEmpty) return;
 
@@ -49,7 +52,7 @@ class ControllerGameMarioTranslation extends SafeChangeNotifier {
         return;
       }
 
-      await _ttsAudio.speak(
+      await _ttsAudio?.speak(
         text: text,
         languageCode: speechLanguageForText(text),
       );
@@ -63,10 +66,9 @@ class ControllerGameMarioTranslation extends SafeChangeNotifier {
   }
 
   Future<void> loadNextQuestion() async {
+    if (notifierDisposed || isFinished || isLoading) return;
     if (score >= 100 || score < -20) {
-      isFinished = true;
-      await _saveScore(score >= 100);
-      notifyListeners();
+      await _finish(score >= 100);
       return;
     }
 
@@ -76,25 +78,29 @@ class ControllerGameMarioTranslation extends SafeChangeNotifier {
     notifyListeners();
 
     try {
-      currentQuestion = await service.fetchMarioTranslationQuestion(
+      final question = await service.fetchMarioTranslationQuestion(
         userName,
         gameLevel,
         questionBank: questionBank,
       );
-      unawaited(speak(currentQuestion!.question));
+      if (notifierDisposed) return;
+      currentQuestion = question;
+      unawaited(speak(question.question));
     } finally {
       isLoading = false;
-      notifyListeners();
+      if (!notifierDisposed) notifyListeners();
     }
   }
 
   Map<String, Set<String>> synonyms = {};
   bool isAnswering = false;
   Future<bool> answer(String answer) async {
+    final question = currentQuestion;
+    if (notifierDisposed || isFinished || question == null || isAnswering) {
+      return false;
+    }
+    isAnswering = true;
     try {
-      final question = currentQuestion;
-      if (question == null || isAnswering) return false;
-      isAnswering = true;
       final normalized = answer.toLowerCase();
       var isRightAnswer = normalized == question.correctAnswer.toLowerCase();
       if (!isRightAnswer) {
@@ -118,9 +124,6 @@ class ControllerGameMarioTranslation extends SafeChangeNotifier {
       }
       notifyListeners();
 
-      if (answeredCount >= maxQuestions) {
-        isFinished = true;
-      }
       unawaited(
         _submitAnswerSafely(
           questionId: question.questionId,
@@ -128,6 +131,9 @@ class ControllerGameMarioTranslation extends SafeChangeNotifier {
           isRightAnswer: isRightAnswer,
         ),
       );
+      if (answeredCount >= maxQuestions || score >= 100 || score < -20) {
+        await _finish(score >= 100);
+      }
       return isRightAnswer;
     } finally {
       isAnswering = false;
@@ -143,9 +149,24 @@ class ControllerGameMarioTranslation extends SafeChangeNotifier {
     );
   }
 
+  Future<void> _finish(bool isPass) async {
+    if (isFinished || notifierDisposed) return;
+    isFinished = true;
+    try {
+      await _saveScore(isPass);
+    } catch (error, stackTrace) {
+      logger.e(
+        'Save Mario translation progress failed',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+    if (!notifierDisposed) notifyListeners();
+  }
+
   @override
   void dispose() {
-    _ttsAudio.dispose();
+    _ttsAudio?.dispose();
     super.dispose();
   }
 

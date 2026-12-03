@@ -28,9 +28,6 @@ typedef EventListBuilder =
       required ScrollController scrollController,
     });
 
-typedef EventMapBuilder =
-    Widget Function({required List<EventItem> filteredEvents});
-
 typedef SearchPanelBuilder =
     Widget Function({
       required ControllerEvent controllerEvent,
@@ -389,7 +386,7 @@ class _GenericEventPageState extends State<GenericEventPage> {
                                       ? KeyedSubtree(
                                           key: const ValueKey('map'),
                                           child: WidgetsEventMap(
-                                            regionData: regionData,
+                                            counts: regionData.counts,
                                             onCitySelected: _showCityList,
                                           ),
                                         )

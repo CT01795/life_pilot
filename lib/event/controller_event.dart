@@ -441,20 +441,6 @@ class ControllerEvent extends SafeChangeNotifier {
     return targetEvent;
   }
 
-  String buildTransferMessage({
-    required bool isAlreadyAdded,
-    required EventItem event,
-    required AppLocalizations loc,
-  }) {
-    if (isAlreadyAdded) {
-      return _tableName == TableNames.calendarEvents
-          ? loc.memoryAddError
-          : loc.eventAddError;
-    } else {
-      return '${_tableName == TableNames.calendarEvents ? loc.memoryAdd : loc.eventAdd}「${event.name}」？';
-    }
-  }
-
   // ---------------------------------------------------------------------------
   // 🔍 搜尋與篩選控制
   // ---------------------------------------------------------------------------

@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/event/controller_appbar_actions.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
@@ -7,6 +6,7 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/model_event_regions.dart';
 import 'package:life_pilot/memory_trace/page_memory_add.dart';
+import 'package:life_pilot/memory_trace/widgets_memory_filters.dart';
 import 'package:life_pilot/event/widgets_event_map.dart' show WidgetsEventMap;
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/service/export/service_export_excel.dart';
@@ -22,9 +22,6 @@ typedef EventListBuilder =
       required List<EventItem> filteredEvents,
       required ScrollController scrollController,
     });
-
-typedef EventMapBuilder =
-    Widget Function({required List<EventItem> filteredEvents});
 
 typedef SearchPanelBuilder =
     Widget Function({
@@ -58,7 +55,6 @@ class MemoryGenericEventPage extends StatefulWidget {
 class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
   bool _showMap = false;
   String? _selectedCity;
-  final ScrollController _cityScrollController = ScrollController();
   late DataStorageLocation _loadedStorage;
   final _regions = ModelEventRegions();
   bool _hasLoaded = false; // ✅ 避免重複觸發 loadEvents()
@@ -71,7 +67,6 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
   void dispose() {
     _regions.clear();
     _appBarHandler.dispose();
-    _cityScrollController.dispose();
     super.dispose();
   }
 
@@ -131,9 +126,6 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (_cityScrollController.hasClients) {
-        _cityScrollController.jumpTo(0);
-      }
       if (_controller.scrollController.hasClients) {
         _controller.scrollController.jumpTo(0);
       }
@@ -228,7 +220,13 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
           : Column(
               children: [
                 if (loadState.$1) const LinearProgressIndicator(),
-                if (loadState.$2) _buildBackgroundLoadError(loc),
+                if (loadState.$2)
+                  MemoryLoadError(
+                    onRetry: () => _controller.loadEvents(
+                      isGetPublicEvents: false,
+                      force: true,
+                    ),
+                  ),
                 const SubscriptionUsageBanner(resource: 'memory_trace'),
                 AnimatedBuilder(
                   animation: _appBarHandler,
@@ -244,15 +242,11 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
                     builder: (_, filteredEvents, _) {
                       final regionData = _regions.select(filteredEvents);
                       final cityCounts = regionData.counts;
-                      final cities = regionData.sortedRegions;
                       final effectiveCity =
                           _selectedCity != null &&
                               cityCounts.containsKey(_selectedCity)
                           ? _selectedCity
                           : null;
-                      final displayedCities = regionData.regionsWithFirst(
-                        effectiveCity,
-                      );
                       if (_selectedCity != effectiveCity) {
                         WidgetsBinding.instance.addPostFrameCallback((_) {
                           if (mounted) {
@@ -265,27 +259,12 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
                           : regionData.eventsFor(effectiveCity);
                       return Column(
                         children: [
-                          if (cities.isNotEmpty)
-                            SizedBox(
-                              height: kIsWeb ? 58 : 54,
-                              child: _buildCityScroller(
-                                children: [
-                                  _cityChip(
-                                    label:
-                                        '${loc.allCities} (${filteredEvents.length})',
-                                    selected: effectiveCity == null,
-                                    onSelected: () => _showCityList(null),
-                                  ),
-                                  ...displayedCities.map(
-                                    (city) => _cityChip(
-                                      label: '$city (${cityCounts[city]})',
-                                      selected: effectiveCity == city,
-                                      onSelected: () => _showCityList(city),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                          MemoryCityFilters(
+                            counts: cityCounts,
+                            total: filteredEvents.length,
+                            selected: effectiveCity,
+                            onSelected: _showCityList,
+                          ),
                           Expanded(
                             child: AnimatedSwitcher(
                               duration: const Duration(milliseconds: 180),
@@ -296,13 +275,19 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
                                       !_controller.hasMoreMemory
                                   ? KeyedSubtree(
                                       key: const ValueKey('empty'),
-                                      child: _buildEmptyState(loc),
+                                      child: MemoryEmptyState(
+                                        text: widget.emptyText,
+                                        onClear:
+                                            _controller.hasActiveSearchFilters
+                                            ? _controller.clearSearchFilters
+                                            : null,
+                                      ),
                                     )
                                   : _showMap
                                   ? KeyedSubtree(
                                       key: const ValueKey('map'),
                                       child: WidgetsEventMap(
-                                        regionData: regionData,
+                                        counts: regionData.counts,
                                         onCitySelected: _showCityList,
                                       ),
                                     )
@@ -323,95 +308,6 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
                 ),
               ],
             ),
-    );
-  }
-
-  Widget _buildEmptyState(AppLocalizations loc) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.search_off_rounded,
-              size: 48,
-              color: Color(0xFF829097),
-            ),
-            Gaps.h12,
-            Text(widget.emptyText, textAlign: TextAlign.center),
-            if (_controller.hasActiveSearchFilters) ...[
-              Gaps.h16,
-              OutlinedButton.icon(
-                onPressed: _controller.clearSearchFilters,
-                icon: const Icon(Icons.filter_alt_off_rounded),
-                label: Text(loc.clear),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBackgroundLoadError(AppLocalizations loc) {
-    return Material(
-      color: Theme.of(context).colorScheme.errorContainer,
-      child: ListTile(
-        dense: true,
-        leading: const Icon(Icons.cloud_off_outlined),
-        title: Text(loc.dashboardLoadFailed),
-        trailing: IconButton(
-          tooltip: loc.retry,
-          onPressed: () =>
-              _controller.loadEvents(isGetPublicEvents: false, force: true),
-          icon: const Icon(Icons.refresh),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCityScroller({required List<Widget> children}) {
-    final cityList = ListView(
-      controller: _cityScrollController,
-      padding: kIsWeb
-          ? const EdgeInsets.fromLTRB(12, 6, 12, 12)
-          : const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      scrollDirection: Axis.horizontal,
-      children: children,
-    );
-    if (!kIsWeb) return cityList;
-    return Scrollbar(
-      controller: _cityScrollController,
-      thumbVisibility: true,
-      interactive: true,
-      scrollbarOrientation: ScrollbarOrientation.bottom,
-      child: cityList,
-    );
-  }
-
-  Widget _cityChip({
-    required String label,
-    required bool selected,
-    required VoidCallback onSelected,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ChoiceChip(
-        selected: selected,
-        onSelected: (_) => onSelected(),
-        avatar: selected ? const Icon(Icons.place_rounded, size: 16) : null,
-        label: Text(label),
-        showCheckmark: false,
-        selectedColor: const Color(0xFFF0DFF4),
-        side: BorderSide(
-          color: selected ? const Color(0xFF8A5597) : const Color(0xFFE2D9E5),
-        ),
-        labelStyle: TextStyle(
-          color: selected ? const Color(0xFF70417B) : const Color(0xFF625768),
-          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-        ),
-      ),
     );
   }
 }

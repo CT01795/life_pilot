@@ -211,6 +211,218 @@ class _PageGameListState extends State<PageGameList> {
         selectedQuestionBank: selectedQuestionBank,
       );
 
+  Widget _buildMarioGamePage(
+    BuildContext gameContext,
+    ModelGameItem game, {
+    ServiceOfflineGame? offline,
+    int? level,
+  }) {
+    final gameLoc = AppLocalizations.of(gameContext)!;
+    final game1 = PageGameMarioTranslation(
+      gameId: game.id,
+      gameLevel: level ?? game.level,
+      questionBank: offline == null ? _effectiveQuestionBank : 'my',
+      userName:
+          offline?.profile.account ??
+          gameContext.read<ControllerAuth>().currentAccount ??
+          AuthConstants.guest,
+      service: offline,
+      audioEnabled: offline == null,
+      onClosed: offline?.clearTranslationBank,
+      scoreLabel: gameLoc.gameScore,
+      questionLabel: gameLoc.question,
+      onFinished: () {
+        if (gameContext.mounted &&
+            ModalRoute.of(gameContext)?.isCurrent == true) {
+          Navigator.of(gameContext).pop(true);
+        }
+      },
+    );
+    return Scaffold(
+      body: Stack(
+        children: [
+          GameWidget(
+            game: game1,
+            loadingBuilder: (context) =>
+                const Center(child: CircularProgressIndicator()),
+            errorBuilder: (context, error) => Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(gameLoc.unknownError),
+                  Gaps.h8,
+                  ElevatedButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: Text(gameLoc.back),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            top: 8,
+            left: 8,
+            child: SafeArea(
+              child: Material(
+                color: Colors.black54,
+                shape: const CircleBorder(),
+                child: IconButton(
+                  tooltip: gameLoc.back,
+                  icon: const Icon(Icons.arrow_back, color: Colors.white),
+                  onPressed: () => Navigator.maybePop(gameContext),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 8,
+            right: 8,
+            child: SafeArea(
+              child: GameHelpButton(
+                description: gameLoc.gameInstructionsMarioTranslation,
+              ),
+            ),
+          ),
+          if (offline == null)
+            Positioned(
+              top: 88,
+              left: 96,
+              right: 16,
+              height: 64,
+              child: GameSpeechTooltip(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onTap: () {
+                    if (!game1.isLoaded) return;
+                    final question = game1.controller.currentQuestion?.question;
+                    if (question == null || question.isEmpty) {
+                      return;
+                    }
+                    game1.controller.speak(question);
+                  },
+                ),
+              ),
+            ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 20,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center, // 水平置中
+              children: [
+                Tooltip(
+                  message: gameLoc.moveLeft,
+                  child: GestureDetector(
+                    onTapDown: (_) {
+                      if (game1.isLoaded) {
+                        game1.player.moveLeft(true);
+                      }
+                    },
+                    onTapUp: (_) {
+                      if (game1.isLoaded) {
+                        game1.player.moveLeft(false);
+                      }
+                    },
+                    child: Container(
+                      width: 60,
+                      height: 60,
+                      decoration: BoxDecoration(
+                        color: GameColors.buttonBase,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: Icon(
+                        Icons.arrow_back_rounded,
+                        color: Colors.white70,
+                        size: 60,
+                      ),
+                    ),
+                  ),
+                ),
+                Gaps.w16,
+                Tooltip(
+                  message: gameLoc.moveRight,
+                  child: GestureDetector(
+                    onTapDown: (_) {
+                      if (game1.isLoaded) {
+                        game1.player.moveRight(true);
+                      }
+                    },
+                    onTapUp: (_) {
+                      if (game1.isLoaded) {
+                        game1.player.moveRight(false);
+                      }
+                    },
+                    child: Container(
+                      width: 60,
+                      height: 60,
+                      decoration: BoxDecoration(
+                        color: GameColors.buttonBase,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: Icon(
+                        Icons.arrow_forward_rounded,
+                        color: Colors.white70,
+                        size: 60,
+                      ),
+                    ),
+                  ),
+                ),
+                Gaps.w16,
+                Tooltip(
+                  message: gameLoc.jump,
+                  child: GestureDetector(
+                    onTap: () {
+                      if (game1.isLoaded) {
+                        game1.player.jump();
+                      }
+                    },
+                    child: Container(
+                      width: 60,
+                      height: 60,
+                      decoration: BoxDecoration(
+                        color: GameColors.buttonAccent,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: Icon(
+                        Icons.arrow_upward_rounded,
+                        color: Colors.white70,
+                        size: 60,
+                      ),
+                    ),
+                  ),
+                ),
+                Gaps.w16,
+                Tooltip(
+                  message: gameLoc.shoot,
+                  child: GestureDetector(
+                    onTap: () async {
+                      if (game1.isLoaded) {
+                        await game1.shoot();
+                      }
+                    },
+                    child: Container(
+                      width: 60,
+                      height: 60,
+                      decoration: BoxDecoration(
+                        color: Color(0xFFC94B4B),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: Icon(Icons.circle, color: Colors.white70),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _showCreateGameLevel() async {
     if (!_isQuestionBankAdmin ||
         selectedCategory == null ||
@@ -739,6 +951,14 @@ class _PageGameListState extends State<PageGameList> {
                               : game.level;
                           final gamePage = switch (game.gameName
                               .toLowerCase()) {
+                            'mario translation' => Builder(
+                              builder: (gameContext) => _buildMarioGamePage(
+                                gameContext,
+                                game,
+                                offline: offline,
+                                level: level,
+                              ),
+                            ),
                             'social' => PageGameSocial(
                               gameId: game.id,
                               gameLevel: level,
@@ -788,6 +1008,7 @@ class _PageGameListState extends State<PageGameList> {
                             ),
                             _ => PageGameTranslation.offline(
                               offlineSource: offline,
+                              onOfflineClosed: offline.clearTranslationBank,
                               offlineOwner: offline.profile.account,
                               gameName: game.gameName,
                               gameId: game.id,
@@ -833,260 +1054,9 @@ class _PageGameListState extends State<PageGameList> {
                         final result = await Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (gameContext) {
-                              final gameLoc = AppLocalizations.of(gameContext)!;
-                              final auth = gameContext.read<ControllerAuth>();
-                              // 先建立遊戲實例
-                              final game1 = PageGameMarioTranslation(
-                                gameId: game.id,
-                                gameLevel: game.level,
-                                questionBank: _effectiveQuestionBank,
-                                userName:
-                                    auth.currentAccount ?? AuthConstants.guest,
-                                scoreLabel: gameLoc.gameScore,
-                                questionLabel: gameLoc.question,
-                                onFinished: () {
-                                  if (gameContext.mounted) {
-                                    Navigator.of(gameContext).pop(true);
-                                  }
-                                },
-                              );
-
-                              return GameExitGuard(
-                                child: Scaffold(
-                                  body: Stack(
-                                    children: [
-                                      GameWidget(
-                                        game: game1,
-                                        loadingBuilder: (context) =>
-                                            const Center(
-                                              child:
-                                                  CircularProgressIndicator(),
-                                            ),
-                                        errorBuilder: (context, error) =>
-                                            Center(
-                                              child: Column(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  Text(gameLoc.unknownError),
-                                                  Gaps.h8,
-                                                  ElevatedButton(
-                                                    onPressed: () =>
-                                                        Navigator.pop(context),
-                                                    child: Text(gameLoc.back),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                      ),
-                                      Positioned(
-                                        top: 8,
-                                        left: 8,
-                                        child: SafeArea(
-                                          child: Material(
-                                            color: Colors.black54,
-                                            shape: const CircleBorder(),
-                                            child: IconButton(
-                                              tooltip: gameLoc.back,
-                                              icon: const Icon(
-                                                Icons.arrow_back,
-                                                color: Colors.white,
-                                              ),
-                                              onPressed: () =>
-                                                  Navigator.maybePop(
-                                                    gameContext,
-                                                  ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      Positioned(
-                                        top: 8,
-                                        right: 8,
-                                        child: SafeArea(
-                                          child: GameHelpButton(
-                                            description: gameLoc
-                                                .gameInstructionsMarioTranslation,
-                                          ),
-                                        ),
-                                      ),
-                                      Positioned(
-                                        top: 88,
-                                        left: 96,
-                                        right: 16,
-                                        height: 64,
-                                        child: GameSpeechTooltip(
-                                          child: GestureDetector(
-                                            behavior:
-                                                HitTestBehavior.translucent,
-                                            onTap: () {
-                                              if (!game1.isLoaded) return;
-                                              final question = game1
-                                                  .controller
-                                                  .currentQuestion
-                                                  ?.question;
-                                              if (question == null ||
-                                                  question.isEmpty) {
-                                                return;
-                                              }
-                                              game1.controller.speak(question);
-                                            },
-                                          ),
-                                        ),
-                                      ),
-                                      Positioned(
-                                        left: 0,
-                                        right: 0,
-                                        bottom: 20,
-                                        child: Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center, // 水平置中
-                                          children: [
-                                            Tooltip(
-                                              message: gameLoc.moveLeft,
-                                              child: GestureDetector(
-                                                onTapDown: (_) {
-                                                  if (game1.isLoaded) {
-                                                    game1.player.moveLeft(true);
-                                                  }
-                                                },
-                                                onTapUp: (_) {
-                                                  if (game1.isLoaded) {
-                                                    game1.player.moveLeft(
-                                                      false,
-                                                    );
-                                                  }
-                                                },
-                                                child: Container(
-                                                  width: 60,
-                                                  height: 60,
-                                                  decoration: BoxDecoration(
-                                                    color:
-                                                        GameColors.buttonBase,
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          12,
-                                                        ),
-                                                    border: Border.all(
-                                                      color: Colors.white12,
-                                                    ),
-                                                  ),
-                                                  child: Icon(
-                                                    Icons.arrow_back_rounded,
-                                                    color: Colors.white70,
-                                                    size: 60,
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                            Gaps.w16,
-                                            Tooltip(
-                                              message: gameLoc.moveRight,
-                                              child: GestureDetector(
-                                                onTapDown: (_) {
-                                                  if (game1.isLoaded) {
-                                                    game1.player.moveRight(
-                                                      true,
-                                                    );
-                                                  }
-                                                },
-                                                onTapUp: (_) {
-                                                  if (game1.isLoaded) {
-                                                    game1.player.moveRight(
-                                                      false,
-                                                    );
-                                                  }
-                                                },
-                                                child: Container(
-                                                  width: 60,
-                                                  height: 60,
-                                                  decoration: BoxDecoration(
-                                                    color:
-                                                        GameColors.buttonBase,
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          12,
-                                                        ),
-                                                    border: Border.all(
-                                                      color: Colors.white12,
-                                                    ),
-                                                  ),
-                                                  child: Icon(
-                                                    Icons.arrow_forward_rounded,
-                                                    color: Colors.white70,
-                                                    size: 60,
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                            Gaps.w16,
-                                            Tooltip(
-                                              message: gameLoc.jump,
-                                              child: GestureDetector(
-                                                onTap: () {
-                                                  if (game1.isLoaded) {
-                                                    game1.player.jump();
-                                                  }
-                                                },
-                                                child: Container(
-                                                  width: 60,
-                                                  height: 60,
-                                                  decoration: BoxDecoration(
-                                                    color:
-                                                        GameColors.buttonAccent,
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          12,
-                                                        ),
-                                                    border: Border.all(
-                                                      color: Colors.white12,
-                                                    ),
-                                                  ),
-                                                  child: Icon(
-                                                    Icons.arrow_upward_rounded,
-                                                    color: Colors.white70,
-                                                    size: 60,
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                            Gaps.w16,
-                                            Tooltip(
-                                              message: gameLoc.shoot,
-                                              child: GestureDetector(
-                                                onTap: () async {
-                                                  if (game1.isLoaded) {
-                                                    await game1.shoot();
-                                                  }
-                                                },
-                                                child: Container(
-                                                  width: 60,
-                                                  height: 60,
-                                                  decoration: BoxDecoration(
-                                                    color: Color(0xFFC94B4B),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          12,
-                                                        ),
-                                                    border: Border.all(
-                                                      color: Colors.white12,
-                                                    ),
-                                                  ),
-                                                  child: Icon(
-                                                    Icons.circle,
-                                                    color: Colors.white70,
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            },
+                            builder: (gameContext) => GameExitGuard(
+                              child: _buildMarioGamePage(gameContext, game),
+                            ),
                           ),
                         );
                         if (result == true) {

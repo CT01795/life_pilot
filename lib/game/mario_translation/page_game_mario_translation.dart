@@ -27,6 +27,9 @@ class PageGameMarioTranslation extends FlameGame
   final String gameId;
   final int gameLevel;
   final String questionBank;
+  final ServiceGame? service;
+  final bool audioEnabled;
+  final VoidCallback? onClosed;
   final String userName;
   final String scoreLabel;
   final String questionLabel;
@@ -35,6 +38,7 @@ class PageGameMarioTranslation extends FlameGame
   late QuestionDisplay questionText;
   late QuestionDisplay scoreText;
   bool _hasFinished = false;
+  bool _controllerStarted = false;
 
   // 世界大小
   double screenW = 800;
@@ -48,6 +52,9 @@ class PageGameMarioTranslation extends FlameGame
     required this.questionLabel,
     required this.onFinished,
     this.questionBank = 'admin',
+    this.service,
+    this.audioEnabled = true,
+    this.onClosed,
   });
 
   @override
@@ -92,9 +99,11 @@ class PageGameMarioTranslation extends FlameGame
       gameLevel: gameLevel == -1 ? 1 : gameLevel,
       questionBank: questionBank,
       userName: userName,
-      service: ServiceGame(),
+      service: service ?? ServiceGame(),
+      audioEnabled: audioEnabled,
       maxQuestions: gameLevel == -1 ? 10 : 999,
     );
+    _controllerStarted = true;
     await controller.loadNextQuestion();
 
     // 地板
@@ -332,7 +341,8 @@ class PageGameMarioTranslation extends FlameGame
 
   @override
   void onRemove() {
-    controller.dispose();
+    onClosed?.call();
+    if (_controllerStarted) controller.dispose();
     super.onRemove();
   }
 }

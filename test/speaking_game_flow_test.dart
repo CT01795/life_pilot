@@ -224,8 +224,13 @@ void main() {
       expect(service.loads, 1);
       await tester.pump(const Duration(milliseconds: 1));
       expect(service.loads, 2);
-      expect(controller.repeatCounts, 0);
       expect(controller.isRightAnswer, null);
+      final saves = service.saves;
+      controller.answer('wrong');
+      await tester.pump(const Duration(seconds: 2));
+      expect(service.loads, 2);
+      expect(service.saves, saves);
+      expect(controller.canAnswer, isTrue);
     },
   );
   testWidgets(

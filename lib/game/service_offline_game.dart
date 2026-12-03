@@ -15,6 +15,7 @@ import 'package:life_pilot/game/repository_versioned_game_catalog.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/sentence/model_game_sentence.dart';
 import 'package:life_pilot/game/translation/model_game_translation.dart';
+import 'package:life_pilot/game/mario_translation/model_game_mario_translation.dart';
 import 'package:life_pilot/game/translation/translation_game_source.dart';
 import 'package:life_pilot/game/word_search/model_game_word_search.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
@@ -38,6 +39,7 @@ final class ServiceOfflineGame extends ServiceGame {
     'Translation (CH-EN)',
     'Translation (CH-JP)',
     'Translation (CH-KR)',
+    'Mario Translation',
     'Word Searching',
     'Word and Sentence Builder',
     'English RPG Adventure',
@@ -66,15 +68,11 @@ final class ServiceOfflineGame extends ServiceGame {
   @override
   Future<List<ModelGameItem>> fetchGames({bool force = false}) async {
     await _checkUser(profile.account);
-    final catalog = await RepositoryVersionedGameCatalog(
-      _store,
-    ).read(profile.account);
-    final rows =
-        catalog?.rows ??
-        await _store.list(
-          owner: profile.account,
-          resource: ServiceGame.localGameListCache,
-        );
+    final catalog = await RepositoryVersionedGameCatalog(_store).readAvailable(
+      profile.account,
+      ensureCurrent: () => _access.assertActive(profile),
+    );
+    final rows = catalog?.rows ?? const <Map<String, dynamic>>[];
     await _checkUser(profile.account);
     final result = [
       for (final row in rows)
@@ -125,31 +123,33 @@ final class ServiceOfflineGame extends ServiceGame {
     if (game.toLowerCase() == 'english rpg adventure') {
       return _grammarQuestions(user, level);
     }
-    await _checkUser(user);
-    final rows = await _store.readOnlyMatchingRows(
-      owner: profile.account,
-      resource: GameQuestionSourceRules.translationTable,
-      matches: (row) => GameQuestionRowRules.isPlayableAtLevel(
+    return _cachedQuestions(
+      user,
+      level,
+      GameQuestionSourceRules.translationTable,
+      (row) => GameQuestionRowRules.isPlayableAtLevel(
         Map<String, dynamic>.from(row),
         level,
         gameName: game,
       ),
+      variant: game.toLowerCase(),
+      project: (rows) {
+        final answers = <String>{};
+        final wordSearch = game.toLowerCase() == 'word searching';
+        return List.unmodifiable([
+          for (final row in rows)
+            if (row['question'] is String &&
+                (row['question'] as String).trim().isNotEmpty &&
+                (wordSearch ||
+                    (row['answer'] is String &&
+                        (row['answer'] as String).trim().isNotEmpty &&
+                        answers.add(
+                          (row['answer'] as String).trim().toLowerCase(),
+                        ))))
+              row,
+        ]);
+      },
     );
-    await _checkUser(user);
-    final answers = <String>{};
-    final wordSearch = game.toLowerCase() == 'word searching';
-    return [
-      for (final row in rows)
-        if (row['question'] is String &&
-            (row['question'] as String).trim().isNotEmpty &&
-            (wordSearch ||
-                (row['answer'] is String &&
-                    (row['answer'] as String).trim().isNotEmpty &&
-                    answers.add(
-                      (row['answer'] as String).trim().toLowerCase(),
-                    ))))
-          row,
-    ];
   }
 
   static List<Map<String, dynamic>> _socialChoices(Map row) {
@@ -173,7 +173,7 @@ final class ServiceOfflineGame extends ServiceGame {
   }
 
   final _questionBanks =
-      <(String, int), (int, Future<List<Map<String, dynamic>>>)>{};
+      <(String, int, String), (int, Future<List<Map<String, dynamic>>>)>{};
   final _bankEpochs = <String, int>{};
   int _sessionEpoch = 0;
   final _random = Random();
@@ -181,6 +181,8 @@ final class ServiceOfflineGame extends ServiceGame {
   void clearSocialBank() => _clearBank(TableNames.gameSocialScenarios);
   void clearGrammarBank() => _clearBank(GameQuestionSourceRules.grammarTable);
   void clearSentenceBank() => _clearBank(GameQuestionSourceRules.sentenceTable);
+  void clearTranslationBank() =>
+      _clearBank(GameQuestionSourceRules.translationTable);
   void _clearBank(String table) {
     _bankEpochs.update(table, (epoch) => epoch + 1, ifAbsent: () => 1);
     _questionBanks.removeWhere((key, _) => key.$1 == table);
@@ -210,9 +212,11 @@ final class ServiceOfflineGame extends ServiceGame {
     String user,
     int level,
     String resource,
-    bool Function(Map row) matches,
-  ) async {
-    final key = (resource, level);
+    bool Function(Map row) matches, {
+    String variant = '',
+    List<Map<String, dynamic>> Function(List<Map<String, dynamic>>)? project,
+  }) async {
+    final key = (resource, level, variant);
     final session = _sessionEpoch;
     final bank = _bankEpochs[resource];
     void assertBankOpen() {
@@ -228,11 +232,13 @@ final class ServiceOfflineGame extends ServiceGame {
       final saved = _questionBanks[key];
       final work = saved?.$1 == revision
           ? saved!.$2
-          : _store.readOnlyMatchingRows(
-              owner: user,
-              resource: resource,
-              matches: matches,
-            );
+          : _store
+                .readOnlyMatchingRows(
+                  owner: user,
+                  resource: resource,
+                  matches: matches,
+                )
+                .then((rows) => project == null ? rows : project(rows));
       _questionBanks[key] = (revision, work);
       try {
         final rows = await work;
@@ -412,8 +418,7 @@ final class ServiceOfflineGame extends ServiceGame {
   }) async {
     final rows = await _playable(userName, level, 'Word Searching');
     if (rows.isEmpty) throw StateError('local_question_bank_empty');
-    rows.shuffle();
-    final row = rows.first;
+    final row = rows[_random.nextInt(rows.length)];
     return ModelGameWordSearch(
       questionId: row['id'] as String,
       question: (row['question'] as String).trim(),
@@ -444,8 +449,34 @@ final class ServiceOfflineGame extends ServiceGame {
     String questionBank = 'admin',
   }) async => QuestionBankAvailability.forGame(
     gameName: gameName,
-    questionCount: (await _playable(profile.account, level, gameName)).length,
+    questionCount: (await _playable(
+      profile.account,
+      level,
+      gameName.toLowerCase() == 'mario translation' ? _marioBank : gameName,
+    )).length,
   );
+
+  static const _marioBank = 'Translation (CH-EN)';
+
+  @override
+  Future<ModelGameMarioTranslation> fetchMarioTranslationQuestion(
+    String userName,
+    int level, {
+    String questionBank = 'my',
+  }) async {
+    final question = await fetchTranslationQuestion(
+      userName,
+      level,
+      _marioBank,
+      questionBank: questionBank,
+    );
+    return ModelGameMarioTranslation(
+      questionId: question.questionId,
+      question: question.question,
+      correctAnswer: question.correctAnswer,
+      options: question.options,
+    );
+  }
 
   @override
   Future<ModelGameTranslation> fetchTranslationQuestion(
@@ -456,14 +487,17 @@ final class ServiceOfflineGame extends ServiceGame {
   }) async {
     final rows = await _playable(userName, level, gameName);
     if (rows.length < 3) throw const OfflineTranslationQuestionUnavailable();
-    rows.shuffle();
-    final first = rows.first;
+    final picks = <int>{};
+    while (picks.length < 3) {
+      picks.add(_random.nextInt(rows.length));
+    }
+    final first = rows[picks.first];
     return ModelGameTranslation(
       questionId: first['id'] as String,
       question: first['question'] as String,
       group: first['group'] as String? ?? '',
       correctAnswer: first['answer'] as String,
-      options: [for (final row in rows.take(3)) row['answer'] as String]
+      options: [for (final index in picks) rows[index]['answer'] as String]
         ..shuffle(),
     );
   }
