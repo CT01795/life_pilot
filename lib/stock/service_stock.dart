@@ -15,6 +15,7 @@ import 'package:life_pilot/stock/repository_stock_institutionals.dart';
 export 'package:life_pilot/stock/stock_parser.dart';
 export 'package:life_pilot/stock/model_stock_strategy.dart' show SimpleStrategy;
 import 'package:life_pilot/utils/api.dart';
+import 'package:life_pilot/utils/service/service_api.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/logger.dart';
 import 'package:life_pilot/utils/value_parser.dart';
@@ -30,6 +31,29 @@ typedef _StockDateStatus = ({
 
 class ServiceStock {
   static const _stockDailyPriceBatchSize = 200;
+  // Three backend preflight requests can each wait up to 30 seconds.
+  static const _resetTimeout = Duration(seconds: 120);
+  // The proxy permits a 10 second connection and a 180 second read wait.
+  static const _externalReportTimeout = Duration(seconds: 210);
+
+  Future<dynamic> _fetchReport(Map<String, dynamic> body) async {
+    final result = await api.post(
+      'event/get_url_data',
+      body,
+      requestTimeout: _externalReportTimeout,
+    );
+    if (result is! Map || result['status'] != 'ok') {
+      final url = Uri.tryParse(body['url']?.toString() ?? '');
+      throw ServiceApiException(
+        path: 'event/get_url_data',
+        message:
+            'Stock report request failed: ${url?.host}${url?.path} '
+            '${result is Map ? result['message'] ?? '' : 'Invalid response'}',
+      );
+    }
+    return result;
+  }
+
   static const _modelTrainingPollInterval = Duration(seconds: 10);
   static const _modelTrainingTimeout = Duration(hours: 2);
   static const _maxFuturesLookbackDays = 14;
@@ -135,7 +159,11 @@ class ServiceStock {
     if (rebuild) {
       // The training backend verifies both dated closing quote feeds before
       // deleting anything. A weekday without a trading report is not repairable.
-      final trainingReset = await api.post(reset, training);
+      final trainingReset = await api.post(
+        reset,
+        training,
+        requestTimeout: _resetTimeout,
+      );
       if (trainingReset is Map &&
           trainingReset['status'] == 'no_trading_data') {
         return false;
@@ -165,7 +193,9 @@ class ServiceStock {
     // until the training inputs have all been downloaded and checked.
     final replacePublication = rebuild || source.marketRepairPending;
     if (replacePublication) {
-      _requireStockReset(await apiSupabase.post(reset, published));
+      _requireStockReset(
+        await apiSupabase.post(reset, published, requestTimeout: _resetTimeout),
+      );
     }
     if (replacePublication || !destination.inputsComplete) {
       await insertStockInstitutionalToSupabase(day);
@@ -211,13 +241,9 @@ class ServiceStock {
     final dateStr =
         "${date.year}${padIntValue(date.month)}${padIntValue(date.day)}";
     final url =
-        "https://www.twse.com.tw/exchangeReport/MI_INDEX?response=json&date=$dateStr&type=ALL";
+        "https://www.twse.com.tw/exchangeReport/MI_INDEX?response=json&date=$dateStr&type=ALLBUT0999";
 
-    final response = await api.post('event/get_url_data', {
-      'url': url,
-      'method': 'GET',
-    });
-    if (response['status'] != 'ok') return;
+    final response = await _fetchReport({'url': url, 'method': 'GET'});
     final data = jsonDecode(response["data"]);
     if (data is! Map || data['date']?.toString() != dateStr) return;
 
@@ -297,11 +323,7 @@ class ServiceStock {
     final url =
         "https://www.twse.com.tw/rwd/zh/fund/T86?date=$dateStr&selectType=ALL&response=json";
 
-    final response = await api.post('event/get_url_data', {
-      'url': url,
-      'method': 'GET',
-    });
-    if (response['status'] != 'ok') return;
+    final response = await _fetchReport({'url': url, 'method': 'GET'});
     Map dataSource = jsonDecode(response["data"]);
     if (normalizeStringValue(dataSource["stat"]) != 'ok') return;
     List<dynamic> fields = dataSource["fields"];
@@ -376,12 +398,11 @@ class ServiceStock {
       "response": "json",
     };
 
-    final response = await api.post('event/get_url_data', {
+    final response = await _fetchReport({
       'url': url,
       'method': 'POST',
       'body': body,
     });
-    if (response['status'] != 'ok') return;
     Map dataSource = jsonDecode(response["data"]);
 
     final tables = dataSource["tables"];
@@ -449,13 +470,7 @@ class ServiceStock {
     final url =
         "https://www.tpex.org.tw/www/zh-tw/afterTrading/otc?date=$dateStr&type=AL&id=&response=json";
 
-    final response = await api.post('event/get_url_data', {
-      'url': url,
-      'method': 'GET',
-    });
-    if (response['status'] != 'ok') {
-      return;
-    }
+    final response = await _fetchReport({'url': url, 'method': 'GET'});
 
     final rawData = jsonDecode(response["data"]);
     if (rawData is! Map ||
@@ -564,12 +579,7 @@ class ServiceStock {
         "?queryStartDate=$dateStr"
         "&queryEndDate=$dateStr";
 
-    final response = await api.post('event/get_url_data', {
-      'url': url,
-      'method': 'GET',
-    });
-
-    if (response['status'] != 'ok') return;
+    final response = await _fetchReport({'url': url, 'method': 'GET'});
 
     try {
       final csvText = response['data'];
