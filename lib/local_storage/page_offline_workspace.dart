@@ -37,6 +37,8 @@ import 'package:life_pilot/memory_trace/widgets_memory_dialog.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_list.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_filters.dart';
 import 'package:life_pilot/event/widgets_event_map.dart' show WidgetsEventMap;
+import 'package:life_pilot/utils/widgets/widgets_appbar.dart'
+    show buildEventToolbarActions;
 import 'package:life_pilot/memory_trace/page_memory_add.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_offline_home_summary.dart';
 import 'package:life_pilot/pages/home/model/accounting/income_expense_item.dart';
@@ -567,6 +569,22 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   ) async {
     final loc = AppLocalizations.of(context)!;
     final notifications = context.read<ControllerNotification?>();
+    final accountingId = parseOptionalStringValue(home.accounting?['id']);
+    final pointsId = parseOptionalStringValue(home.points?['id']);
+    ({(bool, String)? accounting, (bool, String)? points})? defaults;
+    try {
+      defaults = await _controller.completionLedgerDefaults(
+        accountingId: accountingId,
+        pointsId: pointsId,
+      );
+    } catch (_) {
+      // If defaults cannot be loaded, the form can still use neutral defaults.
+    }
+    if (!mounted ||
+        !_atHome ||
+        !identical(widget.access.active, widget.profile)) {
+      return;
+    }
     final choice = await showEventCompletionSheet(
       context,
       eventName: event.name,
@@ -574,6 +592,12 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       accountingCurrency: home.currency,
       pointAccountName: _homeAccountName(home.points),
       allowPoints: _pointsAllowed,
+      initialAccountingIsIncome: defaults?.accounting?.$1 ?? false,
+      initialAccountingCategory:
+          defaults?.accounting?.$2 ?? RecordCategories.uncategorized,
+      initialPointsArePositive: defaults?.points?.$1 ?? true,
+      initialPointCategory:
+          defaults?.points?.$2 ?? RecordCategories.uncategorized,
     );
     if (!mounted || !_atHome || choice == null) return;
     try {
@@ -581,8 +605,8 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         id: event.id,
         recordedAt: choice.recordedAt,
         addToMemory: choice.addToMemory,
-        accountingId: parseOptionalStringValue(home.accounting?['id']),
-        pointsId: parseOptionalStringValue(home.points?['id']),
+        accountingId: accountingId,
+        pointsId: pointsId,
         income: choice.incomeValue,
         incomeCategory: choice.incomeCategory,
         expense: choice.expenseValue,
@@ -700,19 +724,30 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     );
   }
 
-  Future<void> _exportDevice() async {
+  Future<void> _exportDevice({bool memoriesOnly = false}) async {
     if (_exportingDevice) return;
     final loc = AppLocalizations.of(context)!;
     final exporter = context.read<ServiceExportPlatform>();
     _exportingDevice = true;
     try {
-      final rows = await _controller.readDeviceExport();
+      final rows = memoriesOnly
+          ? await _controller.readMemoryExport()
+          : await _controller.readDeviceExport();
+      if (memoriesOnly && rows.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(loc.noEventsToExport)));
+        }
+        return;
+      }
       await ServicePersonalData().exportDevice(
         email: widget.profile.account,
         rows: rows,
         confirmAccess: () => widget.access.confirmActive(widget.profile),
         exporter: exporter,
         loc: loc,
+        memoriesOnly: memoriesOnly,
       );
       if (mounted) {
         ScaffoldMessenger.of(
@@ -1537,30 +1572,21 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  IconButton(
-                    onPressed: () => _edit(),
-                    icon: const Icon(Icons.add),
-                    tooltip: loc.add,
+                  ...buildEventToolbarActions(
+                    loc: loc,
+                    onAdd: () => _edit(),
+                    onSearch: _kind == OfflineRecordKind.memories
+                        ? _memory.toggleSearch
+                        : null,
+                    showMap: _memoryShowMap,
+                    onToggleMap: _kind == OfflineRecordKind.memories
+                        ? () => setState(() => _memoryShowMap = !_memoryShowMap)
+                        : null,
+                    onExport: _kind == OfflineRecordKind.memories
+                        ? () => _exportDevice(memoriesOnly: true)
+                        : null,
+                    exportLabel: '${loc.exportExcel} · ${loc.memoryTrace}',
                   ),
-                  if (_kind == OfflineRecordKind.memories)
-                    IconButton(
-                      onPressed: () =>
-                          setState(() => _memoryShowMap = !_memoryShowMap),
-                      icon: Icon(
-                        _memoryShowMap
-                            ? Icons.view_agenda_outlined
-                            : Icons.map_outlined,
-                      ),
-                      tooltip: _memoryShowMap
-                          ? loc.switchToList
-                          : loc.switchToMap,
-                    ),
-                  if (_kind == OfflineRecordKind.memories)
-                    IconButton(
-                      onPressed: _memory.toggleSearch,
-                      icon: const Icon(Icons.search),
-                      tooltip: loc.searchKeywords,
-                    ),
                 ],
               ),
             if (_kind.isLedger)

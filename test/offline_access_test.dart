@@ -1193,6 +1193,11 @@ void main() {
       );
       await complete('wallet');
       expect(await records.hasCalendarMemory('calendar-transaction'), isTrue);
+      final defaults = await records.completionLedgerDefaults(
+        accountingId: 'wallet',
+      );
+      expect(defaults.accounting, (false, 'uncategorized'));
+      expect(defaults.points, isNull);
       await expectLater(complete('wallet'), throwsStateError);
       final rows = await records.read(
         OfflineRecordKind.accountingEntry,
@@ -1233,6 +1238,12 @@ void main() {
         'Added after checking',
       );
       final exported = await records.readDeviceExport();
+      final memories = await records.readMemoryExport();
+      expect(memories, isNotEmpty);
+      expect(
+        memories.map((item) => item['table_name']),
+        everyElement('memory_trace'),
+      );
       expect(
         exported.map((item) => item['table_name']),
         contains('accounting_detail'),

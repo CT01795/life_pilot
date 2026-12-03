@@ -1,4 +1,5 @@
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 import 'package:life_pilot/accounting/model_accounting_detail.dart';
 import 'package:life_pilot/accounting/model_accounting_preview.dart';
 import 'package:life_pilot/accounting/service_accounting.dart';
@@ -44,6 +45,28 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
   bool isLoadingMore = false;
   bool hasMore = false;
   DateTime? _nextRecordDate;
+  LedgerExplorerFilter? _explorerFilter;
+  int? _explorerOffset;
+  LedgerExplorerTotals? explorerTotals;
+  ModelAccountingDetail? explorerLatest;
+  Object? explorerError;
+  int recordsRevision = 0;
+
+  Future<void> explore(LedgerExplorerFilter filter) async {
+    if (notifierDisposed) return;
+    _explorerFilter = filter;
+    _explorerOffset = null;
+    explorerTotals = null;
+    explorerError = null;
+    todayRecords = [];
+    hasMore = false;
+    isLoadingMore = false;
+    try {
+      await loadToday(force: true);
+    } catch (_) {
+      // The active request exposes an inline retry; obsolete requests are ignored.
+    }
+  }
 
   static ModelPersonalDataScope _scopeKey(ControllerAuth? auth) =>
       ModelPersonalDataScope(
@@ -90,6 +113,11 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
     isLoadingMore = false;
     hasMore = false;
     _nextRecordDate = null;
+    _explorerOffset = null;
+    explorerTotals = null;
+    explorerError = null;
+    recordsRevision++;
+    explorerLatest = null;
     if (notify) notifyListeners();
   }
 
@@ -113,10 +141,28 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
     final request = ++_requestId;
     isLoadingMore = false;
     isLoading = true;
+    explorerError = null;
     notifyListeners();
     final targetAccountId = inputAccountId ?? accountId;
     try {
       if (!_isCurrent(generation, request)) return;
+      final filter = _explorerFilter;
+      if (filter != null) {
+        final page = await _service.fetchExplorerPage(
+          accountId: targetAccountId,
+          type: currentType,
+          filter: filter,
+          offset: 0,
+        );
+        if (!_isCurrent(generation, request)) return;
+        todayRecords = page.rows;
+        _explorerOffset = page.nextOffset;
+        hasMore = _explorerOffset != null;
+        explorerTotals = page.totals;
+        explorerLatest = page.latest;
+        total = page.accountTotal;
+        return;
+      }
       final window = ModelRecordHistory.windowEndingAt(
         DateTime.now(),
         allRecords: loadAllRecords,
@@ -135,10 +181,14 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
       hasMore = !loadAllRecords && page.hasMore;
       _sortAndDeduplicate();
       _calculateTotals(inputAccountId: inputAccountId);
-    } catch (_) {
-      // Only the active screen may present a read failure. Old account/storage
-      // requests can still finish, but must not surface errors on the new screen.
-      if (_isCurrent(generation, request)) rethrow;
+    } catch (error) {
+      if (_isCurrent(generation, request)) {
+        if (_explorerFilter != null) {
+          explorerError = error;
+          explorerTotals = null;
+        }
+        rethrow;
+      }
     } finally {
       if (_isCurrent(generation, request)) {
         isLoading = false;
@@ -152,20 +202,40 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
         isLoading ||
         isLoadingMore ||
         !hasMore ||
-        _nextRecordDate == null ||
+        (_explorerFilter == null
+            ? _nextRecordDate == null
+            : _explorerOffset == null) ||
         !_isCurrent(_accountGeneration)) {
       return;
     }
     final generation = _accountGeneration;
     final request = _requestId;
-    final nextDate = _nextRecordDate!;
+    final nextDate = _nextRecordDate;
     isLoadingMore = true;
     notifyListeners();
     final targetAccountId = inputAccountId ?? accountId;
     try {
       if (!_isCurrent(generation, request)) return;
+      final filter = _explorerFilter;
+      if (filter != null) {
+        final page = await _service.fetchExplorerPage(
+          accountId: targetAccountId,
+          type: currentType,
+          filter: filter,
+          offset: _explorerOffset!,
+        );
+        if (!_isCurrent(generation, request)) return;
+        final seen = todayRecords.map((record) => record.id).toSet();
+        todayRecords = [
+          ...todayRecords,
+          ...page.rows.where((record) => seen.add(record.id)),
+        ];
+        _explorerOffset = page.nextOffset;
+        hasMore = _explorerOffset != null;
+        return;
+      }
       final page = await readNextNonDuplicateHistoryPage(
-        cursor: nextDate,
+        cursor: nextDate!,
         existingIds: todayRecords.map((record) => record.id),
         idOf: (record) => record.id,
         shouldContinue: () => _isCurrent(generation, request),
@@ -262,6 +332,7 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
     );
 
     if (!_isCurrent(generation)) return;
+    recordsRevision++;
     if (inputAccountId == null || inputAccountId == accountId) {
       onRecordsChanged?.call();
     }
@@ -290,6 +361,7 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
       newSecondaryCategory: preview.secondaryCategory,
     );
     if (!_isCurrent(generation)) return;
+    recordsRevision++;
     onRecordsChanged?.call();
     await loadToday(force: true);
   }
@@ -299,6 +371,7 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
     if (!_isCurrent(generation)) return;
     await _service.deleteAccountingDetail(detailId: detailId);
     if (!_isCurrent(generation)) return;
+    recordsRevision++;
     onRecordsChanged?.call();
     await auth?.refreshSubscriptionResource('accounting_detail');
     if (!_isCurrent(generation)) return;

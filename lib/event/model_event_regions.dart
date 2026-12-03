@@ -93,11 +93,6 @@ class EventRegionData {
     return _displayRegions = ordered;
   }
 
-  /// Computed only when a map is shown, then reused for this snapshot.
-  /// Island/unknown regions stay in the separate chip area, in source order.
-  late final ({Map<String, int> mainland, Map<String, int> other}) mapCounts =
-      partitionEventRegionCounts(counts);
-
   List<EventItem> eventsFor(String? region) =>
       region == null ? source : eventsByRegion[region] ?? const [];
 }

@@ -47,15 +47,23 @@ AppBar widgetsWhiteAppBar({
     backgroundColor: Colors.white,
     foregroundColor: Colors.black,
     elevation: 0,
-    actions: _buildActions(
-      handler: handler,
+    actions: buildEventToolbarActions(
       loc: loc,
       onAdd: onAdd,
       onRefresh: onRefresh,
       refreshTooltip: refreshTooltip,
       isRefreshing: isRefreshing,
-      enableSearchAndExport: enableSearchAndExport,
-      enableUpload: enableUpload,
+      onSearch: enableSearchAndExport ? handler.toggleSearchPanel : null,
+      onExport: enableSearchAndExport
+          ? () async {
+              AppNavigator.showSnackBar(await handler.exportEvents(loc));
+            }
+          : null,
+      onUpload: enableSearchAndExport && enableUpload
+          ? () async {
+              AppNavigator.showSnackBar(await handler.uploadEvents(loc));
+            }
+          : null,
       showMap: showMap,
       onToggleMap: onToggleMap,
       extraMenuActions: extraMenuActions,
@@ -63,15 +71,16 @@ AppBar widgetsWhiteAppBar({
   );
 }
 
-List<Widget> _buildActions({
-  required ControllerAppBarActions handler,
+List<Widget> buildEventToolbarActions({
   required AppLocalizations loc,
   VoidCallback? onAdd,
   Future<void> Function()? onRefresh,
   String? refreshTooltip,
   bool isRefreshing = false,
-  bool enableSearchAndExport = false,
-  required bool enableUpload,
+  VoidCallback? onSearch,
+  VoidCallback? onExport,
+  VoidCallback? onUpload,
+  String? exportLabel,
   bool showMap = false,
   VoidCallback? onToggleMap,
   List<AppBarMenuAction> extraMenuActions = const [],
@@ -100,36 +109,32 @@ List<Widget> _buildActions({
     );
   }
 
-  if (enableSearchAndExport) {
+  if (onSearch != null) {
     actions.add(
       IconButton(
         icon: const Icon(Icons.search),
         tooltip: loc.search,
-        onPressed: handler.toggleSearchPanel,
+        onPressed: onSearch,
       ),
     );
+  }
+  if (onExport != null) {
     menuActions.add(
       AppBarMenuAction(
         icon: Icons.download,
-        label: loc.exportExcel,
-        onPressed: () async {
-          final exportResult = await handler.exportEvents(loc);
-          AppNavigator.showSnackBar(exportResult);
-        },
+        label: exportLabel ?? loc.exportExcel,
+        onPressed: onExport,
       ),
     );
-    if (enableUpload) {
-      menuActions.add(
-        AppBarMenuAction(
-          icon: Icons.upload,
-          label: loc.uploadExcel,
-          onPressed: () async {
-            final uploadResult = await handler.uploadEvents(loc);
-            AppNavigator.showSnackBar(uploadResult);
-          },
-        ),
-      );
-    }
+  }
+  if (onUpload != null) {
+    menuActions.add(
+      AppBarMenuAction(
+        icon: Icons.upload,
+        label: loc.uploadExcel,
+        onPressed: onUpload,
+      ),
+    );
   }
 
   if (onAdd != null) {

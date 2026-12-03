@@ -136,27 +136,24 @@ void main() {
       item('h', 'Tokyo'),
       item('i', ' '),
     ]);
-    expect(data.mapCounts.mainland, {'高雄': 1, '台北': 2});
-    expect(data.mapCounts.mainland.keys, ['高雄', '台北']);
-    expect(data.mapCounts.other, {
+    final groups = partitionEventRegionCounts(data.counts);
+    expect(groups.mainland, {'高雄': 1, '台北': 2});
+    expect(groups.mainland.keys, ['高雄', '台北']);
+    expect(groups.other, {
       'Singapore': 1,
       '澎湖': 1,
       '連江': 1,
       '金門': 1,
       'Tokyo': 1,
     });
-    expect(data.mapCounts.other.keys, ['Singapore', '澎湖', '連江', '金門', 'Tokyo']);
-    expect({...data.mapCounts.mainland, ...data.mapCounts.other}, data.counts);
+    expect(groups.other.keys, ['Singapore', '澎湖', '連江', '金門', 'Tokyo']);
+    expect({...groups.mainland, ...groups.other}, data.counts);
   });
 
-  test('repeated map projections reuse immutable count maps', () {
+  test('map partitions use the indexed counts and are immutable', () {
     final event = _CountedEvent('a', '台北');
     final data = EventRegionData.fromEvents([event]);
-    final first = data.mapCounts;
-    for (var i = 0; i < 20; i++) {
-      expect(data.mapCounts.mainland, same(first.mainland));
-      expect(data.mapCounts.other, same(first.other));
-    }
+    final first = partitionEventRegionCounts(data.counts);
     expect(event.cityReads, 1);
     expect(() => data.counts.clear(), throwsUnsupportedError);
     expect(() => first.mainland.clear(), throwsUnsupportedError);
@@ -167,23 +164,25 @@ void main() {
     final event = item('a', '台北');
     final source = [event];
     final model = ModelEventRegions();
-    final old = model.select(source).mapCounts;
+    final old = partitionEventRegionCounts(model.select(source).counts);
     event.city = 'Singapore';
-    final replacement = model.select([...source]).mapCounts;
+    final replacement = partitionEventRegionCounts(
+      model.select([...source]).counts,
+    );
     expect(replacement.mainland, isEmpty);
     expect(replacement.other, {'Singapore': 1});
     expect(old.mainland, {'台北': 1});
     event.city = '高雄';
     model.clear();
-    final refreshed = model.select(source).mapCounts;
+    final refreshed = partitionEventRegionCounts(model.select(source).counts);
     expect(refreshed.mainland, {'高雄': 1});
     expect(refreshed.other, isEmpty);
   });
 
   test('empty map projections have no mainland or other counts', () {
-    final data = EventRegionData.fromEvents([]);
-    expect(data.mapCounts.mainland, isEmpty);
-    expect(data.mapCounts.other, isEmpty);
+    final groups = partitionEventRegionCounts({});
+    expect(groups.mainland, isEmpty);
+    expect(groups.other, isEmpty);
   });
 
   test('known aliases and invisible whitespace preserve region keys', () {

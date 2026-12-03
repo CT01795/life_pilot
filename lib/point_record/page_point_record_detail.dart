@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_list_viewport.dart';
@@ -5,7 +7,7 @@ import 'package:life_pilot/utils/widgets/widgets_ledger_detail_app_bar.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_record_tile.dart';
 import 'package:life_pilot/record_statistics/widgets_record_totals.dart';
 import 'package:life_pilot/record_statistics/model_record_statistics.dart';
-import 'package:life_pilot/record_statistics/model_record_explorer_metrics.dart';
+import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
@@ -19,7 +21,6 @@ import 'package:life_pilot/utils/service/service_speech.dart';
 import 'package:life_pilot/point_record/service_point_record.dart';
 import 'package:life_pilot/utils/record_categories.dart';
 import 'package:life_pilot/point_record/widgets_point_record_record_dialog.dart';
-import 'package:life_pilot/utils/record_filter.dart';
 import 'package:life_pilot/utils/widgets/widgets_record_explorer.dart';
 import 'package:life_pilot/utils/widgets/widgets_record_input.dart';
 import 'package:life_pilot/utils/widgets/widgets_record_preview_tile.dart';
@@ -101,7 +102,7 @@ class _PagePointRecordDetailViewState
   final TextEditingController _recordSearchController = TextEditingController();
   final numberFormatter = NumberFormat('#,###');
   DateTime _newRecordDate = DateTime.now();
-  String _recordSearchQuery = '';
+  Timer? _explorerDebounce;
   String? _selectedRecordCategory;
 
   @override
@@ -109,9 +110,7 @@ class _PagePointRecordDetailViewState
     super.initState();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<ControllerPointRecordDetail>().loadToday(
-        inputAccountId: widget.account.id,
-      );
+      if (mounted) _applyExplorer();
     });
   }
 
@@ -125,8 +124,45 @@ class _PagePointRecordDetailViewState
   void dispose() {
     _speechService.stopListening();
     _speechTextController.dispose();
+    _explorerDebounce?.cancel();
     _recordSearchController.dispose();
     super.dispose();
+  }
+
+  void _applyExplorer() {
+    _explorerDebounce?.cancel();
+    final controller = context.read<ControllerPointRecordDetail>();
+    final loc = AppLocalizations.of(context)!;
+    final query = _recordSearchController.text.trim().toLowerCase();
+    unawaited(
+      controller.explore(
+        LedgerExplorerFilter(
+          keyword: query,
+          category: _selectedRecordCategory,
+          categoryKeys: {
+            if (query.isNotEmpty)
+              for (final key in RecordCategories.points)
+                if (RecordCategories.label(
+                  loc,
+                  key,
+                ).toLowerCase().contains(query))
+                  key,
+          },
+        ),
+      ),
+    );
+  }
+
+  void _changeExplorerKeyword(String text) {
+    _explorerDebounce?.cancel();
+    if (text.trim().isEmpty) {
+      _applyExplorer();
+    } else {
+      _explorerDebounce = Timer(
+        const Duration(milliseconds: 250),
+        _applyExplorer,
+      );
+    }
   }
 
   Future<bool?> showVoiceConfirmDialog(
@@ -212,10 +248,7 @@ class _PagePointRecordDetailViewState
     final controller = context.watch<ControllerPointRecordDetail>();
     final account = widget.account;
     final loc = AppLocalizations.of(context)!;
-    final loadedRecords = controller.todayRecords
-        .where((record) => record.id.isNotEmpty)
-        .toList(growable: false);
-    final visibleRecords = _filterRecords(loadedRecords, loc);
+    final visibleRecords = controller.todayRecords;
     return Scaffold(
       appBar: WidgetsLedgerDetailAppBar(
         accountName: account.accountName,
@@ -231,7 +264,13 @@ class _PagePointRecordDetailViewState
                 _buildSummary(context, account, controller),
                 _buildNewRecordDatePicker(context),
                 _buildMicButton(context, controller),
-                _buildRecordExplorer(context, loadedRecords, visibleRecords),
+                _buildRecordExplorer(context, controller),
+                if (controller.isLoading)
+                  const LinearProgressIndicator()
+                else if (controller.explorerError != null)
+                  TextButton(onPressed: _applyExplorer, child: Text(loc.retry))
+                else if (visibleRecords.isEmpty)
+                  Text(loc.noData),
                 const Divider(),
               ],
             ),
@@ -242,34 +281,14 @@ class _PagePointRecordDetailViewState
     );
   }
 
-  List<ModelPointRecordDetail> _filterRecords(
-    List<ModelPointRecordDetail> records,
-    AppLocalizations loc,
-  ) => filterRecordItems(
-    records,
-    query: _recordSearchQuery,
-    selectedCategory: _selectedRecordCategory,
-    descriptionOf: (record) => record.description,
-    primaryCategoryOf: (record) => record.primaryCategory,
-    secondaryCategoryOf: (record) => record.secondaryCategory,
-    categoryLabelOf: (category) => RecordCategories.label(loc, category),
-  );
-
   Widget _buildRecordExplorer(
     BuildContext context,
-    List<ModelPointRecordDetail> loadedRecords,
-    List<ModelPointRecordDetail> visibleRecords,
+    ControllerPointRecordDetail controller,
   ) {
     final loc = AppLocalizations.of(context)!;
     final colors = Theme.of(context).colorScheme;
-    final metrics = ModelRecordExplorerMetrics.from<ModelPointRecordDetail>(
-      visibleRecords,
-      valueOf: (record) => record.value,
-    );
-    final net = metrics.net.toInt();
-    final presentCategories = loadedRecords
-        .map((record) => record.primaryCategory)
-        .toSet();
+    final metrics = controller.explorerTotals;
+    final net = (metrics?.positive ?? 0) + (metrics?.negative ?? 0);
     String metricValue(int value) =>
         '${numberFormatter.format(value)} ${loc.pointsUnit}'.trim();
 
@@ -280,35 +299,38 @@ class _PagePointRecordDetailViewState
       categories: [
         RecordCategoryFilterOption(value: null, label: loc.recordAllCategories),
         for (final category in RecordCategories.points)
-          if (presentCategories.contains(category))
-            RecordCategoryFilterOption(
-              value: category,
-              label: RecordCategories.label(loc, category),
-            ),
+          RecordCategoryFilterOption(
+            value: category,
+            label: RecordCategories.label(loc, category),
+          ),
       ],
       selectedCategory: _selectedRecordCategory,
-      onSearchChanged: (value) => setState(() => _recordSearchQuery = value),
-      onCategorySelected: (value) =>
-          setState(() => _selectedRecordCategory = value),
+      onSearchChanged: _changeExplorerKeyword,
+      onCategorySelected: (value) {
+        setState(() => _selectedRecordCategory = value);
+        _applyExplorer();
+      },
       metrics: [
-        RecordExplorerMetric(
-          icon: Icons.add_circle_outline,
-          label: loc.eventPointIncrease,
-          value: metricValue(metrics.positive.toInt()),
-          color: Colors.green,
-        ),
-        RecordExplorerMetric(
-          icon: Icons.remove_circle_outline,
-          label: loc.eventPointDecrease,
-          value: metricValue(metrics.negativeMagnitude.toInt()),
-          color: colors.error,
-        ),
-        RecordExplorerMetric(
-          icon: Icons.swap_vert,
-          label: loc.recordNetChange,
-          value: metricValue(net),
-          color: net < 0 ? colors.error : colors.primary,
-        ),
+        if (metrics != null) ...[
+          RecordExplorerMetric(
+            icon: Icons.add_circle_outline,
+            label: loc.eventPointIncrease,
+            value: metricValue(metrics.positive.toInt()),
+            color: Colors.green,
+          ),
+          RecordExplorerMetric(
+            icon: Icons.remove_circle_outline,
+            label: loc.eventPointDecrease,
+            value: metricValue(metrics.negative.abs().toInt()),
+            color: colors.error,
+          ),
+          RecordExplorerMetric(
+            icon: Icons.swap_vert,
+            label: loc.recordNetChange,
+            value: metricValue(net.toInt()),
+            color: net < 0 ? colors.error : colors.primary,
+          ),
+        ],
       ],
     );
   }
@@ -329,7 +351,7 @@ class _PagePointRecordDetailViewState
             kind: RecordStatisticsKind.points,
 
             total: controller.total ?? account.points,
-            revision: controller.todayRecords,
+            revision: controller.recordsRevision,
           ),
         ),
       ),
@@ -500,11 +522,7 @@ class _PagePointRecordDetailViewState
                   child: FilledButton.icon(
                     icon: const Icon(Icons.send_rounded),
                     onPressed: () async {
-                      final latest = firstRecordOutsideCategory(
-                        controller.todayRecords,
-                        excludedCategory: RecordCategories.reserved,
-                        primaryCategoryOf: (record) => record.primaryCategory,
-                      );
+                      final latest = controller.explorerLatest;
                       final List<PointRecordPreview> previews;
                       try {
                         previews = controller.parseFromSpeech(
@@ -574,11 +592,7 @@ class _PagePointRecordDetailViewState
     BuildContext context,
     ControllerPointRecordDetail controller,
   ) async {
-    final latest = firstRecordOutsideCategory(
-      controller.todayRecords,
-      excludedCategory: RecordCategories.reserved,
-      primaryCategoryOf: (record) => record.primaryCategory,
-    );
+    final latest = controller.explorerLatest;
     final draft = PointRecordPreview(
       description: '',
       value: latest?.value ?? 1,

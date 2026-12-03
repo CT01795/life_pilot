@@ -137,8 +137,11 @@ void main() {
           ...dates(start: DateTime(2026, 5), end: DateTime(2026, 7, 31)),
         },
         {'id': 'no-end-future', ...dates(start: DateTime(2027))},
-      ]..sort(compareContentPerformance);
-      expect(rows.map((r) => r['id']), [
+      ];
+      final page = ModelContentPerformance.fromPage({
+        'items': rows,
+      }, attractions: false);
+      expect(page.rows.map((r) => r['id']), [
         'old',
         'earlier-start',
         'A',
@@ -148,18 +151,6 @@ void main() {
       ]);
     },
   );
-  test(
-    'keyword search quotes punctuation and escapes SQL pattern wildcards',
-    () {
-      final filter = contentPerformanceSearchFilter('A,B("x")%_');
-      expect(filter, startsWith('name.ilike."'));
-      expect(filter, contains('city.ilike."'));
-      expect(filter, contains(r'\"x\"'));
-      expect(filter, contains(r'\\%'));
-      expect(filter, contains(r'\\_'));
-    },
-  );
-
   group('database scope and pagination', () {
     late SupabaseClient client;
     late List<http.Request> requests;

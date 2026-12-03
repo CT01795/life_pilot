@@ -17,6 +17,7 @@ import 'package:life_pilot/local_storage/repository_local_record_history.dart';
 import 'package:life_pilot/utils/record_categories.dart';
 import 'package:life_pilot/utils/graph.dart';
 import 'package:life_pilot/utils/value_parser.dart';
+import 'package:life_pilot/utils/model_record_entry_defaults.dart';
 import 'package:life_pilot/utils/service/export/repository_personal_export_rows.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_offline_home_summary.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_dashboard_schedule_query.dart';
@@ -62,9 +63,17 @@ final class ControllerOfflineRecords {
     return null;
   }
 
-  Future<List<Map<String, dynamic>>> readDeviceExport() async {
+  Future<List<Map<String, dynamic>>> readDeviceExport() =>
+      _readDeviceExport(RepositoryPersonalExportRows.tables);
+
+  Future<List<Map<String, dynamic>>> readMemoryExport() =>
+      _readDeviceExport([TableNames.memoryTrace]);
+
+  Future<List<Map<String, dynamic>>> _readDeviceExport(
+    Iterable<String> tables,
+  ) async {
     final result = <Map<String, dynamic>>[];
-    for (final table in RepositoryPersonalExportRows.tables) {
+    for (final table in tables) {
       if (!profile.allowsResource(table)) continue;
       String? cursor;
       do {
@@ -435,6 +444,31 @@ final class ControllerOfflineRecords {
       for (final key in ['value', 'currency', 'primary_category', 'group'])
         if (row.containsKey(key)) key: row[key],
     };
+  }
+
+  Future<({(bool, String)? accounting, (bool, String)? points})>
+  completionLedgerDefaults({String? accountingId, String? pointsId}) async {
+    final (accounting, points) = await (
+      accountingId == null
+          ? Future<Map<String, dynamic>?>.value()
+          : ledgerEntryDraft(
+              OfflineRecordKind.accountingEntry,
+              accountId: accountingId,
+            ),
+      pointsId == null ||
+              !profile.allowsResource(OfflineRecordKind.pointsEntry.resource)
+          ? Future<Map<String, dynamic>?>.value()
+          : ledgerEntryDraft(
+              OfflineRecordKind.pointsEntry,
+              accountId: pointsId,
+            ),
+    ).wait;
+    return (
+      accounting: ModelRecordEntryDefaults.accountingDirectionAndCategory(
+        accounting,
+      ),
+      points: ModelRecordEntryDefaults.pointDirectionAndCategory(points),
+    );
   }
 
   Future<Uint8List?> readLedgerImage(
