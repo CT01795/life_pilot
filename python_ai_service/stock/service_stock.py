@@ -11,7 +11,8 @@ from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 import requests
 from security.supabase_auth import require_supabase_admin
-from sqlalchemy import and_, case, cast, func, or_, select, text
+from sqlalchemy import Date as SQLDate
+from sqlalchemy import and_, case, cast, func, or_, select, text, type_coerce
 from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -168,7 +169,16 @@ def _selected_date_bounds(day: Date) -> tuple[datetime, datetime]:
 
 def _rows_on_stock_day(db: Session, model, bounds: tuple[datetime, datetime]):
     start, end = bounds
-    return db.query(model).filter(model.date >= start, model.date < end)
+    column = model.date
+    if model.__tablename__ in {
+        "stock_institutional", "futures_institutional", "stock_predicted",
+    }:
+        # These physical columns are DATE, despite the legacy ORM timestamp
+        # declarations. UTC timestamp bounds exclude local midnight in Taipei.
+        # Coerce bind types without a SQL cast so date indexes remain usable.
+        column = type_coerce(column, SQLDate())
+        start, end = start.date(), end.date()
+    return db.query(model).filter(column >= start, column < end)
 
 
 def _exchange_traded_on(day: Date) -> bool:
