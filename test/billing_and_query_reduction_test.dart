@@ -166,7 +166,7 @@ void main() {
       ],
     );
 
-    expect(repo.peek(vendor: true), hasLength(1));
+    expect(repo.peekSnapshot(vendor: true)?.rows, hasLength(1));
     final rows = await repo.read(vendor: true, displayOnly: true);
     expect(rows.single['id'], 'vendor-plan');
     expect(requests, isEmpty);
@@ -176,7 +176,7 @@ void main() {
     );
 
     time = time.add(const Duration(minutes: 6));
-    expect(repo.peek(vendor: true), isNull);
+    expect(repo.peekSnapshot(vendor: true), isNull);
     await repo.read(vendor: true, displayOnly: true);
     expect(requests, hasLength(1));
   });

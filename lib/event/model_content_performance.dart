@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:life_pilot/utils/value_parser.dart';
 
 enum ContentPerformanceMetric {
@@ -35,25 +34,6 @@ List<ContentPerformanceMetricValue> _nonZeroMetricValues(
 final contentPerformanceColumns = List<String>.unmodifiable(
   ContentPerformanceMetric.values.map((metric) => metric.column),
 );
-
-int compareContentPerformance(
-  Map<String, dynamic> left,
-  Map<String, dynamic> right, {
-  bool attractions = false,
-}) => ContentPerformanceItem(
-  left,
-).compare(ContentPerformanceItem(right), attractions: attractions);
-
-/// Quote filter values so commas, parentheses and quotes cannot alter the query.
-String contentPerformanceSearchFilter(String keyword) {
-  final text = keyword
-      .trim()
-      .replaceAll('\\', '\\\\')
-      .replaceAll('%', '\\%')
-      .replaceAll('_', '\\_');
-  final pattern = jsonEncode('%$text%');
-  return 'name.ilike.$pattern,city.ilike.$pattern';
-}
 
 class ModelContentPerformance {
   final int? nextOffset;
@@ -128,26 +108,6 @@ class ModelContentPerformance {
             column: parseIntValue(totals[column]),
         }),
       );
-
-  /// Combine parsed snapshots without copying source maps or decoding dates
-  /// and counters again. Source order, duplicate rows and zero values remain.
-  factory ModelContentPerformance.combine(
-    Iterable<ModelContentPerformance> sources,
-  ) {
-    final items = <ContentPerformanceItem>[];
-    final totals = {for (final column in contentPerformanceColumns) column: 0};
-    for (final source in sources) {
-      items.addAll(source.items);
-      for (final column in contentPerformanceColumns) {
-        totals[column] = totals[column]! + source.totals[column]!;
-      }
-    }
-    return ModelContentPerformance._(
-      List.unmodifiable(items.map((item) => item.source)),
-      List.unmodifiable(items),
-      Map.unmodifiable(totals),
-    );
-  }
 
   factory ModelContentPerformance(
     List<Map<String, dynamic>> rows, {

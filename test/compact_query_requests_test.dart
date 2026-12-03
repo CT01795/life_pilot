@@ -95,7 +95,10 @@ void main() {
       await catalog.read(vendor: true, force: true);
       pending.complete();
       await dashboard;
-      expect(catalog.peek(vendor: true)!.single['version_name'], 'New');
+      expect(
+        catalog.peekSnapshot(vendor: true)!.rows.single['version_name'],
+        'New',
+      );
       expect(requests, hasLength(2));
     },
   );

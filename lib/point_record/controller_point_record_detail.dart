@@ -1,4 +1,5 @@
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 import 'package:life_pilot/point_record/model_point_record_detail.dart';
 import 'package:life_pilot/point_record/model_point_record_preview.dart';
 import 'package:life_pilot/point_record/service_point_record.dart';
@@ -39,6 +40,28 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
   bool isLoadingMore = false;
   bool hasMore = false;
   DateTime? _nextRecordDate;
+  LedgerExplorerFilter? _explorerFilter;
+  int? _explorerOffset;
+  LedgerExplorerTotals? explorerTotals;
+  ModelPointRecordDetail? explorerLatest;
+  Object? explorerError;
+  int recordsRevision = 0;
+
+  Future<void> explore(LedgerExplorerFilter filter) async {
+    if (notifierDisposed) return;
+    _explorerFilter = filter;
+    _explorerOffset = null;
+    explorerTotals = null;
+    explorerError = null;
+    todayRecords = [];
+    hasMore = false;
+    isLoadingMore = false;
+    try {
+      await loadToday(force: true);
+    } catch (_) {
+      // The active request exposes an inline retry; obsolete requests are ignored.
+    }
+  }
 
   static ModelPersonalDataScope _scopeKey(ControllerAuth? auth) =>
       ModelPersonalDataScope(
@@ -85,6 +108,11 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
     isLoadingMore = false;
     hasMore = false;
     _nextRecordDate = null;
+    _explorerOffset = null;
+    explorerTotals = null;
+    explorerError = null;
+    recordsRevision++;
+    explorerLatest = null;
     if (notify) notifyListeners();
   }
 
@@ -108,10 +136,28 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
     final request = ++_requestId;
     isLoadingMore = false;
     isLoading = true;
+    explorerError = null;
     notifyListeners();
     final targetAccountId = inputAccountId ?? accountId;
     try {
       if (!_isCurrent(generation, request)) return;
+      final filter = _explorerFilter;
+      if (filter != null) {
+        final page = await service.fetchExplorerPage(
+          accountId: targetAccountId,
+          type: currentType,
+          filter: filter,
+          offset: 0,
+        );
+        if (!_isCurrent(generation, request)) return;
+        todayRecords = page.rows;
+        _explorerOffset = page.nextOffset;
+        hasMore = _explorerOffset != null;
+        explorerTotals = page.totals;
+        explorerLatest = page.latest;
+        total = page.accountTotal?.toInt();
+        return;
+      }
       final window = ModelRecordHistory.windowEndingAt(DateTime.now());
       final page = await service.fetchRecordsPage(
         accountId: targetAccountId,
@@ -143,20 +189,40 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
         isLoading ||
         isLoadingMore ||
         !hasMore ||
-        _nextRecordDate == null ||
+        (_explorerFilter == null
+            ? _nextRecordDate == null
+            : _explorerOffset == null) ||
         !_isCurrent(_accountGeneration)) {
       return;
     }
     final generation = _accountGeneration;
     final request = _requestId;
-    final nextDate = _nextRecordDate!;
+    final nextDate = _nextRecordDate;
     isLoadingMore = true;
     notifyListeners();
     final targetAccountId = inputAccountId ?? accountId;
     try {
       if (!_isCurrent(generation, request)) return;
+      final filter = _explorerFilter;
+      if (filter != null) {
+        final page = await service.fetchExplorerPage(
+          accountId: targetAccountId,
+          type: currentType,
+          filter: filter,
+          offset: _explorerOffset!,
+        );
+        if (!_isCurrent(generation, request)) return;
+        final seen = todayRecords.map((record) => record.id).toSet();
+        todayRecords = [
+          ...todayRecords,
+          ...page.rows.where((record) => seen.add(record.id)),
+        ];
+        _explorerOffset = page.nextOffset;
+        hasMore = _explorerOffset != null;
+        return;
+      }
       final page = await readNextNonDuplicateHistoryPage(
-        cursor: nextDate,
+        cursor: nextDate!,
         existingIds: todayRecords.map((record) => record.id),
         idOf: (record) => record.id,
         shouldContinue: () => _isCurrent(generation, request),
@@ -177,8 +243,14 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
       _nextRecordDate = page.nextDate;
       _sortAndDeduplicate();
       hasMore = page.hasMore;
-    } catch (_) {
-      if (_isCurrent(generation, request)) rethrow;
+    } catch (error) {
+      if (_isCurrent(generation, request)) {
+        if (_explorerFilter != null) {
+          explorerError = error;
+          explorerTotals = null;
+        }
+        rethrow;
+      }
     } finally {
       if (_isCurrent(generation, request)) {
         isLoadingMore = false;
@@ -233,6 +305,7 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
     );
 
     if (!_isCurrent(generation)) return;
+    recordsRevision++;
     if (inputAccountId == null || inputAccountId == accountId) {
       onRecordsChanged?.call();
     }
@@ -255,6 +328,7 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
       newSecondaryCategory: preview.secondaryCategory,
     );
     if (!_isCurrent(generation)) return;
+    recordsRevision++;
     onRecordsChanged?.call();
     await loadToday(force: true);
   }
@@ -264,6 +338,7 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
     if (!_isCurrent(generation)) return;
     await service.deletePointRecordDetail(detailId: detailId);
     if (!_isCurrent(generation)) return;
+    recordsRevision++;
     onRecordsChanged?.call();
     await auth?.refreshSubscriptionResource('point_record_detail');
     if (!_isCurrent(generation)) return;

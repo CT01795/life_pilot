@@ -36,6 +36,7 @@ class ServicePersonalData {
     required Future<void> Function() confirmAccess,
     required ServiceExportPlatform exporter,
     required AppLocalizations loc,
+    bool memoriesOnly = false,
   }) => _writeExcel(
     email: email,
     exporter: exporter,
@@ -43,6 +44,7 @@ class ServicePersonalData {
     rows: rows,
     beforeExport: confirmAccess,
     deviceOnly: true,
+    memoriesOnly: memoriesOnly,
   );
 
   Future<String> _writeExcel({
@@ -52,6 +54,7 @@ class ServicePersonalData {
     required ServiceExportPlatform exporter,
     required AppLocalizations loc,
     bool deviceOnly = false,
+    bool memoriesOnly = false,
   }) async {
     final workbook = Excel.createExcel();
     final meta = workbook[loc.dataExportSummarySheet];
@@ -60,14 +63,18 @@ class ServicePersonalData {
     if (deviceOnly) meta.appendRow([TextCellValue(loc.dataStorageLocal)]);
     meta.appendRow([
       TextCellValue(loc.description),
-      TextCellValue(loc.dataExportIncludedPages),
+      TextCellValue(
+        memoriesOnly ? loc.memoryTrace : loc.dataExportIncludedPages,
+      ),
     ]);
     _appendRowsByTable(workbook, rows, loc);
     final bytes = Uint8List.fromList(workbook.encode()!);
     final stamp = DateTime.now().toLocal().toIso8601String().split('T').first;
     await beforeExport();
     return exporter.exportFile(
-      deviceOnly
+      memoriesOnly
+          ? 'life_pilot_device_memories_$stamp.xlsx'
+          : deviceOnly
           ? 'life_pilot_device_$stamp.xlsx'
           : 'life_pilot_data_$stamp.xlsx',
       bytes,

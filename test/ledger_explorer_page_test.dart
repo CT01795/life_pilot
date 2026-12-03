@@ -1,0 +1,69 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
+import 'package:life_pilot/record_statistics/repository_ledger_explorer.dart';
+
+void main() {
+  test('first page totals cover all matches, not only visible rows', () {
+    final rows = [
+      for (var i = 0; i < 41; i++)
+        {
+          'id': 'food-$i',
+          'date': '2026-12-03',
+          'description': 'Tea %_',
+          'primary_category': 'food',
+          'currency': 'TWD',
+          'value': i == 0 ? 12 : -2,
+        },
+      {
+        'id': 'other-currency',
+        'description': 'Tea %_',
+        'primary_category': 'food',
+        'currency': 'USD',
+        'value': -3,
+      },
+      {
+        'id': 'nonmatch',
+        'description': 'Tea xy',
+        'primary_category': 'food',
+        'currency': 'TWD',
+        'value': -1,
+      },
+    ];
+    const filter = LedgerExplorerFilter(
+      keyword: ' %_ ',
+      category: 'food',
+      currency: 'TWD',
+    );
+    final first = RepositoryLedgerExplorer.localPage(
+      rows,
+      filter: filter,
+      offset: 0,
+    );
+    expect(first.totals, (positive: 12, negative: -80));
+    expect(first.rows, hasLength(40));
+    final second = RepositoryLedgerExplorer.localPage(
+      rows,
+      filter: filter,
+      offset: first.nextOffset!,
+    );
+    expect(second.rows, hasLength(2));
+    expect(second.nextOffset, isNull);
+    expect(second.totals, isNull);
+    expect(
+      [...first.rows, ...second.rows].map((row) => row['id']).toSet(),
+      hasLength(42),
+    );
+  });
+
+  test('category search works without matching the raw category text', () {
+    const filter = LedgerExplorerFilter(keyword: '餐飲', categoryKeys: {'food'});
+    expect(
+      filter.matches({'description': 'Tea', 'primary_category': 'food'}),
+      isTrue,
+    );
+    expect(
+      filter.matches({'description': 'Tea', 'primary_category': 'other'}),
+      isFalse,
+    );
+  });
+}

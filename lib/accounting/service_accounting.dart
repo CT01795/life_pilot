@@ -1,3 +1,5 @@
+import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
+import 'package:life_pilot/record_statistics/repository_ledger_explorer.dart';
 import 'package:life_pilot/accounting/model_ledger_account_category.dart';
 import 'dart:convert';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
@@ -372,6 +374,23 @@ class ServiceAccounting {
   }
 
   // ===== 明細 =====
+  Future<LedgerExplorerPage<ModelAccountingDetail>> fetchExplorerPage({
+    required String accountId,
+    required String type,
+    required LedgerExplorerFilter filter,
+    required int offset,
+  }) async {
+    final page =
+        await RepositoryLedgerExplorer(supabase, LocalDataStore.instance).page(
+          points: false,
+          accountId: accountId,
+          type: type,
+          filter: filter,
+          offset: offset,
+        );
+    return page.map((row) => _mapDetail(row, page.accountTotal));
+  }
+
   Future<ModelRecordHistoryPage<ModelAccountingDetail>> fetchRecordsPage({
     required String accountId,
     required String type,

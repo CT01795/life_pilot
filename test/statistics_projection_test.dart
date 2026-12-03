@@ -192,7 +192,12 @@ void main() {
         },
         {'id': 'early', 'start_date': '2026-06-01', 'end_date': '2026-07-31'},
       ];
-      final expected = [...rows]..sort(compareContentPerformance);
+      final expected = [...rows]
+        ..sort(
+          (left, right) => ContentPerformanceItem(
+            left,
+          ).compare(ContentPerformanceItem(right)),
+        );
       final prepared = ModelContentPerformance(rows, sortByExpiry: true);
       expect(
         prepared.items.map((item) => item.id),

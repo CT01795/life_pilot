@@ -47,9 +47,6 @@ class RepositoryPricingCatalog {
     return (rows: cached.rows, version: cached.version);
   }
 
-  List<dynamic>? peek({required bool vendor}) =>
-      peekSnapshot(vendor: vendor)?.rows;
-
   bool Function() captureSeedGuard({required bool vendor}) {
     final scope = _scope;
     final state = _states[client] ??= _CatalogState();
