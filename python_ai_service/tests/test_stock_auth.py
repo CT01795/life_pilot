@@ -184,6 +184,7 @@ class StockAuthorizationTest(unittest.TestCase):
     def test_open_day_without_current_tpex_quotes_does_not_delete(self):
         with (
             patch.object(service_stock, "_exchange_traded_on", return_value=True),
+            patch.object(service_stock, "_twse_prices_ready", return_value=True),
             patch.object(service_stock.requests, "get") as provider,
             patch.object(service_stock, "SessionLocal") as session,
         ):
@@ -200,6 +201,37 @@ class StockAuthorizationTest(unittest.TestCase):
 
             provider.return_value.json.return_value["date"] = "20260820"
             self.assertTrue(service_stock._tpex_prices_ready(payload.date))
+
+    def test_open_day_without_current_twse_quotes_does_not_delete(self):
+        with (
+            patch.object(service_stock, "_exchange_traded_on", return_value=True),
+            patch.object(service_stock.requests, "get") as provider,
+            patch.object(service_stock, "_tpex_prices_ready") as tpex,
+            patch.object(service_stock, "SessionLocal") as session,
+        ):
+            report = {
+                "stat": "OK",
+                "date": "20260819",
+                "tables": [{
+                    "title": "每日收盤行情",
+                    "fields": ["證券代號", "證券名稱", "收盤價"],
+                    "data": [["2330", "台積電", "1000"]],
+                }],
+            }
+            provider.return_value.json.return_value = report
+            payload = service_stock.StockSelectedDateRequest(
+                date=date(2026, 8, 20), target="training",
+            )
+            with self.assertRaises(service_stock.HTTPException) as raised:
+                service_stock.route_reset_selected_date(payload)
+            self.assertEqual(raised.exception.status_code, 503)
+            self.assertIn("TWSE closing quotes", raised.exception.detail)
+            session.assert_not_called()
+            tpex.assert_not_called()
+            report["date"] = "20260820"
+            self.assertTrue(service_stock._twse_prices_ready(payload.date))
+            report["tables"][0]["data"] = []
+            self.assertFalse(service_stock._twse_prices_ready(payload.date))
 
     def test_selected_date_reset_preserves_adjacent_dates(self):
         engine = create_engine("sqlite://")
@@ -231,6 +263,7 @@ class StockAuthorizationTest(unittest.TestCase):
             with (
                 patch.object(service_stock, "SessionLocal", session),
                 patch.object(service_stock, "_exchange_traded_on", return_value=True),
+                patch.object(service_stock, "_twse_prices_ready", return_value=True),
                 patch.object(service_stock, "_tpex_prices_ready", return_value=True),
             ):
                 for target, expected_deleted in (("published", 4), ("training", 2)):
@@ -243,8 +276,11 @@ class StockAuthorizationTest(unittest.TestCase):
                 for model in models:
                     rows = db.query(model).all()
                     if model is marker:
-                        self.assertEqual([row.type for row in rows if row.date.date() == day.date()], ["unrelated"])
-                        rows = [row for row in rows if row.type != "unrelated"]
+                        self.assertEqual(
+                            {row.type for row in rows if row.date.date() == day.date()},
+                            {"unrelated", service_stock._MARKET_REPAIR_PENDING},
+                        )
+                        rows = [row for row in rows if row.date.date() != day.date()]
                     self.assertEqual({row.date.date() for row in rows}, {before.date(), after.date()})
         finally:
             engine.dispose()
@@ -253,6 +289,7 @@ class StockAuthorizationTest(unittest.TestCase):
         with (
             patch.object(service_stock, "SessionLocal") as session,
             patch.object(service_stock, "_exchange_traded_on", return_value=True),
+            patch.object(service_stock, "_twse_prices_ready", return_value=True),
             patch.object(service_stock, "_tpex_prices_ready", return_value=True),
         ):
             db = session.return_value.__enter__.return_value
