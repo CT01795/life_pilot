@@ -23,7 +23,6 @@ class ControllerGameSpeaking extends SafeChangeNotifier {
   Object? loadError;
   Timer? _nextQuestionTimer; // Timer 控制自動下一題
 
-  int get repeatCounts => _round?.attempts ?? 0;
   bool? get isRightAnswer => _round?.isCorrect;
   int _answeredCount = 0;
   int get answeredCount => _answeredCount;

@@ -55,6 +55,32 @@ class _Calendar extends ControllerCalendar {
 }
 
 void main() {
+  testWidgets('shared month pager follows swipes and direct month selection', (
+    tester,
+  ) async {
+    final pager = PageController(initialPage: 100);
+    addTearDown(pager.dispose);
+    final selected = <int>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CalendarMonthPager(
+          controller: pager,
+          onPageChanged: selected.add,
+          itemBuilder: (_, index) => Center(child: Text('month $index')),
+        ),
+      ),
+    );
+    await tester.drag(find.byType(CalendarMonthPager), const Offset(-650, 0));
+    await tester.pumpAndSettle();
+    expect(selected, [101]);
+    expect(find.text('month 101'), findsOneWidget);
+    pager.jumpToPage(104);
+    await tester.pumpAndSettle();
+    expect(selected.last, 104);
+    expect(find.text('month 104'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
     'unrelated notifications retain body; data and month still update',
     (tester) async {

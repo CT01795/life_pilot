@@ -1,4 +1,6 @@
+import 'package:life_pilot/accounting/model_ledger_account_category.dart';
 import 'dart:convert';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import 'package:flutter/foundation.dart';
 import 'package:life_pilot/accounting/model_accounting_account.dart';
 import 'package:life_pilot/accounting/model_accounting_detail.dart';
@@ -222,17 +224,7 @@ class ServiceAccounting {
           Fields.isValid: true,
           Fields.createdAt: now,
         };
-        final existing = await LocalDataStore.instance.readOnlyFirstMatchingRow(
-          owner: _localOwner!,
-          resource: TableNames.accountingAccount,
-          matches: (row) =>
-              parseStringValue(row[Fields.account]).toLowerCase() ==
-                  name.toLowerCase() &&
-              row['category'] == category &&
-              row[Fields.isValid] == true,
-        );
-        if (existing != null) throw Exception('Account already exists');
-        await LocalDataStore.instance.put(
+        await LocalDataStore.instance.putNewLedgerAccount(
           owner: _localOwner!,
           resource: TableNames.accountingAccount,
           id: id,
@@ -274,6 +266,11 @@ class ServiceAccounting {
         currency: result['main_currency'],
         exchangeRate: result['exchange_rate'],
       );
+    } on PostgrestException catch (error) {
+      if (error.code == '23505' && error.message == 'account_already_exists') {
+        throw const DuplicateLedgerAccountName();
+      }
+      rethrow;
     } catch (e, st) {
       logger.e('createAccount failed $e,$st');
       rethrow;

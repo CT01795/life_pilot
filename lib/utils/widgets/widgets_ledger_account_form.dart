@@ -42,6 +42,7 @@ class _WidgetsLedgerAccountFormState extends State<WidgetsLedgerAccountForm> {
       : AccountCategory.personal;
   bool _saving = false;
   bool _failed = false;
+  bool _duplicate = false;
 
   Future<void> _save() async {
     if (_saving || !_key.currentState!.validate()) return;
@@ -57,11 +58,12 @@ class _WidgetsLedgerAccountFormState extends State<WidgetsLedgerAccountForm> {
         currency: _currency,
       ));
       if (mounted) Navigator.pop(context, true);
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       setState(() {
         _saving = false;
         _failed = true;
+        _duplicate = error is DuplicateLedgerAccountName;
       });
     }
   }
@@ -130,9 +132,7 @@ class _WidgetsLedgerAccountFormState extends State<WidgetsLedgerAccountForm> {
                     ),
                   if (_failed)
                     Text(
-                      widget.editCategory
-                          ? loc.unknownError
-                          : loc.accountAlreadyExists,
+                      _duplicate ? loc.accountAlreadyExists : loc.unknownError,
                     ),
                 ],
               ),

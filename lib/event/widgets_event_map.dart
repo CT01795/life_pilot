@@ -5,12 +5,12 @@ export 'package:life_pilot/event/model_event_regions.dart'
     show EventRegionData, eventRegionKey;
 
 class WidgetsEventMap extends StatelessWidget {
-  final EventRegionData regionData;
+  final Map<String, int> counts;
   final ValueChanged<String> onCitySelected;
 
   const WidgetsEventMap({
     super.key,
-    required this.regionData,
+    required this.counts,
     required this.onCitySelected,
   });
 
@@ -18,7 +18,7 @@ class WidgetsEventMap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final groups = regionData.mapCounts;
+    final groups = partitionEventRegionCounts(counts);
     final mapCounts = groups.mainland;
     final otherCounts = groups.other;
 

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:life_pilot/calendar/service_calendar_sharing.dart';
+import 'package:life_pilot/calendar/model_calendar_sharing.dart';
 import 'package:life_pilot/game/model_game_user.dart';
 import 'package:life_pilot/stock/model_stock.dart';
 import 'package:life_pilot/subscription/model_subscription_usage.dart';

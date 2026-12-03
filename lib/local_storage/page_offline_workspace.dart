@@ -35,6 +35,8 @@ import 'package:life_pilot/local_storage/model_offline_records.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_card.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_dialog.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_list.dart';
+import 'package:life_pilot/memory_trace/widgets_memory_filters.dart';
+import 'package:life_pilot/event/widgets_event_map.dart' show WidgetsEventMap;
 import 'package:life_pilot/memory_trace/page_memory_add.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_offline_home_summary.dart';
 import 'package:life_pilot/pages/home/model/accounting/income_expense_item.dart';
@@ -118,6 +120,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   OfflineRecordKind _kind = OfflineRecordKind.calendar;
   bool _atHome = true;
   bool _homeScheduleExpanded = true;
+  bool _memoryShowMap = false;
   final _expandedHomeLedgers = <OfflineRecordKind>{};
   final _homeLedgerKeys = {
     OfflineRecordKind.accounting: GlobalKey(),
@@ -229,6 +232,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       _entryChanged = false;
       _entryReturnHome = kind.isEntry && _atHome;
       _atHome = false;
+      _memoryShowMap = false;
       _appliedLedgerSearch = '';
       _positiveEntry = null;
       _entryCategory = null;
@@ -1269,6 +1273,11 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     );
   }
 
+  void _showMemoryCity(String? city) {
+    if (_memoryShowMap) setState(() => _memoryShowMap = false);
+    _memory.selectCity(city);
+  }
+
   Widget _memoryTimeline(AppLocalizations loc) => ListenableBuilder(
     listenable: _memory,
     builder: (context, _) {
@@ -1288,33 +1297,33 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               onStart: _memory.updateStart,
               onEnd: _memory.updateEnd,
             ),
+          MemoryCityFilters(
+            counts: _memory.cityCounts,
+            total: _memory.totalMatches,
+            selected: _memory.selectedCity,
+            onSelected: _showMemoryCity,
+          ),
           Expanded(
             child: _memory.loading
                 ? const Center(child: CircularProgressIndicator())
                 : _memory.events.isEmpty
-                ? Center(
-                    child: _memory.error != null
-                        ? TextButton(
-                            onPressed: _memory.reload,
-                            child: Text(loc.retry),
-                          )
-                        : Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(loc.memoryTraceZero),
-                              if (_memory.hasFilters)
-                                TextButton(
-                                  onPressed: _memory.clear,
-                                  child: Text(loc.clear),
-                                ),
-                            ],
-                          ),
+                ? _memory.error != null
+                      ? Center(child: MemoryLoadError(onRetry: _memory.reload))
+                      : MemoryEmptyState(
+                          text: loc.memoryTraceZero,
+                          onClear: _memory.hasFilters ? _memory.clear : null,
+                        )
+                : _memoryShowMap
+                ? WidgetsEventMap(
+                    counts: _memory.cityCounts,
+                    onCitySelected: _showMemoryCity,
                   )
                 : WidgetsMemoryTimelineList(
                     key: PageStorageKey((
                       filter.keywords,
                       filter.startDate,
                       filter.endDate,
+                      _memory.selectedCity,
                     )),
                     events: _memory.events,
                     footer: WidgetsLoadMore(
@@ -1326,6 +1335,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                         filter.keywords,
                         filter.startDate,
                         filter.endDate,
+                        _memory.selectedCity,
                       ),
                       count: _memory.events.length,
                       onLoadMore: _memory.loadMore,
@@ -1520,15 +1530,9 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
             if (_kind != OfflineRecordKind.calendar && !_kind.isEntry)
               Row(
                 children: [
-                  if (_parent != null)
-                    IconButton(
-                      tooltip: loc.close,
-                      icon: const Icon(Icons.arrow_back),
-                      onPressed: () => _section(_kind.parent!),
-                    ),
                   Expanded(
                     child: Text(
-                      _parent?['account']?.toString() ?? _label(loc, _kind),
+                      _label(loc, _kind),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -1540,6 +1544,19 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                   ),
                   if (_kind == OfflineRecordKind.memories)
                     IconButton(
+                      onPressed: () =>
+                          setState(() => _memoryShowMap = !_memoryShowMap),
+                      icon: Icon(
+                        _memoryShowMap
+                            ? Icons.view_agenda_outlined
+                            : Icons.map_outlined,
+                      ),
+                      tooltip: _memoryShowMap
+                          ? loc.switchToList
+                          : loc.switchToMap,
+                    ),
+                  if (_kind == OfflineRecordKind.memories)
+                    IconButton(
                       onPressed: _memory.toggleSearch,
                       icon: const Icon(Icons.search),
                       tooltip: loc.searchKeywords,
@@ -1549,7 +1566,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
             if (_kind.isLedger)
               WidgetsAccountSearchField(
                 controller: _ledgerSearch,
-                hintText: _kind.isLedger ? loc.accountName : loc.searchKeywords,
+                hintText: loc.accountName,
                 onChanged: _searchLedger,
                 onClear: () {
                   _searchDelay?.cancel();

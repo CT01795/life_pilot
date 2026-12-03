@@ -152,7 +152,7 @@ class CalendarBody extends StatelessWidget {
               builder: (_, current, _) =>
                   WeekDayHeader(isCurrentMonth: current),
             ),
-            monthView: PageView.builder(
+            monthView: CalendarMonthPager(
               controller: pageController,
               onPageChanged: (index) async {
                 final newMonth = controllerCalendar.pageIndexToMonth(
@@ -182,6 +182,27 @@ class CalendarBody extends StatelessWidget {
 }
 
 /// Month toolbar consumers supply their own navigation and data loading.
+/// The gesture and page state are shared; each controller supplies its month.
+class CalendarMonthPager extends StatelessWidget {
+  const CalendarMonthPager({
+    super.key,
+    required this.controller,
+    required this.onPageChanged,
+    required this.itemBuilder,
+  });
+
+  final PageController controller;
+  final ValueChanged<int> onPageChanged;
+  final IndexedWidgetBuilder itemBuilder;
+
+  @override
+  Widget build(BuildContext context) => PageView.builder(
+    controller: controller,
+    onPageChanged: onPageChanged,
+    itemBuilder: itemBuilder,
+  );
+}
+
 class CalendarViewport extends StatelessWidget {
   const CalendarViewport({
     super.key,

@@ -19,6 +19,7 @@ class PageGameTranslation extends StatefulWidget {
   final String questionBank;
   final TranslationGameSource? offlineSource;
   final String? offlineOwner;
+  final VoidCallback? onOfflineClosed;
   PageGameTranslation({
     super.key,
     required this.gameId,
@@ -26,12 +27,14 @@ class PageGameTranslation extends StatefulWidget {
     required this.gameName,
     this.questionBank = 'admin',
   }) : offlineSource = null,
-       offlineOwner = null;
+       offlineOwner = null,
+       onOfflineClosed = null;
 
   PageGameTranslation.offline({
     super.key,
     required TranslationGameSource this.offlineSource,
     required String this.offlineOwner,
+    this.onOfflineClosed,
     required this.gameName,
     required this.gameId,
     required this.gameLevel,
@@ -73,6 +76,7 @@ class _PageGameTranslationState extends State<PageGameTranslation> {
 
   @override
   void dispose() {
+    widget.onOfflineClosed?.call();
     controller.dispose();
     super.dispose();
   }

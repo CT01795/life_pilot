@@ -6,7 +6,6 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/model_event_search_index.dart';
 import 'package:life_pilot/local_storage/controller_offline_records.dart';
 import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
-import 'package:life_pilot/local_storage/model_offline_records.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 
 class ControllerOfflineMemory extends SafeChangeNotifier {
@@ -25,11 +24,21 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
   Object? error;
   List<EventItem> events = const [];
   Map<String, Map<String, dynamic>> rows = const {};
+  Map<String, int> cityCounts = const {};
+  int totalMatches = 0;
+  String? selectedCity;
 
   bool get hasFilters =>
       search.searchFilter.tags.isNotEmpty ||
       search.searchFilter.startDate != null ||
-      search.searchFilter.endDate != null;
+      search.searchFilter.endDate != null ||
+      selectedCity != null;
+
+  void selectCity(String? city) {
+    if (selectedCity == city) return;
+    selectedCity = city;
+    unawaited(reload());
+  }
 
   void show(EventSearchLabels labels, {bool refresh = false}) {
     final changed = _labels != labels;
@@ -86,6 +95,7 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
     _debounce?.cancel();
     textController.clear();
     search.clearSearchAll();
+    selectedCity = null;
     unawaited(reload());
   }
 
@@ -122,13 +132,29 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
     );
     bool current() => !notifierDisposed && _generation == ticket;
     try {
-      final page = await records.read(
-        OfflineRecordKind.memories,
+      final page = await records.readMemoryPage(
+        lookup,
         offset: _offset,
-        memorySearch: lookup,
+        city: selectedCity,
+        includeCounts: !append,
       );
       if (!current()) return;
-      final visible = page.take(ControllerOfflineRecords.pageSize);
+      var pageRows = page.rows;
+      if (!append) {
+        if (selectedCity != null &&
+            !page.cityCounts.containsKey(selectedCity)) {
+          pageRows = (await records.readMemoryPage(
+            lookup,
+            offset: 0,
+            includeCounts: false,
+          )).rows;
+          if (!current()) return;
+          selectedCity = null;
+        }
+        cityCounts = page.cityCounts;
+        totalMatches = page.total;
+      }
+      final visible = pageRows.take(ControllerOfflineRecords.pageSize);
       _offset += visible.length;
       rows = Map.unmodifiable({
         ...rows,
@@ -140,7 +166,7 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
         for (final row in visible)
           if (seen.add(row['id'] as String)) EventItem.fromJson(json: row),
       ]);
-      hasMore = page.length > ControllerOfflineRecords.pageSize;
+      hasMore = pageRows.length > ControllerOfflineRecords.pageSize;
     } catch (failure) {
       if (current()) error = failure;
     } finally {

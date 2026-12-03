@@ -1,16 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/auth/controller_offline_access.dart';
+import 'package:life_pilot/auth/repository_offline_profiles.dart';
 import 'package:life_pilot/auth/widgets_account_verification_gate.dart';
 import 'package:life_pilot/auth/widgets_offline_access.dart';
+import 'package:life_pilot/calendar/page_offline_calendar.dart';
+import 'package:life_pilot/calendar/widgets_calendar_day_frame.dart';
+import 'package:life_pilot/calendar/widgets_calendar_trailing.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
+import 'package:life_pilot/local_storage/controller_offline_records.dart';
 import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_body.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/today_life_overview_card.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/today_schedule_card.dart';
 import 'package:provider/provider.dart';
-import 'package:sembast/sembast_memory.dart';
+import 'package:sembast/sembast_memory.dart' hide Finder;
 
 class _Auth extends ControllerAuth {
   _Auth(LocalDataStore store, {required this.blocked})
@@ -102,6 +108,74 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(loc.offlineNoEligibleAccounts), findsOneWidget);
     expect(find.text(loc.offlinePin), findsNothing);
+  });
+
+  testWidgets('offline day stays open while completing consecutive events', (
+    tester,
+  ) async {
+    final access = ControllerOfflineAccess(RepositoryOfflineProfiles(store));
+    addTearDown(access.dispose);
+    final now = DateTime.now();
+    final day = DateTime(now.year, now.month, 15);
+    await tester.runAsync(() async {
+      await store.setPreferredLocation(account, DataStorageLocation.local);
+      await access.profiles.enroll(
+        account: account,
+        userId: 'offline-calendar-user',
+        pin: '12345678',
+        planEnd: null,
+        isCurrent: () => true,
+      );
+      expect(await access.unlock(account, '12345678'), isTrue);
+      for (final id in ['first', 'second']) {
+        await store.put(
+          owner: account,
+          resource: 'calendar_events',
+          id: id,
+          data: {
+            'id': id,
+            'name': id,
+            'account': account,
+            'start_date': day.toIso8601String(),
+            'end_date': day.toIso8601String(),
+          },
+        );
+      }
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('zh'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: PageOfflineCalendar(
+            records: ControllerOfflineRecords(
+              access,
+              access.active!,
+              store: store,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('15').first);
+    await tester.pumpAndSettle();
+    final dayDialog = find.byType(CalendarDayDialogFrame);
+    expect(dayDialog, findsOneWidget);
+    Finder completionAt(int index) => find
+        .descendant(
+          of: find.byType(CalendarDayActions).at(index),
+          matching: find.byType(Checkbox),
+        )
+        .first;
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(completionAt(i));
+      await tester.pumpAndSettle();
+      expect(dayDialog, findsOneWidget);
+      expect(tester.widget<Checkbox>(completionAt(i)).value, isTrue);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('offline home cards do not need the cloud dashboard', (

@@ -79,6 +79,30 @@ void main() {
 
       await service.fetchGames(force: true);
       expect(versionsSent, ['1', '2']);
+
+      await store.setPreferredLocation(owner, DataStorageLocation.cloud);
+      await service.fetchGames();
+      expect(versionsSent, ['1', '2', '2']);
+
+      const legacyOwner = 'legacy-game@example.com';
+      await store.put(
+        owner: legacyOwner,
+        resource: 'local_game_list_cache',
+        id: 'game-1',
+        data: game(1),
+      );
+      final migrated = await repo.readAvailable(
+        legacyOwner,
+        ensureCurrent: () {},
+      );
+      expect(migrated?.rows.single['id'], 'game-1');
+      expect(repo.isVerified(migrated!), isFalse);
+      expect((await repo.read(legacyOwner))?.rows.single['id'], 'game-1');
+      // A migrated row can be read without a server, but its version must
+      // never be sent as if it were current.
+      await repo.refresh(client, legacyOwner, ensureCurrent: () {});
+      expect(versionsSent.last, isNull);
+      expect((await repo.read(legacyOwner))?.version, '2');
     },
   );
 }

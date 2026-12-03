@@ -1,10 +1,12 @@
 import 'package:sembast/sembast.dart';
+import 'package:life_pilot/accounting/model_ledger_account_category.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:life_pilot/local_storage/local_database_factory.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/auth/model_offline_profile.dart';
 import 'package:life_pilot/game/game_question_source_rules.dart';
 import 'package:life_pilot/local_storage/repository_local_offline_record_index.dart';
+import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
 import 'package:life_pilot/utils/const.dart';
 
 enum DataStorageLocation { cloud, local }
@@ -502,6 +504,7 @@ class LocalDataStore {
     TableNames.gameSocialScenarios,
     GameQuestionSourceRules.grammarTable,
     GameQuestionSourceRules.sentenceTable,
+    GameQuestionSourceRules.translationTable,
   };
   final _calendarRevisions = <String, int>{};
   int calendarRevision(String owner) =>
@@ -739,6 +742,50 @@ class LocalDataStore {
     originalCloudId: originalCloudId,
   );
 
+  Future<void> putNewLedgerAccount({
+    required String owner,
+    required String resource,
+    required String id,
+    required Map<String, Object?> data,
+  }) {
+    if (!_isLedgerAccountResource(resource)) {
+      throw ArgumentError.value(resource);
+    }
+    return _put(
+      owner: owner,
+      resource: resource,
+      id: id,
+      data: data,
+      syncState: LocalSyncState.localOnly,
+      validateNewLedger: true,
+      expectedExisting: false,
+    );
+  }
+
+  static const _gameCatalogResource = 'local_game_catalog_snapshot';
+  static const _gameCatalogId = 'catalog';
+
+  Future<Map<String, dynamic>?> readGameCatalogSnapshot(String owner) =>
+      readOnlyRow(
+        owner: owner,
+        resource: _gameCatalogResource,
+        id: _gameCatalogId,
+      );
+
+  Future<void> writeGameCatalogSnapshot(
+    String owner, {
+    required String version,
+    required List<Map<String, dynamic>> rows,
+    void Function()? assertActive,
+  }) => _put(
+    owner: owner,
+    resource: _gameCatalogResource,
+    id: _gameCatalogId,
+    data: {'version': version, 'rows': rows},
+    syncState: LocalSyncState.localOnly,
+    assertActive: assertActive,
+  );
+
   Future<void> putOffline({
     required OfflineProfile profile,
     required void Function() assertActive,
@@ -756,6 +803,7 @@ class LocalDataStore {
     offlineProfile: profile,
     assertActive: assertActive,
     expectedExisting: expectedExisting,
+    validateNewLedger: true,
   );
 
   Future<void> _put({
@@ -768,6 +816,7 @@ class LocalDataStore {
     OfflineProfile? offlineProfile,
     void Function()? assertActive,
     bool? expectedExisting,
+    bool validateNewLedger = false,
   }) async {
     if (offlineProfile == null) _assertDeleteAllowed(owner);
     final database = await _db;
@@ -783,6 +832,7 @@ class LocalDataStore {
         offlineProfile: offlineProfile,
         assertActive: assertActive,
         expectedExisting: expectedExisting,
+        validateNewLedger: validateNewLedger,
       ),
     );
     _invalidateResource(owner, resource);
@@ -855,6 +905,7 @@ class LocalDataStore {
     OfflineProfile? offlineProfile,
     void Function()? assertActive,
     bool? expectedExisting,
+    bool validateNewLedger = false,
   }) async {
     offlineProfile?.requireResource(resource);
     final record = _records.record(_recordKey(owner, resource, id));
@@ -877,6 +928,29 @@ class LocalDataStore {
         (_createAllowed[ownerKey] == false ||
             _writeChecks[ownerKey]?.call() == false)) {
       throw StateError('local_subscription_expired_read_only');
+    }
+    if (!existed && validateNewLedger && _isLedgerAccountResource(resource)) {
+      final name = parseStringValue(data['account']).trim().toLowerCase();
+      final category = ModelLedgerAccountCategory.normalize(data['category']);
+      final duplicate = await _records.findFirst(
+        transaction,
+        finder: Finder(
+          filter: Filter.and([
+            Filter.equals('owner', ownerKey),
+            Filter.equals('resource', resource),
+            Filter.custom((snapshot) {
+              final row = (snapshot.value as Map)['data'] as Map?;
+              return ModelLedgerAccountCategory.isActive(row) &&
+                  parseStringValue(row?['account']).trim().toLowerCase() ==
+                      name &&
+                  ModelLedgerAccountCategory.normalize(row?['category']) ==
+                      category;
+            }),
+          ]),
+        ),
+      );
+      if (duplicate != null) throw const DuplicateLedgerAccountName();
+      assertActive?.call();
     }
     final updatedAt = DateTime.now().toUtc().toIso8601String();
     await record.put(transaction, {
@@ -1149,7 +1223,6 @@ class LocalDataStore {
     required bool Function(Map data) matches,
     required int offset,
     required int? limit,
-    bool Function(Map data)? matchesSearch,
     void Function(Map data)? onMatch,
   }) async {
     profile.requireResource(resource);
@@ -1161,8 +1234,28 @@ class LocalDataStore {
       matches: matches,
       offset: offset,
       limit: limit,
-      matchesSearch: matchesSearch,
       onMatch: onMatch,
+    );
+  }
+
+  Future<OfflineMemoryPage> readOfflineMemoryPage({
+    required OfflineProfile profile,
+    required ModelOfflineMemorySearch search,
+    required int offset,
+    required int limit,
+    String? city,
+    required bool includeCounts,
+  }) async {
+    profile.requireResource(TableNames.memoryTrace);
+    return RepositoryLocalOfflineRecordIndex.readMemoryPage(
+      await _db,
+      records: _records,
+      owner: profile.account,
+      search: search,
+      offset: offset,
+      limit: limit,
+      city: city,
+      includeCounts: includeCounts,
     );
   }
 

@@ -77,10 +77,23 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     await records.save(OfflineRecordKind.calendar, {
       'is_completed': completed,
     }, id: event.id);
-    await _syncReminder(
-      event.copyWith(newIsCompleted: completed),
-      cancelled: completed,
-    );
+    final updated = event.copyWith(newIsCompleted: completed);
+    if (!notifierDisposed) {
+      final dayRows = grid.eventsForMonth(month);
+      if (dayRows.any((row) => row.id == event.id)) {
+        grid.cacheMonthEvents(
+          month,
+          ModelCalendar.orderedEvents([
+            for (final row in dayRows)
+              row.id == event.id
+                  ? row.copyWith(newIsCompleted: completed)
+                  : row,
+          ]),
+        );
+        notifyListeners();
+      }
+    }
+    await _syncReminder(updated, cancelled: completed);
   }
 
   Future<void> delete(EventItem event) async {

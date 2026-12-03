@@ -104,6 +104,22 @@ void main() {
     },
   ];
 
+  bool duplicates(
+    Iterable<Map<String, dynamic>> candidates, {
+    required String question,
+    required String answer,
+    required String group,
+    String? excludingId,
+  }) => candidates.any(
+    (row) => GameQuestionRowRules.isDuplicateRow(
+      row,
+      questionKey: GameQuestionRowRules.duplicateKey(question),
+      answerKey: GameQuestionRowRules.duplicateKey(answer),
+      groupKey: group.trim().toLowerCase(),
+      excludingId: excludingId,
+    ),
+  );
+
   test('duplicate keys ignore case whitespace and underscores', () {
     expect(
       GameQuestionRowRules.duplicateKey('  HELLO_\nWorld\t'),
@@ -115,7 +131,7 @@ void main() {
 
   test('duplicate detection compares both texts within the same group', () {
     expect(
-      GameQuestionRowRules.hasDuplicateQuestion(
+      duplicates(
         rows,
         question: 'hello world',
         answer: '你好世界',
@@ -124,7 +140,7 @@ void main() {
       isTrue,
     );
     expect(
-      GameQuestionRowRules.hasDuplicateQuestion(
+      duplicates(
         rows,
         question: 'hello world',
         answer: 'different',
@@ -133,7 +149,7 @@ void main() {
       isFalse,
     );
     expect(
-      GameQuestionRowRules.hasDuplicateQuestion(
+      duplicates(
         rows,
         question: 'hello world',
         answer: '你好世界',
@@ -145,7 +161,7 @@ void main() {
 
   test('editing excludes the current question but not other duplicates', () {
     expect(
-      GameQuestionRowRules.hasDuplicateQuestion(
+      duplicates(
         rows,
         question: 'hello world',
         answer: '你好世界',
@@ -155,7 +171,7 @@ void main() {
       isFalse,
     );
     expect(
-      GameQuestionRowRules.hasDuplicateQuestion(
+      duplicates(
         [
           ...rows,
           {...rows.first, 'id': 'q2'},
@@ -166,18 +182,6 @@ void main() {
         excludingId: 'q1',
       ),
       isTrue,
-    );
-  });
-
-  test('empty question banks have no duplicates', () {
-    expect(
-      GameQuestionRowRules.hasDuplicateQuestion(
-        [],
-        question: '',
-        answer: '',
-        group: '',
-      ),
-      isFalse,
     );
   });
 

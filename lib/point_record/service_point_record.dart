@@ -1,4 +1,6 @@
+import 'package:life_pilot/accounting/model_ledger_account_category.dart';
 import 'dart:convert';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import 'package:flutter/foundation.dart';
 import 'package:life_pilot/point_record/model_point_record_account.dart';
 import 'package:life_pilot/point_record/model_point_record_detail.dart';
@@ -210,17 +212,7 @@ class ServicePointRecord {
       if (await _storesLocally) {
         final id = eventId ?? const Uuid().v4();
         final now = DateTime.now().toUtc().toIso8601String();
-        final existing = await LocalDataStore.instance.readOnlyFirstMatchingRow(
-          owner: _localOwner!,
-          resource: TableNames.pointRecordAccount,
-          matches: (row) =>
-              parseStringValue(row[Fields.account]).toLowerCase() ==
-                  name.toLowerCase() &&
-              row['category'] == category &&
-              row[Fields.isValid] == true,
-        );
-        if (existing != null) throw Exception('Account already exists');
-        await LocalDataStore.instance.put(
+        await LocalDataStore.instance.putNewLedgerAccount(
           owner: _localOwner!,
           resource: TableNames.pointRecordAccount,
           id: id,
@@ -265,6 +257,11 @@ class ServicePointRecord {
         masterGraphUrl: bytes,
         points: parseIntValue(response['points']),
       );
+    } on PostgrestException catch (error) {
+      if (error.code == '23505' && error.message == 'account_already_exists') {
+        throw const DuplicateLedgerAccountName();
+      }
+      rethrow;
     } catch (e, st) {
       logger.e('createAccount failed $e,$st');
       rethrow;
