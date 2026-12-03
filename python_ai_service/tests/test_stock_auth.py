@@ -235,6 +235,33 @@ class StockAuthorizationTest(unittest.TestCase):
             report["tables"][0]["data"] = []
             self.assertFalse(service_stock._twse_prices_ready(payload.date))
 
+    def test_stock_day_bounds_match_physical_date_columns(self):
+        bounds = service_stock._selected_date_bounds(date(2026, 11, 27))
+        models = [
+            service_stock.create_stock_institutional_model("stock_institutional"),
+            service_stock.create_futures_institutional_model("futures_institutional"),
+            service_stock.create_stock_predicted_model("stock_predicted"),
+            service_stock.create_stock_model("stock_daily_price"),
+            service_stock.create_stock_model("stock_date"),
+            service_stock.create_stock_predicted_model("stock_predicted_list"),
+        ]
+        engine = create_engine("sqlite://")
+        try:
+            with sessionmaker(bind=engine)() as db:
+                for model in models:
+                    with self.subTest(table=model.__tablename__):
+                        query = service_stock._rows_on_stock_day(db, model, bounds)
+                        params = list(query.statement.compile().params.values())
+                        if model.__tablename__ in {
+                            "stock_institutional", "futures_institutional", "stock_predicted",
+                        }:
+                            self.assertEqual(params, [date(2026, 11, 27), date(2026, 11, 28)])
+                            self.assertTrue(all(type(value) is date for value in params))
+                        else:
+                            self.assertEqual(params, list(bounds))
+        finally:
+            engine.dispose()
+
     def test_selected_date_reset_preserves_adjacent_dates(self):
         engine = create_engine("sqlite://")
         session = sessionmaker(bind=engine)
