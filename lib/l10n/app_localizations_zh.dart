@@ -1306,7 +1306,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get homeJourneyReviewHint => '完成行程時，可一次整理收支與積分，並加入至回憶';
+  String get homeJourneyReviewHint => '完成行程時，可一併整理下列項目。';
 
   @override
   String get language => '語言';

@@ -16,7 +16,6 @@ class ModelCalendar {
   final Map<String, List<EventItem>> flatMonthEventsCache = {};
   final Map<String, ModelCalendarWeekLayout> _weekLayouts = {};
   final Set<String> selectedEventIds = {};
-  final Set<String> removedEventIds = {};
 
   // 月曆快取
   DateTime currentMonth = DateTimeFormatter.dateOnly(DateTime.now());
@@ -38,10 +37,6 @@ class ModelCalendar {
     } else {
       selectedEventIds.remove(eventId);
     }
-  }
-
-  void markRemoved(String eventId) {
-    removedEventIds.add(eventId);
   }
 
   void setEvents(List<EventItem> list) {
@@ -197,7 +192,6 @@ class ModelCalendar {
 
   void clearAll() {
     _events.clear();
-    removedEventIds.clear();
     cachedEvents.clear();
     flatMonthEventsCache.clear();
     _weekLayouts.clear();

@@ -184,6 +184,8 @@ void main() {
     final event = CalendarEvent(
       id: 'local-event',
       name: 'Home offline schedule',
+      location: 'Local street',
+      masterUrl: 'https://example.invalid',
       startDate: DateTime.now().add(const Duration(days: 1)),
     );
     String? completed;
@@ -215,6 +217,7 @@ void main() {
                 isExpanded: true,
                 onExpansionChanged: (_) {},
                 offlineEvents: [event],
+                offlineAccountingAvailable: true,
                 onOfflineComplete: (event) async => completed = event.id,
                 onOpenOfflineCalendar: () {},
               ),
@@ -226,6 +229,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(loc.todayLifeOverview), findsOneWidget);
     expect(find.text(loc.findRecommendedEvent), findsNothing);
+    expect(find.text(loc.homeJourneyReviewHint), findsOneWidget);
+    expect(find.text(loc.offlineCopyAddress), findsOneWidget);
+    expect(find.text(loc.offlineCopyLink), findsOneWidget);
     final checkbox = find.byType(Checkbox);
     await tester.ensureVisible(checkbox);
     await tester.tap(checkbox);

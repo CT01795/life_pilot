@@ -6,8 +6,6 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_card.dart';
 
 class WidgetsMemorySubCard extends StatelessWidget {
-  final VoidCallback? onTap;
-  final VoidCallback? onDelete;
   final VoidCallback? onOpenLink;
   final EventViewModel event;
   final bool offline;
@@ -15,8 +13,6 @@ class WidgetsMemorySubCard extends StatelessWidget {
   const WidgetsMemorySubCard({
     super.key,
     required this.event,
-    this.onTap,
-    this.onDelete,
     required this.onOpenLink,
     this.offline = false,
   });

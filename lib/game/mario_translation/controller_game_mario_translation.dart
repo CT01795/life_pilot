@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:life_pilot/game/google_tts_audio.dart';
+import 'package:life_pilot/game/translation/service_offline_translation_speech.dart';
 import 'package:life_pilot/utils/tts/native_speech.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/game/mario_translation/model_game_mario_translation.dart';
@@ -20,6 +21,7 @@ class ControllerGameMarioTranslation extends SafeChangeNotifier {
   final int gameLevel;
   final String questionBank;
   final bool audioEnabled;
+  final ServiceOfflineTranslationSpeech? offlineSpeech;
 
   ModelGameMarioTranslation? currentQuestion;
   int score = 0; // +1 / -1
@@ -38,12 +40,29 @@ class ControllerGameMarioTranslation extends SafeChangeNotifier {
     required this.gameLevel,
     this.questionBank = 'admin',
     this.audioEnabled = true,
+    this.offlineSpeech,
     required this.maxQuestions,
-  });
+  }) {
+    if (offlineSpeech case final local?) {
+      unawaited(
+        local.initialize().then((_) {
+          if (!notifierDisposed) notifyListeners();
+        }),
+      );
+    }
+  }
+
+  bool canSpeak(String text) =>
+      offlineSpeech?.supports(speechLanguageForText(text)) ?? audioEnabled;
 
   late final GoogleTtsAudio? _ttsAudio = audioEnabled ? GoogleTtsAudio() : null;
   Future<void> speak(String text) async {
-    if (!audioEnabled || notifierDisposed) return;
+    if (notifierDisposed) return;
+    if (offlineSpeech case final local?) {
+      await local.speak(text, speechLanguageForText(text));
+      return;
+    }
+    if (!audioEnabled) return;
     try {
       if (text.isEmpty) return;
 
@@ -167,6 +186,7 @@ class ControllerGameMarioTranslation extends SafeChangeNotifier {
   @override
   void dispose() {
     _ttsAudio?.dispose();
+    if (offlineSpeech case final local?) unawaited(local.dispose());
     super.dispose();
   }
 

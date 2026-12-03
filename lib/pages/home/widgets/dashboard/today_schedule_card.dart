@@ -1,33 +1,22 @@
 import 'package:flutter/material.dart';
-import 'package:life_pilot/accounting/service_accounting.dart';
-import 'package:life_pilot/accounting/service_ledger_entry_defaults.dart';
-import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 import 'package:life_pilot/apps/controller_page_main.dart';
-import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/auth/model_auth_view.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_dashboard_schedule_query.dart';
 import 'package:life_pilot/pages/home/controller_dashboard.dart';
-import 'package:life_pilot/pages/home/service/calendar_service.dart';
 import 'package:life_pilot/event/service_event_tracking.dart';
+import 'package:life_pilot/event/widgets_offline_event_reference.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/async_action_checkbox.dart';
+import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_event_completion_action.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_load_failure.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_section_loading.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_card_header.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_header_summary.dart';
-import 'package:life_pilot/pages/home/widgets/dashboard/event_completion_sheet.dart';
-import 'package:life_pilot/pages/home/widgets/dashboard/event_completion_accounting.dart';
-import 'package:life_pilot/point_record/model_point_record_preview.dart';
-import 'package:life_pilot/point_record/service_point_record.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/extension.dart';
-import 'package:life_pilot/utils/record_categories.dart';
-import 'package:life_pilot/calendar/controller_notification.dart';
 import 'package:provider/provider.dart';
-
-import '../../../../utils/logger.dart';
 
 class TodayScheduleCard extends StatelessWidget {
   final bool isExpanded;
@@ -36,6 +25,8 @@ class TodayScheduleCard extends StatelessWidget {
   final List<CalendarEvent>? offlineEvents;
   final Future<void> Function(CalendarEvent)? onOfflineComplete;
   final VoidCallback? onOpenOfflineCalendar;
+  final bool offlineAccountingAvailable, offlinePointsAvailable;
+  final bool offlineMemoryAvailable;
 
   const TodayScheduleCard({
     super.key,
@@ -45,6 +36,9 @@ class TodayScheduleCard extends StatelessWidget {
     this.offlineEvents,
     this.onOfflineComplete,
     this.onOpenOfflineCalendar,
+    this.offlineAccountingAvailable = false,
+    this.offlinePointsAvailable = false,
+    this.offlineMemoryAvailable = true,
   });
 
   @override
@@ -143,7 +137,12 @@ class TodayScheduleCard extends StatelessWidget {
               ),
             ),
             if (isExpanded) ...[
-              if (!offline && events.isNotEmpty) ...[
+              if (events.any((event) => !event.isShared) &&
+                  (!offline ||
+                      (onOfflineComplete != null &&
+                          (offlineMemoryAvailable ||
+                              offlineAccountingAvailable ||
+                              (showPoints && offlinePointsAvailable))))) ...[
                 Gaps.h8,
                 Container(
                   width: double.infinity,
@@ -166,15 +165,22 @@ class TodayScheduleCard extends StatelessWidget {
                         spacing: 6,
                         runSpacing: 6,
                         children: [
-                          _JourneyStep(
-                            icon: Icons.auto_stories_outlined,
-                            label: loc.eventMemory,
-                          ),
-                          _JourneyStep(
-                            icon: Icons.account_balance_wallet_outlined,
-                            label: loc.accountRecords,
-                          ),
-                          if (showPoints)
+                          if (!offline || offlineMemoryAvailable)
+                            _JourneyStep(
+                              icon: Icons.auto_stories_outlined,
+                              label: loc.eventMemory,
+                            ),
+                          if (offline
+                              ? offlineAccountingAvailable
+                              : accountingAccountId != null)
+                            _JourneyStep(
+                              icon: Icons.account_balance_wallet_outlined,
+                              label: loc.accountRecords,
+                            ),
+                          if (showPoints &&
+                              (offline
+                                  ? offlinePointsAvailable
+                                  : pointAccountId != null))
                             _JourneyStep(
                               icon: Icons.stars_outlined,
                               label: loc.pointsRecord,
@@ -231,296 +237,24 @@ class TodayScheduleCard extends StatelessWidget {
                                       await onOfflineComplete?.call(e);
                                       return;
                                     }
-                                    (bool, String)? accountingDefault;
-                                    (bool, String)? pointDefault;
-                                    try {
-                                      final defaults =
-                                          await ServiceLedgerEntryDefaults()
-                                              .load(
-                                                expectedEmail: account ?? '',
-                                                accountingAccountId:
-                                                    accountingAccountId,
-                                                pointAccountId: showPoints
-                                                    ? pointAccountId
-                                                    : null,
-                                              );
-                                      accountingDefault = defaults.accounting;
-                                      pointDefault = defaults.points;
-                                    } catch (error, stackTrace) {
-                                      logger.w(
-                                        'Could not load latest record defaults.',
-                                        error: error,
-                                        stackTrace: stackTrace,
-                                      );
-                                    }
-                                    if (!context.mounted) return;
-                                    final choice =
-                                        await showEventCompletionSheet(
-                                          context,
-                                          eventName: e.name,
-                                          accountingAccountName:
-                                              accountingAccountName,
-                                          accountingCurrency:
-                                              accountingCurrency,
-                                          pointAccountName: pointAccountName,
-                                          allowPoints: showPoints,
-                                          initialAccountingIsIncome:
-                                              accountingDefault?.$1 ?? false,
-                                          initialAccountingCategory:
-                                              accountingDefault?.$2 ??
-                                              RecordCategories.uncategorized,
-                                          initialPointsArePositive:
-                                              pointDefault?.$1 ?? true,
-                                          initialPointCategory:
-                                              pointDefault?.$2 ??
-                                              RecordCategories.uncategorized,
-                                        );
-                                    if (choice == null || !context.mounted) {
-                                      return;
-                                    }
-                                    try {
-                                      await context
-                                          .read<ControllerDashboard>()
-                                          .completeEvent(
-                                            id: e.id,
-                                            account: account!,
-                                          );
-                                      await context
-                                          .read<ControllerNotification>()
-                                          .cancelAllEventReminders(
-                                            eventId: e.id,
-                                          );
-                                    } catch (error, stackTrace) {
-                                      logger.e(
-                                        'Could not complete today schedule event.',
-                                        error: error,
-                                        stackTrace: stackTrace,
-                                      );
-                                      if (context.mounted) {
-                                        final message =
-                                            subscriptionErrorMessage(
-                                              loc,
-                                              error,
-                                            );
-                                        ScaffoldMessenger.of(
-                                          context,
-                                        ).showSnackBar(
-                                          SnackBar(
-                                            content: Text(
-                                              message.isNotEmpty
-                                                  ? message
-                                                  : loc.eventSaveFailed,
-                                            ),
-                                          ),
-                                        );
-                                      }
-                                      return;
-                                    }
-                                    final pendingWrites = <Future<void>>[];
-                                    var memorySaved = false;
-                                    var accountingSaved = false;
-                                    var pointsSaved = false;
-                                    if (choice.addToMemory) {
-                                      final calendar = context
-                                          .read<CalendarService>();
-                                      pendingWrites.add(() async {
-                                        try {
-                                          final event = await context
-                                              .read<ControllerDashboard>()
-                                              .loadCalendarEventDetail(
-                                                summary: e,
-                                                account: account,
-                                              );
-                                          await calendar
-                                              .addCalendarEventToMemory(
-                                                account: account,
-                                                event: event,
-                                                id: e.id,
-                                                selectedDate: DateTime.now(),
-                                              );
-                                          memorySaved = true;
-                                        } catch (error, stackTrace) {
-                                          logger.e(
-                                            'Could not add calendar event to memory.',
-                                            error: error,
-                                            stackTrace: stackTrace,
-                                          );
-                                          if (context.mounted) {
-                                            final message =
-                                                subscriptionErrorMessage(
-                                                  loc,
-                                                  error,
-                                                );
-                                            ScaffoldMessenger.of(
-                                              context,
-                                            ).showSnackBar(
-                                              SnackBar(
-                                                content: Text(
-                                                  message.isNotEmpty
-                                                      ? message
-                                                      : loc.eventSaveFailed,
-                                                ),
-                                              ),
-                                            );
-                                          }
-                                        }
-                                      }());
-                                    }
-                                    final accountingRecords =
-                                        buildEventAccountingRecords(
-                                          eventName: e.name,
-                                          eventId: e.id,
-                                          currency: accountingCurrency,
-                                          recordedAt: choice.recordedAt,
-                                          incomeValue: choice.incomeValue,
-                                          incomeCategory: choice.incomeCategory,
-                                          expenseValue: choice.expenseValue,
-                                          expenseCategory:
-                                              choice.expenseCategory,
-                                        );
-                                    if (accountingRecords.isNotEmpty) {
-                                      pendingWrites.add(() async {
-                                        try {
-                                          await ServiceAccounting()
-                                              .insertRecordsBatch(
-                                                accountId: accountingAccountId!,
-                                                type: 'balance',
-                                                records: accountingRecords,
-                                                currency: accountingCurrency,
-                                              );
-                                          accountingSaved = true;
-                                        } catch (error, stackTrace) {
-                                          logger.e(
-                                            'Could not add event accounting records.',
-                                            error: error,
-                                            stackTrace: stackTrace,
-                                          );
-                                          if (context.mounted) {
-                                            final message =
-                                                subscriptionErrorMessage(
-                                                  loc,
-                                                  error,
-                                                );
-                                            ScaffoldMessenger.of(
-                                              context,
-                                            ).showSnackBar(
-                                              SnackBar(
-                                                content: Text(
-                                                  message.isNotEmpty
-                                                      ? message
-                                                      : loc.eventSaveFailed,
-                                                ),
-                                              ),
-                                            );
-                                          }
-                                        }
-                                      }());
-                                    }
-                                    if (choice.pointValue case final value?) {
-                                      pendingWrites.add(() async {
-                                        try {
-                                          await ServicePointRecord()
-                                              .insertRecordsBatch(
-                                                accountId: pointAccountId!,
-                                                type: 'points',
-                                                records: [
-                                                  PointRecordPreview(
-                                                    description: e.name,
-                                                    value: value,
-                                                    eventId: e.id,
-                                                    date: choice.recordedAt,
-                                                    primaryCategory:
-                                                        choice.pointCategory,
-                                                  ),
-                                                ],
-                                              );
-                                          pointsSaved = true;
-                                        } catch (error, stackTrace) {
-                                          logger.e(
-                                            'Could not add event point record.',
-                                            error: error,
-                                            stackTrace: stackTrace,
-                                          );
-                                          if (context.mounted) {
-                                            final message =
-                                                subscriptionErrorMessage(
-                                                  loc,
-                                                  error,
-                                                );
-                                            ScaffoldMessenger.of(
-                                              context,
-                                            ).showSnackBar(
-                                              SnackBar(
-                                                content: Text(
-                                                  message.isNotEmpty
-                                                      ? message
-                                                      : loc.eventSaveFailed,
-                                                ),
-                                              ),
-                                            );
-                                          }
-                                        }
-                                      }());
-                                    }
-                                    await Future.wait(pendingWrites);
-                                    if (!context.mounted) {
-                                      return;
-                                    }
-                                    if (pendingWrites.isEmpty) {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        SnackBar(
-                                          content: Text(loc.eventCompleted),
-                                        ),
-                                      );
-                                      return;
-                                    }
-                                    final refreshes = <Future<void>>[
-                                      context
-                                          .read<ControllerAuth>()
-                                          .refreshSubscriptionUsage(),
-                                      if (accountingRecords.isNotEmpty)
-                                        context
-                                            .read<ControllerDashboard>()
-                                            .refreshAccounting(
-                                              accountId: accountingAccountId!,
-                                            ),
-                                      if (choice.pointValue != null)
-                                        context
-                                            .read<ControllerDashboard>()
-                                            .refreshPoints(
-                                              accountId: pointAccountId!,
-                                            ),
-                                    ];
-                                    await Future.wait(refreshes);
-                                    if (!context.mounted) {
-                                      return;
-                                    }
-                                    final savedItems = <String>[
-                                      if (memorySaved) loc.eventMemory,
-                                      if (accountingSaved &&
-                                          choice.incomeValue != null)
-                                        loc.eventIncome,
-                                      if (accountingSaved &&
-                                          choice.expenseValue != null)
-                                        loc.eventExpense,
-                                      if (pointsSaved) loc.pointsRecord,
-                                    ];
-                                    final message = savedItems.isEmpty
-                                        ? loc.eventCompleted
-                                        : loc.eventCompletedWithRecords(
-                                            savedItems.join(' · '),
-                                          );
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text(message)),
+                                    await completeDashboardEvent(
+                                      context,
+                                      e,
+                                      account: account,
+                                      accountingAccountId: accountingAccountId,
+                                      accountingAccountName:
+                                          accountingAccountName,
+                                      accountingCurrency: accountingCurrency,
+                                      pointAccountId: pointAccountId,
+                                      pointAccountName: pointAccountName,
+                                      showPoints: showPoints,
                                     );
                                   },
                                 ),
                               ),
                             ),
                       title: Tooltip(
-                        message: e.masterUrl?.isNotEmpty == true
+                        message: !offline && e.masterUrl?.isNotEmpty == true
                             ? loc.clickHereToSeeMore
                             : '',
                         child: InkWell(
@@ -553,7 +287,9 @@ class TodayScheduleCard extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color:
-                                  (e.masterUrl == null || e.masterUrl!.isEmpty)
+                                  (offline ||
+                                      e.masterUrl == null ||
+                                      e.masterUrl!.isEmpty)
                                   ? colorScheme.onSurface
                                   : colorScheme.primary,
                             ),
@@ -562,8 +298,10 @@ class TodayScheduleCard extends StatelessWidget {
                       ),
                       subtitle: Tooltip(
                         message:
-                            ((e.city != null && e.city!.isNotEmpty) ||
-                                (e.location != null && e.location!.isNotEmpty))
+                            (!offline &&
+                                ((e.city != null && e.city!.isNotEmpty) ||
+                                    (e.location != null &&
+                                        e.location!.isNotEmpty)))
                             ? loc.openMap
                             : '',
                         child: InkWell(
@@ -614,6 +352,15 @@ class TodayScheduleCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (offline)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(start: 52),
+                      child: WidgetsOfflineEventReference.schedule(
+                        city: e.city,
+                        location: e.location,
+                        url: e.masterUrl,
+                      ),
+                    ),
                 ],
               Align(
                 alignment: Alignment.centerRight,

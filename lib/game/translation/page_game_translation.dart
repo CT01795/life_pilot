@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/game/translation/controller_game_translation.dart';
+import 'package:life_pilot/game/translation/service_offline_translation_speech.dart';
 import 'package:life_pilot/game/translation/model_game_translation.dart';
 import 'package:life_pilot/game/translation/translation_game_source.dart';
 import 'package:life_pilot/game/game_question_authoring_rules.dart';
@@ -61,6 +62,9 @@ class _PageGameTranslationState extends State<PageGameTranslation> {
       userName: owner ?? AuthConstants.guest,
       service: widget.offlineSource ?? ServiceGame(),
       audioEnabled: widget.offlineSource == null,
+      offlineSpeech: widget.offlineSource == null
+          ? null
+          : ServiceOfflineTranslationSpeech(),
       maxQuestions: widget.gameLevel == -1 ? 10 : 999,
     );
     controller.loadNextQuestion();
@@ -71,8 +75,8 @@ class _PageGameTranslationState extends State<PageGameTranslation> {
     await controller.answer(option);
   }
 
-  Widget _speechHint({required Widget child}) =>
-      controller.audioEnabled ? GameSpeechTooltip(child: child) : child;
+  Widget _speechHint({required bool available, required Widget child}) =>
+      available ? GameSpeechTooltip(child: child) : child;
 
   @override
   void dispose() {
@@ -134,6 +138,8 @@ class _PageGameTranslationState extends State<PageGameTranslation> {
         }
 
         final q = controller.currentQuestion!;
+        final canReadQuestion = controller.canSpeak(q.group, true);
+        final canReadOptions = controller.canSpeak(q.group, false);
         return Scaffold(
           appBar: AppBar(
             leading: IconButton(
@@ -147,7 +153,7 @@ class _PageGameTranslationState extends State<PageGameTranslation> {
               loc.gameTitleScore(loc.translationTitle, controller.score),
             ),
             actions: [
-              if (controller.audioEnabled)
+              if (canReadQuestion || canReadOptions)
                 GameHelpButton(description: loc.gameInstructionsTranslation),
             ],
           ),
@@ -161,13 +167,14 @@ class _PageGameTranslationState extends State<PageGameTranslation> {
                     child: SizedBox(
                       width: double.infinity, // 寬度等於螢幕寬度
                       child: _speechHint(
+                        available: canReadQuestion,
                         child: ElevatedButton(
                           style: ElevatedButton.styleFrom(
                             backgroundColor: Color(0xFFECEFF1),
                             disabledBackgroundColor: Color(0xFFECEFF1),
                             padding: EdgeInsets.zero,
                           ),
-                          onPressed: controller.audioEnabled
+                          onPressed: canReadQuestion
                               ? () =>
                                     controller.speak(q.question, q.group, true)
                               : null,
@@ -175,7 +182,7 @@ class _PageGameTranslationState extends State<PageGameTranslation> {
                             mainAxisSize: MainAxisSize.max, // 🔹 改成 max，佔滿整個按鈕
                             mainAxisAlignment: MainAxisAlignment.start,
                             children: [
-                              if (controller.audioEnabled)
+                              if (canReadQuestion)
                                 IconButton(
                                   tooltip: loc.pressToPlayAudio,
                                   onPressed: () => controller.speak(
@@ -256,12 +263,13 @@ class _PageGameTranslationState extends State<PageGameTranslation> {
                       child: SizedBox(
                         width: double.infinity, // 寬度等於螢幕寬度
                         child: _speechHint(
+                          available: canReadOptions,
                           child: ElevatedButton(
                             style: ElevatedButton.styleFrom(
                               backgroundColor: buttonColor,
                               disabledBackgroundColor: buttonColor,
                             ),
-                            onPressed: controller.audioEnabled
+                            onPressed: canReadOptions
                                 ? () => controller.speak(opt, q.group, false)
                                 : controller.canAnswer
                                 ? () => onAnswer(opt)

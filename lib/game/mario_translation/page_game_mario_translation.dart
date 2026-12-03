@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 
 import 'dart:math';
+import 'dart:async';
 
 import 'package:flame/components.dart';
 import 'package:flame/events.dart';
@@ -8,6 +9,7 @@ import 'package:flame/game.dart';
 import 'package:flame/input.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/game/mario_translation/question_display.dart';
+import 'package:life_pilot/game/translation/service_offline_translation_speech.dart';
 import 'package:life_pilot/game/mario_translation/word_item.dart';
 
 import 'player.dart';
@@ -24,11 +26,15 @@ class PageGameMarioTranslation extends FlameGame
   late Player player;
   late RectangleComponent ground;
   late ControllerGameMarioTranslation controller;
+  final _controllerReady = Completer<ControllerGameMarioTranslation>();
+  Future<ControllerGameMarioTranslation> get controllerReady =>
+      _controllerReady.future;
   final String gameId;
   final int gameLevel;
   final String questionBank;
   final ServiceGame? service;
   final bool audioEnabled;
+  final ServiceOfflineTranslationSpeech? offlineSpeech;
   final VoidCallback? onClosed;
   final String userName;
   final String scoreLabel;
@@ -54,6 +60,7 @@ class PageGameMarioTranslation extends FlameGame
     this.questionBank = 'admin',
     this.service,
     this.audioEnabled = true,
+    this.offlineSpeech,
     this.onClosed,
   });
 
@@ -101,9 +108,11 @@ class PageGameMarioTranslation extends FlameGame
       userName: userName,
       service: service ?? ServiceGame(),
       audioEnabled: audioEnabled,
+      offlineSpeech: offlineSpeech,
       maxQuestions: gameLevel == -1 ? 10 : 999,
     );
     _controllerStarted = true;
+    _controllerReady.complete(controller);
     await controller.loadNextQuestion();
 
     // 地板

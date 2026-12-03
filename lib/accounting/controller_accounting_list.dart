@@ -307,6 +307,55 @@ class ControllerAccountingList extends SafeChangeNotifier {
     }
   }
 
+  Future<List<ModelAccountingAccount>> loadLinkableAccounts(
+    AccountCategory kind,
+    String search,
+    int offset,
+    int limit,
+  ) async {
+    final generation = _accountGeneration;
+    final owner = auth?.currentAccount ?? '';
+    if (owner.isEmpty || !_isCurrent(generation)) {
+      throw StateError('Account unavailable');
+    }
+    final rows = await _service
+        .fetchAccounts(
+          user: owner,
+          category: kind.name,
+          searchQuery: search,
+          offset: offset,
+          limit: limit,
+        )
+        .timeout(requestTimeout);
+    if (!_isCurrent(generation)) throw StateError('Account scope changed');
+    return rows;
+  }
+
+  Future<ModelAccountingAccount> createLinkedAccount(
+    AccountCategory kind,
+    String name, {
+    required String eventId,
+  }) async {
+    final generation = _accountGeneration;
+    final owner = auth?.currentAccount ?? '';
+    if (owner.isEmpty || !_isCurrent(generation)) {
+      throw StateError('Account unavailable');
+    }
+    final rows = await loadLinkableAccounts(kind, '', 0, 1);
+    if (!_isCurrent(generation)) throw StateError('Account scope changed');
+    final currency = rows.firstOrNull?.currency ?? 'TWD';
+    final created = await _service.createAccount(
+      name: name,
+      user: owner,
+      currency: currency,
+      category: kind.name,
+      eventId: eventId,
+    );
+    if (!_isCurrent(generation)) throw StateError('Account scope changed');
+    unawaited(loadAccounts(force: true));
+    return created;
+  }
+
   Future<ModelAccountingAccount> createAccount({
     required String name,
     String? eventId,

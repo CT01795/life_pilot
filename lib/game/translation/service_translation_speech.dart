@@ -20,22 +20,7 @@ class ServiceTranslationSpeech {
       return;
     }
 
-    var languageCode = 'en-US';
-    if ((group.contains('中翻英') && isQuestion) ||
-        (group.contains('英翻中') && !isQuestion) ||
-        (group.contains('日翻中') && !isQuestion) ||
-        (group.contains('中翻日') && isQuestion) ||
-        (group.contains('韓翻中') && !isQuestion) ||
-        (group.contains('中翻韓') && isQuestion)) {
-      languageCode = 'zh';
-    } else if ((group.contains('中翻日') && !isQuestion) ||
-        (group.contains('日翻中') && isQuestion)) {
-      languageCode = 'ja';
-    } else if ((group.contains('中翻韓') && !isQuestion) ||
-        (group.contains('韓翻中') && isQuestion)) {
-      languageCode = 'ko';
-    }
-
+    final languageCode = translationSpeechLanguage(group, isQuestion);
     final audio = _audio ??= GoogleTtsAudio();
     await audio.speak(text: text, languageCode: languageCode);
   }
@@ -67,4 +52,23 @@ class ServiceTranslationSpeech {
       );
     }
   }
+}
+
+String translationSpeechLanguage(String group, bool isQuestion) {
+  var languageCode = 'en-US';
+  if ((group.contains('中翻英') && isQuestion) ||
+      (group.contains('英翻中') && !isQuestion) ||
+      (group.contains('日翻中') && !isQuestion) ||
+      (group.contains('中翻日') && isQuestion) ||
+      (group.contains('韓翻中') && !isQuestion) ||
+      (group.contains('中翻韓') && isQuestion)) {
+    languageCode = 'zh';
+  } else if ((group.contains('中翻日') && !isQuestion) ||
+      (group.contains('日翻中') && isQuestion)) {
+    languageCode = 'ja';
+  } else if ((group.contains('中翻韓') && !isQuestion) ||
+      (group.contains('韓翻中') && isQuestion)) {
+    languageCode = 'ko';
+  }
+  return languageCode;
 }

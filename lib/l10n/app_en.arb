@@ -843,7 +843,7 @@
   "@homeInsightResolveConflicts": {"description": "Home insight for conflicting schedules","placeholders": {"count": {"type": "int"}}},
   "homeInsightReviewOverdue": "{count} ended schedules still need review today. Do not let important tasks slip away.",
   "@homeInsightReviewOverdue": {"description": "Home insight for ended unfinished schedules","placeholders": {"count": {"type": "int"}}},
-  "homeJourneyReviewHint": "When completing a schedule, record money and points together and add it to memories",
+  "homeJourneyReviewHint": "When completing a schedule, you can also update the items below.",
   "@homeJourneyReviewHint": {"description": "Compact hint for the integrated journey completion workflow"},
   "language": "Language",
   "@language": {"description": "Label for language"},

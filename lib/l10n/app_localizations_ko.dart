@@ -1306,7 +1306,7 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String get homeJourneyReviewHint => '일정을 완료할 때 수입·지출과 포인트를 함께 정리하고 추억에도 추가할 수 있습니다';
+  String get homeJourneyReviewHint => '일정을 완료할 때 아래 항목도 함께 기록할 수 있습니다.';
 
   @override
   String get language => '언어';

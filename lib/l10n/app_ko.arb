@@ -847,7 +847,7 @@
   "@homeInsightResolveConflicts": {"description": "Home insight for conflicting schedules","placeholders": {"count": {"type": "int"}}},
   "homeInsightReviewOverdue": "오늘 종료된 일정 {count}개가 아직 확인되지 않았습니다. 중요한 일을 확인해 주세요.",
   "@homeInsightReviewOverdue": {"description": "Home insight for ended unfinished schedules","placeholders": {"count": {"type": "int"}}},
-  "homeJourneyReviewHint": "일정을 완료할 때 수입·지출과 포인트를 함께 정리하고 추억에도 추가할 수 있습니다",
+  "homeJourneyReviewHint": "일정을 완료할 때 아래 항목도 함께 기록할 수 있습니다.",
   "@homeJourneyReviewHint": {"description": "Compact hint for the integrated journey completion workflow"},
   "language": "언어",
   "@language": {"description": "Label for language"},
