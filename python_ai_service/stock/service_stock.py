@@ -155,6 +155,10 @@ class StockSelectedDateRequest(BaseModel):
     target: Literal["training", "published"]
 
 
+_MARKET_REPAIR_PENDING = "market_repair_pending"
+_TECHNICAL_READY = "update_stock_technical_for_date"
+
+
 def _selected_date_bounds(day: Date) -> tuple[datetime, datetime]:
     if day >= Date.max or day > datetime.now(ZoneInfo("Asia/Taipei")).date():
         raise HTTPException(status_code=422, detail="Stock date cannot be in the future")
@@ -196,22 +200,32 @@ def _exchange_traded_on(day: Date) -> bool:
     )
 
 
-def _tpex_prices_ready(day: Date) -> bool:
-    """Verify that the OTC closing quote report actually covers this date."""
+def _closing_prices_ready(day: Date, *, exchange: str) -> bool:
+    """Require closing quotes for the requested date, not just a trading day."""
+    twse = exchange == "TWSE"
+    url = (
+        "https://www.twse.com.tw/exchangeReport/MI_INDEX"
+        if twse else "https://www.tpex.org.tw/www/zh-tw/afterTrading/otc"
+    )
+    params = (
+        {"date": day.strftime("%Y%m%d"), "type": "ALL", "response": "json"}
+        if twse
+        else {"date": day.strftime("%Y/%m/%d"), "type": "AL", "id": "", "response": "json"}
+    )
     try:
         response = requests.get(
-            "https://www.tpex.org.tw/www/zh-tw/afterTrading/otc",
-            params={"date": day.strftime("%Y/%m/%d"), "type": "AL", "id": "", "response": "json"},
+            url,
+            params=params,
             timeout=10,
             allow_redirects=False,
         )
         response.raise_for_status()
         report = response.json()
     except (requests.RequestException, ValueError) as exception:
-        raise HTTPException(status_code=503, detail="Could not verify TPEx closing quotes") from exception
+        raise HTTPException(status_code=503, detail=f"Could not verify {exchange} closing quotes") from exception
 
     if not isinstance(report, dict):
-        raise HTTPException(status_code=503, detail="Invalid TPEx closing report")
+        raise HTTPException(status_code=503, detail=f"Invalid {exchange} closing report")
     if str(report.get("stat", "")).lower() != "ok" or str(report.get("date")) != day.strftime("%Y%m%d"):
         return False
     tables = report.get("tables")
@@ -221,11 +235,22 @@ def _tpex_prices_ready(day: Date) -> bool:
         if not isinstance(table, dict):
             continue
         fields, rows = table.get("fields"), table.get("data")
+        if twse and "每日收盤行情" not in str(table.get("title", "")):
+            continue
+        required = {"證券代號", "證券名稱", "收盤價"} if twse else {"代號", "名稱", "收盤"}
         if (isinstance(fields, list) and isinstance(rows, list)
-            and {"代號", "名稱", "收盤"}.issubset({str(field).strip() for field in fields})
+            and required.issubset({str(field).split("<", 1)[0].strip() for field in fields})
             and any(isinstance(row, list) and len(row) >= 3 and str(row[0]).strip().isdigit() for row in rows)):
             return True
     return False
+
+
+def _twse_prices_ready(day: Date) -> bool:
+    return _closing_prices_ready(day, exchange="TWSE")
+
+
+def _tpex_prices_ready(day: Date) -> bool:
+    return _closing_prices_ready(day, exchange="TPEx")
 
 
 @router.post("/stock/selected_date_status", summary="檢查指定日的股票資料")
@@ -238,26 +263,37 @@ def route_selected_date_status(payload: StockSelectedDateRequest):
         try:
             inst_rows = _rows_on_stock_day(db, institutional, bounds)
             has_futures = _rows_on_stock_day(db, futures, bounds).exists()
+            marker = create_stock_model("stock_date")
+            marker_rows = _rows_on_stock_day(db, marker, bounds)
+            technical_ready = marker_rows.filter(
+                marker.type == _TECHNICAL_READY
+            ).exists()
+            repair_pending = marker_rows.filter(
+                marker.type == _MARKET_REPAIR_PENDING
+            ).exists()
             if payload.target == "training":
                 price = create_stock_model("stock_daily_price")
-                marker = create_stock_model("stock_date")
                 price_rows = _rows_on_stock_day(db, price, bounds)
-                marker_rows = _rows_on_stock_day(db, marker, bounds)
-                has_market_inputs = and_(
+                has_closing_prices = and_(
                     *(
                         check
                         for source in ("twse", "tpex")
                         for check in (
                             marker_rows.filter(marker.type == source).exists(),
                             price_rows.filter(price.source == source).exists(),
-                            inst_rows.filter(institutional.source == source).exists(),
                         )
                     )
+                )
+                has_market_inputs = and_(
+                    has_closing_prices,
+                    inst_rows.filter(institutional.source == "twse").exists(),
+                    inst_rows.filter(institutional.source == "tpex").exists(),
                 )
             else:
                 # Published institutional rows are a candidate projection,
                 # not the whole market's institutional trading records.
                 has_market_inputs = inst_rows.exists()
+                has_closing_prices = has_market_inputs
             data = cast(prediction.data, JSONB)
             nonempty = case(
                 (func.jsonb_typeof(data) == "array", func.jsonb_array_length(data)),
@@ -265,8 +301,11 @@ def route_selected_date_status(payload: StockSelectedDateRequest):
             ) > 0
             has_prediction = _rows_on_stock_day(db, prediction, bounds).filter(nonempty)
             row = db.execute(select(
+                has_closing_prices.label("closing_prices_complete"),
                 has_market_inputs.label("market_inputs_complete"),
                 and_(has_market_inputs, has_futures).label("inputs_complete"),
+                technical_ready.label("technical_ready"),
+                repair_pending.label("market_repair_pending"),
                 has_prediction.exists().label("prediction_ready"),
             )).mappings().one()
             return dict(row)
@@ -282,8 +321,11 @@ def route_reset_selected_date(payload: StockSelectedDateRequest):
         payload.target == "training" and not _exchange_traded_on(payload.date)
     ):
         return {"status": "no_trading_data", "deleted_rows": 0}
-    if payload.target == "training" and not _tpex_prices_ready(payload.date):
-        raise HTTPException(status_code=503, detail="Selected trading day is missing TPEx closing quotes")
+    if payload.target == "training":
+        if not _twse_prices_ready(payload.date):
+            raise HTTPException(status_code=503, detail="Selected trading day is missing TWSE closing quotes")
+        if not _tpex_prices_ready(payload.date):
+            raise HTTPException(status_code=503, detail="Selected trading day is missing TPEx closing quotes")
     # Prevent deleting training inputs or results while the model is writing.
     if not _model_training_lock.acquire(blocking=False):
         raise HTTPException(status_code=409, detail="Model training is already in progress")
@@ -306,8 +348,10 @@ def route_reset_selected_date(payload: StockSelectedDateRequest):
                 )
                 marker = create_stock_model("stock_date")
                 deleted += _rows_on_stock_day(db, marker, bounds).filter(
-                    marker.type.in_(("twse", "tpex", "update_stock_technical_for_date"))
+                    marker.type.in_(("twse", "tpex", _TECHNICAL_READY, _MARKET_REPAIR_PENDING))
                 ).delete(synchronize_session=False)
+                if payload.target == "training":
+                    db.add(marker(date=bounds[0], type=_MARKET_REPAIR_PENDING))
                 db.commit()
                 return {"status": "ok", "deleted_rows": deleted}
             except SQLAlchemyError as exception:
@@ -658,6 +702,15 @@ def route_insert_stock_date_batch(payload: StockDateBatchRequest):
       )
 
       result = db.execute(stmt)
+      completed_dates = [
+          stock["date"] for stock in stocks_data
+          if stock["type"] == _TECHNICAL_READY
+      ]
+      if completed_dates:
+          db.query(StockModel).filter(
+              StockModel.type == _MARKET_REPAIR_PENDING,
+              StockModel.date.in_(completed_dates),
+          ).delete(synchronize_session=False)
       db.commit()
 
       inserted_rows = max(result.rowcount or 0, 0)
