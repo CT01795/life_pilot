@@ -14,24 +14,18 @@ import 'package:life_pilot/accounting/model_ledger_account_option.dart';
 import 'package:life_pilot/accounting/repository_ledger_account_options.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/logger.dart';
-import 'package:life_pilot/utils/record_row_utils.dart';
 import 'package:life_pilot/accounting/repository_ledger_overview_page.dart';
-import 'package:life_pilot/record_statistics/repository_cloud_record_history.dart';
 import 'package:life_pilot/utils/model_local_account_list.dart';
-import 'package:life_pilot/utils/model_record_history_page.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:uuid/uuid.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/local_storage/repository_local_event_account.dart';
-import 'package:life_pilot/local_storage/repository_local_record_history.dart';
 import 'package:life_pilot/local_storage/repository_local_record_editor.dart';
 import 'package:life_pilot/local_storage/repository_local_account_summary.dart';
 
 class ServicePointRecord {
   final _localAccountSummary = RepositoryLocalAccountSummary();
   final _localEventAccounts = RepositoryLocalEventAccount();
-  final _localHistory = RepositoryLocalRecordHistory();
-  final _cloudHistory = RepositoryCloudRecordHistory();
   final _localEditor = RepositoryLocalRecordEditor();
   String? get _localOwner => supabase.auth.currentUser?.email?.toLowerCase();
 
@@ -396,93 +390,6 @@ class ServicePointRecord {
     );
   }
 
-  Future<ModelRecordHistoryPage<ModelPointRecordDetail>> fetchRecordsPage({
-    required String accountId,
-    required String type,
-    required DateTime dateFrom,
-    required DateTime dateTo,
-    bool includeLatestFallback = false,
-    bool includeReservedRecords = true,
-  }) async {
-    if (await _storesLocally) {
-      final page = await _localHistory.page(
-        owner: _localOwner!,
-        resource: TableNames.pointRecordDetail,
-        accountId: accountId,
-        type: type,
-        points: true,
-        from: dateFrom,
-        to: dateTo,
-        includeLatestFallback: includeLatestFallback,
-        includeReservedRecords: includeReservedRecords,
-      );
-      return ModelRecordHistoryPage(
-        rows: page.rows.map((detail) {
-          return ModelPointRecordDetail(
-            id: parseStringValue(detail[Fields.id]),
-            accountId: parseStringValue(detail['account_id']),
-            createdAt:
-                tryParseDateTimeValue(detail[Fields.createdAt]) ??
-                DateTime.now(),
-            date: tryParseDateTimeValue(detail['date']) ?? DateTime.now(),
-            primaryCategory: parseStringValue(
-              detail['primary_category'],
-              fallback: 'uncategorized',
-            ),
-            secondaryCategory: parseStringValue(detail['group']),
-            description: parseStringValue(detail['description']),
-            type: parseStringValue(detail['type']),
-            value: parseIntValue(detail['value']),
-            points: page.total.toInt(),
-          );
-        }).toList(),
-        total: page.total,
-        nextBefore: page.nextBefore,
-        nextDate: page.nextDate,
-      );
-    }
-    final upperBound = recordDayUpperBound(dateTo);
-    final combinedRows = await _cloudHistory.window(
-      supabase,
-      table: TableNames.pointRecordDetail,
-      kind: 'points',
-      accountId: accountId,
-      type: type,
-      from: dateFrom,
-      until: upperBound,
-      includeReserved: includeReservedRecords,
-      includeLatest: includeLatestFallback,
-    );
-    final points = combinedRows.total.toInt();
-    final unique = uniqueRecordRowsNewestFirst(combinedRows.rows);
-    return ModelRecordHistoryPage(
-      rows: unique.map((detail) {
-        return ModelPointRecordDetail(
-          id: parseStringValue(detail[Fields.id]),
-          accountId: parseStringValue(detail['account_id']),
-          createdAt:
-              tryParseDateTimeValue(detail[Fields.createdAt]) ?? DateTime.now(),
-          date:
-              tryParseDateTimeValue(detail['date']) ??
-              tryParseDateTimeValue(detail[Fields.createdAt]) ??
-              DateTime.now(),
-          primaryCategory: parseStringValue(
-            detail['primary_category'],
-            fallback: 'uncategorized',
-          ),
-          secondaryCategory: parseStringValue(detail['group']),
-          description: parseStringValue(detail['description']),
-          type: parseStringValue(detail['type']),
-          value: parseIntValue(detail['value']),
-          points: points,
-        );
-      }).toList(),
-      total: combinedRows.total,
-      nextBefore: combinedRows.nextBefore,
-      nextDate: combinedRows.nextDate,
-    );
-  }
-
   Future<void> insertRecordsBatch({
     required String accountId,
     required String type,
@@ -611,12 +518,6 @@ class ServicePointRecord {
     String function, {
     required Map<String, dynamic> params,
   }) async {
-    final client = supabase;
-    _cloudHistory.invalidate(client, kind: 'points');
-    try {
-      await client.rpc(function, params: params);
-    } finally {
-      _cloudHistory.invalidate(client, kind: 'points');
-    }
+    await supabase.rpc(function, params: params);
   }
 }

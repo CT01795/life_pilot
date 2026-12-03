@@ -33,6 +33,10 @@ class WidgetsRecordExplorer extends StatefulWidget {
     required this.onSearchChanged,
     required this.onCategorySelected,
     required this.metrics,
+    this.selectedDirection,
+    this.onDirectionSelected,
+    this.positiveLabel,
+    this.negativeLabel,
   });
 
   final TextEditingController searchController;
@@ -43,6 +47,9 @@ class WidgetsRecordExplorer extends StatefulWidget {
   final ValueChanged<String> onSearchChanged;
   final ValueChanged<String?> onCategorySelected;
   final List<RecordExplorerMetric> metrics;
+  final bool? selectedDirection;
+  final ValueChanged<bool?>? onDirectionSelected;
+  final String? positiveLabel, negativeLabel;
 
   @override
   State<WidgetsRecordExplorer> createState() => _WidgetsRecordExplorerState();
@@ -112,57 +119,103 @@ class _WidgetsRecordExplorerState extends State<WidgetsRecordExplorer> {
                   ],
                 ),
               ),
-              Gaps.h8,
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  if (constraints.maxWidth < 420) {
-                    return _RecordHorizontalLane(
-                      controller: _metricScrollController,
-                      child: Row(
-                        children: [
-                          for (
-                            var index = 0;
-                            index < widget.metrics.length;
-                            index++
-                          ) ...[
-                            if (index > 0) Gaps.w8,
-                            SizedBox(
-                              width: 128,
-                              child: _RecordMetricTile(
-                                metric: widget.metrics[index],
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    );
-                  }
-                  final width = (constraints.maxWidth - 16) / 3;
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (
-                        var index = 0;
-                        index < widget.metrics.length;
-                        index++
-                      ) ...[
-                        if (index > 0) Gaps.w8,
-                        SizedBox(
-                          width: width,
-                          child: _RecordMetricTile(
-                            metric: widget.metrics[index],
-                          ),
+              if (widget.onDirectionSelected != null)
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final positive in [true, false])
+                      FilterChip(
+                        label: Text(
+                          (positive
+                              ? widget.positiveLabel
+                              : widget.negativeLabel)!,
                         ),
+                        selected: widget.selectedDirection == positive,
+                        onSelected: (selected) => widget.onDirectionSelected!(
+                          selected ? positive : null,
+                        ),
+                      ),
+                  ],
+                ),
+              if (widget.metrics.isNotEmpty) Gaps.h8,
+              if (widget.metrics.isNotEmpty)
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    if (constraints.maxWidth < 420) {
+                      return _RecordHorizontalLane(
+                        controller: _metricScrollController,
+                        child: Row(
+                          children: [
+                            for (
+                              var index = 0;
+                              index < widget.metrics.length;
+                              index++
+                            ) ...[
+                              if (index > 0) Gaps.w8,
+                              SizedBox(
+                                width: 128,
+                                child: _RecordMetricTile(
+                                  metric: widget.metrics[index],
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      );
+                    }
+                    final width = (constraints.maxWidth - 16) / 3;
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (
+                          var index = 0;
+                          index < widget.metrics.length;
+                          index++
+                        ) ...[
+                          if (index > 0) Gaps.w8,
+                          SizedBox(
+                            width: width,
+                            child: _RecordMetricTile(
+                              metric: widget.metrics[index],
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
-                  );
-                },
-              ),
+                    );
+                  },
+                ),
             ],
           ),
         ),
       ),
     );
+  }
+}
+
+class WidgetsLedgerResultStatus extends StatelessWidget {
+  const WidgetsLedgerResultStatus({
+    super.key,
+    required this.loading,
+    required this.failed,
+    required this.empty,
+    required this.retryLabel,
+    required this.emptyLabel,
+    required this.onRetry,
+  });
+
+  final bool loading, failed, empty;
+  final String retryLabel, emptyLabel;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) return const LinearProgressIndicator();
+    if (failed) {
+      return Center(
+        child: TextButton(onPressed: onRetry, child: Text(retryLabel)),
+      );
+    }
+    return empty ? Center(child: Text(emptyLabel)) : const SizedBox.shrink();
   }
 }
 

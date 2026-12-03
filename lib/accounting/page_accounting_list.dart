@@ -9,7 +9,7 @@ import 'package:life_pilot/accounting/page_ledger_sharing.dart';
 import 'package:life_pilot/accounting/service_ledger_sharing.dart';
 import 'package:life_pilot/record_statistics/widgets_record_totals.dart';
 import 'package:life_pilot/record_statistics/model_record_statistics.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:life_pilot/accounting/widgets_ledger_account_actions.dart';
 import 'package:life_pilot/accounting/controller_accounting_list.dart';
 import 'package:life_pilot/accounting/model_accounting_account.dart';
 import 'package:life_pilot/accounting/page_accounting_detail.dart';
@@ -262,14 +262,11 @@ class _AccountCard extends StatelessWidget {
               owner: auth.account ?? '',
             ),
             changeImage: () async {
-              final owner = auth.account;
-              final picked = await ImagePicker().pickImage(
-                source: ImageSource.gallery,
-                maxWidth: 512,
-                maxHeight: 512,
-                imageQuality: 75,
-              );
-              if (picked != null && context.mounted && auth.account == owner) {
+              final scope = auth.dataScope;
+              final picked = await pickLedgerAccountImage();
+              if (picked != null &&
+                  context.mounted &&
+                  auth.dataScope == scope) {
                 await context
                     .read<ControllerAccountingList>()
                     .updateAccountImage(account.id, picked);
@@ -298,20 +295,12 @@ class _AccountCard extends StatelessWidget {
               tooltip: loc.accountSwitchCurrency,
               icon: const Icon(Icons.currency_exchange),
               onPressed: () async {
-                final selected = await showDialog<String>(
-                  context: context,
-                  builder: (_) => SimpleDialog(
-                    title: Text(loc.accountSwitchCurrency),
-                    children: currencyList.map((c) {
-                      return SimpleDialogOption(
-                        child: Text(c),
-                        onPressed: () => Navigator.pop(context, c),
-                      );
-                    }).toList(),
-                  ),
-                );
+                final scope = auth.dataScope;
+                final selected = await chooseLedgerAccountCurrency(context);
 
-                if (selected != null) {
+                if (selected != null &&
+                    context.mounted &&
+                    auth.dataScope == scope) {
                   await controller.changeMainCurrency(
                     accountId: account.id,
                     currency: selected,
@@ -330,26 +319,12 @@ class _AccountCard extends StatelessWidget {
               icon: const Icon(Icons.delete),
               color: Colors.redAccent,
               onPressed: () async {
-                final confirm = await showDialog<bool>(
-                  context: context,
-                  builder: (_) => AlertDialog(
-                    content: Text(
-                      loc.accountDeleteConfirmation(account.accountName),
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(context, false),
-                        child: Text(loc.cancel),
-                      ),
-                      ElevatedButton(
-                        onPressed: () => Navigator.pop(context, true),
-                        child: Text(loc.delete),
-                      ),
-                    ],
-                  ),
+                final scope = auth.dataScope;
+                final confirm = await confirmLedgerAccountDeletion(
+                  context,
+                  account.accountName,
                 );
-
-                if (confirm == true) {
+                if (confirm && context.mounted && auth.dataScope == scope) {
                   await controller.deleteAccount(accountId: account.id);
                 }
               },

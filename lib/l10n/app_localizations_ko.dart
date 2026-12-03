@@ -9,6 +9,15 @@ class AppLocalizationsKo extends AppLocalizations {
   AppLocalizationsKo([String locale = 'ko']) : super(locale);
 
   @override
+  String get offlineCopyAddress => '주소 복사';
+
+  @override
+  String get offlineCopyLink => '링크 복사';
+
+  @override
+  String get offlineReferenceCopied => '클립보드에 복사했습니다';
+
+  @override
   String get offlineUseDevice => '이 기기에서 오프라인으로 사용';
 
   @override

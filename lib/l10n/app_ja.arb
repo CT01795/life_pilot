@@ -1,4 +1,10 @@
 {
+  "offlineCopyAddress": "住所をコピー",
+  "@offlineCopyAddress": {"description": "Copy the event address to the device clipboard"},
+  "offlineCopyLink": "リンクをコピー",
+  "@offlineCopyLink": {"description": "Copy the event website link to the device clipboard"},
+  "offlineReferenceCopied": "クリップボードにコピーしました",
+  "@offlineReferenceCopied": {"description": "Confirmation after copying an event address or link"},
   "offlineUseDevice": "この端末をオフラインで使う",
   "@offlineUseDevice": {"description": "Label for offline use device"},
   "offlineSetPin": "オフライン PIN の設定・再設定",

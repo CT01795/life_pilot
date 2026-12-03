@@ -33,7 +33,7 @@ import 'package:life_pilot/point_record/service_point_record.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/provider_locale.dart';
-import 'package:life_pilot/utils/model_record_history_page.dart';
+import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 import 'package:life_pilot/utils/service/service_notification/service_notification_platform.dart';
 import 'package:life_pilot/utils/service/service_weather.dart';
 
@@ -142,30 +142,26 @@ class _DelayedBusinessPlanService extends ServiceBusinessPlan {
 }
 
 class _DelayedAccountingDetailService extends ServiceAccounting {
-  final response = Completer<ModelRecordHistoryPage<ModelAccountingDetail>>();
+  final response = Completer<LedgerExplorerPage<ModelAccountingDetail>>();
 
   @override
-  Future<ModelRecordHistoryPage<ModelAccountingDetail>> fetchRecordsPage({
+  Future<LedgerExplorerPage<ModelAccountingDetail>> fetchExplorerPage({
     required String accountId,
     required String type,
-    required DateTime dateFrom,
-    required DateTime dateTo,
-    bool includeLatestFallback = false,
-    bool includeReservedRecords = true,
+    required LedgerExplorerFilter filter,
+    required int offset,
   }) => response.future;
 }
 
 class _DelayedPointDetailService extends ServicePointRecord {
-  final response = Completer<ModelRecordHistoryPage<ModelPointRecordDetail>>();
+  final response = Completer<LedgerExplorerPage<ModelPointRecordDetail>>();
 
   @override
-  Future<ModelRecordHistoryPage<ModelPointRecordDetail>> fetchRecordsPage({
+  Future<LedgerExplorerPage<ModelPointRecordDetail>> fetchExplorerPage({
     required String accountId,
     required String type,
-    required DateTime dateFrom,
-    required DateTime dateTo,
-    bool includeLatestFallback = false,
-    bool includeReservedRecords = true,
+    required LedgerExplorerFilter filter,
+    required int offset,
   }) => response.future;
 }
 
@@ -348,7 +344,7 @@ void main() {
       auth.account = 'new@example.com';
       controller.updateAuth(auth, notify: false);
       service.response.complete(
-        ModelRecordHistoryPage(
+        LedgerExplorerPage(
           rows: [
             ModelAccountingDetail(
               id: 'old-detail',
@@ -362,9 +358,8 @@ void main() {
               currency: 'TWD',
             ),
           ],
-          total: 100,
-          nextBefore: DateTime.now(),
-          nextDate: null,
+          accountTotal: 100,
+          nextOffset: null,
         ),
       );
       await request;
@@ -388,7 +383,7 @@ void main() {
     auth.account = 'new@example.com';
     controller.updateAuth(auth, notify: false);
     service.response.complete(
-      ModelRecordHistoryPage(
+      LedgerExplorerPage(
         rows: [
           ModelPointRecordDetail(
             id: 'old-detail',
@@ -401,9 +396,8 @@ void main() {
             value: 10,
           ),
         ],
-        total: 10,
-        nextBefore: DateTime.now(),
-        nextDate: null,
+        accountTotal: 10,
+        nextOffset: null,
       ),
     );
     await request;

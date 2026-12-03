@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_account_form.dart';
 import 'package:life_pilot/utils/widgets/widgets_record_input.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_list_viewport.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:life_pilot/accounting/widgets_ledger_account_actions.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/accounting/widgets_account_image_tile.dart';
 import 'package:life_pilot/accounting/model_ledger_account_category.dart';
@@ -684,6 +684,14 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                   ),
               ],
               selectedCategory: _entryCategory,
+              selectedDirection: _positiveEntry,
+              positiveLabel: points ? loc.eventPointIncrease : loc.eventIncome,
+              negativeLabel: points ? loc.eventPointDecrease : loc.eventExpense,
+              onDirectionSelected: (value) {
+                _positiveEntry = value;
+                _searchDelay?.cancel();
+                _reloadFirstPage();
+              },
               onSearchChanged: _searchLedger,
               onCategorySelected: (value) {
                 _entryCategory = value;
@@ -713,11 +721,6 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                 ],
               ],
             ),
-            if (snapshot.hasError)
-              TextButton(
-                onPressed: () => _reloadFirstPage(),
-                child: Text(loc.retry),
-              ),
           ],
         );
       },
@@ -998,26 +1001,28 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     }
   }
 
-  Future<void> _delete(String id) async {
+  Future<void> _delete(String id, {String? accountName}) async {
     final loc = AppLocalizations.of(context)!;
     final kind = _kind;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(loc.confirmDelete),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(loc.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(loc.delete),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+    final confirmed = accountName != null
+        ? await confirmLedgerAccountDeletion(context, accountName)
+        : await showDialog<bool>(
+            context: context,
+            builder: (dialogContext) => AlertDialog(
+              title: Text(loc.confirmDelete),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: Text(loc.cancel),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialogContext, true),
+                  child: Text(loc.delete),
+                ),
+              ],
+            ),
+          );
+    if (confirmed != true || !mounted || _kind != kind) return;
     try {
       await _controller.delete(kind, id);
       if (mounted && _kind == kind) {
@@ -1444,7 +1449,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
           tooltip: loc.delete,
           icon: const Icon(Icons.delete),
           color: Colors.redAccent,
-          onPressed: () => _delete(id),
+          onPressed: () => _delete(id, accountName: name),
         ),
       ],
     );
@@ -1452,19 +1457,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
 
   Future<void> _chooseLedgerCurrency(String id) async {
     final loc = AppLocalizations.of(context)!;
-    final selected = await showDialog<String>(
-      context: context,
-      builder: (dialog) => SimpleDialog(
-        title: Text(loc.accountSwitchCurrency),
-        children: [
-          for (final currency in currencyList)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(dialog, currency),
-              child: Text(currency),
-            ),
-        ],
-      ),
-    );
+    final selected = await chooseLedgerAccountCurrency(context);
     if (!mounted || selected == null || _kind != OfflineRecordKind.accounting) {
       return;
     }
@@ -1485,12 +1478,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   Future<void> _changeLedgerImage(OfflineRecordKind kind, String id) async {
     final loc = AppLocalizations.of(context)!;
     try {
-      final picked = await ImagePicker().pickImage(
-        source: ImageSource.gallery,
-        maxWidth: 512,
-        maxHeight: 512,
-        imageQuality: 75,
-      );
+      final picked = await pickLedgerAccountImage();
       if (picked == null || !mounted || _kind != kind) return;
       await _controller.saveLedgerImage(kind, id, await picked.readAsBytes());
       if (mounted && _kind == kind) {
@@ -1663,41 +1651,16 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                               setState(() => _newEntryDate = value),
                         ),
                         _recordExplorer(loc),
-                        Wrap(
-                          spacing: 8,
-                          children: [
-                            for (final positive in [true, false])
-                              FilterChip(
-                                label: Text(
-                                  _kind.needsCurrency
-                                      ? (positive
-                                            ? loc.eventIncome
-                                            : loc.eventExpense)
-                                      : (positive
-                                            ? loc.eventPointIncrease
-                                            : loc.eventPointDecrease),
-                                ),
-                                selected: _positiveEntry == positive,
-                                onSelected: (selected) {
-                                  _positiveEntry = selected ? positive : null;
-                                  _searchDelay?.cancel();
-                                  _reloadFirstPage();
-                                },
-                              ),
-                          ],
-                        ),
                       ],
-                      if (waiting)
-                        const Center(child: CircularProgressIndicator())
-                      else if (snapshot.hasError)
-                        Center(
-                          child: TextButton(
-                            onPressed: () => _reloadFirstPage(),
-                            child: Text(loc.retry),
-                          ),
-                        )
-                      else if (rows.isEmpty)
-                        Center(child: Text(loc.noData)),
+                      if (waiting || snapshot.hasError || rows.isEmpty)
+                        WidgetsLedgerResultStatus(
+                          loading: waiting,
+                          failed: snapshot.hasError,
+                          empty: rows.isEmpty,
+                          retryLabel: loc.retry,
+                          emptyLabel: loc.noData,
+                          onRetry: _reloadFirstPage,
+                        ),
                       for (final row in visible)
                         if (ledgerFormatter != null)
                           _ledgerEntryTile(row, ledgerFormatter)

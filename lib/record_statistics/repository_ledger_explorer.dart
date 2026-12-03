@@ -6,6 +6,8 @@ import 'package:life_pilot/utils/record_row_utils.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+typedef _DatedLedgerRow = ({RecordRow row, DateTime? date, bool reserved});
+
 /// Scope is fixed before choosing a datasource. No completed server result is
 /// cached, so a write followed by a refresh cannot return old explorer totals.
 class RepositoryLedgerExplorer {
@@ -48,7 +50,7 @@ class RepositoryLedgerExplorer {
       return localPage(rows, filter: filter, offset: offset);
     }
     final data = await client.rpc(
-      'get_my_ledger_explorer_page',
+      'get_my_ledger_explorer_page_v2',
       params: {
         'p_kind': points ? 'points' : 'accounting',
         'p_account_id': accountId,
@@ -59,6 +61,7 @@ class RepositoryLedgerExplorer {
         'p_currency': filter.currency,
         'p_offset': offset,
         'p_limit': pageSize,
+        'p_positive': filter.positive,
       },
     );
     current();
@@ -93,26 +96,36 @@ class RepositoryLedgerExplorer {
     required int offset,
   }) {
     num positive = 0, negative = 0, total = 0;
-    final matched = <RecordRow>[];
+    final matched = <_DatedLedgerRow>[];
     final currency = filter.currency;
-    RecordRow? latest;
+    _DatedLedgerRow? latest;
+    int compare(_DatedLedgerRow a, _DatedLedgerRow b) {
+      if (a.reserved != b.reserved) return a.reserved ? -1 : 1;
+      final date = compareRecordDatesNewestFirst(a.date, b.date);
+      return date != 0
+          ? date
+          : parseStringValue(
+              b.row['id'],
+            ).compareTo(parseStringValue(a.row['id']));
+    }
+
     for (final row in rows) {
-      final value = parseNumValue(row['value']);
+      final matches = filter.matches(row);
+      if (!matches && offset != 0) continue;
+      final entry = (
+        row: row,
+        date: tryParseDateTimeValue(row['date']),
+        reserved: isReservedRecordRow(row),
+      );
+      final value = offset == 0 ? parseNumValue(row['value']) : 0;
       if (offset == 0) {
         total += value;
-        if (!isReservedRecordRow(row) &&
-            (latest == null ||
-                compareRecordRowsNewestFirst(row, latest) < 0 ||
-                (compareRecordRowsNewestFirst(row, latest) == 0 &&
-                    parseStringValue(
-                          row['id'],
-                        ).compareTo(parseStringValue(latest['id'])) >
-                        0))) {
-          latest = row;
+        if (!entry.reserved && (latest == null || compare(entry, latest) < 0)) {
+          latest = entry;
         }
       }
-      if (!filter.matches(row)) continue;
-      matched.add(row);
+      if (!matches) continue;
+      matched.add(entry);
       if (offset != 0 ||
           (currency != null &&
               currency.isNotEmpty &&
@@ -122,20 +135,15 @@ class RepositoryLedgerExplorer {
       if (value > 0) positive += value;
       if (value < 0) negative += value;
     }
-    matched.sort((a, b) {
-      final pin =
-          (isReservedRecordRow(b) ? 1 : 0) - (isReservedRecordRow(a) ? 1 : 0);
-      if (pin != 0) return pin;
-      final date = compareRecordRowsNewestFirst(a, b);
-      if (date != 0) return date;
-      return parseStringValue(b['id']).compareTo(parseStringValue(a['id']));
-    });
+    matched.sort(compare);
     return LedgerExplorerPage(
-      rows: List.unmodifiable(matched.skip(offset).take(pageSize)),
+      rows: List.unmodifiable(
+        matched.skip(offset).take(pageSize).map((entry) => entry.row),
+      ),
       nextOffset: offset + pageSize < matched.length ? offset + pageSize : null,
       totals: offset == 0 ? (positive: positive, negative: negative) : null,
       accountTotal: offset == 0 ? total : null,
-      latest: latest,
+      latest: latest?.row,
     );
   }
 }
