@@ -352,7 +352,36 @@ final class ControllerOfflineRecords {
     return (rows: rows, positive: positive, negative: negative);
   }
 
+  Future<Map<String, dynamic>> createLinkedLedger(
+    OfflineRecordKind kind,
+    AccountCategory category,
+    String name,
+  ) async {
+    if (!kind.isLedger) throw ArgumentError('Not a ledger account');
+    final existing = kind.needsCurrency
+        ? await read(kind, accountCategory: category, limit: 1)
+        : const <Map<String, dynamic>>[];
+    final currency = parseOptionalStringValue(
+      existing.firstOrNull?['main_currency'],
+    );
+    final id = await _save(kind, {
+      'account': name,
+      'category': category.name,
+      if (kind.needsCurrency) 'main_currency': currency ?? currencyList.first,
+    });
+    return readDetail(kind, id);
+  }
+
   Future<void> save(
+    OfflineRecordKind kind,
+    Map<String, Object?> fields, {
+    String? id,
+    String? parentId,
+  }) async {
+    await _save(kind, fields, id: id, parentId: parentId);
+  }
+
+  Future<String> _save(
     OfflineRecordKind kind,
     Map<String, Object?> fields, {
     String? id,
@@ -415,6 +444,7 @@ final class ControllerOfflineRecords {
       assertActive: _ensureCurrent,
       expectedExisting: id != null,
     );
+    return recordId;
   }
 
   Future<Map<String, dynamic>?> ledgerEntryDraft(

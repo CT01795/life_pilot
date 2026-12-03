@@ -1306,7 +1306,7 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get homeJourneyReviewHint => '予定の完了時に収支とポイントをまとめ、思い出にも追加できます';
+  String get homeJourneyReviewHint => '予定の完了時に、以下の項目もまとめて記録できます。';
 
   @override
   String get language => '言語';

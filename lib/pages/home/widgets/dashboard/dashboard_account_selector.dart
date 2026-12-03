@@ -190,26 +190,6 @@ class _DashboardAccountSelectorState extends State<DashboardAccountSelector> {
 }
 
 /// Linked records use the same chooser without the dashboard clear action.
-Future<DashboardAccountOption?> showDashboardAccountPicker(
-  BuildContext context, {
-  required DashboardAccountLoader loadAccounts,
-  Listenable? lease,
-  bool Function()? isAvailable,
-}) async {
-  final loc = AppLocalizations.of(context)!;
-  final page = await loadAccounts(search: '');
-  if (!context.mounted || isAvailable?.call() == false) return null;
-  return (await _showDashboardAccountDialog(
-    context,
-    loc,
-    [...page.rows],
-    initialCursor: page.nextCursor,
-    loadAccounts: loadAccounts,
-    lease: lease,
-    isAvailable: isAvailable,
-  ))?.account;
-}
-
 Future<_DashboardAccountSelection?> _showDashboardAccountDialog(
   BuildContext context,
   AppLocalizations loc,
@@ -217,8 +197,6 @@ Future<_DashboardAccountSelection?> _showDashboardAccountDialog(
   required DashboardAccountLoader loadAccounts,
   required Map<String, dynamic>? initialCursor,
   String? selectedId,
-  Listenable? lease,
-  bool Function()? isAvailable,
 }) async {
   void showError() {
     if (context.mounted) {
@@ -238,10 +216,9 @@ Future<_DashboardAccountSelection?> _showDashboardAccountDialog(
   final result = await showDialog<_DashboardAccountSelection>(
     context: context,
     builder: (dialogContext) {
-      final child = StatefulBuilder(
+      return StatefulBuilder(
         builder: (dialogContext, update) {
           final hasClearOption = selectedId != null;
-          if (isAvailable?.call() == false) return const SizedBox.shrink();
           final accountCount = accounts.length + (hasClearOption ? 1 : 0);
           final itemCount = accountCount + 1;
           final maxContentHeight =
@@ -405,13 +382,6 @@ Future<_DashboardAccountSelection?> _showDashboardAccountDialog(
             ),
           );
         },
-      );
-      if (lease == null) return child;
-      return ListenableBuilder(
-        listenable: lease,
-        child: child,
-        builder: (_, child) =>
-            isAvailable?.call() == false ? const SizedBox.shrink() : child!,
       );
     },
   );

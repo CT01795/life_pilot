@@ -3,6 +3,8 @@ import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
 
 import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
+import 'package:life_pilot/game/mario_translation/controller_game_mario_translation.dart';
+import 'package:life_pilot/game/translation/service_offline_translation_speech.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
@@ -228,6 +230,7 @@ class _PageGameListState extends State<PageGameList> {
           AuthConstants.guest,
       service: offline,
       audioEnabled: offline == null,
+      offlineSpeech: offline == null ? null : ServiceOfflineTranslationSpeech(),
       onClosed: offline?.clearTranslationBank,
       scoreLabel: gameLoc.gameScore,
       questionLabel: gameLoc.question,
@@ -283,26 +286,36 @@ class _PageGameListState extends State<PageGameList> {
               ),
             ),
           ),
-          if (offline == null)
-            Positioned(
-              top: 88,
-              left: 96,
-              right: 16,
-              height: 64,
-              child: GameSpeechTooltip(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.translucent,
-                  onTap: () {
-                    if (!game1.isLoaded) return;
-                    final question = game1.controller.currentQuestion?.question;
-                    if (question == null || question.isEmpty) {
-                      return;
+          Positioned(
+            top: 88,
+            left: 96,
+            right: 16,
+            height: 64,
+            child: FutureBuilder<ControllerGameMarioTranslation>(
+              future: game1.controllerReady,
+              builder: (_, snapshot) {
+                final controller = snapshot.data;
+                if (controller == null) return const SizedBox.shrink();
+                return ListenableBuilder(
+                  listenable: controller,
+                  builder: (_, _) {
+                    final text = controller.currentQuestion?.question;
+                    if (text == null ||
+                        text.isEmpty ||
+                        !controller.canSpeak(text)) {
+                      return const SizedBox.shrink();
                     }
-                    game1.controller.speak(question);
+                    return GameSpeechTooltip(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onTap: () => controller.speak(text),
+                      ),
+                    );
                   },
-                ),
-              ),
+                );
+              },
             ),
+          ),
           Positioned(
             left: 0,
             right: 0,

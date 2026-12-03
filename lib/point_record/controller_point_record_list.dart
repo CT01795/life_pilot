@@ -227,6 +227,53 @@ class ControllerPointRecordList extends SafeChangeNotifier {
     if (notify) notifyListeners();
   }
 
+  Future<List<ModelPointRecordAccount>> loadLinkableAccounts(
+    AccountCategory kind,
+    String search,
+    int offset,
+    int limit,
+  ) async {
+    final generation = _accountGeneration;
+    final owner = auth?.currentAccount ?? '';
+    if (owner.isEmpty || !_isCurrent(generation)) {
+      throw StateError('Account unavailable');
+    }
+    final rows = await service
+        .fetchAccounts(
+          user: owner,
+          category: kind.name,
+          searchQuery: search,
+          offset: offset,
+          limit: limit,
+        )
+        .timeout(requestTimeout);
+    if (!_isCurrent(generation)) throw StateError('Account scope changed');
+    return rows;
+  }
+
+  Future<ModelPointRecordAccount> createLinkedAccount(
+    AccountCategory kind,
+    String name, {
+    required String eventId,
+  }) async {
+    final generation = _accountGeneration;
+    final owner = auth?.currentAccount ?? '';
+    if (owner.isEmpty || !_isCurrent(generation)) {
+      throw StateError('Account unavailable');
+    }
+    const String? currency = null;
+    final created = await service.createAccount(
+      name: name,
+      user: owner,
+      currency: currency,
+      category: kind.name,
+      eventId: eventId,
+    );
+    if (!_isCurrent(generation)) throw StateError('Account scope changed');
+    unawaited(loadAccounts(force: true));
+    return created;
+  }
+
   Future<ModelPointRecordAccount> createAccount({
     required String name,
     String? eventId,

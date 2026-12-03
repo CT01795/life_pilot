@@ -1306,7 +1306,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get homeJourneyReviewHint => 'When completing a schedule, record money and points together and add it to memories';
+  String get homeJourneyReviewHint => 'When completing a schedule, you can also update the items below.';
 
   @override
   String get language => 'Language';

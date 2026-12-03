@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:life_pilot/game/translation/service_translation_speech.dart';
+import 'package:life_pilot/game/translation/service_offline_translation_speech.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/game/translation/translation_game_source.dart';
 import 'package:life_pilot/game/translation/model_game_translation.dart';
@@ -10,6 +11,7 @@ class ControllerGameTranslation extends SafeChangeNotifier {
   final String userName;
   final TranslationGameSource service;
   final bool audioEnabled;
+  final ServiceOfflineTranslationSpeech? offlineSpeech;
   final String gameId;
   final int gameLevel;
   final String gameName;
@@ -40,10 +42,22 @@ class ControllerGameTranslation extends SafeChangeNotifier {
     required this.maxQuestions,
     ServiceTranslationSpeech? speech,
     this.audioEnabled = true,
-  }) : _speech = speech ?? ServiceTranslationSpeech();
+    this.offlineSpeech,
+  }) : _speech = speech ?? ServiceTranslationSpeech() {
+    if (offlineSpeech != null) {
+      unawaited(offlineSpeech!.initialize().then((_) => _notifyIfActive()));
+    }
+  }
+
+  bool canSpeak(String group, bool isQuestion) =>
+      offlineSpeech?.supports(translationSpeechLanguage(group, isQuestion)) ??
+      audioEnabled;
 
   Future<void> speak(String text, String group, bool isQuestion) async {
-    if (audioEnabled && !notifierDisposed) {
+    if (notifierDisposed) return;
+    if (offlineSpeech case final local?) {
+      await local.speak(text, translationSpeechLanguage(group, isQuestion));
+    } else if (audioEnabled) {
       await _speech.speak(text, group, isQuestion);
     }
   }
@@ -248,6 +262,7 @@ class ControllerGameTranslation extends SafeChangeNotifier {
   void dispose() {
     _nextQuestionTimer?.cancel();
     unawaited(_speech.dispose());
+    if (offlineSpeech case final local?) unawaited(local.dispose());
     super.dispose();
   }
 }

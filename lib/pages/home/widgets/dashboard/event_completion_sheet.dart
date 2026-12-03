@@ -37,6 +37,7 @@ Future<EventCompletionChoice?> showEventCompletionSheet(
   required String accountingCurrency,
   String? pointAccountName,
   bool allowPoints = true,
+  bool allowMemory = true,
   bool initialAccountingIsIncome = false,
   String initialAccountingCategory = RecordCategories.uncategorized,
   bool initialPointsArePositive = true,
@@ -51,6 +52,7 @@ Future<EventCompletionChoice?> showEventCompletionSheet(
     accountingCurrency: accountingCurrency,
     pointAccountName: pointAccountName,
     allowPoints: allowPoints,
+    allowMemory: allowMemory,
     initialAccountingIsIncome: initialAccountingIsIncome,
     initialAccountingCategory: initialAccountingCategory,
     initialPointsArePositive: initialPointsArePositive,
@@ -65,6 +67,7 @@ class _EventCompletionSheet extends StatefulWidget {
     required this.accountingCurrency,
     required this.pointAccountName,
     required this.allowPoints,
+    required this.allowMemory,
     required this.initialAccountingIsIncome,
     required this.initialAccountingCategory,
     required this.initialPointsArePositive,
@@ -76,6 +79,7 @@ class _EventCompletionSheet extends StatefulWidget {
   final String accountingCurrency;
   final String? pointAccountName;
   final bool allowPoints;
+  final bool allowMemory;
   final bool initialAccountingIsIncome;
   final String initialAccountingCategory;
   final bool initialPointsArePositive;
@@ -157,19 +161,20 @@ class _EventCompletionSheetState extends State<_EventCompletionSheet> {
           Gaps.h4,
           Text(loc.completeEventMessage),
           Gaps.h12,
-          Tooltip(
-            message: loc.addRecordToMemoryHint,
-            child: CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _addToMemory,
-              title: Text(loc.memoryAdd),
-              secondary: const Icon(Icons.auto_stories_outlined),
-              controlAffinity: ListTileControlAffinity.trailing,
-              onChanged: (value) {
-                setState(() => _addToMemory = value ?? false);
-              },
+          if (widget.allowMemory)
+            Tooltip(
+              message: loc.addRecordToMemoryHint,
+              child: CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _addToMemory,
+                title: Text(loc.memoryAdd),
+                secondary: const Icon(Icons.auto_stories_outlined),
+                controlAffinity: ListTileControlAffinity.trailing,
+                onChanged: (value) {
+                  setState(() => _addToMemory = value ?? false);
+                },
+              ),
             ),
-          ),
           Tooltip(
             message: loc.expandToAddRecordHint,
             child: CheckboxListTile(

@@ -552,9 +552,7 @@ class ControllerCalendar extends SafeChangeNotifier {
                 endDate: event.endDate,
               ),
       );
-      _modelCalendar
-        ..removeEvent(event)
-        ..markRemoved(event.id);
+      _modelCalendar.removeEvent(event);
       notifyListeners();
     }
     // Reminder cleanup is still needed after the view has switched accounts.

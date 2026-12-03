@@ -843,7 +843,7 @@
   "@homeInsightResolveConflicts": {"description": "Home insight for conflicting schedules","placeholders": {"count": {"type": "int"}}},
   "homeInsightReviewOverdue": "今日終了した予定のうち{count}件が未確認です。大切な用事を確認しましょう。",
   "@homeInsightReviewOverdue": {"description": "Home insight for ended unfinished schedules","placeholders": {"count": {"type": "int"}}},
-  "homeJourneyReviewHint": "予定の完了時に収支とポイントをまとめ、思い出にも追加できます",
+  "homeJourneyReviewHint": "予定の完了時に、以下の項目もまとめて記録できます。",
   "@homeJourneyReviewHint": {"description": "Compact hint for the integrated journey completion workflow"},
   "language": "言語",
   "@language": {"description": "Label for language"},

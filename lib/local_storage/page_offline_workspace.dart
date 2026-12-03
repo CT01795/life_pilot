@@ -5,6 +5,7 @@ import 'package:life_pilot/utils/widgets/widgets_ledger_account_form.dart';
 import 'package:life_pilot/utils/widgets/widgets_record_input.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_list_viewport.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_actions.dart';
+import 'package:life_pilot/accounting/widgets_linked_ledger_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/accounting/widgets_account_image_tile.dart';
 import 'package:life_pilot/accounting/model_ledger_account_category.dart';
@@ -398,6 +399,11 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                     setState(() => _homeScheduleExpanded = value);
                   },
                   offlineEvents: data.events,
+                  offlineAccountingAvailable: data.accounting != null,
+                  offlinePointsAvailable: data.points != null,
+                  offlineMemoryAvailable: widget.profile.allowsResource(
+                    OfflineRecordKind.memories.resource,
+                  ),
                   onOfflineComplete: (event) => _completeHomeEvent(event, data),
                   onOpenOfflineCalendar: () =>
                       _openPage(PageType.personalEvent),
@@ -592,6 +598,9 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       accountingCurrency: home.currency,
       pointAccountName: _homeAccountName(home.points),
       allowPoints: _pointsAllowed,
+      allowMemory: widget.profile.allowsResource(
+        OfflineRecordKind.memories.resource,
+      ),
       initialAccountingIsIncome: defaults?.accounting?.$1 ?? false,
       initialAccountingCategory:
           defaults?.accounting?.$2 ?? RecordCategories.uncategorized,
@@ -1218,16 +1227,27 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       if (!mounted || _kind != sourceKind) return;
       var account = linked;
       if (account == null) {
-        final option = await showDashboardAccountPicker(
+        account = await showLinkedLedgerPicker<Map<String, dynamic>>(
           context,
-          loadAccounts: _deviceAccountLoader(ledger),
+          points: ledger == OfflineRecordKind.points,
+          load: (category, search, offset, limit) => _controller.read(
+            ledger,
+            accountCategory: category,
+            ledgerSearch: search,
+            offset: offset,
+            limit: limit,
+          ),
+          create: (category, name) =>
+              _controller.createLinkedLedger(ledger, category, name),
+          idOf: (row) => parseStringValue(row['id']),
+          nameOf: (row) => _homeAccountName(row) ?? '',
           lease: widget.access,
-          isAvailable: () =>
+          isCurrent: () =>
+              _kind == sourceKind &&
               identical(widget.access.active, widget.profile) &&
               widget.profile.allowsResource(ledger.resource),
         );
-        if (!mounted || _kind != sourceKind || option == null) return;
-        account = await _controller.readDetail(ledger, option.id);
+        if (!mounted || _kind != sourceKind || account == null) return;
       }
       if (!mounted || _kind != sourceKind) return;
       await widget.access.confirmActive(widget.profile);

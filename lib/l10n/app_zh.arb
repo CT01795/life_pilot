@@ -843,7 +843,7 @@
   "@homeInsightResolveConflicts": {"description": "Home insight for conflicting schedules","placeholders": {"count": {"type": "int"}}},
   "homeInsightReviewOverdue": "今天有 {count} 個已結束行程尚未確認，別讓重要事情被遺漏。",
   "@homeInsightReviewOverdue": {"description": "Home insight for ended unfinished schedules","placeholders": {"count": {"type": "int"}}},
-  "homeJourneyReviewHint": "完成行程時，可一次整理收支與積分，並加入至回憶",
+  "homeJourneyReviewHint": "完成行程時，可一併整理下列項目。",
   "@homeJourneyReviewHint": {"description": "Compact hint for the integrated journey completion workflow"},
   "language": "語言",
   "@language": {"description": "Label for language"},

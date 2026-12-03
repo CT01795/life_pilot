@@ -2622,7 +2622,7 @@ abstract class AppLocalizations {
   /// Compact hint for the integrated journey completion workflow
   ///
   /// In en, this message translates to:
-  /// **'When completing a schedule, record money and points together and add it to memories'**
+  /// **'When completing a schedule, you can also update the items below.'**
   String get homeJourneyReviewHint;
 
   /// Label for language

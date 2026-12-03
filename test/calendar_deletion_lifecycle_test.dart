@@ -157,7 +157,6 @@ void main() {
     await pending;
     expect(notifications.cancelled, ['event']);
     expect(model.events, isEmpty);
-    expect(model.removedEventIds, contains('event'));
   });
 
   test('failed deletion preserves reminders and visible data', () async {
@@ -167,7 +166,6 @@ void main() {
     await result;
     expect(notifications.cancelled, isEmpty);
     expect(model.events, [event]);
-    expect(model.removedEventIds, isEmpty);
   });
 
   test(
@@ -208,7 +206,6 @@ void main() {
         await pending;
         expect(notifications.cancelled, ['event']);
         expect(model.events, [replacement]);
-        expect(model.removedEventIds, isEmpty);
         expect(updates, 0);
       },
     );
@@ -229,7 +226,6 @@ void main() {
       notifications.pending!.complete();
       await pending;
       expect(model.events, [replacement]);
-      expect(model.removedEventIds, isEmpty);
     },
   );
 

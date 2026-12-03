@@ -5,19 +5,29 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 
 /// Uses only text already available in the event; never opens a URL or a map.
 class WidgetsOfflineEventReference extends StatelessWidget {
-  const WidgetsOfflineEventReference({super.key, required this.event});
-  final EventViewModel event;
+  WidgetsOfflineEventReference({super.key, required EventViewModel event})
+    : city = event.hasLocation ? event.event.city : null,
+      location = event.hasLocation ? event.event.location : null,
+      url = event.masterUrl;
+
+  const WidgetsOfflineEventReference.schedule({
+    super.key,
+    this.city,
+    this.location,
+    this.url,
+  });
+
+  final String? city, location, url;
 
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
-    final address = event.hasLocation
-        ? [
-            event.event.city.trim(),
-            event.event.location.trim(),
-          ].where((part) => part.isNotEmpty).join(' ')
-        : '';
-    final link = event.masterUrl?.trim() ?? '';
+    final address = [city, location]
+        .whereType<String>()
+        .map((part) => part.trim())
+        .where((part) => part.isNotEmpty)
+        .join(' ');
+    final link = url?.trim() ?? '';
     Future<void> copy(String value) async {
       String message;
       try {
