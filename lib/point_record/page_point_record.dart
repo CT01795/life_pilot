@@ -9,7 +9,7 @@ import 'package:life_pilot/accounting/page_ledger_sharing.dart';
 import 'package:life_pilot/accounting/service_ledger_sharing.dart';
 import 'package:life_pilot/record_statistics/widgets_record_totals.dart';
 import 'package:life_pilot/record_statistics/model_record_statistics.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:life_pilot/accounting/widgets_ledger_account_actions.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/auth/model_auth_view.dart';
 import 'package:life_pilot/point_record/controller_point_record_list.dart';
@@ -294,14 +294,11 @@ class _AccountCard extends StatelessWidget {
               owner: auth.account ?? '',
             ),
             changeImage: () async {
-              final owner = auth.account;
-              final picked = await ImagePicker().pickImage(
-                source: ImageSource.gallery,
-                maxWidth: 512,
-                maxHeight: 512,
-                imageQuality: 75,
-              );
-              if (picked != null && context.mounted && auth.account == owner) {
+              final scope = auth.dataScope;
+              final picked = await pickLedgerAccountImage();
+              if (picked != null &&
+                  context.mounted &&
+                  auth.dataScope == scope) {
                 await context
                     .read<ControllerPointRecordList>()
                     .updateAccountImage(account.id, picked);
@@ -336,26 +333,12 @@ class _AccountCard extends StatelessWidget {
               icon: const Icon(Icons.delete),
               color: Colors.redAccent,
               onPressed: () async {
-                final confirm = await showDialog<bool>(
-                  context: context,
-                  builder: (_) => AlertDialog(
-                    content: Text(
-                      loc.accountDeleteConfirmation(account.accountName),
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(context, false),
-                        child: Text(loc.cancel),
-                      ),
-                      ElevatedButton(
-                        onPressed: () => Navigator.pop(context, true),
-                        child: Text(loc.delete),
-                      ),
-                    ],
-                  ),
+                final scope = auth.dataScope;
+                final confirm = await confirmLedgerAccountDeletion(
+                  context,
+                  account.accountName,
                 );
-
-                if (confirm == true) {
+                if (confirm && context.mounted && auth.dataScope == scope) {
                   await controller.deleteAccount(accountId: account.id);
                 }
               },

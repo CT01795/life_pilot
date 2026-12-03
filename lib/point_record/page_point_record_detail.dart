@@ -104,6 +104,7 @@ class _PagePointRecordDetailViewState
   DateTime _newRecordDate = DateTime.now();
   Timer? _explorerDebounce;
   String? _selectedRecordCategory;
+  bool? _selectedDirection;
 
   @override
   void initState() {
@@ -139,6 +140,7 @@ class _PagePointRecordDetailViewState
         LedgerExplorerFilter(
           keyword: query,
           category: _selectedRecordCategory,
+          positive: _selectedDirection,
           categoryKeys: {
             if (query.isNotEmpty)
               for (final key in RecordCategories.points)
@@ -265,12 +267,14 @@ class _PagePointRecordDetailViewState
                 _buildNewRecordDatePicker(context),
                 _buildMicButton(context, controller),
                 _buildRecordExplorer(context, controller),
-                if (controller.isLoading)
-                  const LinearProgressIndicator()
-                else if (controller.explorerError != null)
-                  TextButton(onPressed: _applyExplorer, child: Text(loc.retry))
-                else if (visibleRecords.isEmpty)
-                  Text(loc.noData),
+                WidgetsLedgerResultStatus(
+                  loading: controller.isLoading,
+                  failed: controller.explorerError != null,
+                  empty: visibleRecords.isEmpty,
+                  retryLabel: loc.retry,
+                  emptyLabel: loc.noData,
+                  onRetry: _applyExplorer,
+                ),
                 const Divider(),
               ],
             ),
@@ -305,6 +309,13 @@ class _PagePointRecordDetailViewState
           ),
       ],
       selectedCategory: _selectedRecordCategory,
+      selectedDirection: _selectedDirection,
+      positiveLabel: loc.eventPointIncrease,
+      negativeLabel: loc.eventPointDecrease,
+      onDirectionSelected: (value) {
+        setState(() => _selectedDirection = value);
+        _applyExplorer();
+      },
       onSearchChanged: _changeExplorerKeyword,
       onCategorySelected: (value) {
         setState(() => _selectedRecordCategory = value);
@@ -376,6 +387,7 @@ class _PagePointRecordDetailViewState
               widget.account.id,
               _recordSearchController.text,
               _selectedRecordCategory,
+              _selectedDirection,
             ),
             onLoadMore: () =>
                 controller.loadMore(inputAccountId: widget.account.id),

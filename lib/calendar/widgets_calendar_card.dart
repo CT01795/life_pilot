@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/event/widgets_offline_event_reference.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:intl/intl.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
@@ -314,6 +315,7 @@ class _WidgetsCalendarCardBody extends StatelessWidget {
               text: loc.clickHereToSeeMore,
               onTap: onOpenLink,
             ),
+          if (offline) WidgetsOfflineEventReference(event: eventViewModel),
           if (eventViewModel.description.isNotEmpty)
             Text(eventViewModel.description),
           if (showSubEvents && eventViewModel.subEvents.isNotEmpty)
@@ -323,6 +325,7 @@ class _WidgetsCalendarCardBody extends StatelessWidget {
                   WidgetsCalendarSubCard(
                     key: ValueKey(sub.id),
                     event: sub,
+                    offline: offline,
                     onOpenLink: offline ? null : onOpenLink,
                   ),
               ],

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/event/widgets_offline_event_reference.dart';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/event/controller_event.dart';
@@ -399,6 +400,8 @@ class _WidgetsMemoryCardBodyState extends State<_WidgetsMemoryCardBody> {
                 label: Text(loc.clickHereToSeeMore),
               ),
             ),
+          if (widget.offline)
+            WidgetsOfflineEventReference(event: widget.eventViewModel),
           if (widget.showSubEvents &&
               widget.eventViewModel.subEvents.isNotEmpty)
             Column(
@@ -407,6 +410,7 @@ class _WidgetsMemoryCardBodyState extends State<_WidgetsMemoryCardBody> {
                   WidgetsMemorySubCard(
                     key: ValueKey(sub.id),
                     event: sub,
+                    offline: widget.offline,
                     onOpenLink: widget.onOpenLink,
                   ),
               ],

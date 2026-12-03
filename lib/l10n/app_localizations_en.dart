@@ -9,6 +9,15 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get offlineCopyAddress => 'Copy address';
+
+  @override
+  String get offlineCopyLink => 'Copy link';
+
+  @override
+  String get offlineReferenceCopied => 'Copied to clipboard';
+
+  @override
   String get offlineUseDevice => 'Use this device offline';
 
   @override

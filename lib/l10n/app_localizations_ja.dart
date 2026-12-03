@@ -9,6 +9,15 @@ class AppLocalizationsJa extends AppLocalizations {
   AppLocalizationsJa([String locale = 'ja']) : super(locale);
 
   @override
+  String get offlineCopyAddress => '住所をコピー';
+
+  @override
+  String get offlineCopyLink => 'リンクをコピー';
+
+  @override
+  String get offlineReferenceCopied => 'クリップボードにコピーしました';
+
+  @override
   String get offlineUseDevice => 'この端末をオフラインで使う';
 
   @override

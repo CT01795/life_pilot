@@ -7,14 +7,20 @@ class LedgerExplorerFilter {
     this.category,
     this.categoryKeys = const {},
     this.currency,
+    this.positive,
   });
   final String keyword;
   final String? category;
   final Set<String> categoryKeys;
   final String? currency;
+  final bool? positive;
   String get normalizedKeyword => keyword.trim().toLowerCase();
 
   bool matches(Map row) {
+    if (positive case final direction?) {
+      final value = parseNumValue(row['value']);
+      if (direction ? value <= 0 : value >= 0) return false;
+    }
     final storedCategory = parseStringValue(row['primary_category']);
     final primary = storedCategory.isEmpty
         ? RecordCategories.uncategorized

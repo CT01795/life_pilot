@@ -99,6 +99,24 @@ abstract class AppLocalizations {
     Locale('zh')
   ];
 
+  /// Copy the event address to the device clipboard
+  ///
+  /// In en, this message translates to:
+  /// **'Copy address'**
+  String get offlineCopyAddress;
+
+  /// Copy the event website link to the device clipboard
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get offlineCopyLink;
+
+  /// Confirmation after copying an event address or link
+  ///
+  /// In en, this message translates to:
+  /// **'Copied to clipboard'**
+  String get offlineReferenceCopied;
+
   /// Label for offline use of this device
   ///
   /// In en, this message translates to:

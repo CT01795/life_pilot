@@ -1,73 +1,75 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:life_pilot/utils/record_filter.dart';
+import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
+import 'package:life_pilot/record_statistics/repository_ledger_explorer.dart';
 
 void main() {
-  const records = [
-    _Record('Breakfast', 'food', 'restaurant'),
-    _Record('Bus', 'transport', 'commute'),
-    _Record('Bonus', 'income', null),
-  ];
-
-  List<_Record> filter({String query = '', String? category}) =>
-      filterRecordItems(
-        records,
-        query: query,
-        selectedCategory: category,
-        descriptionOf: (record) => record.description,
-        primaryCategoryOf: (record) => record.primaryCategory,
-        secondaryCategoryOf: (record) => record.secondaryCategory,
-        categoryLabelOf: (value) => switch (value) {
-          'food' => 'Food',
-          'transport' => 'Transport',
-          'income' => 'Income',
-          _ => value,
+  test(
+    'direction and search apply to the full result and leave defaults unfiltered',
+    () {
+      final rows = <Map<String, dynamic>>[
+        for (var i = 0; i < 43; i++)
+          {
+            'id': 'match-$i',
+            'date': '2026-10-01',
+            'value': -1,
+            'primary_category': 'food',
+            'group': 'coffee',
+          },
+        {
+          'id': 'zero',
+          'date': '2026-10-02',
+          'value': 0,
+          'primary_category': 'food',
+          'group': 'coffee',
         },
+        {
+          'id': 'credit',
+          'date': '2026-10-03',
+          'value': 7,
+          'primary_category': 'food',
+          'group': 'coffee',
+        },
+        {
+          'id': 'latest',
+          'date': '2026-10-04',
+          'value': 8,
+          'primary_category': 'other',
+        },
+        {
+          'id': 'reserved',
+          'date': '2026-10-05',
+          'value': 9,
+          'primary_category': 'reserved',
+        },
+      ];
+      const filter = LedgerExplorerFilter(
+        keyword: 'coffee',
+        category: 'food',
+        positive: false,
       );
-
-  test('filters records by primary category', () {
-    expect(filter(category: 'food'), [records.first]);
-  });
-
-  test('matches description, secondary category, and localized category', () {
-    expect(filter(query: 'bus'), [records[1]]);
-    expect(filter(query: 'restaurant'), [records[0]]);
-    expect(filter(query: 'income'), [records[2]]);
-  });
-
-  test('combines category and search filters', () {
-    expect(filter(query: 'bus', category: 'food'), isEmpty);
-  });
-
-  test('returns the first record outside the excluded category', () {
-    const withReservedFirst = [
-      _Record('Balance', 'reserved', null),
-      ...records,
-    ];
-
-    final result = firstRecordOutsideCategory(
-      withReservedFirst,
-      excludedCategory: 'reserved',
-      primaryCategoryOf: (record) => record.primaryCategory,
-    );
-
-    expect(result, records.first);
-  });
-
-  test('returns null when every record has the excluded category', () {
-    final result = firstRecordOutsideCategory(
-      const [_Record('Balance', 'reserved', null)],
-      excludedCategory: 'reserved',
-      primaryCategoryOf: (record) => record.primaryCategory,
-    );
-
-    expect(result, isNull);
-  });
-}
-
-class _Record {
-  const _Record(this.description, this.primaryCategory, this.secondaryCategory);
-
-  final String description;
-  final String primaryCategory;
-  final String? secondaryCategory;
+      final first = RepositoryLedgerExplorer.localPage(
+        rows,
+        filter: filter,
+        offset: 0,
+      );
+      expect(first.rows, hasLength(40));
+      expect(first.totals, (positive: 0, negative: -43));
+      expect(first.latest?['id'], 'latest');
+      final later = RepositoryLedgerExplorer.localPage(
+        rows,
+        filter: filter,
+        offset: first.nextOffset!,
+      );
+      expect(later.rows, hasLength(3));
+      expect(later.totals, isNull);
+      expect(later.nextOffset, isNull);
+      final positive = RepositoryLedgerExplorer.localPage(
+        rows,
+        filter: const LedgerExplorerFilter(keyword: 'coffee', positive: true),
+        offset: 0,
+      );
+      expect(positive.rows.single['id'], 'credit');
+      expect(positive.totals, (positive: 7, negative: 0));
+    },
+  );
 }

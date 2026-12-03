@@ -1,4 +1,10 @@
 {
+  "offlineCopyAddress": "Copy address",
+  "@offlineCopyAddress": {"description": "Copy the event address to the device clipboard"},
+  "offlineCopyLink": "Copy link",
+  "@offlineCopyLink": {"description": "Copy the event website link to the device clipboard"},
+  "offlineReferenceCopied": "Copied to clipboard",
+  "@offlineReferenceCopied": {"description": "Confirmation after copying an event address or link"},
   "offlineUseDevice": "Use this device offline",
   "@offlineUseDevice": {"description": "Label for offline use of this device"},
   "offlineSetPin": "Set or reset offline PIN",

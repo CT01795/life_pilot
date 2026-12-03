@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/event/widgets_offline_event_reference.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/event/model_event_item.dart';
@@ -9,6 +10,7 @@ class WidgetsMemorySubCard extends StatelessWidget {
   final VoidCallback? onDelete;
   final VoidCallback? onOpenLink;
   final EventViewModel event;
+  final bool offline;
 
   const WidgetsMemorySubCard({
     super.key,
@@ -16,6 +18,7 @@ class WidgetsMemorySubCard extends StatelessWidget {
     this.onTap,
     this.onDelete,
     required this.onOpenLink,
+    this.offline = false,
   });
 
   @override
@@ -44,7 +47,10 @@ class WidgetsMemorySubCard extends StatelessWidget {
               overflow: TextOverflow.visible, // 文字超過不截斷
               //overflow: TextOverflow.ellipsis,
             ),
-          if (openLink != null && event.masterUrl?.isNotEmpty == true)
+          if (offline) WidgetsOfflineEventReference(event: event),
+          if (!offline &&
+              openLink != null &&
+              event.masterUrl?.isNotEmpty == true)
             WidgetsMemoryCard.link(
               text: loc.clickHereToSeeMore,
               onTap: openLink,

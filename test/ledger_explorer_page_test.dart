@@ -3,6 +3,19 @@ import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 import 'package:life_pilot/record_statistics/repository_ledger_explorer.dart';
 
 void main() {
+  test('local ordering compares date offsets as instants', () {
+    final result = RepositoryLedgerExplorer.localPage(
+      [
+        {'id': 'older', 'date': '2026-12-03T10:00:00+08:00'},
+        {'id': 'newer', 'date': '2026-12-03T03:00:00Z'},
+        {'id': 'unknown', 'date': 'invalid'},
+      ],
+      filter: const LedgerExplorerFilter(),
+      offset: 0,
+    );
+    expect(result.rows.map((row) => row['id']), ['newer', 'older', 'unknown']);
+    expect(result.latest?['id'], 'newer');
+  });
   test('first page totals cover all matches, not only visible rows', () {
     final rows = [
       for (var i = 0; i < 41; i++)

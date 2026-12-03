@@ -9,6 +9,15 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get offlineCopyAddress => '複製地址';
+
+  @override
+  String get offlineCopyLink => '複製連結';
+
+  @override
+  String get offlineReferenceCopied => '已複製到剪貼簿';
+
+  @override
   String get offlineUseDevice => '離線使用此裝置';
 
   @override

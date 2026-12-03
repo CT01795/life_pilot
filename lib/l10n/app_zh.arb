@@ -1,4 +1,10 @@
 {
+  "offlineCopyAddress": "複製地址",
+  "@offlineCopyAddress": {"description": "Copy the event address to the device clipboard"},
+  "offlineCopyLink": "複製連結",
+  "@offlineCopyLink": {"description": "Copy the event website link to the device clipboard"},
+  "offlineReferenceCopied": "已複製到剪貼簿",
+  "@offlineReferenceCopied": {"description": "Confirmation after copying an event address or link"},
   "offlineUseDevice": "離線使用此裝置",
   "@offlineUseDevice": {"description": "Label for offline use device"},
   "offlineSetPin": "設定／重設離線 PIN",

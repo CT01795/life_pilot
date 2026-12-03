@@ -5,11 +5,8 @@ import 'package:life_pilot/accounting/model_accounting_preview.dart';
 import 'package:life_pilot/accounting/service_accounting.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/utils/refresh_request_coordinator.dart';
-import 'package:life_pilot/utils/model_record_history.dart';
-import 'package:life_pilot/utils/model_record_history_page.dart';
 import 'package:life_pilot/utils/nlp.dart';
 import 'package:life_pilot/utils/model_personal_data_scope.dart';
-import 'package:life_pilot/utils/record_categories.dart';
 
 class ControllerAccountingDetail extends SafeChangeNotifier {
   final ServiceAccounting _service;
@@ -21,7 +18,6 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
   String? _loadAccountId;
   final String accountId;
   final void Function()? onRecordsChanged;
-  final bool loadAllRecords;
   num? currentExchangeRate;
 
   ControllerAccountingDetail({
@@ -29,7 +25,6 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
     required this.auth,
     required this.accountId,
     this.onRecordsChanged,
-    this.loadAllRecords = false,
     this.currentExchangeRate,
   }) : _accountKey = _scopeKey(auth) {
     auth?.addListener(_onAuthChanged);
@@ -38,14 +33,12 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
   final String currentType = 'balance';
 
   List<ModelAccountingDetail> todayRecords = [];
-  num todayTotal = 0;
   num? total;
   String? _currentCurrency;
   bool isLoading = false;
   bool isLoadingMore = false;
   bool hasMore = false;
-  DateTime? _nextRecordDate;
-  LedgerExplorerFilter? _explorerFilter;
+  LedgerExplorerFilter _explorerFilter = const LedgerExplorerFilter();
   int? _explorerOffset;
   LedgerExplorerTotals? explorerTotals;
   ModelAccountingDetail? explorerLatest;
@@ -107,12 +100,10 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
     _loads = RefreshRequestCoordinator();
     _loadAccountId = null;
     todayRecords = [];
-    todayTotal = 0;
     total = null;
     isLoading = false;
     isLoadingMore = false;
     hasMore = false;
-    _nextRecordDate = null;
     _explorerOffset = null;
     explorerTotals = null;
     explorerError = null;
@@ -139,54 +130,30 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
 
   Future<void> _loadToday(int generation, {String? inputAccountId}) async {
     final request = ++_requestId;
+    final filter = _explorerFilter;
     isLoadingMore = false;
     isLoading = true;
     explorerError = null;
     notifyListeners();
-    final targetAccountId = inputAccountId ?? accountId;
     try {
       if (!_isCurrent(generation, request)) return;
-      final filter = _explorerFilter;
-      if (filter != null) {
-        final page = await _service.fetchExplorerPage(
-          accountId: targetAccountId,
-          type: currentType,
-          filter: filter,
-          offset: 0,
-        );
-        if (!_isCurrent(generation, request)) return;
-        todayRecords = page.rows;
-        _explorerOffset = page.nextOffset;
-        hasMore = _explorerOffset != null;
-        explorerTotals = page.totals;
-        explorerLatest = page.latest;
-        total = page.accountTotal;
-        return;
-      }
-      final window = ModelRecordHistory.windowEndingAt(
-        DateTime.now(),
-        allRecords: loadAllRecords,
-      );
-      final page = await _service.fetchRecordsPage(
-        accountId: targetAccountId,
+      final page = await _service.fetchExplorerPage(
+        accountId: inputAccountId ?? accountId,
         type: currentType,
-        dateFrom: window.start,
-        dateTo: window.end,
-        includeLatestFallback: !loadAllRecords,
-        includeReservedRecords: true,
+        filter: filter,
+        offset: 0,
       );
       if (!_isCurrent(generation, request)) return;
       todayRecords = page.rows;
-      _nextRecordDate = loadAllRecords ? null : page.nextDate;
-      hasMore = !loadAllRecords && page.hasMore;
-      _sortAndDeduplicate();
-      _calculateTotals(inputAccountId: inputAccountId);
+      _explorerOffset = page.nextOffset;
+      hasMore = _explorerOffset != null;
+      explorerTotals = page.totals;
+      explorerLatest = page.latest;
+      total = page.accountTotal;
     } catch (error) {
       if (_isCurrent(generation, request)) {
-        if (_explorerFilter != null) {
-          explorerError = error;
-          explorerTotals = null;
-        }
+        explorerError = error;
+        explorerTotals = null;
         rethrow;
       }
     } finally {
@@ -198,64 +165,46 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
   }
 
   Future<void> loadMore({String? inputAccountId}) async {
+    final startOffset = _explorerOffset;
     if (notifierDisposed ||
         isLoading ||
         isLoadingMore ||
         !hasMore ||
-        (_explorerFilter == null
-            ? _nextRecordDate == null
-            : _explorerOffset == null) ||
+        startOffset == null ||
         !_isCurrent(_accountGeneration)) {
       return;
     }
     final generation = _accountGeneration;
     final request = _requestId;
-    final nextDate = _nextRecordDate;
+    final filter = _explorerFilter;
     isLoadingMore = true;
     notifyListeners();
-    final targetAccountId = inputAccountId ?? accountId;
     try {
-      if (!_isCurrent(generation, request)) return;
-      final filter = _explorerFilter;
-      if (filter != null) {
+      final seen = todayRecords.map((record) => record.id).toSet();
+      var offset = startOffset;
+      while (_isCurrent(generation, request)) {
         final page = await _service.fetchExplorerPage(
-          accountId: targetAccountId,
+          accountId: inputAccountId ?? accountId,
           type: currentType,
           filter: filter,
-          offset: _explorerOffset!,
+          offset: offset,
         );
         if (!_isCurrent(generation, request)) return;
-        final seen = todayRecords.map((record) => record.id).toSet();
-        todayRecords = [
-          ...todayRecords,
-          ...page.rows.where((record) => seen.add(record.id)),
-        ];
-        _explorerOffset = page.nextOffset;
-        hasMore = _explorerOffset != null;
-        return;
+        final appended = page.rows
+            .where((record) => seen.add(record.id))
+            .toList();
+        final next = page.nextOffset;
+        if (next != null && next <= offset) {
+          throw const FormatException('Invalid ledger page continuation');
+        }
+        if (appended.isNotEmpty || next == null) {
+          todayRecords = [...todayRecords, ...appended];
+          _explorerOffset = next;
+          hasMore = next != null;
+          return;
+        }
+        offset = next;
       }
-      final page = await readNextNonDuplicateHistoryPage(
-        cursor: nextDate!,
-        existingIds: todayRecords.map((record) => record.id),
-        idOf: (record) => record.id,
-        shouldContinue: () => _isCurrent(generation, request),
-        read: (cursor) {
-          final window = ModelRecordHistory.windowEndingAt(cursor);
-          return _service.fetchRecordsPage(
-            accountId: targetAccountId,
-            type: currentType,
-            dateFrom: window.start,
-            dateTo: window.end,
-            // Reserved balance rows are already pinned on the first page.
-            includeReservedRecords: false,
-          );
-        },
-      );
-      if (!_isCurrent(generation, request) || page == null) return;
-      todayRecords = [...todayRecords, ...page.rows];
-      _nextRecordDate = page.nextDate;
-      _sortAndDeduplicate();
-      hasMore = page.hasMore;
     } catch (_) {
       if (_isCurrent(generation, request)) rethrow;
     } finally {
@@ -264,29 +213,6 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
         notifyListeners();
       }
     }
-  }
-
-  void _sortAndDeduplicate() {
-    todayRecords = ModelRecordHistory.ordered(
-      todayRecords,
-      idOf: (record) => record.id,
-      dateOf: (record) => record.localTime,
-      pinnedFirst: (record) =>
-          record.primaryCategory == RecordCategories.reserved,
-    );
-  }
-
-  void _calculateTotals({String? inputAccountId}) {
-    final now = DateTime.now();
-    final todayStart = DateTime(now.year, now.month, now.day);
-
-    todayTotal = todayRecords
-        .where(
-          (r) =>
-              r.currency == _currentCurrency && r.localTime.isAfter(todayStart),
-        )
-        .fold(0, (s, r) => s + r.value);
-    total = todayRecords.isEmpty ? 0 : todayRecords.first.balance;
   }
 
   String? get currentCurrency {

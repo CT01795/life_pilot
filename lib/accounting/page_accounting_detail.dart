@@ -15,7 +15,6 @@ import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/controller_speech.dart';
 import 'package:life_pilot/utils/const.dart';
-import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/accounting/model_accounting_account.dart';
 import 'package:life_pilot/accounting/model_accounting_preview.dart';
 import 'package:life_pilot/utils/service/service_speech.dart';
@@ -53,7 +52,6 @@ class PageAccountingDetail extends StatelessWidget {
             auth: context.read<ControllerAuth>(),
             accountId: account.id,
             onRecordsChanged: onRecordsChanged,
-            loadAllRecords: account.category == AccountCategory.project.name,
           ),
           update: (_, auth, controller) {
             controller ??= ControllerAccountingDetail(
@@ -61,7 +59,6 @@ class PageAccountingDetail extends StatelessWidget {
               auth: auth,
               accountId: account.id,
               onRecordsChanged: onRecordsChanged,
-              loadAllRecords: account.category == AccountCategory.project.name,
             );
             controller.updateAuth(auth, notify: false);
             return controller;
@@ -102,6 +99,7 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
   DateTime _newRecordDate = DateTime.now();
   Timer? _explorerDebounce;
   String? _selectedRecordCategory;
+  bool? _selectedDirection;
 
   @override
   void initState() {
@@ -140,6 +138,7 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
         LedgerExplorerFilter(
           keyword: query,
           category: _selectedRecordCategory,
+          positive: _selectedDirection,
           categoryKeys: {
             if (query.isNotEmpty)
               for (final key in RecordCategories.accounting)
@@ -270,12 +269,14 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
                 _buildNewRecordDatePicker(context),
                 _buildMicButton(context, controller),
                 _buildRecordExplorer(context, account, controller),
-                if (controller.isLoading)
-                  const LinearProgressIndicator()
-                else if (controller.explorerError != null)
-                  TextButton(onPressed: _applyExplorer, child: Text(loc.retry))
-                else if (visibleRecords.isEmpty)
-                  Text(loc.noData),
+                WidgetsLedgerResultStatus(
+                  loading: controller.isLoading,
+                  failed: controller.explorerError != null,
+                  empty: visibleRecords.isEmpty,
+                  retryLabel: loc.retry,
+                  emptyLabel: loc.noData,
+                  onRetry: _applyExplorer,
+                ),
                 const Divider(),
               ],
             ),
@@ -315,6 +316,13 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
           ),
       ],
       selectedCategory: _selectedRecordCategory,
+      selectedDirection: _selectedDirection,
+      positiveLabel: loc.eventIncome,
+      negativeLabel: loc.eventExpense,
+      onDirectionSelected: (value) {
+        setState(() => _selectedDirection = value);
+        _applyExplorer();
+      },
       onSearchChanged: _changeExplorerKeyword,
       onCategorySelected: (value) {
         setState(() => _selectedRecordCategory = value);
@@ -386,6 +394,7 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
               widget.account.id,
               _recordSearchController.text,
               _selectedRecordCategory,
+              _selectedDirection,
             ),
             onLoadMore: () =>
                 controller.loadMore(inputAccountId: widget.account.id),
