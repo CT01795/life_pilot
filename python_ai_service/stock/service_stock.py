@@ -177,7 +177,7 @@ def _exchange_traded_on(day: Date) -> bool:
         response = requests.get(
             "https://www.twse.com.tw/exchangeReport/FMTQIK",
             params={"response": "json", "date": day.strftime("%Y%m%d")},
-            timeout=10,
+            timeout=30,
             allow_redirects=False,
         )
         response.raise_for_status()
@@ -208,7 +208,7 @@ def _closing_prices_ready(day: Date, *, exchange: str) -> bool:
         if twse else "https://www.tpex.org.tw/www/zh-tw/afterTrading/otc"
     )
     params = (
-        {"date": day.strftime("%Y%m%d"), "type": "ALL", "response": "json"}
+        {"date": day.strftime("%Y%m%d"), "type": "ALLBUT0999", "response": "json"}
         if twse
         else {"date": day.strftime("%Y/%m/%d"), "type": "AL", "id": "", "response": "json"}
     )
@@ -216,7 +216,7 @@ def _closing_prices_ready(day: Date, *, exchange: str) -> bool:
         response = requests.get(
             url,
             params=params,
-            timeout=10,
+            timeout=30,
             allow_redirects=False,
         )
         response.raise_for_status()

@@ -230,6 +230,8 @@ class StockAuthorizationTest(unittest.TestCase):
             tpex.assert_not_called()
             report["date"] = "20260820"
             self.assertTrue(service_stock._twse_prices_ready(payload.date))
+            self.assertEqual(provider.call_args.kwargs["params"]["type"], "ALLBUT0999")
+            self.assertEqual(provider.call_args.kwargs["timeout"], 30)
             report["tables"][0]["data"] = []
             self.assertFalse(service_stock._twse_prices_ready(payload.date))
 

@@ -102,7 +102,9 @@ class ServiceApi {
     String path,
     Map<String, dynamic> body, {
     String? bearerToken,
+    Duration? requestTimeout,
   }) async {
+    final effectiveTimeout = requestTimeout ?? timeout;
     late final http.Response res;
 
     try {
@@ -112,11 +114,12 @@ class ServiceApi {
             headers: _headers(bearerToken),
             body: jsonEncode(body),
           )
-          .timeout(timeout);
+          .timeout(effectiveTimeout);
     } on TimeoutException {
       throw ServiceApiException(
         path: path,
-        message: 'Request timed out after ${timeout.inSeconds} seconds',
+        message:
+            'Request timed out after ${effectiveTimeout.inSeconds} seconds',
       );
     }
 
