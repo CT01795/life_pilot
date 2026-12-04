@@ -1,0 +1,147 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:life_pilot/auth/controller_offline_access.dart';
+import 'package:life_pilot/auth/repository_offline_profiles.dart';
+import 'package:life_pilot/game/page_game_list.dart';
+import 'package:life_pilot/game/page_game_my_questions.dart';
+import 'package:life_pilot/game/page_game_question_create.dart';
+import 'package:life_pilot/game/service_offline_game.dart';
+import 'package:life_pilot/game/steam_monomino/page_game_steam_monomino.dart';
+import 'package:life_pilot/game/widgets_offline_game_lease.dart';
+import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/local_storage/local_data_store.dart';
+import 'package:life_pilot/utils/const.dart';
+import 'package:sembast/sembast_memory.dart' hide Finder;
+
+void main() {
+  testWidgets(
+    'offline question actions open the selected bank and level directly',
+    (tester) async {
+      const account = 'game-device@example.test';
+      const game = 'Translation (CH-JP)';
+      final (db, access) =
+          await tester.runAsync(() async {
+            final db = await databaseFactoryMemory.openDatabase(
+              'offline-question-navigation',
+            );
+            final store = LocalDataStore.withDatabase(db);
+            final access = ControllerOfflineAccess(
+              RepositoryOfflineProfiles(store),
+            );
+            await store.setPreferredLocation(
+              account,
+              DataStorageLocation.local,
+            );
+            await access.profiles.enroll(
+              account: account,
+              userId: 'device',
+              pin: '12345678',
+              planEnd: null,
+              modules: {'game': null},
+              isCurrent: () => true,
+            );
+            expect(await access.unlock(account, '12345678'), isTrue);
+            await store.writeGameCatalogSnapshot(
+              account,
+              version: 'version',
+              rows: [
+                for (final level in [1, 2])
+                  {
+                    'id': 'jp-$level',
+                    'game_type': 'Translation',
+                    'game_name': game,
+                    'level': level,
+                  },
+              ],
+            );
+            await store.put(
+              owner: account,
+              resource: TableNames.gameUser,
+              id: 'passed',
+              data: {
+                'id': 'passed',
+                'game_id': 'jp-1',
+                'name': account,
+                'is_pass': true,
+                'created_at': DateTime.now().toIso8601String(),
+              },
+            );
+            return (db, access);
+          }) ??
+          (throw StateError('fixture not initialized'));
+      addTearDown(() async {
+        access.dispose();
+        await db.close();
+      });
+      Future<void> settle() async {
+        for (var i = 0; i < 4; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump(const Duration(milliseconds: 150));
+        }
+      }
+
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: PageGameList.offline(
+            offline: ServiceOfflineGame(access, access.active!),
+          ),
+        ),
+      );
+      await settle();
+      final loc = lookupAppLocalizations(const Locale('en'));
+      final start = find.text(loc.gameStart);
+      await tester.ensureVisible(start);
+      await tester.tap(start);
+      await settle();
+      final monomino = find.byType(PageGameSteamMonomino);
+      final practice = tester.widget<PageGameSteamMonomino>(monomino);
+      expect(practice.offline?.profile.account, account);
+      expect(practice.gameId, startsWith('offline-practice:'));
+      expect(find.byType(WidgetsOfflineGameLease), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(loc.confirm));
+      await tester.pumpAndSettle();
+      await settle();
+      expect(find.byType(WidgetsOfflineGameLease), findsNothing);
+      final categoryPicker = find.byType(DropdownButtonFormField<String>).first;
+      await tester.ensureVisible(categoryPicker);
+      await tester.tap(categoryPicker);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Translation').last);
+      await settle();
+      final gamePicker = find.byType(DropdownButtonFormField<String>).at(1);
+      await tester.tap(gamePicker);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(game).last);
+      await settle();
+      final manage = find.text(loc.myQuestions);
+      await tester.ensureVisible(manage);
+      await tester.tap(manage);
+      await settle();
+      final questionList = tester.widget<PageGameMyQuestions>(
+        find.byType(PageGameMyQuestions),
+      );
+      expect(questionList.gameName, game);
+      expect(questionList.initialLevel, 2);
+      expect(questionList.service!.isOfflineQuestionManagement, isTrue);
+      Navigator.of(tester.element(find.byType(PageGameMyQuestions))).pop();
+      await settle();
+      final add = find.text(loc.addQuestion);
+      await tester.ensureVisible(add);
+      await tester.tap(add);
+      await settle();
+      final create = tester.widget<PageGameQuestionCreate>(
+        find.byType(PageGameQuestionCreate),
+      );
+      expect(create.gameName, game);
+      expect(create.initialLevel, 2);
+      expect(create.service!.isOfflineQuestionManagement, isTrue);
+    },
+  );
+}

@@ -10,6 +10,7 @@ import 'package:life_pilot/game/game_question_row_rules.dart';
 import 'package:life_pilot/game/game_question_source_rules.dart';
 import 'package:life_pilot/game/grammar/model_game_grammar.dart';
 import 'package:life_pilot/game/model_game_item.dart';
+import 'package:life_pilot/game/model_game_catalog.dart';
 import 'package:life_pilot/game/model_game_user.dart';
 import 'package:life_pilot/game/repository_versioned_game_catalog.dart';
 import 'package:life_pilot/game/service_game.dart';
@@ -33,6 +34,11 @@ final class ServiceOfflineGame extends ServiceGame {
   final LocalDataStore _store;
   Listenable get leaseChanges => _access;
   bool get isUnlocked => identical(_access.active, profile);
+  late final ServiceGame questionManagementService =
+      ServiceGame.offlineQuestions(_access, profile);
+
+  String questionManagementGame(String game) =>
+      game.toLowerCase() == 'mario translation' ? _marioBank : game;
   static const _practiceIdPrefix = 'offline-practice:';
   bool isPractice(ModelGameItem game) => game.id.startsWith(_practiceIdPrefix);
   static const _games = [
@@ -108,7 +114,7 @@ final class ServiceOfflineGame extends ServiceGame {
             gameName: game,
             level: 1,
           ),
-    ]..sort((a, b) => a.level.compareTo(b.level));
+    ]..sort(ModelGameCatalog.compareItems);
   }
 
   Future<List<Map<String, dynamic>>> _playable(
@@ -452,7 +458,7 @@ final class ServiceOfflineGame extends ServiceGame {
     questionCount: (await _playable(
       profile.account,
       level,
-      gameName.toLowerCase() == 'mario translation' ? _marioBank : gameName,
+      questionManagementGame(gameName),
     )).length,
   );
 

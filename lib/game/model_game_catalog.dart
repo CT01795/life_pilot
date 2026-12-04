@@ -1,7 +1,15 @@
 import 'package:life_pilot/game/model_game_item.dart';
 
-/// Immutable menu snapshot. Preserve the ordering supplied by ServiceGame.
+/// Immutable menu snapshot and the canonical order for both catalog sources.
 class ModelGameCatalog {
+  static int compareItems(ModelGameItem a, ModelGameItem b) {
+    final type = a.gameType.compareTo(b.gameType);
+    if (type != 0) return type;
+    final name = a.gameName.compareTo(b.gameName);
+    if (name != 0) return name;
+    return a.level.compareTo(b.level);
+  }
+
   ModelGameCatalog(Iterable<ModelGameItem> games) {
     final grouped = <String, Map<String, List<ModelGameItem>>>{};
     final index = <(String, String, int), ModelGameItem>{};

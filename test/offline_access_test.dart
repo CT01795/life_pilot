@@ -1,11 +1,14 @@
 import 'dart:async';
-import 'dart:ui';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:life_pilot/accounting/model_ledger_account_category.dart';
+import 'package:life_pilot/accounting/widgets_ledger_account_card.dart';
+import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/auth/controller_offline_access.dart';
+import 'package:life_pilot/auth/model_auth_view.dart';
 import 'package:life_pilot/auth/offline_network_boundary.dart';
 import 'package:life_pilot/auth/repository_offline_profiles.dart';
 import 'package:life_pilot/calendar/service_calendar.dart';
@@ -18,12 +21,20 @@ import 'package:life_pilot/local_storage/controller_offline_memory.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/local_storage/model_offline_ledger_entry.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
+import 'package:life_pilot/local_storage/page_offline_workspace.dart';
+import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
+import 'package:life_pilot/pages/home/widgets/page_selector_dropdown.dart';
 import 'package:life_pilot/record_statistics/controller_record_statistics.dart';
 import 'package:life_pilot/record_statistics/model_record_statistics.dart';
 import 'package:life_pilot/record_statistics/service_offline_record_statistics.dart';
 import 'package:life_pilot/utils/service/session_aware_http_client.dart';
 import 'package:life_pilot/utils/enum.dart';
+import 'package:life_pilot/utils/provider_locale.dart';
+import 'package:life_pilot/utils/widgets/widgets_account_search_field.dart';
+import 'package:life_pilot/utils/widgets/widgets_ledger_detail_app_bar.dart';
 import 'package:sembast/sembast_memory.dart';
+import 'package:provider/provider.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -66,6 +77,135 @@ void main() {
     planEnd: end,
     modules: modules,
     isCurrent: () => true,
+  );
+
+  for (final points in [false, true]) {
+    testWidgets('system back restores offline ledger search (points=$points)', (
+      tester,
+    ) async {
+      await tester.runAsync(() async {
+        await enroll(a, aPin);
+        expect(await access.unlock(a, aPin), isTrue);
+        await store.put(
+          owner: a,
+          resource: points
+              ? OfflineRecordKind.points.resource
+              : OfflineRecordKind.accounting.resource,
+          id: 'wallet',
+          data: {'id': 'wallet', 'account': 'Wallet', 'is_valid': true},
+        );
+      });
+      final nav = GlobalKey<NavigatorState>();
+      final auth = ControllerAuth();
+      addTearDown(auth.dispose);
+      Future<void> settle() async {
+        for (var i = 0; i < 4; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump(const Duration(milliseconds: 150));
+        }
+      }
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider(create: (_) => ModelAuthView(auth)),
+            ChangeNotifierProvider(
+              create: (_) => ProviderLocale(locale: const Locale('en')),
+            ),
+          ],
+          child: MaterialApp(
+            navigatorKey: nav,
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const SizedBox.shrink(),
+          ),
+        ),
+      );
+      nav.currentState!.push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              PageOfflineWorkspace(access: access, profile: access.active!),
+        ),
+      );
+      await settle();
+      tester
+          .widget<PageSelectorControl>(find.byType(PageSelectorControl))
+          .onChanged(points ? PageType.pointsRecord : PageType.accountRecords);
+      await settle();
+      final search = find.byType(WidgetsAccountSearchField);
+      await tester.enterText(
+        find.descendant(of: search, matching: find.byType(TextField)),
+        'Wallet',
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      await settle();
+      tester
+          .widget<WidgetsLedgerAccountCard>(
+            find.byType(WidgetsLedgerAccountCard),
+          )
+          .onOpen();
+      await settle();
+      expect(find.byType(WidgetsLedgerDetailAppBar), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await settle();
+      expect(find.byType(WidgetsLedgerDetailAppBar), findsNothing);
+      expect(
+        tester.widget<WidgetsAccountSearchField>(search).controller.text,
+        'Wallet',
+      );
+      expect(find.byType(WidgetsLedgerAccountCard), findsOneWidget);
+      expect(nav.currentState!.canPop(), isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  test(
+    'offline catalog preserves the canonical order of cached games',
+    () async {
+      await enroll(a, aPin);
+      expect(await access.unlock(a, aPin), isTrue);
+      await store.writeGameCatalogSnapshot(
+        a,
+        version: 'v1',
+        rows: [
+          {
+            'id': 'social',
+            'game_name': 'Social',
+            'game_type': 'Games',
+            'level': 1,
+          },
+          {
+            'id': 'word-2',
+            'game_name': 'Word Searching',
+            'game_type': 'Games',
+            'level': 2,
+          },
+          {
+            'id': 'puzzle',
+            'game_name': 'Puzzle Map',
+            'game_type': 'STEAM',
+            'level': 1,
+          },
+          {
+            'id': 'word-1',
+            'game_name': 'Word Searching',
+            'game_type': 'Games',
+            'level': 1,
+          },
+        ],
+      );
+      final service = ServiceOfflineGame(access, access.active!, store: store);
+      final games = await service.fetchGames();
+      expect(
+        games.where((game) => !service.isPractice(game)).map((g) => g.id),
+        ['social', 'word-1', 'word-2', 'puzzle'],
+      );
+      expect(games.any(service.isPractice), isTrue);
+      expect(games.map((g) => g.gameName), isNot(contains('Speaking')));
+    },
   );
 
   test(
@@ -663,7 +803,7 @@ void main() {
       );
       await store.put(
         owner: a,
-        resource: OfflineRecordKind.sentence.resource,
+        resource: GameQuestionSourceRules.sentenceTable,
         id: 'sentence',
         data: {
           'id': 'sentence',
@@ -698,7 +838,7 @@ void main() {
       );
       await store.put(
         owner: a,
-        resource: OfflineRecordKind.grammar.resource,
+        resource: GameQuestionSourceRules.grammarTable,
         id: 'grammar',
         data: {
           'id': 'grammar',
@@ -1169,13 +1309,14 @@ void main() {
         ),
         isNew: true,
       );
-      Future<void> complete(String account) => records.completeWithRecords(
-        id: 'calendar-transaction',
-        recordedAt: day,
-        addToMemory: true,
-        accountingId: account,
-        expense: 100,
-      );
+      Future<ModelEventCompletionResult> complete(String account) =>
+          records.completeWithRecords(
+            id: 'calendar-transaction',
+            recordedAt: day,
+            addToMemory: true,
+            accountingId: account,
+            expense: 100,
+          );
       await expectLater(complete('missing'), throwsStateError);
       expect(await records.hasCalendarMemory('calendar-transaction'), isFalse);
       expect(
@@ -1191,7 +1332,11 @@ void main() {
         id: 'wallet',
         data: {'id': 'wallet', 'account': 'Wallet', 'is_valid': true},
       );
-      await complete('wallet');
+      final result = await complete('wallet');
+      expect(result.memorySaved, isTrue);
+      expect(result.expenseSaved, isTrue);
+      expect(result.incomeSaved, isFalse);
+      expect(result.pointsSaved, isFalse);
       expect(await records.hasCalendarMemory('calendar-transaction'), isTrue);
       final defaults = await records.completionLedgerDefaults(
         accountingId: 'wallet',

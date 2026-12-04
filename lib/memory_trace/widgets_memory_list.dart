@@ -100,12 +100,13 @@ class WidgetsMemoryList extends StatelessWidget {
             ),
             onOpenLink: () => controllerEvent.onOpenLink(eventViewModel),
             onOpenMap: () => controllerEvent.onOpenMap(eventViewModel),
-            trailing: widgetsMemoryTrailing(
-              context: context,
-              auth: auth,
-              controllerEvent: controllerEvent,
-              event: eventViewModel.event,
-            ),
+            trailing: eventViewModel.canDelete
+                ? widgetsMemoryTrailing(
+                    context: context,
+                    controllerEvent: controllerEvent,
+                    event: eventViewModel.event,
+                  )
+                : null,
             showSubEvents: false,
           ),
         );
@@ -118,20 +119,71 @@ class WidgetsMemoryList extends StatelessWidget {
     required EventViewModel eventViewModel,
     required String tableName,
   }) {
+    final scope = (
+      auth.currentAccount,
+      auth.preferredStorage,
+      auth.personalDataRevision,
+    );
+    bool canModify() =>
+        eventViewModel.canDelete &&
+        scope ==
+            (
+              auth.currentAccount,
+              auth.preferredStorage,
+              auth.personalDataRevision,
+            ) &&
+        controllerEvent.canDelete(
+          account: eventViewModel.event.account ?? '',
+          isApproved: eventViewModel.event.isApproved,
+        );
     showDialog(
       context: context,
       barrierDismissible: true,
       barrierColor: const Color.fromARGB(200, 128, 128, 128),
-      builder: (_) => WidgetsMemoryDialog(
-        controllerEvent: controllerEvent,
-        eventViewModel: eventViewModel,
-        tableName: tableName,
-        onAccounting: () => context
-            .read<ControllerAccountingList>()
-            .handleAccounting(context: context, eventId: eventViewModel.id),
-        onPoints: () => context
-            .read<ControllerPointRecordList>()
-            .handlePointRecord(context: context, eventId: eventViewModel.id),
+      builder: (dialog) => ListenableBuilder(
+        listenable: auth,
+        builder: (_, _) => WidgetsMemoryDialog(
+          controllerEvent: controllerEvent,
+          eventViewModel: eventViewModel,
+          tableName: tableName,
+          onEdit: canModify()
+              ? () {
+                  if (!canModify()) return;
+                  onEditPressed(
+                    context: dialog,
+                    controller: controllerEvent,
+                    event: eventViewModel.event,
+                  );
+                }
+              : null,
+          onDelete: canModify()
+              ? () {
+                  if (!canModify()) return;
+                  onDeletePressed(
+                    context: dialog,
+                    controller: controllerEvent,
+                    event: eventViewModel.event,
+                    loc: AppLocalizations.of(dialog)!,
+                  );
+                }
+              : null,
+          onCopy: () {
+            Navigator.pop(dialog);
+            if (!context.mounted) return;
+            copyEventToAnotherPage(
+              context: context,
+              event: eventViewModel.event,
+              sourceTableName: tableName,
+              sourceController: controllerEvent,
+            );
+          },
+          onAccounting: () => context
+              .read<ControllerAccountingList>()
+              .handleAccounting(context: context, eventId: eventViewModel.id),
+          onPoints: () => context
+              .read<ControllerPointRecordList>()
+              .handlePointRecord(context: context, eventId: eventViewModel.id),
+        ),
       ),
     );
   }

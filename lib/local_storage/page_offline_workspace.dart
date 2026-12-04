@@ -23,9 +23,6 @@ import 'package:life_pilot/calendar/page_calendar_add.dart';
 import 'package:life_pilot/event/event_copy_flow.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/game/page_game_list.dart';
-import 'package:life_pilot/game/page_game_my_questions.dart';
-import 'package:life_pilot/game/social/page_game_social_questions.dart';
-import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/service_offline_game.dart';
 import 'package:life_pilot/game/widgets_offline_game_lease.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
@@ -47,6 +44,8 @@ import 'package:life_pilot/pages/home/model/point/point_record_item.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_account_selector.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_body.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/event_completion_sheet.dart';
+import 'package:life_pilot/pages/home/widgets/dashboard/event_completion_feedback.dart';
+import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/income_expense_summary_card.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/point_summary_card.dart';
 import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
@@ -150,7 +149,8 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     Future<List<Map<String, dynamic>>> firstPage,
     List<Map<String, dynamic>> extraRows,
     bool? hasMore,
-    String search,
+    TextEditingValue search,
+    String appliedSearch,
   })?
   _returnOverview;
   late Future<List<Map<String, dynamic>>> _rows = _read();
@@ -224,7 +224,8 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
             firstPage: _rows,
             extraRows: [..._extraRows],
             hasMore: _moreRows,
-            search: _appliedLedgerSearch,
+            search: _ledgerSearch.value,
+            appliedSearch: _appliedLedgerSearch,
           )
         : null;
     _searchDelay?.cancel();
@@ -256,21 +257,32 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     final previous = _returnOverview;
     if (_entryReturnHome) {
       _openPage(PageType.home);
-    } else if (previous != null && !_entryChanged) {
+    } else if (previous != null) {
       _searchDelay?.cancel();
+      final changed = _entryChanged;
       setState(() {
         _kind = previous.kind;
         _parent = null;
         _linkedEvent = null;
         _entryTotals = null;
         _returnOverview = null;
+        _entryChanged = false;
         _resetAppend();
-        _ledgerSearch.text = previous.search;
-        _appliedLedgerSearch = previous.search;
-        _rows = previous.firstPage.then((value) => value);
-        _extraRows.addAll(previous.extraRows);
-        _moreRows = previous.hasMore;
+        _ledgerSearch.value = previous.search;
+        _appliedLedgerSearch = changed
+            ? previous.search.text.trim().toLowerCase()
+            : previous.appliedSearch;
+        if (changed) {
+          _rows = _read();
+        } else {
+          _rows = previous.firstPage;
+          _extraRows.addAll(previous.extraRows);
+          _moreRows = previous.hasMore;
+        }
       });
+      if (previous.search.text.trim().toLowerCase() != _appliedLedgerSearch) {
+        _searchLedger(previous.search.text);
+      }
     } else {
       _section(_entryOrigin ?? _kind.parent!);
     }
@@ -609,8 +621,9 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
           defaults?.points?.$2 ?? RecordCategories.uncategorized,
     );
     if (!mounted || !_atHome || choice == null) return;
+    final ModelEventCompletionResult result;
     try {
-      await _controller.completeWithRecords(
+      result = await _controller.completeWithRecords(
         id: event.id,
         recordedAt: choice.recordedAt,
         addToMemory: choice.addToMemory,
@@ -623,19 +636,23 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         points: choice.pointValue,
         pointCategory: choice.pointCategory,
       );
-      if (mounted && _atHome) _openPage(PageType.home);
-      try {
-        await notifications?.initialize();
-        await notifications?.cancelAllEventReminders(eventId: event.id);
-      } catch (_) {
-        // The record transaction has already committed.
-      }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(loc.eventSaveFailed)));
       }
+      return;
+    }
+    if (mounted && _atHome) {
+      _openPage(PageType.home);
+      showEventCompletionFeedback(context, result);
+    }
+    try {
+      await notifications?.initialize();
+      await notifications?.cancelAllEventReminders(eventId: event.id);
+    } catch (_) {
+      // The record transaction has already committed.
     }
   }
 
@@ -783,70 +800,15 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     try {
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
-          builder: (gameContext) => WidgetsOfflineGameLease(
+          builder: (_) => WidgetsOfflineGameLease(
             service: service,
-            child: PageGameList.offline(
-              offline: service,
-              onOfflineManage: () =>
-                  _openOfflineQuestions(gameContext, service),
-            ),
+            child: PageGameList.offline(offline: service),
           ),
         ),
       );
     } finally {
       service.clearQuestionBanks();
     }
-  }
-
-  Future<void> _openOfflineQuestions(
-    BuildContext context,
-    ServiceOfflineGame service,
-  ) async {
-    if (!service.isUnlocked) return;
-    final loc = AppLocalizations.of(context)!;
-    final questionGame = await showDialog<String>(
-      context: context,
-      builder: (dialog) => SimpleDialog(
-        title: Text(loc.myQuestions),
-        children: [
-          for (final (game, label) in [
-            ('English RPG Adventure', _label(loc, OfflineRecordKind.grammar)),
-            (
-              'Word and Sentence Builder',
-              _label(loc, OfflineRecordKind.sentence),
-            ),
-            ('Translation (CH-EN)', 'Translation (CH-EN)'),
-            ('Translation (CH-JP)', 'Translation (CH-JP)'),
-            ('Translation (CH-KR)', 'Translation (CH-KR)'),
-            ('Word Searching', 'Word Searching'),
-            ('Social', _label(loc, OfflineRecordKind.social)),
-          ])
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(dialog, game),
-              child: Text(label),
-            ),
-        ],
-      ),
-    );
-    if (questionGame == null || !context.mounted || !service.isUnlocked) return;
-    final questionService = ServiceGame.offlineQuestions(
-      widget.access,
-      widget.profile,
-    );
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => WidgetsOfflineGameLease(
-          service: service,
-          child: questionGame == 'Social'
-              ? PageGameSocialQuestions(service: questionService)
-              : PageGameMyQuestions(
-                  gameName: questionGame,
-                  initialLevel: 1,
-                  service: questionService,
-                ),
-        ),
-      ),
-    );
   }
 
   Future<void> _edit([Map<String, dynamic>? row]) async {
@@ -1010,7 +972,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     }
   }
 
-  Future<void> _delete(String id, {String? accountName}) async {
+  Future<bool> _delete(String id, {String? accountName}) async {
     final loc = AppLocalizations.of(context)!;
     final kind = _kind;
     final confirmed = accountName != null
@@ -1031,19 +993,21 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               ],
             ),
           );
-    if (confirmed != true || !mounted || _kind != kind) return;
+    if (confirmed != true || !mounted || _kind != kind) return false;
     try {
       await _controller.delete(kind, id);
       if (mounted && _kind == kind) {
         if (kind.isEntry) _entryChanged = true;
         _reloadFirstPage();
       }
+      return true;
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(loc.deleteError)));
       }
+      return false;
     }
   }
 
@@ -1054,11 +1018,6 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     OfflineRecordKind.accountingEntry => loc.accountRecords,
     OfflineRecordKind.points ||
     OfflineRecordKind.pointsEntry => loc.pointsRecord,
-    OfflineRecordKind.grammar =>
-      '${loc.myQuestions} · ${loc.englishRpgAdventureTitle}',
-    OfflineRecordKind.sentence =>
-      '${loc.myQuestions} · ${loc.wordSentenceBuilderTitle}',
-    OfflineRecordKind.social => '${loc.myQuestions} · ${loc.socialTitle}',
   };
 
   Widget _rowActions(AppLocalizations loc, Map<String, dynamic> row) =>
@@ -1073,13 +1032,13 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   Widget _memoryCard(
     AppLocalizations loc,
     Map<String, dynamic> row, {
-    VoidCallback? open,
-    Widget? trailing,
-    EventItem? event,
+    required VoidCallback open,
+    required Widget trailing,
+    required EventItem event,
   }) => WidgetsMemoryCard(
     controllerEvent: null,
     eventViewModel: EventViewModel.buildEventViewModel(
-      event: event ?? EventItem.fromJson(json: row),
+      event: event,
       parentLocation: '',
       canDelete: true,
       showSubEvents: false,
@@ -1273,6 +1232,11 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         ),
         editor: (detail) {
           final id = parseStringValue(detail['id']);
+          final editable =
+              identical(widget.access.active, widget.profile) &&
+              widget.profile.allowsResource(
+                OfflineRecordKind.memories.resource,
+              );
           void openLedger(OfflineRecordKind kind) {
             Navigator.pop(dialog);
             unawaited(_openLinkedLedger(OfflineRecordKind.memories, id, kind));
@@ -1283,7 +1247,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
             eventViewModel: EventViewModel.buildEventViewModel(
               event: EventItem.fromJson(json: detail),
               parentLocation: '',
-              canDelete: true,
+              canDelete: editable,
               showSubEvents: true,
               loc: loc,
               tableName: TableNames.memoryTrace,
@@ -1297,14 +1261,19 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               Navigator.pop(dialog);
               unawaited(_copyLocalEvent(OfflineRecordKind.memories, id));
             },
-            trailing: IconButton(
-              tooltip: loc.edit,
-              icon: const Icon(Icons.edit_outlined),
-              onPressed: () {
-                Navigator.pop(dialog);
-                _edit(row);
-              },
-            ),
+            onEdit: editable
+                ? () {
+                    Navigator.pop(dialog);
+                    unawaited(_edit(row));
+                  }
+                : null,
+            onDelete: editable
+                ? () async {
+                    if (await _delete(id) && dialog.mounted) {
+                      Navigator.pop(dialog);
+                    }
+                  }
+                : null,
           );
         },
       );
@@ -1312,15 +1281,12 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   );
 
   Widget _ledgerEntryTile(Map<String, dynamic> row, NumberFormat formatter) {
-    final loc = AppLocalizations.of(context)!;
     final date = tryParseDateTimeValue(row['date'], toLocal: true);
     final id = row['id'] as String;
     return WidgetsLedgerRecordTile(
       key: ValueKey(id),
       description: parseStringValue(row['description']),
-      displayTime: date == null
-          ? ''
-          : DateFormat.yMd(loc.localeName).add_Hm().format(date),
+      date: date,
       primaryCategory: parseStringValue(
         row['primary_category'],
         fallback: RecordCategories.uncategorized,
@@ -1522,6 +1488,17 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
+    final inLedgerEntry = !_atHome && _kind.isEntry;
+    return PopScope(
+      canPop: !inLedgerEntry,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_atHome && _kind.isEntry) _backFromEntry();
+      },
+      child: _buildShell(context, loc),
+    );
+  }
+
+  Widget _buildShell(BuildContext context, AppLocalizations loc) {
     return AppShell(
       bottomNavigationBar: !_atHome && _kind.isLedger
           ? DefaultTabController(

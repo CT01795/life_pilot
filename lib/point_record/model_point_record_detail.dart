@@ -1,5 +1,3 @@
-import 'package:life_pilot/utils/date_time.dart';
-
 class ModelPointRecordDetail {
   final String id;
   final String accountId;
@@ -13,7 +11,6 @@ class ModelPointRecordDetail {
   int? points;
 
   late final DateTime localTime;
-  late final String displayTime;
 
   ModelPointRecordDetail({
     required this.id,
@@ -28,7 +25,6 @@ class ModelPointRecordDetail {
     this.points,
   }) {
     localTime = date.toLocal();
-    displayTime = DateTimeFormatter.formatTime(localTime);
   }
 
   ModelPointRecordDetail copyWith({

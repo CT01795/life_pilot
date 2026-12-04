@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:life_pilot/game/game_question_authoring_rules.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
-import 'package:life_pilot/utils/supabase.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
@@ -71,12 +70,9 @@ class _PageGameQuestionCreateState extends State<PageGameQuestionCreate> {
   bool get _allowsNumberedCustomGroup =>
       GameQuestionAuthoringRules.isNumberedLanguageGame(widget.gameName);
 
-  bool get _isQuestionBankAdmin =>
-      supabase.auth.currentUser?.id == AuthConstants.systemQuestionBankOwnerId;
-
   bool get _allowsCustomGroup =>
       GameQuestionAuthoringRules.canCreateCustomGroup(
-        isAdmin: _isQuestionBankAdmin,
+        isAdmin: _service.canManageAdminQuestionBank,
         gameName: widget.gameName,
       );
 

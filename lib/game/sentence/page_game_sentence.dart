@@ -11,6 +11,7 @@ import 'package:life_pilot/game/sentence/model_game_sentence.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/service_offline_game.dart';
 import 'package:life_pilot/game/service_game_speech.dart';
+import 'package:life_pilot/game/translation/service_offline_translation_speech.dart';
 import 'package:life_pilot/game/widgets_game_help_button.dart';
 import 'package:provider/provider.dart';
 
@@ -29,16 +30,8 @@ class PageGameSentence extends StatefulWidget {
     this.questionBank = 'admin',
     this.service,
     this.speech,
-  }) : offline = null;
-
-  PageGameSentence.offline({
-    super.key,
-    required this.gameId,
-    required this.gameLevel,
-    required ServiceOfflineGame this.offline,
-  }) : questionBank = 'my',
-       service = null,
-       speech = null;
+    this.offline,
+  });
 
   @override
   State<PageGameSentence> createState() => _PageGameSentenceState();
@@ -63,6 +56,7 @@ class _PageGameSentenceState extends State<PageGameSentence> {
       userName: owner ?? AuthConstants.guest,
       service: offline ?? widget.service ?? ServiceGame(),
       audioEnabled: offline == null,
+      offlineSpeech: offline == null ? null : ServiceOfflineTranslationSpeech(),
       speech: widget.speech,
       maxQuestions: widget.gameLevel == -1 ? 10 : 999,
     );

@@ -404,7 +404,7 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
         return WidgetsLedgerRecordTile(
           key: ValueKey(record.id),
           description: record.description,
-          displayTime: record.displayTime,
+          date: record.date,
           primaryCategory: record.primaryCategory,
           value: record.value,
           formatter: numberFormatter,

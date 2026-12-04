@@ -18,13 +18,3 @@ ServiceNotificationPlatform getNotificationService() {
   }
   return _instance!;
 }
-
-// 可手動注入（例如測試時注入 Stub）
-void setNotificationService(ServiceNotificationPlatform service) {
-  _instance = service;
-}
-
-// 清除目前注入（例如重新初始化時使用）
-void resetNotificationService() {
-  _instance = null;
-}

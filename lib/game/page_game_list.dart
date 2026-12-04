@@ -45,19 +45,15 @@ import 'package:provider/provider.dart';
 import '../utils/logger.dart';
 
 class PageGameList extends StatefulWidget {
-  const PageGameList({super.key, this.service})
-    : offline = null,
-      onOfflineManage = null;
+  const PageGameList({super.key, this.service}) : offline = null;
 
   const PageGameList.offline({
     super.key,
     required ServiceOfflineGame this.offline,
-    required VoidCallback this.onOfflineManage,
   }) : service = null;
 
   final ServiceGame? service;
   final ServiceOfflineGame? offline;
-  final VoidCallback? onOfflineManage;
 
   @override
   State<PageGameList> createState() => _PageGameListState();
@@ -201,17 +197,157 @@ class _PageGameListState extends State<PageGameList> {
         gameName.contains('translation');
   }
 
-  bool get _supportsQuestionManagement =>
-      (selectedGameName?.toLowerCase() ?? '') != 'social';
-
   bool get _isSocialGame => (selectedGameName?.toLowerCase() ?? '') == 'social';
 
   bool get _showQuestionManagementActions =>
-      widget.offline == null &&
+      widget.offline?.isUnlocked ??
       GameQuestionBankVisibility.showManagementActions(
         isAdmin: _isQuestionBankAdmin,
         selectedQuestionBank: selectedQuestionBank,
       );
+
+  Future<void> _openQuestions({required bool create}) async {
+    final game = selectedGameName;
+    if (game == null ||
+        !_supportsQuestionBank ||
+        !_showQuestionManagementActions) {
+      return;
+    }
+    final offline = widget.offline;
+    final questionService = offline?.questionManagementService;
+    final gameName = offline?.questionManagementGame(game) ?? game;
+    final level = selectedLevel ?? 1;
+    final social = _isSocialGame;
+    final Widget page = social
+        ? (create
+              ? PageGameSocialQuestionCreate(
+                  service: questionService,
+                  initialLevel: level,
+                )
+              : PageGameSocialQuestions(
+                  service: questionService,
+                  initialLevel: level,
+                ))
+        : (create
+              ? PageGameQuestionCreate(
+                  gameName: gameName,
+                  initialLevel: level,
+                  service: questionService,
+                )
+              : PageGameMyQuestions(
+                  gameName: gameName,
+                  initialLevel: level,
+                  service: questionService,
+                ));
+    Widget buildPage(BuildContext _) => offline == null
+        ? page
+        : WidgetsOfflineGameLease(service: offline, child: page);
+    try {
+      if (create) {
+        final added = await Navigator.of(
+          context,
+        ).push<bool>(MaterialPageRoute(builder: buildPage));
+        if (mounted && added == true && offline == null) {
+          setState(() => selectedQuestionBank = 'mine');
+        }
+      } else {
+        await Navigator.of(
+          context,
+        ).push<void>(MaterialPageRoute(builder: buildPage));
+      }
+    } finally {
+      offline?.clearQuestionBanks();
+    }
+  }
+
+  WidgetBuilder? _gamePageBuilder(ModelGameItem game) {
+    final offline = widget.offline;
+    final level = offline?.isPractice(game) == true ? -1 : game.level;
+    final bank = offline == null ? _effectiveQuestionBank : 'my';
+    final id = game.id;
+    return switch (game.gameName.toLowerCase()) {
+      'mario translation' => (context) => _buildMarioGamePage(
+        context,
+        game,
+        offline: offline,
+        level: level,
+      ),
+      'social' => (_) => PageGameSocial(
+        gameId: id,
+        gameLevel: level,
+        questionBank: bank,
+        offline: offline,
+      ),
+      'puzzle map' => (_) => PageGamePuzzleMap(
+        gameId: id,
+        gameLevel: game.level,
+        offline: offline,
+      ),
+      'monomino' => (_) => PageGameSteamMonomino(
+        gameId: id,
+        gameLevel: game.level,
+        offline: offline,
+      ),
+      'polyomino' => (_) => PageGameSteamPolyomino(
+        gameId: id,
+        gameLevel: game.level,
+        offline: offline,
+      ),
+      'scratch' => (_) => PageGameSteamScratch(
+        gameId: id,
+        gameLevel: game.level,
+        offline: offline,
+      ),
+      'scratch (maze)' => (_) => PageGameSteamScratchMaze(
+        gameId: id,
+        gameLevel: game.level,
+        offline: offline,
+      ),
+      'word searching' => (_) => PageGameWordSearch(
+        gameId: id,
+        gameLevel: level,
+        questionBank: bank,
+        offline: offline,
+      ),
+      'word and sentence builder' => (_) => PageGameSentence(
+        gameId: id,
+        gameLevel: level,
+        questionBank: bank,
+        offline: offline,
+      ),
+      'english rpg adventure' => (_) => PageGameGrammar(
+        gameId: id,
+        gameLevel: level,
+        questionBank: bank,
+        offline: offline,
+      ),
+      'speaking' =>
+        offline == null
+            ? (_) => PageGameSpeaking(
+                gameId: id,
+                gameLevel: level,
+                questionBank: bank,
+              )
+            : null,
+      final name when name.contains('translation') =>
+        (_) => offline == null
+            ? PageGameTranslation(
+                gameId: id,
+                gameLevel: level,
+                gameName: game.gameName,
+                questionBank: bank,
+              )
+            : PageGameTranslation.offline(
+                offlineSource: offline,
+                onOfflineClosed: offline.clearTranslationBank,
+                offlineOwner: offline.profile.account,
+                gameName: game.gameName,
+                gameId: id,
+                gameLevel: level,
+              ),
+      _ => null,
+    };
+  }
 
   Widget _buildMarioGamePage(
     BuildContext gameContext,
@@ -837,81 +973,24 @@ class _PageGameListState extends State<PageGameList> {
                   },
                 ),
               Gaps.h8,
-              if (widget.onOfflineManage != null)
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.list_alt),
-                  label: Text(loc.myQuestions),
-                  onPressed: widget.onOfflineManage,
-                ),
-              if (_isSocialGame && _showQuestionManagementActions)
-                AdaptiveButtonBar(
-                  children: [
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.add),
-                      label: AdaptiveButtonLabel(loc.addQuestion),
-                      onPressed: () async {
-                        final added = await Navigator.push<bool>(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                const PageGameSocialQuestionCreate(),
-                          ),
-                        );
-                        if (mounted && added == true) {
-                          setState(() => selectedQuestionBank = 'mine');
-                        }
-                      },
-                    ),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.list_alt),
-                      label: AdaptiveButtonLabel(loc.myQuestions),
-                      onPressed: () => Navigator.push<void>(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const PageGameSocialQuestions(),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              if (_supportsQuestionManagement && _showQuestionManagementActions)
+              if (_showQuestionManagementActions)
                 AdaptiveButtonBar(
                   children: [
                     OutlinedButton.icon(
                       icon: const Icon(Icons.add),
                       label: AdaptiveButtonLabel(loc.addQuestion),
                       onPressed:
-                          selectedGameName == null || selectedLevel == null
+                          selectedGameName == null ||
+                              (!_isSocialGame && selectedLevel == null)
                           ? null
-                          : () async {
-                              final added = await Navigator.push<bool>(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => PageGameQuestionCreate(
-                                    gameName: selectedGameName!,
-                                    initialLevel: selectedLevel!,
-                                  ),
-                                ),
-                              );
-                              if (mounted && added == true) {
-                                setState(() => selectedQuestionBank = 'mine');
-                              }
-                            },
+                          : () => _openQuestions(create: true),
                     ),
                     OutlinedButton.icon(
                       icon: const Icon(Icons.list_alt),
                       label: AdaptiveButtonLabel(loc.myQuestions),
                       onPressed: selectedGameName == null
                           ? null
-                          : () => Navigator.push<void>(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => PageGameMyQuestions(
-                                  gameName: selectedGameName!,
-                                  initialLevel: selectedLevel ?? 1,
-                                ),
-                              ),
-                            ),
+                          : () => _openQuestions(create: false),
                     ),
                   ],
                 ),
@@ -957,297 +1036,32 @@ class _PageGameListState extends State<PageGameList> {
                           return;
                         }
                       }
-                      if (widget.offline case final offline?) {
-                        try {
-                          final level = offline.isPractice(game)
-                              ? -1
-                              : game.level;
-                          final gamePage = switch (game.gameName
-                              .toLowerCase()) {
-                            'mario translation' => Builder(
-                              builder: (gameContext) => _buildMarioGamePage(
-                                gameContext,
-                                game,
-                                offline: offline,
-                                level: level,
-                              ),
-                            ),
-                            'social' => PageGameSocial(
-                              gameId: game.id,
-                              gameLevel: level,
-                              questionBank: 'my',
-                              offline: offline,
-                            ),
-                            'puzzle map' => PageGamePuzzleMap(
-                              gameId: game.id,
-                              gameLevel: game.level,
-                              offline: offline,
-                            ),
-                            'monomino' => PageGameSteamMonomino(
-                              gameId: game.id,
-                              gameLevel: game.level,
-                              offline: offline,
-                            ),
-                            'polyomino' => PageGameSteamPolyomino(
-                              gameId: game.id,
-                              gameLevel: game.level,
-                              offline: offline,
-                            ),
-                            'scratch' => PageGameSteamScratch(
-                              gameId: game.id,
-                              gameLevel: game.level,
-                              offline: offline,
-                            ),
-                            'scratch (maze)' => PageGameSteamScratchMaze(
-                              gameId: game.id,
-                              gameLevel: game.level,
-                              offline: offline,
-                            ),
-                            'word searching' => PageGameWordSearch.offline(
-                              offline: offline,
-                              gameId: game.id,
-                              gameLevel: level,
-                            ),
-                            'word and sentence builder' =>
-                              PageGameSentence.offline(
-                                offline: offline,
-                                gameId: game.id,
-                                gameLevel: level,
-                              ),
-                            'english rpg adventure' => PageGameGrammar.offline(
-                              offline: offline,
-                              gameId: game.id,
-                              gameLevel: level,
-                            ),
-                            _ => PageGameTranslation.offline(
-                              offlineSource: offline,
-                              onOfflineClosed: offline.clearTranslationBank,
-                              offlineOwner: offline.profile.account,
-                              gameName: game.gameName,
-                              gameId: game.id,
-                              gameLevel: level,
-                            ),
-                          };
-                          final result = await Navigator.push<bool>(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => WidgetsOfflineGameLease(
-                                service: offline,
-                                child: GameExitGuard(child: gamePage),
-                              ),
-                            ),
-                          );
-                          if (mounted && result == true) {
-                            await _loadUserProgress();
-                          }
-                        } finally {
-                          if (mounted) setState(() => _isOpeningGame = false);
-                        }
-                        return;
-                      }
-                      if (game.gameName.toLowerCase() ==
-                          "social".toLowerCase()) {
-                        final result = await Navigator.push(
+                      try {
+                        if (!mounted) return;
+                        final offline = widget.offline;
+                        final builder = _gamePageBuilder(game);
+                        if (builder == null) return;
+                        final result = await Navigator.push<bool>(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => GameExitGuard(
-                              child: PageGameSocial(
-                                gameId: game.id,
-                                gameLevel: game.level,
-                                questionBank: _effectiveQuestionBank,
-                              ),
-                            ),
+                            builder: (gameContext) {
+                              final page = GameExitGuard(
+                                child: builder(gameContext),
+                              );
+                              return offline == null
+                                  ? page
+                                  : WidgetsOfflineGameLease(
+                                      service: offline,
+                                      child: page,
+                                    );
+                            },
                           ),
                         );
-                        if (result == true) {
+                        if (mounted && result == true) {
                           await _loadUserProgress();
                         }
-                      } else if (game.gameName.toLowerCase() ==
-                          "mario translation".toLowerCase()) {
-                        final result = await Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (gameContext) => GameExitGuard(
-                              child: _buildMarioGamePage(gameContext, game),
-                            ),
-                          ),
-                        );
-                        if (result == true) {
-                          await _loadUserProgress();
-                        }
-                      } else if (game.gameName.toLowerCase() ==
-                          "scratch".toLowerCase()) {
-                        final result = await Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => GameExitGuard(
-                              child: PageGameSteamScratch(
-                                gameId: game.id,
-                                gameLevel: game.level,
-                              ),
-                            ),
-                          ),
-                        );
-                        if (result == true) {
-                          await _loadUserProgress();
-                        }
-                      } else if (game.gameName.toLowerCase() ==
-                          "scratch (maze)".toLowerCase()) {
-                        final result = await Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => GameExitGuard(
-                              child: PageGameSteamScratchMaze(
-                                gameId: game.id,
-                                gameLevel: game.level,
-                              ),
-                            ),
-                          ),
-                        );
-                        if (result == true) {
-                          await _loadUserProgress();
-                        }
-                      } else if (game.gameName.toLowerCase() ==
-                          "monomino".toLowerCase()) {
-                        final result = await Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => GameExitGuard(
-                              child: PageGameSteamMonomino(
-                                gameId: game.id,
-                                gameLevel: game.level,
-                              ),
-                            ),
-                          ),
-                        );
-                        if (result == true) {
-                          await _loadUserProgress();
-                        }
-                      } else if (game.gameName.toLowerCase() ==
-                          "polyomino".toLowerCase()) {
-                        final result = await Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => GameExitGuard(
-                              child: PageGameSteamPolyomino(
-                                gameId: game.id,
-                                gameLevel: game.level,
-                              ),
-                            ),
-                          ),
-                        );
-                        if (result == true) {
-                          await _loadUserProgress();
-                        } //Polyomino
-                      } else if (game.gameName.toLowerCase() ==
-                          "word and sentence builder".toLowerCase()) {
-                        final result = await Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => GameExitGuard(
-                              child: PageGameSentence(
-                                gameId: game.id,
-                                gameLevel: game.level,
-                                questionBank: _effectiveQuestionBank,
-                              ),
-                            ),
-                          ),
-                        );
-                        if (result == true) {
-                          await _loadUserProgress();
-                        }
-                      } else if (game.gameName.toLowerCase() ==
-                          "speaking".toLowerCase()) {
-                        final result = await Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => GameExitGuard(
-                              child: PageGameSpeaking(
-                                gameId: game.id,
-                                gameLevel: game.level,
-                                questionBank: _effectiveQuestionBank,
-                              ),
-                            ),
-                          ),
-                        );
-                        if (result == true) {
-                          await _loadUserProgress();
-                        }
-                      } else if (game.gameName.toLowerCase() ==
-                          "puzzle map".toLowerCase()) {
-                        final result = await Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => GameExitGuard(
-                              child: PageGamePuzzleMap(
-                                gameId: game.id,
-                                gameLevel: game.level,
-                              ),
-                            ),
-                          ),
-                        );
-                        if (result == true) {
-                          await _loadUserProgress();
-                        }
-                      } else if (game.gameName.toLowerCase() ==
-                          "english rpg adventure".toLowerCase()) {
-                        final result = await Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => GameExitGuard(
-                              child: PageGameGrammar(
-                                gameId: game.id,
-                                gameLevel: game.level,
-                                questionBank: _effectiveQuestionBank,
-                              ),
-                            ),
-                          ),
-                        );
-                        if (result == true) {
-                          await _loadUserProgress();
-                        }
-                      } else if (game.gameName.toLowerCase() ==
-                          "word searching".toLowerCase()) {
-                        final result = await Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => GameExitGuard(
-                              child: PageGameWordSearch(
-                                gameId: game.id,
-                                gameLevel: game.level,
-                                questionBank: _effectiveQuestionBank,
-                              ),
-                            ),
-                          ),
-                        );
-                        if (result == true) {
-                          await _loadUserProgress();
-                        }
-                      } else if (game.gameName.toLowerCase().contains(
-                        "translation".toLowerCase(),
-                      )) {
-                        final result = await Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => GameExitGuard(
-                              child: PageGameTranslation(
-                                gameId: game.id,
-                                gameLevel: game.level,
-                                gameName: game.gameName,
-                                questionBank: _effectiveQuestionBank,
-                              ),
-                            ),
-                          ),
-                        );
-                        if (result == true) {
-                          await _loadUserProgress();
-                        }
-                      } else {
-                        // 其他遊戲開啟方式
-                        logger.i("尚未實作此遊戲頁面");
-                      }
-                      if (mounted) {
-                        setState(() => _isOpeningGame = false);
+                      } finally {
+                        if (mounted) setState(() => _isOpeningGame = false);
                       }
                     }
                   : null,

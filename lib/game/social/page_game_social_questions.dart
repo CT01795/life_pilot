@@ -20,10 +20,12 @@ class PageGameSocialQuestions extends StatefulWidget {
     super.key,
     this.service,
     this.createPageBuilder,
+    this.initialLevel = 1,
   });
 
   final ServiceGame? service;
   final SocialQuestionCreatePageBuilder? createPageBuilder;
+  final int initialLevel;
 
   @override
   State<PageGameSocialQuestions> createState() => _PageState();
@@ -106,6 +108,7 @@ class _PageState extends State<PageGameSocialQuestions> {
           initialTitle: _appliedKeyword,
           service: widget.service,
           initialCategory: _selectedCategory,
+          initialLevel: widget.initialLevel,
         );
     final added = await Navigator.push<bool>(
       context,

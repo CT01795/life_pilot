@@ -6,23 +6,16 @@ enum OfflineRecordKind {
   accounting(TableNames.accountingAccount, 'account'),
   points(TableNames.pointRecordAccount, 'account'),
   accountingEntry(TableNames.accountingDetail, 'description', 'date'),
-  pointsEntry(TableNames.pointRecordDetail, 'description', 'date'),
-  grammar('game_grammar', 'question'),
-  sentence('game_sentence', 'question'),
-  social(TableNames.gameSocialScenarios, 'title');
+  pointsEntry(TableNames.pointRecordDetail, 'description', 'date');
 
   const OfflineRecordKind(this.resource, this.title, [this.date]);
   final String resource;
   final String title;
   final String? date;
-  static final byResource = {
-    for (final kind in values)
-      if (!kind.isQuestion) kind.resource: kind,
-  };
+  static final byResource = {for (final kind in values) kind.resource: kind};
   bool get isEvent => this == calendar || this == memories;
   bool get isLedger => this == accounting || this == points;
   bool get isEntry => this == accountingEntry || this == pointsEntry;
-  bool get isQuestion => !isEvent && !isLedger && !isEntry;
   bool get needsCurrency => this == accounting || this == accountingEntry;
 
   OfflineRecordKind? get parent => switch (this) {

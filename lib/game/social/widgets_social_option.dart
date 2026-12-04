@@ -22,7 +22,7 @@ class WidgetsSocialOption extends StatelessWidget {
   final bool selected;
   final bool canAnswer;
   final VoidCallback onAnswer;
-  final VoidCallback onSpeak;
+  final VoidCallback? onSpeak;
   final double fontSize;
 
   @override

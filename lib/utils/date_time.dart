@@ -88,15 +88,6 @@ class DateTimeFormatter {
     return ' - ${DateFormat(format).format(dateTime)}';
   }
 
-  static String formatTime(DateTime time) {
-    final now = DateTime.now();
-    return time.year == now.year
-        ? time.month == now.month && time.day == now.day
-              ? DateFormat('HH:mm').format(time)
-              : DateFormat('M/d HH:mm').format(time)
-        : DateFormat('yyyy/M/d HH:mm').format(time);
-  }
-
   static String? formatDateRange(DateTime now, String dateRange) {
     String tmpDate = dateRange.split(" ")[0];
     if (tmpDate.length < 10) {
