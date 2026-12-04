@@ -43,6 +43,7 @@ import 'package:life_pilot/pages/home/model/accounting/income_expense_item.dart'
 import 'package:life_pilot/pages/home/model/point/point_record_item.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_account_selector.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_body.dart';
+import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_ledger_preview.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/event_completion_sheet.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/event_completion_feedback.dart';
 import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
@@ -55,6 +56,10 @@ import 'package:life_pilot/pages/home/widgets/page_selector_dropdown.dart';
 import 'package:life_pilot/pages/home/widgets/user_menu_button.dart';
 import 'package:life_pilot/point_record/widgets_point_record_record_dialog.dart';
 import 'package:life_pilot/record_statistics/model_record_statistics.dart';
+import 'package:life_pilot/record_statistics/controller_ledger_filters.dart';
+import 'package:life_pilot/record_statistics/controller_ledger_pagination.dart';
+import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
+import 'package:life_pilot/record_statistics/model_ledger_entry_date.dart';
 import 'package:life_pilot/record_statistics/service_offline_record_statistics.dart';
 import 'package:life_pilot/record_statistics/widgets_record_totals.dart';
 import 'package:life_pilot/utils/const.dart';
@@ -129,15 +134,18 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     OfflineRecordKind.points: GlobalKey(),
   };
   final _homePreviews =
-      <(OfflineRecordKind, String), Future<List<Map<String, dynamic>>>>{};
+      <
+        (OfflineRecordKind, String, String?, DateTime),
+        Future<List<Map<String, dynamic>>>
+      >{};
   final _homeScheduleKey = GlobalKey();
   final _ledgerSearch = TextEditingController();
-  String _appliedLedgerSearch = '';
-  Timer? _searchDelay;
-  bool? _positiveEntry;
-  String? _entryCategory;
-  DateTime? _newEntryDate;
-  Future<({num positive, num negative})>? _entryTotals;
+  final _filters = ControllerLedgerFilters();
+  final _newEntryDate = ModelLedgerEntryDate();
+  late final _ledgerPages = ControllerLedgerPagination<Map<String, dynamic>>(
+    canRead: () => identical(widget.access.active, widget.profile),
+    accessChanges: widget.access,
+  );
   late Future<OfflineHomeSummary> _home = _controller.readHome(DateTime.now());
   Map<String, dynamic>? _parent;
   EventItem? _linkedEvent;
@@ -146,64 +154,40 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   bool _entryChanged = false;
   ({
     OfflineRecordKind kind,
-    Future<List<Map<String, dynamic>>> firstPage,
-    List<Map<String, dynamic>> extraRows,
-    bool? hasMore,
+    LedgerExplorerPage<Map<String, dynamic>>? page,
     TextEditingValue search,
     String appliedSearch,
   })?
   _returnOverview;
-  late Future<List<Map<String, dynamic>>> _rows = _read();
-  final _extraRows = <Map<String, dynamic>>[];
-  bool? _moreRows;
-  Future<void>? _appendRead;
   bool _openingEntry = false;
+  bool _pickingQuickEntryAccount = false;
   bool _openingMemory = false;
   bool _exportingDevice = false;
 
-  Future<List<Map<String, dynamic>>> _read({
-    bool refreshTotals = true,
-    int offset = 0,
-  }) {
+  void _loadLedger({LedgerExplorerPage<Map<String, dynamic>>? restored}) {
+    final kind = _kind;
     final parentId = _parent?['id'] as String?;
-    final keyword = _appliedLedgerSearch;
     final loc = AppLocalizations.of(context)!;
-    final categorySearchKeys = <String>{
-      if (_kind.isEntry && keyword.isNotEmpty)
-        for (final key in _entryCategories)
-          if (RecordCategories.label(loc, key).toLowerCase().contains(keyword))
-            key,
-    };
-    if (refreshTotals && _kind.isEntry && parentId != null) {
-      final page = _controller.readLedgerFirstPage(
-        _kind,
-        parentId: parentId,
-        ledgerSearch: keyword,
-        positiveEntry: _positiveEntry,
-        primaryCategory: _entryCategory,
-        categorySearchKeys: categorySearchKeys,
-        currency: _kind.needsCurrency
-            ? parseOptionalStringValue(_parent?['main_currency']) ??
-                  currencyList.first
-            : null,
-      );
-      _entryTotals = page.then(
-        (result) => (positive: result.positive, negative: result.negative),
-      );
-      _entryTotals!.ignore();
-      return page.then((result) => result.rows);
-    } else if (!_kind.isEntry) {
-      _entryTotals = null;
-    }
-    return _controller.read(
-      _kind,
-      parentId: parentId,
-      offset: offset,
-      accountCategory: _kind.isLedger ? _ledgerCategory(_kind) : null,
-      ledgerSearch: keyword,
-      positiveEntry: _positiveEntry,
-      primaryCategory: _entryCategory,
-      categorySearchKeys: categorySearchKeys,
+    final filter = _filters.query(
+      categories: _kind.isEntry ? _entryCategories : const [],
+      label: (key) => RecordCategories.label(loc, key),
+      currency: _kind.isEntry && _kind.needsCurrency
+          ? parseOptionalStringValue(_parent?['main_currency']) ??
+                currencyList.first
+          : null,
+    );
+    final category = kind.isLedger ? _ledgerCategory(kind) : null;
+    unawaited(
+      _ledgerPages.start(
+        (offset) => _controller.readLedgerPage(
+          kind,
+          parentId: parentId,
+          offset: offset,
+          accountCategory: category,
+          filter: filter,
+        ),
+        restored: restored,
+      ),
     );
   }
 
@@ -221,14 +205,12 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         !_atHome && _kind.isLedger && kind.isEntry && linkedEvent == null
         ? (
             kind: _kind,
-            firstPage: _rows,
-            extraRows: [..._extraRows],
-            hasMore: _moreRows,
+            page: _ledgerPages.page,
             search: _ledgerSearch.value,
-            appliedSearch: _appliedLedgerSearch,
+            appliedSearch: _filters.keyword,
           )
         : null;
-    _searchDelay?.cancel();
+    _filters.cancelPending();
     _ledgerSearch.clear();
     setState(() {
       _entryOrigin = linkedEvent != null ? _kind : null;
@@ -237,17 +219,15 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       _entryReturnHome = kind.isEntry && _atHome;
       _atHome = false;
       _memoryShowMap = false;
-      _appliedLedgerSearch = '';
-      _positiveEntry = null;
-      _entryCategory = null;
-      _newEntryDate = null;
+      _filters.reset();
+      _newEntryDate.reset();
       _kind = kind;
       _parent = parent;
       _linkedEvent = linkedEvent;
-      _resetAppend();
-      if (kind != OfflineRecordKind.calendar &&
-          kind != OfflineRecordKind.memories) {
-        _rows = _read();
+      if (kind.isLedger || kind.isEntry) {
+        _loadLedger();
+      } else {
+        _ledgerPages.clear();
       }
     });
     if (kind == OfflineRecordKind.memories) _showMemory(refresh: true);
@@ -258,29 +238,23 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     if (_entryReturnHome) {
       _openPage(PageType.home);
     } else if (previous != null) {
-      _searchDelay?.cancel();
+      _filters.cancelPending();
       final changed = _entryChanged;
       setState(() {
         _kind = previous.kind;
         _parent = null;
         _linkedEvent = null;
-        _entryTotals = null;
         _returnOverview = null;
         _entryChanged = false;
-        _resetAppend();
         _ledgerSearch.value = previous.search;
-        _appliedLedgerSearch = changed
-            ? previous.search.text.trim().toLowerCase()
-            : previous.appliedSearch;
-        if (changed) {
-          _rows = _read();
-        } else {
-          _rows = previous.firstPage;
-          _extraRows.addAll(previous.extraRows);
-          _moreRows = previous.hasMore;
-        }
+        _filters.reset();
+        _filters.applyKeyword(
+          changed ? previous.search.text : previous.appliedSearch,
+        );
+        _loadLedger(restored: changed ? null : previous.page);
       });
-      if (previous.search.text.trim().toLowerCase() != _appliedLedgerSearch) {
+      if (ControllerLedgerFilters.normalize(previous.search.text) !=
+          _filters.keyword) {
         _searchLedger(previous.search.text);
       }
     } else {
@@ -294,31 +268,8 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       return;
     }
     setState(() {
-      _appliedLedgerSearch = _ledgerSearch.text.trim().toLowerCase();
-      _resetAppend();
-      _rows = _read();
-    });
-  }
-
-  void _resetAppend() {
-    _extraRows.clear();
-    _moreRows = null;
-    _appendRead = null;
-  }
-
-  Future<void> _appendRows(int count) {
-    if (_appendRead != null) return _appendRead!;
-    final generation = _rows;
-    final operation = () async {
-      final rows = await _read(refreshTotals: false, offset: count);
-      if (!mounted || !identical(_rows, generation)) return;
-      setState(() {
-        _extraRows.addAll(rows.take(ControllerOfflineRecords.pageSize));
-        _moreRows = rows.length > ControllerOfflineRecords.pageSize;
-      });
-    }();
-    return _appendRead = operation.whenComplete(() {
-      if (identical(_rows, generation)) _appendRead = null;
+      _filters.applyKeyword(_ledgerSearch.text);
+      _loadLedger();
     });
   }
 
@@ -345,9 +296,10 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
 
   @override
   void dispose() {
-    _searchDelay?.cancel();
+    _filters.cancelPending();
     _ledgerSearch.dispose();
     _memory.dispose();
+    _ledgerPages.dispose();
     super.dispose();
   }
 
@@ -356,9 +308,10 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     if (page == PageType.game) {
       unawaited(_openGames());
     } else if (page == PageType.home) {
-      _searchDelay?.cancel();
+      _filters.cancelPending();
       setState(() {
         _atHome = true;
+        _ledgerPages.clear();
         _homePreviews.clear();
         _home = _controller.readHome(DateTime.now());
       });
@@ -393,15 +346,11 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                       _showHomeLedger(OfflineRecordKind.accounting),
                   onPointsPressed: () =>
                       _showHomeLedger(OfflineRecordKind.points),
-                  onAccountingQuickAdd: data.accounting == null
-                      ? null
-                      : () => _quickAdd(
-                          OfflineRecordKind.accounting,
-                          data.accounting!,
-                        ),
-                  onPointsQuickAdd: data.points == null
-                      ? null
-                      : () => _quickAdd(OfflineRecordKind.points, data.points!),
+                  onAccountingQuickAdd: () =>
+                      _quickAdd(OfflineRecordKind.accounting, data.accounting),
+                  onPointsQuickAdd: _pointsAllowed
+                      ? () => _quickAdd(OfflineRecordKind.points, data.points)
+                      : null,
                 ),
                 TodayScheduleCard(
                   showPoints: _pointsAllowed,
@@ -471,14 +420,11 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     final id = parseOptionalStringValue(account?['id']);
     final loc = AppLocalizations.of(context)!;
     final expanded = _expandedHomeLedgers.contains(kind);
+    final today = DateUtils.dateOnly(DateTime.now());
+    final currency = points ? null : home.currency;
     Future<List<Map<String, dynamic>>> readPreview() =>
-        _controller.readHomeLedgerPreview(
-          kind,
-          id!,
-          DateTime.now(),
-          currency: points ? null : home.currency,
-        );
-    final previewKey = (kind, id ?? '');
+        _controller.readHomeLedgerPreview(kind, id!, today, currency: currency);
+    final previewKey = (kind, id ?? '', currency, today);
     final future = expanded && id != null
         ? _homePreviews.putIfAbsent(previewKey, readPreview)
         : null;
@@ -503,59 +449,59 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     });
     void open() =>
         account == null ? _section(kind) : _section(kind.child!, account);
-    final quickAdd = account == null ? null : () => _quickAdd(kind, account);
-    return FutureBuilder<List<Map<String, dynamic>>>(
+    void quickAdd() => unawaited(_quickAdd(kind, account));
+    return KeyedSubtree(
       key: _homeLedgerKeys[kind],
-      future: future,
-      builder: (context, snapshot) {
-        final waiting = snapshot.connectionState == ConnectionState.waiting;
-        final rows = !waiting && future != null
-            ? snapshot.data ?? const []
-            : const <Map<String, dynamic>>[];
-        final retry = future != null && !waiting && snapshot.hasError
-            ? () async {
-                final operation = readPreview();
-                setState(() => _homePreviews[previewKey] = operation);
-                try {
-                  await operation;
-                } catch (_) {
-                  // FutureBuilder shows the retry state.
+      child: DashboardLedgerPreview<Map<String, dynamic>>(
+        key: ValueKey((widget.profile.account, previewKey)),
+        future: future,
+        builder: (context, preview) {
+          final rows = preview.rows;
+          final retry = future != null && preview.failed
+              ? () async {
+                  final operation = readPreview();
+                  setState(() => _homePreviews[previewKey] = operation);
+                  try {
+                    await operation;
+                  } catch (_) {
+                    // The shared preview shows the retry state.
+                  }
                 }
-              }
-            : null;
-        return points
-            ? PointSummaryCard(
-                isExpanded: expanded,
-                onExpansionChanged: expand,
-                offline: _statistics,
-                localAccountId: id,
-                localToday: home.pointsToday,
-                localRecords: rows
-                    .map(PointRecordItem.fromJson)
-                    .toList(growable: false),
-                localSelector: selector,
-                localOpenAccount: open,
-                localQuickAdd: quickAdd,
-                localLoading: waiting,
-                localRetry: retry,
-              )
-            : IncomeExpenseSummaryCard(
-                isExpanded: expanded,
-                onExpansionChanged: expand,
-                offline: _statistics,
-                localAccountId: id,
-                localCurrency: home.currency,
-                localToday: home.accountingToday,
-                localRecords: rows
-                    .map(IncomeExpenseItem.fromJson)
-                    .toList(growable: false),
-                localSelector: selector,
-                localOpenAccount: open,
-                localQuickAdd: quickAdd,
-                localLoading: waiting,
-                localRetry: retry,
-              );
-      },
+              : null;
+          return points
+              ? PointSummaryCard(
+                  isExpanded: expanded,
+                  onExpansionChanged: expand,
+                  offline: _statistics,
+                  localAccountId: id,
+                  localToday: home.pointsToday,
+                  localRecords: rows
+                      .map(PointRecordItem.fromJson)
+                      .toList(growable: false),
+                  localSelector: selector,
+                  localOpenAccount: open,
+                  localQuickAdd: quickAdd,
+                  localLoading: preview.loading,
+                  localRetry: retry,
+                )
+              : IncomeExpenseSummaryCard(
+                  isExpanded: expanded,
+                  onExpansionChanged: expand,
+                  offline: _statistics,
+                  localAccountId: id,
+                  localCurrency: home.currency,
+                  localToday: home.accountingToday,
+                  localRecords: rows
+                      .map(IncomeExpenseItem.fromJson)
+                      .toList(growable: false),
+                  localSelector: selector,
+                  localOpenAccount: open,
+                  localQuickAdd: quickAdd,
+                  localLoading: preview.loading,
+                  localRetry: retry,
+                );
+        },
+      ),
     );
   }
 
@@ -658,20 +604,50 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
 
   Future<void> _quickAdd(
     OfflineRecordKind kind,
-    Map<String, dynamic> account,
+    Map<String, dynamic>? account,
   ) async {
-    final id = parseStringValue(account['id']);
-    if (id.isEmpty) return;
-    await _editLedgerEntry(kind.child!, account, id, null, fromHome: true);
+    if (_pickingQuickEntryAccount || _openingEntry) return;
+    final home = _home;
+    bool isCurrent() =>
+        mounted &&
+        _atHome &&
+        identical(_home, home) &&
+        identical(widget.access.active, widget.profile);
+    if (!isCurrent()) return;
+    _pickingQuickEntryAccount = true;
+    try {
+      var target = account;
+      if (target != null) {
+        final chosen = await _controller.explicitHomeLedgerId(kind);
+        if (!isCurrent()) return;
+        if (chosen != target['id']) target = null;
+      }
+      if (target == null) {
+        final choice = await pickDashboardAccountForEntry(
+          context,
+          loadAccounts: _deviceAccountLoader(kind),
+          isCurrent: isCurrent,
+        );
+        if (choice == null || !isCurrent()) return;
+        target = await _controller.readDetail(kind, choice.id);
+      }
+      if (!isCurrent()) return;
+      final id = parseStringValue(target['id']);
+      if (id.isEmpty) return;
+      await _editLedgerEntry(kind.child!, target, id, null, fromHome: true);
+    } catch (_) {
+      if (isCurrent()) {
+        final loc = AppLocalizations.of(context)!;
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(loc.accountListLoadFailed)));
+      }
+    } finally {
+      _pickingQuickEntryAccount = false;
+    }
   }
 
-  void _searchLedger(String _) {
-    _searchDelay?.cancel();
-    _searchDelay = Timer(
-      const Duration(milliseconds: 250),
-      () => _reloadFirstPage(),
-    );
-  }
+  void _searchLedger(String text) => _filters.debounce(text, _reloadFirstPage);
 
   Widget _recordExplorer(AppLocalizations loc) {
     final points = !_kind.needsCurrency;
@@ -686,70 +662,61 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     String metric(num value) => points
         ? formatter.format(value)
         : '${formatter.format(value)} $currency';
-    return FutureBuilder<({num positive, num negative})>(
-      future: _entryTotals,
-      builder: (context, snapshot) {
-        final totals = snapshot.connectionState == ConnectionState.done
-            ? snapshot.data
-            : null;
-        return Column(
-          children: [
-            WidgetsRecordExplorer(
-              searchController: _ledgerSearch,
-              searchHint: loc.recordSearchHint,
-              clearTooltip: loc.clear,
-              categories: [
-                RecordCategoryFilterOption(
-                  value: null,
-                  label: loc.recordAllCategories,
-                ),
-                for (final key in _entryCategories)
-                  RecordCategoryFilterOption(
-                    value: key,
-                    label: RecordCategories.label(loc, key),
-                  ),
-              ],
-              selectedCategory: _entryCategory,
-              selectedDirection: _positiveEntry,
-              positiveLabel: points ? loc.eventPointIncrease : loc.eventIncome,
-              negativeLabel: points ? loc.eventPointDecrease : loc.eventExpense,
-              onDirectionSelected: (value) {
-                _positiveEntry = value;
-                _searchDelay?.cancel();
-                _reloadFirstPage();
-              },
-              onSearchChanged: _searchLedger,
-              onCategorySelected: (value) {
-                _entryCategory = value;
-                _searchDelay?.cancel();
-                _reloadFirstPage();
-              },
-              metrics: [
-                if (totals != null) ...[
-                  RecordExplorerMetric(
-                    icon: Icons.south_west,
-                    label: points ? loc.eventPointIncrease : loc.eventIncome,
-                    value: metric(totals.positive),
-                    color: Colors.green,
-                  ),
-                  RecordExplorerMetric(
-                    icon: Icons.north_east,
-                    label: points ? loc.eventPointDecrease : loc.eventExpense,
-                    value: metric(totals.negative.abs()),
-                    color: Colors.red,
-                  ),
-                  RecordExplorerMetric(
-                    icon: Icons.balance,
-                    label: loc.recordNetChange,
-                    value: metric(totals.positive + totals.negative),
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                ],
-              ],
+    final totals = _ledgerPages.page?.totals;
+    return Column(
+      children: [
+        WidgetsRecordExplorer(
+          searchController: _ledgerSearch,
+          searchHint: loc.recordSearchHint,
+          clearTooltip: loc.clear,
+          categories: [
+            RecordCategoryFilterOption(
+              value: null,
+              label: loc.recordAllCategories,
             ),
+            for (final key in _entryCategories)
+              RecordCategoryFilterOption(
+                value: key,
+                label: RecordCategories.label(loc, key),
+              ),
           ],
-        );
-      },
+          selectedCategory: _filters.category,
+          selectedDirection: _filters.positive,
+          positiveLabel: points ? loc.eventPointIncrease : loc.eventIncome,
+          negativeLabel: points ? loc.eventPointDecrease : loc.eventExpense,
+          onDirectionSelected: (value) {
+            _filters.positive = value;
+            _reloadFirstPage();
+          },
+          onSearchChanged: _searchLedger,
+          onCategorySelected: (value) {
+            _filters.category = value;
+            _reloadFirstPage();
+          },
+          metrics: [
+            if (totals != null) ...[
+              RecordExplorerMetric(
+                icon: Icons.south_west,
+                label: points ? loc.eventPointIncrease : loc.eventIncome,
+                value: metric(totals.positive),
+                color: Colors.green,
+              ),
+              RecordExplorerMetric(
+                icon: Icons.north_east,
+                label: points ? loc.eventPointDecrease : loc.eventExpense,
+                value: metric(totals.negative.abs()),
+                color: Colors.red,
+              ),
+              RecordExplorerMetric(
+                icon: Icons.balance,
+                label: loc.recordNetChange,
+                value: metric(totals.positive + totals.negative),
+                color: Theme.of(context).colorScheme.primary,
+              ),
+            ],
+          ],
+        ),
+      ],
     );
   }
 
@@ -858,8 +825,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     if (!_kind.isLedger || _ledgerCategory(_kind) == category) return;
     setState(() {
       _ledgerCategories[_kind] = category;
-      _resetAppend();
-      _rows = _read();
+      _loadLedger();
     });
   }
 
@@ -922,7 +888,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
           ? detail
           : {...?detail, 'description': source.name};
       final now = id == null && !fromHome
-          ? _newEntryDate ?? DateTime.now()
+          ? _newEntryDate.value
           : DateTime.now();
       Future<void> save(Map<String, Object?> fields) => _controller.save(
         kind,
@@ -959,6 +925,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
           _kind == kind &&
           identical(_parent, parent)) {
         _entryChanged = true;
+        _newEntryDate.didSave(created: id == null);
         _reloadFirstPage();
       }
     } catch (_) {
@@ -977,23 +944,11 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     final kind = _kind;
     final confirmed = accountName != null
         ? await confirmLedgerAccountDeletion(context, accountName)
-        : await showDialog<bool>(
-            context: context,
-            builder: (dialogContext) => AlertDialog(
-              title: Text(loc.confirmDelete),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext),
-                  child: Text(loc.cancel),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(dialogContext, true),
-                  child: Text(loc.delete),
-                ),
-              ],
-            ),
+        : await confirmLedgerRecordDeletion(
+            context,
+            recalculatesTotals: kind.isEntry,
           );
-    if (confirmed != true || !mounted || _kind != kind) return false;
+    if (!confirmed || !mounted || _kind != kind) return false;
     try {
       await _controller.delete(kind, id);
       if (mounted && _kind == kind) {
@@ -1079,58 +1034,72 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     trailing: trailing,
   );
 
-  Future<void> _copyLocalEvent(
+  Future<EventCopyResult?> _copyLocalEvent(
     OfflineRecordKind sourceKind,
     String eventId,
   ) async {
     final loc = AppLocalizations.of(context)!;
     final notifications = context.read<ControllerNotification?>();
-    final destination = await showEventCopyDestinationSheet(context, const [
-      EventCopyDestination.calendar,
-      EventCopyDestination.memory,
-    ]);
-    if (destination == null || !mounted || _kind != sourceKind) {
-      return;
-    }
-    final calendar = ControllerOfflineCalendar(
-      _controller,
-      notifications: notifications,
-    );
+    bool isCurrent() =>
+        mounted &&
+        _kind == sourceKind &&
+        identical(widget.access.active, widget.profile);
     try {
-      final source = await _controller.readDetail(sourceKind, eventId);
-      if (!mounted || _kind != sourceKind) return;
-      final template = buildEventCopyTemplate(
-        EventItem.fromJson(json: source),
-        currentAccount: widget.profile.account,
-      );
-      final saved = await Navigator.of(context).push<EventItem>(
-        MaterialPageRoute(
-          builder: (_) => destination == EventCopyDestination.memory
-              ? PageMemoryAdd.offline(
-                  offlineOwner: widget.profile.account,
-                  saveOffline: _controller.saveMemory,
-                  templateEvent: template,
-                )
-              : PageCalendarAdd.offline(
-                  offlineAccount: widget.profile.account,
-                  loadOfflineEventsOfDay: (day) =>
-                      _controller.readCalendarWindow(day, day),
-                  saveOffline: calendar.save,
-                  templateEvent: template,
-                ),
+      final result = await runEventCopyFlow(
+        context: context,
+        account: widget.profile.account,
+        destinations: [
+          for (final destination in const [
+            EventCopyDestination.calendar,
+            EventCopyDestination.memory,
+          ])
+            if (widget.profile.allowsResource(destination.tableName))
+              destination,
+        ],
+        isCurrent: isCurrent,
+        loadSource: () async => EventItem.fromJson(
+          json: await _controller.readDetail(sourceKind, eventId),
         ),
+        editorFor: (destination, template) {
+          if (destination == EventCopyDestination.memory) {
+            return (
+              builder: (_) => PageMemoryAdd.offline(
+                offlineOwner: widget.profile.account,
+                saveOffline: _controller.saveMemory,
+                templateEvent: template,
+              ),
+              dispose: null,
+            );
+          }
+          final calendar = ControllerOfflineCalendar(
+            _controller,
+            notifications: notifications,
+          );
+          return (
+            builder: (_) => PageCalendarAdd.offline(
+              offlineAccount: widget.profile.account,
+              loadOfflineEventsOfDay: (day) =>
+                  _controller.readCalendarWindow(day, day),
+              saveOffline: calendar.save,
+              templateEvent: template,
+            ),
+            dispose: calendar.dispose,
+          );
+        },
       );
-      if (saved != null && mounted && _kind == OfflineRecordKind.memories) {
-        _memory.reload();
+      if (result?.destination == EventCopyDestination.memory &&
+          sourceKind == OfflineRecordKind.memories &&
+          isCurrent()) {
+        await _memory.reload();
       }
+      return result;
     } catch (_) {
-      if (mounted) {
+      if (isCurrent()) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(loc.eventSaveFailed)));
       }
-    } finally {
-      calendar.dispose();
+      return null;
     }
   }
 
@@ -1329,8 +1298,13 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
             selected: _memory.selectedCity,
             onSelected: _showMemoryCity,
           ),
+          MemoryRefreshFeedback(
+            loading: _memory.events.isNotEmpty && _memory.loading,
+            failed: _memory.events.isNotEmpty && _memory.error != null,
+            onRetry: _memory.reload,
+          ),
           Expanded(
-            child: _memory.loading
+            child: _memory.loading && _memory.events.isEmpty
                 ? const Center(child: CircularProgressIndicator())
                 : _memory.events.isEmpty
                 ? _memory.error != null
@@ -1355,13 +1329,15 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                     footer: WidgetsLoadMore(
                       owner: _memory,
                       hasMore: _memory.hasMore,
+                      enabled: !_memory.loading && _memory.error == null,
                       loading: _memory.loadingMore,
-                      error: _memory.error,
+                      error: _memory.loadMoreError,
                       scope: (
                         filter.keywords,
                         filter.startDate,
                         filter.endDate,
                         _memory.selectedCity,
+                        _memory.refreshRevision,
                       ),
                       count: _memory.events.length,
                       onLoadMore: _memory.loadMore,
@@ -1395,7 +1371,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
           ? null
           : parseOptionalStringValue(row['main_currency']) ??
                 currencyList.first,
-      revision: _rows,
+      revision: _ledgerPages.revision,
       offline: _statistics,
     );
   }
@@ -1579,17 +1555,18 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                 controller: _ledgerSearch,
                 hintText: loc.accountName,
                 onChanged: _searchLedger,
-                onClear: () {
-                  _searchDelay?.cancel();
-                  _reloadFirstPage();
-                },
+                onClear: _reloadFirstPage,
               ),
             if (_kind == OfflineRecordKind.calendar)
               Expanded(
                 child: PageOfflineCalendar(
                   records: _controller,
-                  onCopy: (event) =>
-                      _copyLocalEvent(OfflineRecordKind.calendar, event.id),
+                  onCopy: (event) async =>
+                      (await _copyLocalEvent(
+                        OfflineRecordKind.calendar,
+                        event.id,
+                      ))?.destination ==
+                      EventCopyDestination.calendar,
                   onAccounting: (event) => _openLinkedLedger(
                     OfflineRecordKind.calendar,
                     event.id,
@@ -1608,26 +1585,21 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               Expanded(child: _memoryTimeline(loc))
             else
               Expanded(
-                child: FutureBuilder<List<Map<String, dynamic>>>(
-                  future: _rows,
-                  builder: (context, snapshot) {
-                    final waiting =
-                        snapshot.connectionState != ConnectionState.done;
-                    final rows = waiting || snapshot.hasError
-                        ? const <Map<String, dynamic>>[]
-                        : snapshot.data ?? [];
-                    final visible = [
-                      ...rows.take(ControllerOfflineRecords.pageSize),
-                      if (!waiting && !snapshot.hasError) ..._extraRows,
-                    ];
+                child: ListenableBuilder(
+                  listenable: _ledgerPages,
+                  builder: (context, _) {
+                    final page = _ledgerPages.page;
+                    final waiting = _ledgerPages.loading;
+                    final failed = _ledgerPages.error != null;
+                    final rows = page?.rows ?? const <Map<String, dynamic>>[];
                     final footer = WidgetsLoadMore(
-                      owner: _controller,
-                      scope: _rows,
-                      count: visible.length,
-                      hasMore:
-                          _moreRows ??
-                          rows.length > ControllerOfflineRecords.pageSize,
-                      onLoadMore: () => _appendRows(visible.length),
+                      owner: _ledgerPages,
+                      scope: _ledgerPages.revision,
+                      count: rows.length,
+                      hasMore: page?.nextOffset != null,
+                      loading: _ledgerPages.loadingMore,
+                      error: _ledgerPages.appendError,
+                      onLoadMore: _ledgerPages.loadMore,
                     );
                     final ledgerFormatter = _kind.isEntry
                         ? NumberFormat(
@@ -1643,28 +1615,27 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                         ),
                       if (_kind.isEntry) ...[
                         WidgetsRecordDateTimePicker(
-                          value: _newEntryDate ?? DateTime.now(),
+                          value: _newEntryDate.value,
                           onChanged: (value) =>
-                              setState(() => _newEntryDate = value),
+                              setState(() => _newEntryDate.select(value)),
                         ),
                         _recordExplorer(loc),
                       ],
-                      if (waiting || snapshot.hasError || rows.isEmpty)
+                      if (waiting || failed || rows.isEmpty)
                         WidgetsLedgerResultStatus(
                           loading: waiting,
-                          failed: snapshot.hasError,
+                          failed: failed,
                           empty: rows.isEmpty,
                           retryLabel: loc.retry,
                           emptyLabel: loc.noData,
                           onRetry: _reloadFirstPage,
                         ),
-                      for (final row in visible)
+                      for (final row in rows)
                         if (ledgerFormatter != null)
                           _ledgerEntryTile(row, ledgerFormatter)
                         else
                           _ledgerAccountCard(loc, row),
-                      if (!waiting && !snapshot.hasError && visible.isNotEmpty)
-                        footer,
+                      if (!waiting && !failed && rows.isNotEmpty) footer,
                     ];
                     return WidgetsLedgerListViewport.rows(
                       itemCount: children.length,

@@ -7,11 +7,7 @@ import 'package:life_pilot/game/steam_monomino/controller_game_steam_monomino.da
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/widgets/widgets_adaptive_button.dart';
 import 'package:life_pilot/game/steam_monomino/model_game_steam_monomino.dart';
-import 'package:life_pilot/game/grammar/page_game_grammar.dart';
-import 'package:life_pilot/game/sentence/page_game_sentence.dart';
-import 'package:life_pilot/game/speaking/page_game_speaking.dart';
-import 'package:life_pilot/game/translation/page_game_translation.dart';
-import 'package:life_pilot/game/word_search/page_game_word_search.dart';
+import 'package:life_pilot/game/widgets_puzzle_completion.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/widgets_game_help_button.dart';
 import 'package:life_pilot/game/steam_monomino/widgets_game_steam_monomino.dart';
@@ -92,65 +88,12 @@ class _PageGameSteamMonominoState extends State<PageGameSteamMonomino> {
             onPressed: () async {
               Navigator.pop(context);
               if (ok) {
-                if (widget.offline != null) {
-                  Navigator.of(context).pop(true);
-                  return;
-                }
-                // 強制跳轉到遊戲頁（不能跳過）
-                int value = widget.gameLevel % 5;
-                value == 0
-                    ? await Navigator.push<bool>(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => PageGameGrammar(
-                            gameId: widget.gameId,
-                            gameLevel: -1, //widget.gameLevel,
-                          ),
-                        ),
-                      )
-                    : value == 4
-                    ? await Navigator.push<bool>(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => PageGameSpeaking(
-                            gameId: widget.gameId,
-                            gameLevel: -1, //widget.gameLevel,
-                          ),
-                        ),
-                      )
-                    : value == 3
-                    ? await Navigator.push<bool>(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => PageGameTranslation(
-                            gameId: widget.gameId,
-                            gameLevel: -1, //widget.gameLevel,
-                            gameName: "",
-                          ),
-                        ),
-                      )
-                    : value == 2
-                    ? await Navigator.push<bool>(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => PageGameSentence(
-                            gameId: widget.gameId,
-                            gameLevel: -1, //widget.gameLevel,
-                          ),
-                        ),
-                      )
-                    : await Navigator.push<bool>(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => PageGameWordSearch(
-                            gameId: widget.gameId,
-                            gameLevel: -1, //widget.gameLevel,
-                          ),
-                        ),
-                      );
-                if (mounted) {
-                  Navigator.pop(context, true); // 過關 -> 返回上一頁
-                }
+                await finishPuzzleRound(
+                  context,
+                  gameId: widget.gameId,
+                  level: widget.gameLevel,
+                  offline: widget.offline,
+                );
               }
             },
             child: Text(AppLocalizations.of(context)!.confirm),

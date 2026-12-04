@@ -4,7 +4,6 @@ import 'package:life_pilot/event/model_event_ordering.dart';
 import 'package:life_pilot/event/model_event_search_query.dart';
 import 'package:life_pilot/event/model_event_search_index.dart';
 import 'package:life_pilot/event/model_search_filter.dart';
-import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/date_time.dart';
 
 class ModelEvent {
@@ -32,15 +31,7 @@ class ModelEvent {
     return _parsedQuery!;
   }
 
-  List<EventItem> getFilteredEvents(AppLocalizations loc) {
-    // The compatibility entry point extracts plain values; filtering and its
-    // cache need neither a retained locale object nor its identity.
-    final labels = (
-      free: loc.free,
-      pay: loc.pay,
-      outdoor: loc.outdoor,
-      indoor: loc.indoor,
-    );
+  List<EventItem> filterByLabels(EventSearchLabels labels) {
     if (_filteredEventsCache != null && _filteredEventsLabels == labels) {
       return _filteredEventsCache!;
     }

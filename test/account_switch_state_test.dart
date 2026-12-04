@@ -93,10 +93,10 @@ class _FakeNotificationService implements ServiceNotificationPlatform {
   }) async => NotificationResult(success: true);
 
   @override
-  Future<void> cancelEventReminders({
+  Future<NotificationResult> cancelEventReminders({
     required String eventId,
     required List<CalendarReminderOption> reminderOptions,
-  }) async {}
+  }) async => NotificationResult(success: true);
 
   @override
   Future<List<EventNotification>> getTodayEventNotifications({

@@ -322,6 +322,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get alarmUpdateFailed => '提醒設定失敗，請稍後再試';
 
   @override
+  String get alarmSettingsSavedDeviceNotUpdated => '提醒設定已儲存，但未能更新此裝置的通知。';
+
+  @override
   String get allCities => '全部城市';
 
   @override
@@ -3047,6 +3050,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get gamePassed => '過關！';
+
+  @override
+  String get offlinePuzzleChallengePrompt => '要使用此裝置的題目，進行額外挑戰嗎？';
 
   @override
   String gameProgressSummary(int passed, int total) {

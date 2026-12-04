@@ -711,6 +711,12 @@ abstract class AppLocalizations {
   /// **'Could not update the reminder. Please try again later'**
   String get alarmUpdateFailed;
 
+  /// Shown when alarm settings are saved but device notifications cannot be updated
+  ///
+  /// In en, this message translates to:
+  /// **'Reminder settings were saved, but notifications could not be updated on this device.'**
+  String get alarmSettingsSavedDeviceNotUpdated;
+
   /// Label for allCities
   ///
   /// In en, this message translates to:
@@ -5756,6 +5762,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Pass!'**
   String get gamePassed;
+
+  /// Offer an optional local question challenge after passing a puzzle
+  ///
+  /// In en, this message translates to:
+  /// **'Play an optional challenge using questions on this device?'**
+  String get offlinePuzzleChallengePrompt;
 
   /// Label for gameProgressSummary
   ///

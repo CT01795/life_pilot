@@ -219,14 +219,14 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
             )
           : Column(
               children: [
-                if (loadState.$1) const LinearProgressIndicator(),
-                if (loadState.$2)
-                  MemoryLoadError(
-                    onRetry: () => _controller.loadEvents(
-                      isGetPublicEvents: false,
-                      force: true,
-                    ),
+                MemoryRefreshFeedback(
+                  loading: loadState.$1,
+                  failed: loadState.$2,
+                  onRetry: () => _controller.loadEvents(
+                    isGetPublicEvents: false,
+                    force: true,
                   ),
+                ),
                 const SubscriptionUsageBanner(resource: 'memory_trace'),
                 AnimatedBuilder(
                   animation: _appBarHandler,

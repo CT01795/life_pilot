@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -23,6 +22,7 @@ import 'package:life_pilot/utils/date_time.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/extension.dart';
 import 'package:life_pilot/utils/logger.dart';
+import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
 import 'package:life_pilot/utils/model_event_weather.dart';
 import 'package:life_pilot/utils/model_weather_forecast_window.dart';
 import 'package:life_pilot/utils/provider_locale.dart';
@@ -46,7 +46,6 @@ class ControllerCalendar extends SafeChangeNotifier {
   late String _toTableName;
   String closeText;
   Locale? _lastLocale;
-  Timer? _webNotificationTimer;
   ({Object scope, Future<void> request})? _completedReminderSync;
 
   // ------------------------
@@ -64,8 +63,6 @@ class ControllerCalendar extends SafeChangeNotifier {
   // ------------------------
   // Getter / Setter
   // ------------------------
-  bool get isInitialized => _modelCalendar.isInitialized;
-
   bool isEventSelected(String eventId) {
     return _modelCalendar.selectedEventIds.contains(eventId);
   }
@@ -172,7 +169,6 @@ class ControllerCalendar extends SafeChangeNotifier {
       scope == _currentDataScopeKey(auth);
 
   Future<void> init() async {
-    _modelCalendar.isInitialized = true; // 提前鎖
     await goToMonth(month: currentMonth, notify: true);
     await checkAndGenerateNextEvents();
     notifyListeners();
@@ -559,7 +555,7 @@ class ControllerCalendar extends SafeChangeNotifier {
     await _controllerNotification.cancelAllEventReminders(eventId: event.id);
   }
 
-  Future<void> saveEventWithNotification({
+  Future<bool> saveEventWithNotification({
     EventItem? oldEvent,
     required EventItem newEvent,
     bool isNew = true,
@@ -581,36 +577,57 @@ class ControllerCalendar extends SafeChangeNotifier {
       endDate: newEvent.endDate,
     );
     if (isNew) {
-      await _controllerNotification.scheduleEventReminders(event: newEvent);
-    } else if (oldEvent != null) {
-      await refreshNotification(oldEvent: oldEvent, newEvent: newEvent);
+      return _controllerNotification.syncEventReminder(event: newEvent);
     }
+    return oldEvent != null &&
+        await _refreshNotification(oldEvent: oldEvent, newEvent: newEvent);
   }
 
-  Future<void> saveSettings({
+  Future<CalendarReminderSaveResult> saveReminderSettings({
     required EventItem event,
-    required CalendarRepeatRule repeat,
-    required List<CalendarReminderOption> reminders,
+    required CalendarReminderSettings settings,
   }) async {
-    // 更新事件資料
     final updatedEvent = event.copyWith(
-      newReminderOptions: reminders,
-      newRepeatOptions: repeat,
+      newReminderOptions: settings.reminders,
+      newRepeatOptions: settings.repeat,
     );
 
-    await saveEventWithNotification(
-      oldEvent: event,
-      newEvent: updatedEvent,
-      isNew: false,
-    );
-
-    // 重新載入事件
-    await loadCalendarEvents(month: updatedEvent.startDate!);
-
-    // 若為重複事件，自動生成下一次
-    if (updatedEvent.repeatOptions.key.startsWith('every')) {
-      await checkAndGenerateNextEvents();
+    final generation = _dataGeneration;
+    final scope = _currentDataScopeKey(auth);
+    final bool deviceUpdated;
+    try {
+      deviceUpdated = await saveEventWithNotification(
+        oldEvent: event,
+        newEvent: updatedEvent,
+        isNew: false,
+      );
+    } catch (error, stackTrace) {
+      logger.e(
+        'Save reminder settings failed',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return const CalendarReminderSaveResult(settingsSaved: false);
     }
+    if (_isCurrentDataScope(generation, scope)) {
+      try {
+        await loadCalendarEvents(month: updatedEvent.startDate ?? currentMonth);
+        if (_isCurrentDataScope(generation, scope) &&
+            updatedEvent.repeatOptions.key.startsWith('every')) {
+          await checkAndGenerateNextEvents();
+        }
+      } catch (error, stackTrace) {
+        logger.w(
+          'Reload after saving reminder settings failed',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
+    }
+    return CalendarReminderSaveResult(
+      settingsSaved: true,
+      deviceUpdated: deviceUpdated,
+    );
   }
 
   // ✅ 建立單筆事件控制器
@@ -635,18 +652,15 @@ class ControllerCalendar extends SafeChangeNotifier {
   // ---------------------------------------------------------------------------
   // 🔔 通知管理
   // ---------------------------------------------------------------------------
-  Future<void> refreshNotification({
-    EventItem? oldEvent,
+  Future<bool> _refreshNotification({
+    required EventItem oldEvent,
     required EventItem newEvent,
-  }) async {
-    if (_tableName != TableNames.calendarEvents) return;
-    if (oldEvent != null) {
-      await _controllerNotification.cancelAllEventReminders(
-        eventId: oldEvent.id,
-      );
-    }
-    await _controllerNotification.scheduleEventReminders(event: newEvent);
-  }
+  }) => _tableName != TableNames.calendarEvents
+      ? Future.value(false)
+      : _controllerNotification.syncEventReminder(
+          event: newEvent,
+          previousEventId: oldEvent.id,
+        );
 
   Future<void> syncCompletedEventReminders() async {
     if (kIsWeb || _tableName != TableNames.calendarEvents) return;
@@ -707,50 +721,24 @@ class ControllerCalendar extends SafeChangeNotifier {
   }
 
   Future<void> showTodayNotifications() async {
-    if (_tableName != TableNames.calendarEvents) {
-      return;
-    }
-    //行事曆的事件就通知
-    final todayEvents = await _controllerNotification.showTodayEvents(
+    final account = auth?.currentAccount;
+    if (_tableName != TableNames.calendarEvents || account == null) return;
+    final generation = _dataGeneration;
+    final reminderRevision = webReminderRevision;
+    await _controllerNotification.presentTodayEvents(
+      account: account,
       events: _modelCalendar.events,
       closeText: closeText,
+      isCurrent: () =>
+          !notifierDisposed &&
+          generation == _dataGeneration &&
+          reminderRevision == webReminderRevision,
     );
-
-    if (todayEvents.isEmpty) return;
-
-    if (kIsWeb) {
-      final showEvent = todayEvents[0];
-      final reminderRevision = webReminderRevision;
-      _webNotificationTimer?.cancel();
-      _webNotificationTimer = Timer(const Duration(seconds: 1), () {
-        if (notifierDisposed || reminderRevision != webReminderRevision) {
-          return;
-        }
-        showWebOverlay(
-          title: showEvent.title,
-          body: showEvent.body,
-          tooltip: showEvent.message ?? '',
-        );
-      });
-    } else {
-      // 非阻塞顯示多個事件
-      for (final event in todayEvents) {
-        _controllerNotification.service.plugin?.show(
-          //拿掉await
-          id: event.id ?? Random().nextInt(1000) + 1,
-          title: event.title,
-          body: event.body,
-          notificationDetails: event.details,
-          payload: event.payload,
-        );
-      }
-    }
   }
 
   @override
   void dispose() {
     _localeProvider.removeListener(_handleLocaleChange);
-    _webNotificationTimer?.cancel();
     super.dispose();
   }
 
@@ -781,6 +769,28 @@ class ControllerCalendar extends SafeChangeNotifier {
   // ------------------------
   // 跨 Table 操作
   // ------------------------
+  Future<Set<String>> calendarMemoryIds(Set<String> ids) async {
+    final current = auth;
+    final account = current?.currentAccount;
+    if (account == null || current == null || current.isAnonymous) return {};
+    final isCurrent = captureCalendarMemoryScope();
+    final found = await _serviceEvent.calendarMemoryIds(
+      account: account,
+      ids: ids,
+      storage: current.preferredStorage,
+    );
+    if (!isCurrent()) {
+      throw StateError('Calendar account changed');
+    }
+    return found;
+  }
+
+  bool Function() captureCalendarMemoryScope() {
+    final generation = _dataGeneration;
+    final scope = _currentDataScopeKey(auth);
+    return () => _isCurrentDataScope(generation, scope);
+  }
+
   Future<EventItem?> handleEventCheckboxTransfer(
     bool isChecked,
     bool isAlreadyAdded,
@@ -803,14 +813,8 @@ class ControllerCalendar extends SafeChangeNotifier {
     EventItem event,
     bool isChecked,
   ) async {
-    // 先更新 UI
-    toggleEventSelection(event.id, isChecked);
-
-    return await _serviceEventTransfer.toggleEventTransferIsAlreadyAdd(
-      event: event,
-      toTableName: _toTableName,
-      isChecked: isChecked,
-    );
+    return isChecked &&
+        (await calendarMemoryIds({event.id})).contains(event.id);
   }
 
   String buildTransferMessage({
@@ -886,29 +890,6 @@ class ControllerCalendar extends SafeChangeNotifier {
 
   // 移動到下一個月份
   Future<void> nextMonth() async => await goToOffsetMonth(offset: 1);
-
-  Future<Map<String, String>> updateAlarmSettings({
-    required EventItem event,
-    required CalendarRepeatRule repeat,
-    required List<CalendarReminderOption> reminders,
-    required AppLocalizations loc,
-  }) async {
-    try {
-      await saveSettings(event: event, repeat: repeat, reminders: reminders);
-
-      if (reminders.isNotEmpty) {
-        return {
-          "msg":
-              '${loc.setAlarm} ${reminders.map((r) => r.label(loc)).join(", ")}',
-        };
-      } else {
-        return {"msg": loc.cancelAlarm};
-      }
-    } catch (e, st) {
-      logger.e('❌ saveSettings error: $e', stackTrace: st);
-      return {"error": '❌ error: ${e.toString()}'};
-    }
-  }
 
   // ------------------ controller event card ------------------
 

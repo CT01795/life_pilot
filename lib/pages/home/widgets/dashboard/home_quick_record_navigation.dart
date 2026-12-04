@@ -3,9 +3,11 @@ import 'package:life_pilot/accounting/page_ledger_sharing.dart';
 import 'package:life_pilot/accounting/service_ledger_sharing.dart';
 import 'package:life_pilot/accounting/page_accounting_detail.dart';
 import 'package:life_pilot/accounting/service_accounting.dart';
+import 'package:life_pilot/accounting/model_ledger_account_option.dart';
 import 'package:life_pilot/auth/model_auth_view.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/pages/home/controller_dashboard.dart';
+import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_account_selector.dart';
 import 'package:life_pilot/point_record/page_point_record_detail.dart';
 import 'package:life_pilot/point_record/service_point_record.dart';
 import 'package:provider/provider.dart';
@@ -48,6 +50,22 @@ class _HomeRecordScope {
                 ));
 }
 
+DashboardAccountOptionPage _accountOptions(
+  ModelLedgerAccountOptionPage page,
+  LedgerKind kind,
+) => DashboardAccountOptionPage(
+  rows: [
+    for (final row in page.rows)
+      DashboardAccountOption(
+        id: row.id,
+        name: row.name,
+        category: row.category,
+        sharedKind: row.sharedKind == kind.name ? kind : null,
+      ),
+  ],
+  nextCursor: page.nextCursor,
+);
+
 Future<void> openHomeAccountingQuickAdd(BuildContext context) async {
   final shared = context.read<ControllerDashboard>().sharedLedger(
     points: false,
@@ -66,16 +84,38 @@ Future<void> openHomeAccountingQuickAdd(BuildContext context) async {
   final dashboard = context.read<ControllerDashboard>();
   final auth = context.read<ModelAuthView>();
   final scope = _HomeRecordScope(auth, dashboard, points: false);
-  final accountId = dashboard.setting.accountingAccountId;
+  final selectedId = dashboard.setting.accountingAccountId;
   final user = auth.account;
-  if (accountId == null || user == null) {
-    ScaffoldMessenger.of(
+  if (user == null) return;
+  final service = context.read<ServiceAccounting>();
+  final choice = selectedId == null
+      ? await pickDashboardAccountForEntry(
+          context,
+          isCurrent: () => scope.isCurrent,
+          loadAccounts: ({required search, cursor, selectedId}) async =>
+              _accountOptions(
+                await service.fetchAccountOptionPage(
+                  user: user,
+                  search: search,
+                  cursor: cursor,
+                ),
+                LedgerKind.accounting,
+              ),
+        )
+      : null;
+  if (!context.mounted || !scope.isCurrent) return;
+  if (choice?.sharedKind == LedgerKind.accounting) {
+    await openSharedLedger(
       context,
-    ).showSnackBar(SnackBar(content: Text(loc.selectAccount)));
+      kind: LedgerKind.accounting,
+      shareId: choice!.id,
+      name: choice.name,
+      proposeOnOpen: true,
+    );
     return;
   }
-
-  final service = context.read<ServiceAccounting>();
+  final accountId = selectedId ?? choice?.id;
+  if (accountId == null) return;
   final account = await service.fetchAccountById(
     user: user,
     accountId: accountId,
@@ -97,7 +137,10 @@ Future<void> openHomeAccountingQuickAdd(BuildContext context) async {
       ),
     ),
   );
-  if (saved == true && context.mounted && scope.isCurrent) {
+  if (saved == true &&
+      context.mounted &&
+      scope.isCurrent &&
+      selectedId == accountId) {
     await dashboard.refreshAccounting(accountId: accountId);
   }
 }
@@ -152,16 +195,38 @@ Future<void> openHomePointQuickAdd(BuildContext context) async {
   final dashboard = context.read<ControllerDashboard>();
   final auth = context.read<ModelAuthView>();
   final scope = _HomeRecordScope(auth, dashboard, points: true);
-  final accountId = dashboard.setting.pointAccountId;
+  final selectedId = dashboard.setting.pointAccountId;
   final user = auth.account;
-  if (accountId == null || user == null) {
-    ScaffoldMessenger.of(
+  if (user == null) return;
+  final service = context.read<ServicePointRecord>();
+  final choice = selectedId == null
+      ? await pickDashboardAccountForEntry(
+          context,
+          isCurrent: () => scope.isCurrent,
+          loadAccounts: ({required search, cursor, selectedId}) async =>
+              _accountOptions(
+                await service.fetchAccountOptionPage(
+                  user: user,
+                  search: search,
+                  cursor: cursor,
+                ),
+                LedgerKind.points,
+              ),
+        )
+      : null;
+  if (!context.mounted || !scope.isCurrent) return;
+  if (choice?.sharedKind == LedgerKind.points) {
+    await openSharedLedger(
       context,
-    ).showSnackBar(SnackBar(content: Text(loc.selectAccount)));
+      kind: LedgerKind.points,
+      shareId: choice!.id,
+      name: choice.name,
+      proposeOnOpen: true,
+    );
     return;
   }
-
-  final service = context.read<ServicePointRecord>();
+  final accountId = selectedId ?? choice?.id;
+  if (accountId == null) return;
   final account = await service.fetchAccountById(
     user: user,
     accountId: accountId,
@@ -183,7 +248,10 @@ Future<void> openHomePointQuickAdd(BuildContext context) async {
       ),
     ),
   );
-  if (saved == true && context.mounted && scope.isCurrent) {
+  if (saved == true &&
+      context.mounted &&
+      scope.isCurrent &&
+      selectedId == accountId) {
     await dashboard.refreshPoints(accountId: accountId);
   }
 }

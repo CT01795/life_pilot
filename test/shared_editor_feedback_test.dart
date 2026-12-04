@@ -1,0 +1,136 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:life_pilot/accounting/widgets_ledger_account_actions.dart';
+import 'package:life_pilot/calendar/controller_calendar_ui.dart';
+import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
+import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/game/translation/service_offline_translation_speech.dart';
+import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/utils/controller_speech_input.dart';
+import 'package:life_pilot/utils/widgets/widgets_speech_input_field.dart';
+
+Widget _app(WidgetBuilder body) => MaterialApp(
+  locale: const Locale('en'),
+  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  supportedLocales: AppLocalizations.supportedLocales,
+  home: Scaffold(body: Builder(builder: body)),
+);
+
+void main() {
+  final loc = lookupAppLocalizations(const Locale('en'));
+  testWidgets(
+    'offline editor reads full text only with a local voice and cannot dictate',
+    (tester) async {
+      const channel = MethodChannel('test/verified_editor_voice');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return call.method == 'languages' ? ['en'] : true;
+      });
+      final speech = ControllerSpeechInput(
+        offlineOnly: true,
+        offlineSpeech: ServiceOfflineTranslationSpeech(
+          channel: channel,
+          supported: true,
+        ),
+      );
+      final text = TextEditingController(text: 'Trip 12/4');
+      addTearDown(() {
+        speech.dispose();
+        text.dispose();
+        messenger.setMockMethodCallHandler(channel, null);
+      });
+      await tester.pumpWidget(
+        _app(
+          (_) => WidgetsSpeechInputField(
+            field: 'title',
+            label: 'Title',
+            textController: text,
+            speechController: speech,
+            onChanged: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.mic), findsNothing);
+      expect(speech.canDictate, isFalse);
+      await speech.startListening(
+        key: 'title',
+        onResult: (_) => fail('dictation called'),
+      );
+      await tester.tap(find.byIcon(Icons.volume_up));
+      await tester.pumpAndSettle();
+      final speak = calls.singleWhere((call) => call.method == 'speak');
+      expect(speak.arguments['text'], 'Trip 12/4');
+      await tester.enterText(find.byType(TextFormField), '今天');
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.volume_up), findsNothing);
+      expect(text.text, '今天');
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  for (final saved in [false, true]) {
+    testWidgets(
+      'reminder feedback distinguishes a committed write (saved=$saved)',
+      (tester) async {
+        var afterSave = 0;
+        await tester.pumpWidget(
+          _app(
+            (context) => TextButton(
+              onPressed: () => editCalendarReminderSettings(
+                context: context,
+                event: EventItem(id: 'entry', name: 'Trip'),
+                save: (_) async =>
+                    CalendarReminderSaveResult(settingsSaved: saved),
+                onSaved: () async {
+                  afterSave++;
+                },
+              ),
+              child: const Text('Reminders'),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Reminders'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(loc.confirm));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            saved
+                ? loc.alarmSettingsSavedDeviceNotUpdated
+                : loc.alarmUpdateFailed,
+          ),
+          findsOneWidget,
+        );
+        expect(afterSave, saved ? 1 : 0);
+      },
+    );
+  }
+
+  testWidgets('delete confirmation does not return consent on cancel', (
+    tester,
+  ) async {
+    final results = <bool>[];
+    await tester.pumpWidget(
+      _app(
+        (context) => TextButton(
+          onPressed: () async =>
+              results.add(await confirmLedgerRecordDeletion(context)),
+          child: const Text('Open confirm'),
+        ),
+      ),
+    );
+    for (final button in [loc.cancel, loc.delete]) {
+      await tester.tap(find.text('Open confirm'));
+      await tester.pumpAndSettle();
+      expect(find.text(loc.subscriptionDeleteRecordHint), findsOneWidget);
+      await tester.tap(find.text(button));
+      await tester.pumpAndSettle();
+    }
+    expect(results, [false, true]);
+  });
+}

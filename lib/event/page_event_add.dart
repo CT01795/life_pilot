@@ -18,6 +18,7 @@ import 'package:life_pilot/utils/event_latln.dart';
 import 'package:life_pilot/utils/extension.dart';
 import 'package:life_pilot/utils/widgets/widgets_confirmation_dialog.dart';
 import 'package:life_pilot/utils/widgets/widgets_adaptive_button.dart';
+import 'package:life_pilot/utils/widgets/widgets_speech_input_field.dart';
 import 'package:provider/provider.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
@@ -713,14 +714,20 @@ class _PageEventAddState extends State<PageEventAdd> {
         );
       }
 
-      return SpeechTextField(
+      final multiline = e.key == EventFields.description;
+      return WidgetsSpeechInputField(
         key: ValueKey(keyField),
-        keyField: keyField,
+        field: keyField,
         focusNode: getFocusNode(keyField),
-        minLines: e.key == EventFields.description ? 3 : 1,
+        minLines: multiline ? 3 : 1,
+        maxLines: multiline ? 3 : 1,
+        textInputAction: multiline
+            ? TextInputAction.newline
+            : TextInputAction.next,
+        reserveReadAloudSpace: true,
         label: e.value,
-        controller: ctl,
-        loc: loc,
+        textController: ctl.getController(key: keyField),
+        speechController: ctl,
         onChanged: (v) => ctl.updateField(keyField, v, false),
       );
     }).toList();
@@ -931,103 +938,6 @@ class _PageEventAddState extends State<PageEventAdd> {
           ],
         ),
       ),
-    );
-  }
-}
-
-class SpeechTextField extends StatelessWidget {
-  final String keyField;
-  final String label;
-  final int minLines;
-  final FocusNode? focusNode;
-  final ControllerPageEventAdd controller;
-  final AppLocalizations loc;
-  final ValueChanged<String> onChanged;
-
-  const SpeechTextField({
-    super.key,
-    required this.keyField,
-    required this.label,
-    required this.onChanged,
-    required this.controller,
-    required this.loc,
-    this.minLines = 1,
-    this.focusNode,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final ctrl = controller.getController(key: keyField);
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 48,
-          child: ValueListenableBuilder<TextEditingValue>(
-            valueListenable: ctrl,
-            builder: (_, value, _) {
-              if (value.text.isEmpty) return const SizedBox.shrink();
-              return IconButton(
-                icon: const Icon(Icons.volume_up),
-                tooltip: loc.speakUp,
-                onPressed: () => controller.speakText(text: ctrl.text),
-              );
-            },
-          ),
-        ),
-        Expanded(
-          child: TextFormField(
-            controller: ctrl,
-            focusNode: focusNode,
-            decoration: InputDecoration(
-              labelText: label,
-              isDense: true,
-              contentPadding: Insets.all3,
-            ),
-            maxLines: minLines == 1 ? 1 : 3,
-            minLines: minLines,
-            keyboardType: minLines == 1
-                ? TextInputType.text
-                : TextInputType.multiline,
-            textInputAction: minLines == 1
-                ? TextInputAction.next
-                : TextInputAction.newline,
-            onChanged: onChanged,
-          ),
-        ),
-        Selector<ControllerPageEventAdd, bool>(
-          selector: (_, ctl) =>
-              ctl.isListening && ctl.currentListeningKey == keyField,
-          builder: (_, isActive, _) {
-            return IconButton(
-              icon: Icon(Icons.mic, color: isActive ? Colors.red : null),
-              tooltip: loc.speak,
-              onPressed: () async {
-                if (controller.isListening &&
-                    controller.currentListeningKey == keyField) {
-                  await controller.stopListening();
-                } else {
-                  if (controller.isListening) {
-                    await controller.stopListening();
-                    await Future.delayed(const Duration(milliseconds: 200));
-                  }
-                  await controller.startListening(
-                    onResult: (text) {
-                      ctrl.text += ' $text'; // 加上追加模式
-                      ctrl.selection = TextSelection.fromPosition(
-                        TextPosition(offset: ctrl.text.length),
-                      );
-                      onChanged(ctrl.text);
-                    },
-                    key: keyField,
-                  );
-                }
-              },
-            );
-          },
-        ),
-      ],
     );
   }
 }

@@ -8,6 +8,7 @@ import 'package:life_pilot/event/widgets_event_country_dropdown.dart';
 import 'package:life_pilot/utils/app_navigator.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/utils/widgets/widgets_speech_input_field.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/utils/event_latln.dart';
 import 'package:life_pilot/utils/extension.dart';
@@ -371,11 +372,11 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
           onChanged: (value) => ctl.updateField(keyField, value, false),
         );
       }
-      return SpeechTextField(
-        keyField: keyField,
+      return WidgetsSpeechInputField(
+        field: keyField,
         label: e.value,
-        controller: ctl,
-        loc: loc,
+        textController: ctl.getController(key: keyField),
+        speechController: ctl,
         onChanged: (v) => ctl.updateField(keyField, v, false),
       );
     }).toList();
@@ -586,92 +587,6 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
           ],
         ),
       ),
-    );
-  }
-}
-
-class SpeechTextField extends StatelessWidget {
-  final String keyField;
-  final String label;
-  final int minLines;
-  final ControllerPageCalendarAdd controller;
-  final AppLocalizations loc;
-  final ValueChanged<String> onChanged;
-
-  const SpeechTextField({
-    super.key,
-    required this.keyField,
-    required this.label,
-    required this.onChanged,
-    required this.controller,
-    required this.loc,
-    this.minLines = 1,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final ctrl = controller.getController(key: keyField);
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ValueListenableBuilder<TextEditingValue>(
-          valueListenable: ctrl,
-          builder: (_, value, _) {
-            if (value.text.isEmpty) return const SizedBox.shrink();
-            return IconButton(
-              icon: const Icon(Icons.volume_up),
-              tooltip: loc.speakUp,
-              onPressed: () => controller.speakText(text: ctrl.text),
-            );
-          },
-        ),
-        Expanded(
-          child: TextFormField(
-            controller: ctrl,
-            decoration: InputDecoration(
-              labelText: label,
-              isDense: true,
-              contentPadding: Insets.all3,
-            ),
-            maxLines: 3,
-            minLines: minLines,
-            keyboardType: TextInputType.multiline,
-            onChanged: onChanged,
-          ),
-        ),
-        Selector<ControllerPageCalendarAdd, bool>(
-          selector: (_, ctl) =>
-              ctl.isListening && ctl.currentListeningKey == keyField,
-          builder: (_, isActive, _) {
-            return IconButton(
-              icon: Icon(Icons.mic, color: isActive ? Colors.red : null),
-              tooltip: loc.speak,
-              onPressed: () async {
-                if (controller.isListening &&
-                    controller.currentListeningKey == keyField) {
-                  await controller.stopListening();
-                } else {
-                  if (controller.isListening) {
-                    await controller.stopListening();
-                    await Future.delayed(const Duration(milliseconds: 200));
-                  }
-                  await controller.startListening(
-                    onResult: (text) {
-                      ctrl.text += ' $text'; // 加上追加模式
-                      ctrl.selection = TextSelection.fromPosition(
-                        TextPosition(offset: ctrl.text.length),
-                      );
-                      onChanged(ctrl.text);
-                    },
-                    key: keyField,
-                  );
-                }
-              },
-            );
-          },
-        ),
-      ],
     );
   }
 }

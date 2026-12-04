@@ -231,7 +231,7 @@ void main() {
     controller.resetLevel();
     expect(controller.score, 0);
     expect(controller.usedSteps, 0);
-    expect(controller.remainingTiles.length, 3);
+    expect(controller.getRemainingCount().values.fold(0, (a, b) => a + b), 3);
   });
   test('old save failure cannot invalidate a newer saved round', () async {
     solve(controller);

@@ -37,7 +37,7 @@ class ModelAuthView extends SafeChangeNotifier {
   bool get quotaFreePeriodActive => _auth.quotaFreePeriodActive;
   AuthPage get currentPage => _auth.currentPage;
 
-  String? getRegisterEmail() => _auth.registerMap[AuthConstants.email];
+  String getRegisterEmail() => _auth.prefilledEmail;
 
   Future<void> initialize() => _auth.initialize();
   Future<void> checkLoginStatus() => _auth.checkLoginStatus();

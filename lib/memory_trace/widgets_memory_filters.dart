@@ -160,3 +160,23 @@ class MemoryLoadError extends StatelessWidget {
     );
   }
 }
+
+/// Status for a refresh while keeping the existing timeline mounted.
+class MemoryRefreshFeedback extends StatelessWidget {
+  const MemoryRefreshFeedback({
+    super.key,
+    required this.loading,
+    required this.failed,
+    required this.onRetry,
+  });
+
+  final bool loading, failed;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => loading
+      ? const LinearProgressIndicator()
+      : failed
+      ? MemoryLoadError(onRetry: onRetry)
+      : const SizedBox.shrink();
+}

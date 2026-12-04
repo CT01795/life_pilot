@@ -10,7 +10,6 @@ class ModelCalendar {
   List<EventItem> _events = [];
   List<EventItem> get events => _events;
 
-  bool isInitialized = false;
   bool _disposed = false;
   // ⭐ 新增：每個月的 flat events cache（避免重複展平）
   final Map<String, List<EventItem>> flatMonthEventsCache = {};

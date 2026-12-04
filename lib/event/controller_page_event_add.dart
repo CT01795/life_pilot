@@ -95,7 +95,7 @@ class ControllerPageEventAdd extends ControllerSpeechInput {
     this.dislikeCounts,
     this.source,
     super.serviceSpeech,
-  }) {
+  }) : super(offlineOnly: offlineOwner != null) {
     _init();
   }
 

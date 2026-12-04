@@ -16,11 +16,6 @@ class ServiceReminder {
     return eventId.hashCode ^ optionKey.hashCode;
   }
 
-  // 取得提醒間隔
-  static Duration getReminderDuration({
-    required CalendarReminderOption reminderOption,
-  }) => CalendarReminderMapper.getDuration(reminderOption: reminderOption);
-
   static DateTime getReminderTime({
     required CalendarReminderOption reminderOption,
     required EventItem event,
@@ -39,7 +34,7 @@ class ServiceReminder {
         );
       default:
         return targetTime.subtract(
-          ServiceReminder.getReminderDuration(reminderOption: reminderOption),
+          CalendarReminderMapper.getDuration(reminderOption: reminderOption),
         );
     }
   }

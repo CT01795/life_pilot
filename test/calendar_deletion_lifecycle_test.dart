@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/controller_notification.dart';
+import 'package:life_pilot/utils/service/service_notification/service_notification_platform.dart';
 import 'package:life_pilot/calendar/model_calendar.dart';
 import 'package:life_pilot/calendar/model_calendar_month_query.dart';
 import 'package:life_pilot/calendar/service_calendar_month.dart';
@@ -61,9 +62,12 @@ class _Notifications implements ControllerNotification {
   @override
   Future<Set<String>?> pendingReminderEventIds() async => reminderIds;
   @override
-  Future<void> cancelAllEventReminders({required String eventId}) async {
+  Future<NotificationResult> cancelAllEventReminders({
+    required String eventId,
+  }) async {
     cancelled.add(eventId);
     await pending?.future;
+    return NotificationResult(success: true);
   }
 
   @override

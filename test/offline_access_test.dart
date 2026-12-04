@@ -9,27 +9,34 @@ import 'package:life_pilot/accounting/widgets_ledger_account_card.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/auth/controller_offline_access.dart';
 import 'package:life_pilot/auth/model_auth_view.dart';
+import 'package:life_pilot/auth/model_offline_profile.dart';
 import 'package:life_pilot/auth/offline_network_boundary.dart';
 import 'package:life_pilot/auth/repository_offline_profiles.dart';
 import 'package:life_pilot/calendar/service_calendar.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/game/service_offline_game.dart';
+import 'package:life_pilot/game/controller_puzzle_challenge.dart';
+import 'package:life_pilot/game/translation/page_game_translation.dart';
+import 'package:life_pilot/game/widgets_puzzle_completion.dart';
 import 'package:life_pilot/game/game_question_source_rules.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/local_storage/controller_offline_records.dart';
 import 'package:life_pilot/local_storage/controller_offline_memory.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/local_storage/model_offline_ledger_entry.dart';
+import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
 import 'package:life_pilot/local_storage/page_offline_workspace.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
 import 'package:life_pilot/pages/home/widgets/page_selector_dropdown.dart';
 import 'package:life_pilot/record_statistics/controller_record_statistics.dart';
+import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 import 'package:life_pilot/record_statistics/model_record_statistics.dart';
 import 'package:life_pilot/record_statistics/service_offline_record_statistics.dart';
 import 'package:life_pilot/utils/service/session_aware_http_client.dart';
 import 'package:life_pilot/utils/enum.dart';
+import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/provider_locale.dart';
 import 'package:life_pilot/utils/widgets/widgets_account_search_field.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_detail_app_bar.dart';
@@ -259,6 +266,24 @@ void main() {
         ),
       );
       expect(page.positive, 440);
+      final first = await records.readLedgerPage(
+        OfflineRecordKind.accountingEntry,
+        parentId: 'wallet',
+        filter: const LedgerExplorerFilter(currency: 'TWD'),
+        offset: 0,
+      );
+      expect(first.rows, hasLength(40));
+      expect(first.nextOffset, 40);
+      expect(first.totals, (positive: 440, negative: 0));
+      final next = await records.readLedgerPage(
+        OfflineRecordKind.accountingEntry,
+        parentId: 'wallet',
+        filter: const LedgerExplorerFilter(currency: 'TWD'),
+        offset: first.nextOffset!,
+      );
+      expect(next.rows, hasLength(5));
+      expect(next.nextOffset, isNull);
+      expect(next.totals, isNull);
       expect(
         (await records.linkedLedger(
           OfflineRecordKind.accounting,
@@ -470,8 +495,9 @@ void main() {
       );
       await enroll(a, aPin);
       expect(await access.unlock(a, aPin), isTrue);
+      final memoryStore = _MemoryReadStore(db);
       final controller = ControllerOfflineMemory(
-        ControllerOfflineRecords(access, access.active!, store: store),
+        ControllerOfflineRecords(access, access.active!, store: memoryStore),
       );
       addTearDown(controller.dispose);
       Future<void> change(void Function() apply) async {
@@ -511,7 +537,21 @@ void main() {
       expect(controller.events.map((event) => event.id).toSet().length, 42);
       expect(controller.events.last.id, 'memory-42');
       expect(controller.hasMore, isFalse);
-      await change(() => controller.selectCity('台南'));
+      final displayed = controller.events;
+      memoryStore.failNext = true;
+      await controller.reload();
+      expect(controller.events, same(displayed));
+      expect(controller.error, isA<StateError>());
+      final refresh = controller.reload();
+      expect(controller.loading, isTrue);
+      expect(controller.events, same(displayed));
+      await refresh;
+      expect(controller.events.length, 42);
+      expect(controller.events.last.id, 'memory-42');
+      expect(controller.error, isNull);
+      final switched = change(() => controller.selectCity('台南'));
+      expect(controller.events, isEmpty);
+      await switched;
       expect(controller.events.map((e) => e.id), ['memory-41', 'memory-42']);
       expect(controller.cityCounts, {'台北': 40, '台南': 2});
       expect(controller.hasMore, isFalse);
@@ -523,6 +563,12 @@ void main() {
       expect(controller.events.first.id, 'memory-0');
       expect(controller.events.length, 40);
       expect(controller.hasMore, isTrue);
+      final stale = controller.reload();
+      access.lock();
+      expect(controller.events, isEmpty);
+      expect(controller.rows, isEmpty);
+      await stale;
+      expect(controller.events, isEmpty);
     },
   );
 
@@ -704,6 +750,145 @@ void main() {
       );
     },
   );
+
+  test(
+    'offline puzzle bonus requires a playable local bank and saves no score',
+    () async {
+      await enroll(a, aPin);
+      expect(await access.unlock(a, aPin), isTrue);
+      final game = ServiceOfflineGame(access, access.active!, store: store);
+      Future<bool> canOffer(
+        PuzzleChallenge challenge, {
+        String id = 'puzzle',
+      }) => ControllerPuzzleChallenge.canOfferOffline(
+        offline: game,
+        gameId: id,
+        challenge: challenge,
+      );
+      expect(await canOffer(PuzzleChallenge.translation), isFalse);
+      for (var i = 0; i < 3; i++) {
+        await store.put(
+          owner: a,
+          resource: GameQuestionSourceRules.translationTable,
+          id: 'bonus-$i',
+          data: {
+            'id': 'bonus-$i',
+            'question': 'Question $i',
+            'answer': 'Answer $i',
+            'group': '英翻中',
+            'is_active': true,
+            'level': 1,
+          },
+        );
+      }
+      expect(await canOffer(PuzzleChallenge.translation), isTrue);
+      expect(await canOffer(PuzzleChallenge.speaking), isFalse);
+      final practice = game.puzzleChallengePracticeId('puzzle');
+      expect(
+        await canOffer(PuzzleChallenge.translation, id: practice),
+        isFalse,
+      );
+      await game.saveUserGameScore(
+        newUserName: a,
+        newScore: 95,
+        newGameId: practice,
+        newIsPass: true,
+      );
+      expect(
+        await store.readOnlyRows(owner: a, resource: TableNames.gameUser),
+        isEmpty,
+      );
+      access.lock();
+      expect(await canOffer(PuzzleChallenge.translation), isFalse);
+    },
+  );
+
+  testWidgets('offline puzzle bonus can be skipped or opened locally', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await enroll(a, aPin);
+      expect(await access.unlock(a, aPin), isTrue);
+      for (var i = 0; i < 3; i++) {
+        await store.put(
+          owner: a,
+          resource: GameQuestionSourceRules.translationTable,
+          id: 'optional-$i',
+          data: {
+            'id': 'optional-$i',
+            'question': 'Question $i',
+            'answer': 'Answer $i',
+            'group': '英翻中',
+            'is_active': true,
+            'level': 1,
+          },
+        );
+      }
+    });
+    final offline = ServiceOfflineGame(access, access.active!, store: store);
+    Future<void> settle() async {
+      for (var i = 0; i < 4; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 150));
+      }
+    }
+
+    final results = <bool?>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async => results.add(
+                await Navigator.of(context).push<bool>(
+                  MaterialPageRoute(
+                    builder: (puzzle) => Scaffold(
+                      body: TextButton(
+                        onPressed: () => finishPuzzleRound(
+                          puzzle,
+                          gameId: 'puzzle',
+                          level: 3,
+                          offline: offline,
+                        ),
+                        child: const Text('Complete puzzle'),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              child: const Text('Open puzzle'),
+            ),
+          ),
+        ),
+      ),
+    );
+    final loc = lookupAppLocalizations(const Locale('en'));
+    for (final accept in [false, true]) {
+      await tester.tap(find.text('Open puzzle'));
+      await settle();
+      await tester.tap(find.text('Complete puzzle'));
+      await settle();
+      expect(find.text(loc.offlinePuzzleChallengePrompt), findsOneWidget);
+      await tester.tap(find.text(accept ? loc.gameStart : loc.close));
+      await settle();
+      if (accept) {
+        final view = find.byType(PageGameTranslation);
+        final game = tester.widget<PageGameTranslation>(view);
+        expect(game.offlineSource, same(offline));
+        expect(offline.isPracticeId(game.gameId), isTrue);
+        Navigator.pop(tester.element(view));
+        await settle();
+      }
+      expect(find.text('Open puzzle'), findsOneWidget);
+    }
+    expect(results, [true, true]);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   test(
     'offline games play the unlocked account bank and save answers on device',
@@ -1259,6 +1444,10 @@ void main() {
       final home = await records.readHome(day);
       expect(home.accounting?['id'], 'wallet');
       expect(home.accountingToday, 400);
+      expect(
+        await records.explicitHomeLedgerId(OfflineRecordKind.accounting),
+        isNull,
+      );
       await records.selectHomeLedger(OfflineRecordKind.accounting, null);
       final cleared = await records.refreshHomeLedger(
         home,
@@ -1269,6 +1458,10 @@ void main() {
       expect(identical(cleared.events, home.events), isTrue);
       expect(cleared.pointsToday, home.pointsToday);
       await records.selectHomeLedger(OfflineRecordKind.accounting, 'wallet');
+      expect(
+        await records.explicitHomeLedgerId(OfflineRecordKind.accounting),
+        'wallet',
+      );
       expect((await records.readHome(day)).accountingToday, 400);
       expect(
         await records.read(
@@ -1780,6 +1973,35 @@ void main() {
       '/rest/v1/rpc/is_my_life_pilot_account_disabled',
     ]);
   });
+}
+
+class _MemoryReadStore extends LocalDataStore {
+  _MemoryReadStore(super.database) : super.withDatabase();
+
+  bool failNext = false;
+
+  @override
+  Future<OfflineMemoryPage> readOfflineMemoryPage({
+    required OfflineProfile profile,
+    required ModelOfflineMemorySearch search,
+    required int offset,
+    required bool includeCounts,
+    String? city,
+    required int limit,
+  }) async {
+    if (failNext) {
+      failNext = false;
+      throw StateError('memory_read_failed');
+    }
+    return super.readOfflineMemoryPage(
+      profile: profile,
+      search: search,
+      offset: offset,
+      includeCounts: includeCounts,
+      city: city,
+      limit: limit,
+    );
+  }
 }
 
 class _QuestionReadStore extends LocalDataStore {

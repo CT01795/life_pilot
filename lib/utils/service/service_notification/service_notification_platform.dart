@@ -10,7 +10,7 @@ abstract class ServiceNotificationPlatform {
 
   Future<NotificationResult> scheduleEventReminders({required EventItem event});
 
-  Future<void> cancelEventReminders({
+  Future<NotificationResult> cancelEventReminders({
     required String eventId,
     required List<CalendarReminderOption> reminderOptions,
   });

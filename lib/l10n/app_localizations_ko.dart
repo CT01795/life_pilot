@@ -322,6 +322,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get alarmUpdateFailed => '알림을 설정하지 못했습니다. 잠시 후 다시 시도해 주세요';
 
   @override
+  String get alarmSettingsSavedDeviceNotUpdated => '알림 설정은 저장했지만 이 기기의 알림을 업데이트하지 못했습니다.';
+
+  @override
   String get allCities => '모든 도시';
 
   @override
@@ -3047,6 +3050,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get gamePassed => '통과!';
+
+  @override
+  String get offlinePuzzleChallengePrompt => '이 기기의 문제로 추가 도전에 참여하시겠어요?';
 
   @override
   String gameProgressSummary(int passed, int total) {

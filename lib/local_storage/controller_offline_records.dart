@@ -12,6 +12,7 @@ import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/extension.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
+import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
 import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
 import 'package:life_pilot/local_storage/repository_local_record_history.dart';
@@ -147,6 +148,17 @@ final class ControllerOfflineRecords {
     resource: TableNames.dashboardSetting,
     id: profile.account,
   );
+
+  /// The home card can display a recovered default, but quick entry should
+  /// not write to that account unless the user actually selected it.
+  Future<String?> explicitHomeLedgerId(OfflineRecordKind kind) async {
+    if (!kind.isLedger) throw ArgumentError('Not a ledger account');
+    profile.requireResource(kind.resource);
+    await access.confirmActive(profile);
+    final settings = await _readHomeSettings();
+    await access.confirmActive(profile);
+    return parseOptionalStringValue(settings?['${_homeAccountKey(kind)}_id']);
+  }
 
   Future<({Map<String, dynamic>? account, String currency, num total})>
   _homeLedger(
@@ -311,13 +323,14 @@ final class ControllerOfflineRecords {
     required int offset,
     required bool includeCounts,
     String? city,
+    int limit = pageSize + 1,
   }) async {
     await access.confirmActive(profile);
     final page = await _store.readOfflineMemoryPage(
       profile: profile,
       search: search,
       offset: offset,
-      limit: pageSize + 1,
+      limit: limit,
       city: city,
       includeCounts: includeCounts,
     );
@@ -351,6 +364,46 @@ final class ControllerOfflineRecords {
       },
     );
     return (rows: rows, positive: positive, negative: negative);
+  }
+
+  Future<LedgerExplorerPage<Map<String, dynamic>>> readLedgerPage(
+    OfflineRecordKind kind, {
+    required LedgerExplorerFilter filter,
+    required int offset,
+    String? parentId,
+    AccountCategory? accountCategory,
+  }) async {
+    LedgerExplorerTotals? totals;
+    final List<Map<String, dynamic>> rows;
+    if (kind.isEntry && parentId != null && offset == 0) {
+      final first = await readLedgerFirstPage(
+        kind,
+        parentId: parentId,
+        ledgerSearch: filter.keyword,
+        positiveEntry: filter.positive,
+        primaryCategory: filter.category,
+        categorySearchKeys: filter.categoryKeys,
+        currency: filter.currency,
+      );
+      rows = first.rows;
+      totals = (positive: first.positive, negative: first.negative);
+    } else {
+      rows = await read(
+        kind,
+        offset: offset,
+        parentId: parentId,
+        accountCategory: accountCategory,
+        ledgerSearch: filter.keyword,
+        positiveEntry: filter.positive,
+        primaryCategory: filter.category,
+        categorySearchKeys: filter.categoryKeys,
+      );
+    }
+    return LedgerExplorerPage(
+      rows: List.unmodifiable(rows.take(pageSize)),
+      nextOffset: rows.length > pageSize ? offset + pageSize : null,
+      totals: totals,
+    );
   }
 
   Future<Map<String, dynamic>> createLinkedLedger(
@@ -617,11 +670,34 @@ final class ControllerOfflineRecords {
     );
   }
 
-  Future<bool> hasCalendarMemory(String id) async {
+  Future<Set<String>> calendarMemoryIds(Set<String> ids) async {
     await access.confirmActive(profile);
-    final memory = await _row(OfflineRecordKind.memories, id);
+    final resource = OfflineRecordKind.memories.resource;
+    profile.requireResource(resource);
+    final found = await _store.existingRecordIds(
+      owner: profile.account,
+      resource: resource,
+      ids: ids,
+    );
     await access.confirmActive(profile);
-    return memory != null;
+    return found;
+  }
+
+  Future<bool> hasCalendarMemory(String id) async =>
+      (await calendarMemoryIds({id})).contains(id);
+
+  Future<Set<String>> completedCalendarIds(Set<String> pending) async {
+    await access.confirmActive(profile);
+    final resource = OfflineRecordKind.calendar.resource;
+    profile.requireResource(resource);
+    final found = await _store.existingRecordIds(
+      owner: profile.account,
+      resource: resource,
+      ids: pending,
+      matches: (row) => row['is_completed'] == true,
+    );
+    await access.confirmActive(profile);
+    return found;
   }
 
   (DateTime, int)? _repeatChecked;

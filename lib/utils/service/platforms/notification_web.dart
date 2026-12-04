@@ -31,11 +31,12 @@ class NotificationServiceWeb implements ServiceNotificationPlatform {
 
   // 取消與此事件相關的所有提醒通知
   @override
-  Future<void> cancelEventReminders({
+  Future<NotificationResult> cancelEventReminders({
     required String eventId,
     required List<CalendarReminderOption> reminderOptions,
   }) async {
     cancelWebReminders();
+    return NotificationResult(success: true);
   }
 
   @override

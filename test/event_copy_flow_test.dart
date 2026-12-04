@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/event/event_copy_flow.dart';
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/l10n/app_localizations.dart';
 
 void main() {
   group('event copy destinations', () {
@@ -54,5 +55,77 @@ void main() {
     expect(secondCopy.account, source.account);
     expect(source.isApproved, isTrue);
     expect(source.account, 'owner@example.com');
+  });
+
+  testWidgets('shared editor reports only the destination that saved', (
+    tester,
+  ) async {
+    final loc = lookupAppLocalizations(const Locale('en'));
+    final results = <EventCopyResult?>[];
+    var released = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async => results.add(
+                await runEventCopyFlow(
+                  context: context,
+                  account: 'local',
+                  destinations: const [
+                    EventCopyDestination.calendar,
+                    EventCopyDestination.memory,
+                  ],
+                  isCurrent: () => true,
+                  loadSource: () async => EventItem(id: 'source', name: 'Trip'),
+                  editorFor: (destination, template) => (
+                    builder: (editor) => Scaffold(
+                      body: Column(
+                        children: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(editor),
+                            child: const Text('Cancel copy'),
+                          ),
+                          TextButton(
+                            onPressed: () => Navigator.pop(editor, template),
+                            child: const Text('Save copy'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    dispose: () => released++,
+                  ),
+                ),
+              ),
+              child: const Text('Start copy'),
+            ),
+          ),
+        ),
+      ),
+    );
+    for (final (label, button) in [
+      (loc.memoryTrace, 'Cancel copy'),
+      (loc.personalEvent, 'Save copy'),
+      (loc.memoryTrace, 'Save copy'),
+    ]) {
+      await tester.tap(find.text('Start copy'));
+      await tester.pumpAndSettle();
+      expect(find.text(loc.recommendEvent), findsNothing);
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(button));
+      await tester.pumpAndSettle();
+    }
+    expect(results.map((result) => result?.destination), [
+      null,
+      EventCopyDestination.calendar,
+      EventCopyDestination.memory,
+    ]);
+    expect(results[1]?.event.id, isNot('source'));
+    expect(results[2]?.event.account, 'local');
+    expect(released, 3);
   });
 }

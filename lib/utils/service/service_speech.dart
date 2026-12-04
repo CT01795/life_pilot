@@ -14,22 +14,15 @@ class ServiceSpeech {
 
   bool _initialized = false;
   bool _isListening = false;
-  bool _isSpeaking = false;
   Future<bool>? _initialization;
   int _listeningGeneration = 0;
 
   ServiceSpeech({stt.SpeechToText? speech, FlutterTts? tts})
     : _speech = speech ?? stt.SpeechToText(),
-      _tts = tts ?? FlutterTts() {
-    _tts.setCompletionHandler(() {
-      _isSpeaking = false;
-    });
-  }
+      _tts = tts ?? FlutterTts();
 
   // 狀態暴露
-  bool get isInitialized => _initialized;
   bool get isListening => _isListening;
-  bool get isSpeaking => _isSpeaking;
 
   // 初始化 SpeechToText
   Future<bool> initialize() {
@@ -58,19 +51,15 @@ class ServiceSpeech {
     if (text.isEmpty) return;
 
     try {
-      _isSpeaking = true;
       final playback = _playback ??= NativeSpeech(tts: _tts);
       await playback.speak(text, languageCode: speechLanguageForText(text));
     } catch (e, st) {
       logger.e("TTS speak error", error: e, stackTrace: st);
-    } finally {
-      _isSpeaking = false;
     }
   }
 
   Future<void> stopSpeaking() async {
     await _playback?.stop();
-    _isSpeaking = false;
   }
 
   Future<bool> startListening({required ValueChanged<String> onResult}) async {

@@ -7,10 +7,12 @@ import 'package:life_pilot/utils/widgets/widgets_ledger_detail_app_bar.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_record_tile.dart';
 import 'package:life_pilot/record_statistics/widgets_record_totals.dart';
 import 'package:life_pilot/record_statistics/model_record_statistics.dart';
-import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
+import 'package:life_pilot/record_statistics/controller_ledger_filters.dart';
+import 'package:life_pilot/record_statistics/model_ledger_entry_date.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/accounting/widgets_ledger_account_actions.dart';
 import 'package:life_pilot/utils/controller_speech.dart';
 import 'package:life_pilot/point_record/controller_point_record_detail.dart';
 import 'package:life_pilot/utils/const.dart';
@@ -101,10 +103,8 @@ class _PagePointRecordDetailViewState
   final TextEditingController _speechTextController = TextEditingController();
   final TextEditingController _recordSearchController = TextEditingController();
   final numberFormatter = NumberFormat('#,###');
-  DateTime _newRecordDate = DateTime.now();
-  Timer? _explorerDebounce;
-  String? _selectedRecordCategory;
-  bool? _selectedDirection;
+  final _newRecordDate = ModelLedgerEntryDate();
+  final _filters = ControllerLedgerFilters();
 
   @override
   void initState() {
@@ -125,47 +125,27 @@ class _PagePointRecordDetailViewState
   void dispose() {
     _speechService.stopListening();
     _speechTextController.dispose();
-    _explorerDebounce?.cancel();
+    _filters.cancelPending();
     _recordSearchController.dispose();
     super.dispose();
   }
 
   void _applyExplorer() {
-    _explorerDebounce?.cancel();
+    _filters.applyKeyword(_recordSearchController.text);
     final controller = context.read<ControllerPointRecordDetail>();
     final loc = AppLocalizations.of(context)!;
-    final query = _recordSearchController.text.trim().toLowerCase();
     unawaited(
       controller.explore(
-        LedgerExplorerFilter(
-          keyword: query,
-          category: _selectedRecordCategory,
-          positive: _selectedDirection,
-          categoryKeys: {
-            if (query.isNotEmpty)
-              for (final key in RecordCategories.points)
-                if (RecordCategories.label(
-                  loc,
-                  key,
-                ).toLowerCase().contains(query))
-                  key,
-          },
+        _filters.query(
+          categories: RecordCategories.points,
+          label: (key) => RecordCategories.label(loc, key),
         ),
       ),
     );
   }
 
-  void _changeExplorerKeyword(String text) {
-    _explorerDebounce?.cancel();
-    if (text.trim().isEmpty) {
-      _applyExplorer();
-    } else {
-      _explorerDebounce = Timer(
-        const Duration(milliseconds: 250),
-        _applyExplorer,
-      );
-    }
-  }
+  void _changeExplorerKeyword(String text) =>
+      _filters.debounce(text, _applyExplorer);
 
   Future<bool?> showVoiceConfirmDialog(
     BuildContext context,
@@ -188,7 +168,7 @@ class _PagePointRecordDetailViewState
                 mainAxisSize: MainAxisSize.min,
                 children: List.generate(previews.length, (index) {
                   final p = previews[index];
-                  final recordDate = p.date ?? _newRecordDate;
+                  final recordDate = p.date ?? _newRecordDate.value;
                   final category = RecordCategories.label(
                     loc,
                     p.primaryCategory,
@@ -308,17 +288,17 @@ class _PagePointRecordDetailViewState
             label: RecordCategories.label(loc, category),
           ),
       ],
-      selectedCategory: _selectedRecordCategory,
-      selectedDirection: _selectedDirection,
+      selectedCategory: _filters.category,
+      selectedDirection: _filters.positive,
       positiveLabel: loc.eventPointIncrease,
       negativeLabel: loc.eventPointDecrease,
       onDirectionSelected: (value) {
-        setState(() => _selectedDirection = value);
+        setState(() => _filters.positive = value);
         _applyExplorer();
       },
       onSearchChanged: _changeExplorerKeyword,
       onCategorySelected: (value) {
-        setState(() => _selectedRecordCategory = value);
+        setState(() => _filters.category = value);
         _applyExplorer();
       },
       metrics: [
@@ -386,8 +366,8 @@ class _PagePointRecordDetailViewState
             scope: (
               widget.account.id,
               _recordSearchController.text,
-              _selectedRecordCategory,
-              _selectedDirection,
+              _filters.category,
+              _filters.positive,
             ),
             onLoadMore: () =>
                 controller.loadMore(inputAccountId: widget.account.id),
@@ -428,33 +408,25 @@ class _PagePointRecordDetailViewState
     String detailId,
   ) async {
     final loc = AppLocalizations.of(context)!;
-    final confirmed =
-        await showDialog<bool>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: Text(loc.confirmDelete),
-            content: Text(loc.subscriptionDeleteRecordHint),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: Text(loc.cancel),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialogContext, true),
-                child: Text(loc.delete),
-              ),
-            ],
-          ),
-        ) ??
-        false;
-    if (!confirmed) return;
-    await controller.deletePointRecordDetail(detailId);
+    final confirmed = await confirmLedgerRecordDeletion(context);
+    if (!confirmed || !mounted) return;
+    try {
+      await controller.deletePointRecordDetail(detailId);
+    } catch (error) {
+      if (!mounted) return;
+      final message = subscriptionErrorMessage(loc, error);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message.isNotEmpty ? message : loc.unknownError),
+        ),
+      );
+    }
   }
 
   Widget _buildNewRecordDatePicker(BuildContext context) {
     return WidgetsRecordDateTimePicker(
-      value: _newRecordDate,
-      onChanged: (value) => setState(() => _newRecordDate = value),
+      value: _newRecordDate.value,
+      onChanged: (value) => setState(() => _newRecordDate.select(value)),
     );
   }
 
@@ -548,7 +520,7 @@ class _PagePointRecordDetailViewState
                       }
                       for (final preview in previews) {
                         preview.eventId = widget.linkedEventId;
-                        preview.date = _newRecordDate;
+                        preview.date = _newRecordDate.value;
                         preview.primaryCategory =
                             latest?.primaryCategory ??
                             RecordCategories.uncategorized;
@@ -579,7 +551,7 @@ class _PagePointRecordDetailViewState
                       // 清空輸入框
                       setState(() {
                         _speechTextController.clear();
-                        _newRecordDate = DateTime.now();
+                        _newRecordDate.didSave(created: true);
                       });
                       if (widget.returnAfterSubmit && mounted) {
                         Navigator.of(context).pop(true);
@@ -609,7 +581,7 @@ class _PagePointRecordDetailViewState
       description: '',
       value: latest?.value ?? 1,
       eventId: widget.linkedEventId,
-      date: _newRecordDate,
+      date: _newRecordDate.value,
       primaryCategory:
           latest?.primaryCategory ?? RecordCategories.uncategorized,
       secondaryCategory: latest?.secondaryCategory,
@@ -628,7 +600,7 @@ class _PagePointRecordDetailViewState
       return;
     }
     if (!mounted) return;
-    setState(() => _newRecordDate = DateTime.now());
+    setState(() => _newRecordDate.didSave(created: true));
     if (widget.returnAfterSubmit) Navigator.of(context).pop(true);
   }
 

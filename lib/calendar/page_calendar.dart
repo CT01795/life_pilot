@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/apps/config_app.dart';
-import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/calendar/page_calendar_add.dart';
@@ -50,7 +49,6 @@ class _PageCalendarState extends State<PageCalendar> {
 
   @override
   Widget build(BuildContext context) {
-    final auth = context.read<ControllerAuth>();
     final locale = Localizations.localeOf(context);
     return ChangeNotifierProvider.value(
       value: controller, // 🔹 共用 Controller
@@ -59,7 +57,6 @@ class _PageCalendarState extends State<PageCalendar> {
           animation: controller,
           child: Expanded(
             child: CalendarBody(
-              auth: auth,
               controllerCalendar: controller,
               pageController: pageController,
             ),

@@ -52,7 +52,7 @@ class ControllerPageCalendarAdd extends ControllerSpeechInput {
     this.templateEvent,
     this.initialDate,
     super.serviceSpeech,
-  }) {
+  }) : super(offlineOnly: offlineAccount != null) {
     _init();
   }
 

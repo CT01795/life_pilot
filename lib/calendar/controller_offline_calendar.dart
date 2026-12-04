@@ -1,12 +1,14 @@
 import 'dart:ui';
 
 import 'package:life_pilot/calendar/model_calendar.dart';
+import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
 import 'package:life_pilot/calendar/service_calendar.dart';
 import 'package:life_pilot/calendar/controller_notification.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/local_storage/controller_offline_records.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
+import 'package:life_pilot/utils/logger.dart';
 
 class ControllerOfflineCalendar extends SafeChangeNotifier {
   ControllerOfflineCalendar(this.records, {this.notifications});
@@ -20,6 +22,46 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
 
   DateTime get month => grid.currentMonth;
   String get account => records.profile.account;
+
+  Future<void> checkTodayReminders(String closeText) async {
+    final notification = notifications;
+    if (notification == null || notifierDisposed) return;
+    final profile = records.profile;
+    bool current() =>
+        !notifierDisposed &&
+        identical(records.access.active, profile) &&
+        profile.validAt(DateTime.now());
+    try {
+      await records.access.confirmActive(profile);
+      await notification.initialize();
+      if (!current()) return;
+      final pending = await notification.pendingReminderEventIds() ?? {};
+      if (!current()) return;
+      if (pending.isNotEmpty) {
+        final completed = await records.completedCalendarIds(pending);
+        for (final id in completed) {
+          if (!current()) return;
+          await notification.cancelAllEventReminders(eventId: id);
+        }
+      }
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final events = await records.readCalendarWindow(today, today);
+      await notification.presentTodayEvents(
+        account: account,
+        events: events,
+        closeText: closeText,
+        isCurrent: current,
+        pending: pending,
+      );
+    } catch (error, stackTrace) {
+      logger.w(
+        'Could not check local calendar reminders',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+  }
 
   Future<void> goTo(DateTime date) async {
     if (notifierDisposed) return;
@@ -73,6 +115,34 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     await _syncReminder(event, cancelled: event.isCompleted);
   }
 
+  Future<CalendarReminderSaveResult> saveReminderSettings({
+    required EventItem event,
+    required CalendarReminderSettings settings,
+  }) async {
+    final updated = event.copyWith(
+      newReminderOptions: settings.reminders,
+      newRepeatOptions: settings.repeat,
+    );
+    try {
+      await records.saveCalendarEvent(updated, isNew: false);
+    } catch (error, stackTrace) {
+      logger.e(
+        'Save local reminder settings failed',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return const CalendarReminderSaveResult(settingsSaved: false);
+    }
+    final deviceUpdated = await _syncReminder(
+      updated,
+      cancelled: updated.isCompleted,
+    );
+    return CalendarReminderSaveResult(
+      settingsSaved: true,
+      deviceUpdated: deviceUpdated,
+    );
+  }
+
   Future<void> complete(EventItem event, bool completed) async {
     await records.save(OfflineRecordKind.calendar, {
       'is_completed': completed,
@@ -101,19 +171,14 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     await _syncReminder(event, cancelled: true);
   }
 
-  Future<void> _syncReminder(EventItem event, {required bool cancelled}) async {
-    final controller = notifications;
-    if (controller == null) return;
-    try {
-      await controller.initialize();
-      await controller.cancelAllEventReminders(eventId: event.id);
-      if (!cancelled) {
-        await controller.scheduleEventReminders(event: event);
-      }
-    } catch (_) {
-      // Device reminders are best-effort; the local write already succeeded.
-    }
-  }
+  Future<bool> _syncReminder(EventItem event, {required bool cancelled}) =>
+      notifications?.syncEventReminder(
+        event: event,
+        previousEventId: event.id,
+        initializeFirst: true,
+        cancelOnly: cancelled,
+      ) ??
+      Future.value(false);
 
   @override
   void dispose() {

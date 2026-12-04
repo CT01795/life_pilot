@@ -114,6 +114,7 @@ void main() {
     tester,
   ) async {
     final access = ControllerOfflineAccess(RepositoryOfflineProfiles(store));
+    var copyAttempts = 0;
     addTearDown(access.dispose);
     final now = DateTime.now();
     final day = DateTime(now.year, now.month, 15);
@@ -154,6 +155,10 @@ void main() {
               access.active!,
               store: store,
             ),
+            onCopy: (_) async {
+              copyAttempts++;
+              return false;
+            },
           ),
         ),
       ),
@@ -162,6 +167,10 @@ void main() {
     await tester.tap(find.text('15').first);
     await tester.pumpAndSettle();
     final dayDialog = find.byType(CalendarDayDialogFrame);
+    expect(dayDialog, findsOneWidget);
+    await tester.tap(find.byTooltip(loc.copyContent).first);
+    await tester.pumpAndSettle();
+    expect(copyAttempts, 1);
     expect(dayDialog, findsOneWidget);
     Finder completionAt(int index) => find
         .descendant(

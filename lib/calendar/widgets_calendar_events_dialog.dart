@@ -1,11 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:life_pilot/calendar/widgets_calendar_day_frame.dart';
 import 'package:life_pilot/accounting/accounting_account_navigation.dart';
 import 'package:life_pilot/point_record/point_record_account_navigation.dart';
 import 'package:life_pilot/accounting/controller_accounting_list.dart';
 import 'package:life_pilot/point_record/controller_point_record_list.dart';
-import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
+import 'package:life_pilot/calendar/controller_calendar_memory_selection.dart';
 import 'package:life_pilot/calendar/controller_calendar_ui.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/event/model_event_item.dart';
@@ -16,22 +18,56 @@ import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/date_time.dart';
 import 'package:provider/provider.dart';
 
-class CalendarEventsDialog extends StatelessWidget {
-  final ControllerAuth auth;
+class CalendarEventsDialog extends StatefulWidget {
   final ControllerCalendar controllerCalendar;
   final DateTime date;
   final AppLocalizations loc;
 
   const CalendarEventsDialog({
     super.key,
-    required this.auth,
     required this.controllerCalendar,
     required this.date,
     required this.loc,
   });
 
   @override
+  State<CalendarEventsDialog> createState() => _CalendarEventsDialogState();
+}
+
+class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
+  ControllerCalendar get controllerCalendar => widget.controllerCalendar;
+  late final bool Function() _isCurrent;
+  late final _memories = ControllerCalendarMemorySelection(
+    controllerCalendar.calendarMemoryIds,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _isCurrent = controllerCalendar.captureCalendarMemoryScope();
+    final auth = controllerCalendar.auth;
+    if (auth == null || auth.isAnonymous) return;
+    final events = controllerCalendar.getEventsOfDay(
+      DateTimeFormatter.dateOnly(widget.date),
+    );
+    unawaited(
+      _memories.load({
+        for (final event in events)
+          if (!event.isHoliday) event.id,
+      }),
+    );
+  }
+
+  @override
+  void dispose() {
+    _memories.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final date = widget.date;
+    final loc = widget.loc;
     final tableName = TableNames.calendarEvents;
     final dateOnly = DateTimeFormatter.dateOnly(date);
     // 每次build時都重新抓當天事件，確保資料最新
@@ -128,6 +164,8 @@ class CalendarEventsDialog extends StatelessWidget {
                   controllerCalendar: controllerCalendar,
                   event: event,
                   selectedDate: dateOnly,
+                  memories: _memories,
+                  isCurrent: _isCurrent,
                 ),
               ),
             ],
