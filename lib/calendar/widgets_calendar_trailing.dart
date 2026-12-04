@@ -119,10 +119,9 @@ Widget widgetsCalendarTrailing({
         try {
           await memories.add(
             event.id,
-            () => onMemoryCheckboxChanged(
+            () => addCalendarEventToMemory(
               context: context,
               controller: controllerCalendar,
-              value: true,
               event: event,
               loc: loc,
               selectedDate: selectedDate,

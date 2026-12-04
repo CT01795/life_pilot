@@ -55,7 +55,6 @@ Widget _screen(
         child: WidgetsMemoryCard(
           controllerEvent: controller,
           eventViewModel: model,
-          tableName: TableNames.memoryTrace,
           onOpenMap: () {},
           onOpenLink: () {},
         ),

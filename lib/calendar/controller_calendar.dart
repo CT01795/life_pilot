@@ -63,9 +63,6 @@ class ControllerCalendar extends SafeChangeNotifier {
   // ------------------------
   // Getter / Setter
   // ------------------------
-  bool isEventSelected(String eventId) {
-    return _modelCalendar.selectedEventIds.contains(eventId);
-  }
 
   // 給 PageView 初始用的基準年月
   DateTime get currentMonth => _modelCalendar.currentMonth;
@@ -757,14 +754,6 @@ class ControllerCalendar extends SafeChangeNotifier {
   // ------------------------
   // 搜尋 / 篩選 / 選擇
   // ------------------------
-  void toggleEventSelection(String eventId, bool isSelected) {
-    if (notifierDisposed ||
-        _modelCalendar.selectedEventIds.contains(eventId) == isSelected) {
-      return;
-    }
-    _modelCalendar.toggleEventSelection(eventId, isSelected);
-    notifyListeners();
-  }
 
   // ------------------------
   // 跨 Table 操作
@@ -791,43 +780,23 @@ class ControllerCalendar extends SafeChangeNotifier {
     return () => _isCurrentDataScope(generation, scope);
   }
 
-  Future<EventItem?> handleEventCheckboxTransfer(
-    bool isChecked,
+  Future<EventItem?> saveCalendarMemory(
     bool isAlreadyAdded,
     EventItem event,
     DateTime selectedDate,
   ) async {
-    final targetEvent = await _serviceEventTransfer.toggleEventTransfer(
-      isChecked: isChecked,
+    return _serviceEventTransfer.toggleEventTransfer(
+      isChecked: true,
       isAlreadyAdded: isAlreadyAdded,
       event: event,
       fromTableName: _tableName,
       toTableName: _toTableName,
       selectedDate: selectedDate,
     );
-    _modelCalendar.toggleEventSelection(event.id, targetEvent != null);
-    return targetEvent;
   }
 
-  Future<bool> handleEventCheckboxIsAlreadyAdd(
-    EventItem event,
-    bool isChecked,
-  ) async {
-    return isChecked &&
-        (await calendarMemoryIds({event.id})).contains(event.id);
-  }
-
-  String buildTransferMessage({
-    required bool isAlreadyAdded,
-    required EventItem event,
-    required AppLocalizations loc,
-  }) {
-    if (isAlreadyAdded) {
-      return loc.memoryAddError;
-    } else {
-      return '${loc.memoryAdd}「${event.name}」？';
-    }
-  }
+  Future<bool> hasMemoryForEvent(String id) async =>
+      (await calendarMemoryIds({id})).contains(id);
 
   Future<void> handleCrossMonthTap({required DateTime tappedDate}) async {
     if (tappedDate.month != currentMonth.month ||

@@ -55,4 +55,17 @@ void main() {
     await loading;
     expect(controller.added('new'), isTrue);
   });
+
+  test('closing a day ignores a pending status response', () async {
+    final read = Completer<Set<String>>();
+    final controller = ControllerCalendarMemorySelection((_) => read.future);
+    var notifications = 0;
+    controller.addListener(() => notifications++);
+    final loading = controller.load({'saved'});
+    controller.dispose();
+    read.complete({'saved'});
+    await loading;
+    expect(controller.added('saved'), isFalse);
+    expect(notifications, 0);
+  });
 }

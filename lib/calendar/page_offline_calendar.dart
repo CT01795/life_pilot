@@ -19,6 +19,7 @@ import 'package:life_pilot/local_storage/controller_offline_records.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/date_time.dart';
 import 'package:life_pilot/utils/widgets/widgets_confirmation_dialog.dart';
+import 'package:life_pilot/event/widgets_event_deletion.dart';
 import 'package:provider/provider.dart';
 
 class PageOfflineCalendar extends StatefulWidget {
@@ -31,7 +32,7 @@ class PageOfflineCalendar extends StatefulWidget {
   });
   final ControllerOfflineRecords records;
   final Future<bool> Function(EventItem)? onCopy;
-  final Future<void> Function(EventItem)? onAccounting, onPoints;
+  final Future<void> Function(EventItem, BuildContext)? onAccounting, onPoints;
 
   @override
   State<PageOfflineCalendar> createState() => _PageOfflineCalendarState();
@@ -134,7 +135,6 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
                   loc: loc,
                   tableName: TableNames.calendarEvents,
                 ),
-                tableName: TableNames.calendarEvents,
                 offline: true,
                 onOpenLink: null,
                 onOpenMap: null,
@@ -158,16 +158,10 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
                       },
                 onAccounting: event.isHoliday || widget.onAccounting == null
                     ? null
-                    : () {
-                        Navigator.pop(dialog);
-                        unawaited(widget.onAccounting!(event));
-                      },
+                    : () => unawaited(widget.onAccounting!(event, dialog)),
                 onPoints: event.isHoliday || widget.onPoints == null
                     ? null
-                    : () {
-                        Navigator.pop(dialog);
-                        unawaited(widget.onPoints!(event));
-                      },
+                    : () => unawaited(widget.onPoints!(event, dialog)),
                 trailing: event.isHoliday
                     ? null
                     : ListenableBuilder(
@@ -236,19 +230,7 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
                       ),
                 onDelete: event.isHoliday
                     ? null
-                    : () async {
-                        final confirm = await showConfirmationDialog(
-                          content: '${loc.eventDelete}「${event.name}」？',
-                          confirmText: loc.delete,
-                          cancelText: loc.cancel,
-                        );
-                        if (confirm && dialog.mounted) {
-                          await _changeDay(
-                            dialog,
-                            () => _controller.delete(event),
-                          );
-                        }
-                      },
+                    : () => _deleteEvent(dialog, event),
               );
             },
           ),
@@ -270,12 +252,10 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
         event.id,
       })).contains(event.id);
       if (!dialog.mounted) return false;
-      final confirmed = await showConfirmationDialog(
-        content: exists
-            ? loc.memoryAddError
-            : '${loc.memoryAdd}「${event.name}」？',
-        confirmText: loc.confirm,
-        cancelText: loc.cancel,
+      final confirmed = await confirmCalendarMemorySave(
+        eventName: event.name,
+        loc: loc,
+        isAlreadyAdded: exists,
       );
       if (!dialog.mounted) return false;
       if (!confirmed) return exists;
@@ -300,21 +280,15 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
     }
   }
 
-  Future<void> _changeDay(
-    BuildContext dialog,
-    Future<void> Function() action,
-  ) async {
-    try {
-      await action();
-      if (dialog.mounted) Navigator.pop(dialog);
-      if (mounted) await _controller.goTo(_controller.month);
-    } catch (_) {
-      if (!mounted) return;
-      final loc = AppLocalizations.of(context)!;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(loc.eventSaveFailed)));
-    }
+  Future<void> _deleteEvent(BuildContext dialog, EventItem event) async {
+    final deleted = await runEventDeletion(
+      dialog,
+      name: event.name,
+      remove: () => _controller.delete(event),
+    );
+    if (!deleted || !mounted) return;
+    if (dialog.mounted) Navigator.pop(dialog);
+    await _controller.goTo(_controller.month);
   }
 
   Future<void> _goTo(DateTime day) {

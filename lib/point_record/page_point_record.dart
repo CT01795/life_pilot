@@ -322,6 +322,28 @@ class _AccountCard extends StatelessWidget {
                 )
               : null,
           actions: [
+            LedgerAccountEditButton(
+              onPressed: () {
+                final scope = auth.dataScope;
+                final controller = context.read<ControllerPointRecordList>();
+                showLedgerAccountIdentityEditor(
+                  context,
+                  name: account.accountName,
+                  category: account.category,
+                  points: true,
+                  onSave: (draft) {
+                    if (auth.dataScope != scope) {
+                      throw StateError('Account scope changed');
+                    }
+                    return controller.editAccount(
+                      accountId: account.id,
+                      name: draft.name,
+                      category: draft.category,
+                    );
+                  },
+                );
+              },
+            ),
             if (auth.dataScope.storage.name == 'cloud')
               LedgerSharingButton(
                 kind: LedgerKind.points,

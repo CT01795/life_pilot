@@ -9,6 +9,9 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get offlineModeLabel => '離線';
+
+  @override
   String get offlineCopyAddress => '複製地址';
 
   @override

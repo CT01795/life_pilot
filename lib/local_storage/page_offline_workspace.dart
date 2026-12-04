@@ -32,6 +32,7 @@ import 'package:life_pilot/local_storage/model_offline_ledger_entry.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_card.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_dialog.dart';
+import 'package:life_pilot/event/widgets_event_deletion.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_list.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_filters.dart';
 import 'package:life_pilot/event/widgets_event_map.dart' show WidgetsEventMap;
@@ -162,6 +163,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   bool _openingEntry = false;
   bool _pickingQuickEntryAccount = false;
   bool _openingMemory = false;
+  bool _openingLinkedLedger = false;
   bool _exportingDevice = false;
 
   void _loadLedger({LedgerExplorerPage<Map<String, dynamic>>? restored}) {
@@ -967,17 +969,40 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   }
 
   String _label(AppLocalizations loc, OfflineRecordKind kind) => switch (kind) {
-    OfflineRecordKind.calendar => loc.personalEvent,
     OfflineRecordKind.memories => loc.memoryTrace,
-    OfflineRecordKind.accounting ||
-    OfflineRecordKind.accountingEntry => loc.accountRecords,
-    OfflineRecordKind.points ||
-    OfflineRecordKind.pointsEntry => loc.pointsRecord,
+    OfflineRecordKind.accounting => loc.accountRecords,
+    OfflineRecordKind.points => loc.pointsRecord,
+    _ => throw ArgumentError.value(kind),
   };
+
+  Future<bool> _deleteMemory(
+    BuildContext source,
+    String id,
+    String name,
+  ) async {
+    bool current() =>
+        mounted &&
+        _kind == OfflineRecordKind.memories &&
+        identical(widget.access.active, widget.profile);
+    final deleted = await runEventDeletion(
+      source,
+      name: name,
+      isCurrent: current,
+      remove: () => _controller.delete(OfflineRecordKind.memories, id),
+    );
+    if (deleted && current()) _reloadFirstPage();
+    return deleted;
+  }
 
   Widget _rowActions(AppLocalizations loc, Map<String, dynamic> row) =>
       PopupMenuButton<bool>(
-        onSelected: (edit) => edit ? _edit(row) : _delete(row['id'] as String),
+        onSelected: (edit) => edit
+            ? _edit(row)
+            : _deleteMemory(
+                context,
+                row['id'] as String,
+                parseStringValue(row['name']),
+              ),
         itemBuilder: (_) => [
           PopupMenuItem(value: true, child: Text(loc.edit)),
           PopupMenuItem(value: false, child: Text(loc.delete)),
@@ -1000,7 +1025,6 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       loc: loc,
       tableName: TableNames.memoryTrace,
     ),
-    tableName: TableNames.memoryTrace,
     offline: true,
     onOpenMap: null,
     onOpenLink: null,
@@ -1143,16 +1167,24 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   Future<void> _openLinkedLedger(
     OfflineRecordKind sourceKind,
     String eventId,
-    OfflineRecordKind ledger,
-  ) async {
-    if (!widget.profile.allowsResource(ledger.resource)) return;
+    OfflineRecordKind ledger, {
+    BuildContext? sourceDialog,
+  }) async {
+    bool current() =>
+        mounted &&
+        (sourceDialog?.mounted ?? true) &&
+        _kind == sourceKind &&
+        identical(widget.access.active, widget.profile) &&
+        widget.profile.allowsResource(ledger.resource);
+    if (_openingLinkedLedger || !current()) return;
+    _openingLinkedLedger = true;
     final loc = AppLocalizations.of(context)!;
     try {
       final (detail, linked) = await (
         _controller.readDetail(sourceKind, eventId),
         _controller.linkedLedger(ledger, eventId),
       ).wait;
-      if (!mounted || _kind != sourceKind) return;
+      if (!current()) return;
       var account = linked;
       if (account == null) {
         account = await showLinkedLedgerPicker<Map<String, dynamic>>(
@@ -1170,23 +1202,29 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
           idOf: (row) => parseStringValue(row['id']),
           nameOf: (row) => _homeAccountName(row) ?? '',
           lease: widget.access,
-          isCurrent: () =>
-              _kind == sourceKind &&
-              identical(widget.access.active, widget.profile) &&
-              widget.profile.allowsResource(ledger.resource),
+          isCurrent: current,
         );
-        if (!mounted || _kind != sourceKind || account == null) return;
+        if (account == null || !current()) return;
       }
-      if (!mounted || _kind != sourceKind) return;
       await widget.access.confirmActive(widget.profile);
-      if (!mounted || _kind != sourceKind) return;
-      _section(ledger.child!, account, EventItem.fromJson(json: detail));
+      if (!current() ||
+          !widget.profile.allowsResource(ledger.child!.resource)) {
+        return;
+      }
+      final event = EventItem.fromJson(json: detail);
+      if (sourceDialog != null) {
+        if (ModalRoute.of(sourceDialog)?.isCurrent != true) return;
+        Navigator.of(sourceDialog).pop();
+      }
+      _section(ledger.child!, account, event);
     } catch (_) {
-      if (mounted) {
+      if (current()) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(loc.dashboardLoadFailed)));
       }
+    } finally {
+      _openingLinkedLedger = false;
     }
   }
 
@@ -1194,34 +1232,40 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     context: context,
     builder: (dialog) {
       final loc = AppLocalizations.of(dialog)!;
-      return _OfflineDetailDialog(
+      return WidgetsMemoryDetailLoader<Map<String, dynamic>>(
         read: () => _controller.readDetail(
           OfflineRecordKind.memories,
           row['id'] as String,
         ),
-        editor: (detail) {
+        builder: (detail) {
           final id = parseStringValue(detail['id']);
+          final event = EventItem.fromJson(json: detail);
           final editable =
               identical(widget.access.active, widget.profile) &&
               widget.profile.allowsResource(
                 OfflineRecordKind.memories.resource,
               );
           void openLedger(OfflineRecordKind kind) {
-            Navigator.pop(dialog);
-            unawaited(_openLinkedLedger(OfflineRecordKind.memories, id, kind));
+            unawaited(
+              _openLinkedLedger(
+                OfflineRecordKind.memories,
+                id,
+                kind,
+                sourceDialog: dialog,
+              ),
+            );
           }
 
           return WidgetsMemoryDialog(
             controllerEvent: null,
             eventViewModel: EventViewModel.buildEventViewModel(
-              event: EventItem.fromJson(json: detail),
+              event: event,
               parentLocation: '',
               canDelete: editable,
               showSubEvents: true,
               loc: loc,
               tableName: TableNames.memoryTrace,
             ),
-            tableName: TableNames.memoryTrace,
             onAccounting: () => openLedger(OfflineRecordKind.accounting),
             onPoints: _pointsAllowed
                 ? () => openLedger(OfflineRecordKind.points)
@@ -1238,7 +1282,8 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                 : null,
             onDelete: editable
                 ? () async {
-                    if (await _delete(id) && dialog.mounted) {
+                    if (await _deleteMemory(dialog, id, event.name) &&
+                        dialog.mounted) {
                       Navigator.pop(dialog);
                     }
                   }
@@ -1402,11 +1447,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
             icon: const Icon(Icons.currency_exchange),
             onPressed: () => _chooseLedgerCurrency(id),
           ),
-        IconButton(
-          tooltip: loc.edit,
-          icon: const Icon(Icons.edit_outlined),
-          onPressed: () => _edit(row),
-        ),
+        LedgerAccountEditButton(onPressed: () => _edit(row)),
         IconButton(
           tooltip: loc.delete,
           icon: const Icon(Icons.delete),
@@ -1493,9 +1534,10 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
           ? WidgetsLedgerDetailAppBar(
               accountName: parseStringValue(_parent?['account']),
               onBack: _backFromEntry,
-              onAdd: () => _edit(),
+              offlineAccount: widget.profile.account,
             )
           : MainPageBar(
+              offlineAccount: widget.profile.account,
               pageSelector: PageSelectorControl(
                 pages: _menu.where(_allowsPage).toList(growable: false),
                 selectedPage: _atHome
@@ -1510,16 +1552,11 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               accountAction: UserMenuButton(
                 offlineLock: widget.access.lock,
                 offlineExport: _exportDevice,
+                offlineAccount: widget.profile.account,
               ),
             ),
       body: Column(
         children: [
-          ListTile(
-            title: Text(widget.profile.account),
-            subtitle: Text(
-              '${loc.offlineWorkspaceHint}\n${loc.offlineReconnectHint}',
-            ),
-          ),
           if (_atHome)
             Expanded(child: _buildHome())
           else ...[
@@ -1567,16 +1604,18 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                         event.id,
                       ))?.destination ==
                       EventCopyDestination.calendar,
-                  onAccounting: (event) => _openLinkedLedger(
+                  onAccounting: (event, dialog) => _openLinkedLedger(
                     OfflineRecordKind.calendar,
                     event.id,
                     OfflineRecordKind.accounting,
+                    sourceDialog: dialog,
                   ),
                   onPoints: _pointsAllowed
-                      ? (event) => _openLinkedLedger(
+                      ? (event, dialog) => _openLinkedLedger(
                           OfflineRecordKind.calendar,
                           event.id,
                           OfflineRecordKind.points,
+                          sourceDialog: dialog,
                         )
                       : null,
                 ),
@@ -1618,6 +1657,9 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                           value: _newEntryDate.value,
                           onChanged: (value) =>
                               setState(() => _newEntryDate.select(value)),
+                        ),
+                        WidgetsLedgerManualEntryButton(
+                          onPressed: () => _edit(),
                         ),
                         _recordExplorer(loc),
                       ],
@@ -1683,7 +1725,12 @@ class _OfflineDetailDialogState extends State<_OfflineDetailDialog> {
         actions: [
           if (snapshot.hasError)
             TextButton(
-              onPressed: () => setState(() => _detail = widget.read()),
+              onPressed: () {
+                final next = widget.read();
+                setState(() {
+                  _detail = next;
+                });
+              },
               child: Text(loc.retry),
             ),
           TextButton(

@@ -8,6 +8,7 @@ import 'package:life_pilot/game/game_question_source_rules.dart';
 import 'package:life_pilot/local_storage/repository_local_offline_record_index.dart';
 import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
 import 'package:life_pilot/utils/const.dart';
+import 'package:life_pilot/utils/enum.dart';
 
 enum DataStorageLocation { cloud, local }
 
@@ -762,6 +763,49 @@ class LocalDataStore {
     );
   }
 
+  Future<void> updateLedgerAccountIdentity({
+    required String owner,
+    required String resource,
+    required String id,
+    required String name,
+    required AccountCategory category,
+    required void Function() assertCurrent,
+  }) async {
+    if (!_isLedgerAccountResource(resource) ||
+        !ModelLedgerAccountCategory.visible.contains(category) ||
+        name.trim().isEmpty) {
+      throw ArgumentError('Invalid ledger account');
+    }
+    final database = await _db;
+    await database.transaction((transaction) async {
+      assertCurrent();
+      _assertDeleteAllowed(owner);
+      final previous = await _records
+          .record(_recordKey(owner, resource, id))
+          .get(transaction);
+      final row = previous?['data'] as Map?;
+      if (!ModelLedgerAccountCategory.isActive(row)) {
+        throw StateError('Ledger account unavailable');
+      }
+      await _putInTransaction(
+        transaction,
+        owner: owner,
+        resource: resource,
+        id: id,
+        data: {
+          ...Map<String, Object?>.from(row!),
+          'account': name.trim(),
+          'category': category.name,
+        },
+        syncState: LocalSyncState.modifiedLocally,
+        assertActive: assertCurrent,
+        expectedExisting: true,
+        validateNewLedger: true,
+      );
+    });
+    _invalidateResource(owner, resource);
+  }
+
   static const _gameCatalogResource = 'local_game_catalog_snapshot';
   static const _gameCatalogId = 'catalog';
 
@@ -929,7 +973,12 @@ class LocalDataStore {
             _writeChecks[ownerKey]?.call() == false)) {
       throw StateError('local_subscription_expired_read_only');
     }
-    if (!existed && validateNewLedger && _isLedgerAccountResource(resource)) {
+    final oldData = previous?['data'] as Map?;
+    if (validateNewLedger &&
+        _isLedgerAccountResource(resource) &&
+        (!existed ||
+            data['account'] != oldData?['account'] ||
+            data['category'] != oldData?['category'])) {
       final name = parseStringValue(data['account']).trim().toLowerCase();
       final category = ModelLedgerAccountCategory.normalize(data['category']);
       final duplicate = await _records.findFirst(
@@ -939,7 +988,9 @@ class LocalDataStore {
             Filter.equals('owner', ownerKey),
             Filter.equals('resource', resource),
             Filter.custom((snapshot) {
-              final row = (snapshot.value as Map)['data'] as Map?;
+              final record = snapshot.value as Map;
+              if (record['id'] == id) return false;
+              final row = record['data'] as Map?;
               return ModelLedgerAccountCategory.isActive(row) &&
                   parseStringValue(row?['account']).trim().toLowerCase() ==
                       name &&

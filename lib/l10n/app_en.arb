@@ -1,4 +1,6 @@
 {
+  "offlineModeLabel": "Offline",
+  "@offlineModeLabel": {"description": "Compact label for the offline workspace"},
   "offlineCopyAddress": "Copy address",
   "@offlineCopyAddress": {"description": "Copy the event address to the device clipboard"},
   "offlineCopyLink": "Copy link",

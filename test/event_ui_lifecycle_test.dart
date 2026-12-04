@@ -27,7 +27,10 @@ class _PendingActions {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class _Calendar extends _PendingActions implements ControllerCalendar {}
+class _Calendar extends _PendingActions implements ControllerCalendar {
+  @override
+  Future<bool> hasMemoryForEvent(String id) => duplicate.future;
+}
 
 class _Events extends _PendingActions implements ControllerEvent {}
 
@@ -53,10 +56,9 @@ void main() {
             event: event,
             loc: loc,
           );
-          transfer = (context) => calendar_ui.onMemoryCheckboxChanged(
+          transfer = (context) => calendar_ui.addCalendarEventToMemory(
             context: context,
             controller: controller,
-            value: true,
             event: event,
             loc: loc,
             selectedDate: DateTime(2026, 10, 29),

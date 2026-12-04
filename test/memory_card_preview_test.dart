@@ -89,7 +89,6 @@ void main() {
           child: WidgetsMemoryCard(
             controllerEvent: controller,
             eventViewModel: model,
-            tableName: TableNames.memoryTrace,
             showSubEvents: showSubEvents,
             onOpenMap: () {},
             onOpenLink: () {},

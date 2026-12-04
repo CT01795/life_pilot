@@ -3,6 +3,25 @@ import 'package:intl/intl.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/record_date_time.dart';
 
+class WidgetsLedgerManualEntryButton extends StatelessWidget {
+  const WidgetsLedgerManualEntryButton({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: FilledButton.tonalIcon(
+        onPressed: onPressed,
+        icon: const Icon(Icons.edit_outlined),
+        label: Text(AppLocalizations.of(context)!.manualEntry),
+      ),
+    ),
+  );
+}
+
 class WidgetsRecordDateTimePicker extends StatelessWidget {
   const WidgetsRecordDateTimePicker({
     super.key,

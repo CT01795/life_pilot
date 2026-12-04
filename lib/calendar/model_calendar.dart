@@ -14,7 +14,6 @@ class ModelCalendar {
   // ⭐ 新增：每個月的 flat events cache（避免重複展平）
   final Map<String, List<EventItem>> flatMonthEventsCache = {};
   final Map<String, ModelCalendarWeekLayout> _weekLayouts = {};
-  final Set<String> selectedEventIds = {};
 
   // 月曆快取
   DateTime currentMonth = DateTimeFormatter.dateOnly(DateTime.now());
@@ -27,15 +26,6 @@ class ModelCalendar {
 
   void dispose() {
     _disposed = true;
-  }
-
-  // 切換事件選取
-  void toggleEventSelection(String eventId, bool isSelected) {
-    if (isSelected) {
-      selectedEventIds.add(eventId);
-    } else {
-      selectedEventIds.remove(eventId);
-    }
   }
 
   void setEvents(List<EventItem> list) {

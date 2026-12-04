@@ -156,6 +156,14 @@ void main() {
           .onOpen();
       await settle();
       expect(find.byType(WidgetsLedgerDetailAppBar), findsOneWidget);
+      final loc = lookupAppLocalizations(const Locale('en'));
+      expect(find.byTooltip('${loc.offlineModeLabel} · $a'), findsOneWidget);
+      expect(find.text(loc.offlineWorkspaceHint), findsNothing);
+      await tester.tap(find.text(loc.manualEntry));
+      await settle();
+      expect(find.text(loc.cancel), findsOneWidget);
+      await tester.tap(find.text(loc.cancel));
+      await settle();
       await tester.binding.handlePopRoute();
       await settle();
       expect(find.byType(WidgetsLedgerDetailAppBar), findsNothing);
@@ -248,24 +256,6 @@ void main() {
           },
         );
       }
-      final page = await records.readLedgerFirstPage(
-        OfflineRecordKind.accountingEntry,
-        parentId: 'wallet',
-        ledgerSearch: '',
-        positiveEntry: null,
-        primaryCategory: null,
-        categorySearchKeys: {},
-        currency: 'TWD',
-      );
-      expect(page.rows, hasLength(41));
-      expect(
-        page.rows,
-        await records.read(
-          OfflineRecordKind.accountingEntry,
-          parentId: 'wallet',
-        ),
-      );
-      expect(page.positive, 440);
       final first = await records.readLedgerPage(
         OfflineRecordKind.accountingEntry,
         parentId: 'wallet',
@@ -726,7 +716,7 @@ void main() {
         isNew: true,
       );
       final day = DateTime(2026, 12, 2);
-      expect(await records.hasCalendarMemory(id), isFalse);
+      expect(await records.calendarMemoryIds({id}), isEmpty);
       await records.addCalendarMemory(id, day, replaceExisting: false);
       final memory = await records.readDetail(OfflineRecordKind.memories, id);
       expect(memory['master_graph_url'], 'local-photo');
@@ -1217,6 +1207,69 @@ void main() {
     });
 
     test(
+      '$kind edits only its own account without overwriting history',
+      () async {
+        const id = 'editable';
+        const other = 'other';
+        for (final row in [
+          (a, id, 'Old'),
+          (a, other, 'Taken'),
+          (b, id, 'Other'),
+        ]) {
+          await store.putNewLedgerAccount(
+            owner: row.$1,
+            resource: kind.resource,
+            id: row.$2,
+            data: {
+              'id': row.$2,
+              'account': row.$3,
+              'category': 'personal',
+              'is_valid': true,
+              'created_by': row.$1,
+              if (kind == OfflineRecordKind.accounting)
+                'balance': 123
+              else
+                'points': 123,
+            },
+          );
+        }
+        Future<void> edit(String name, AccountCategory category) =>
+            store.updateLedgerAccountIdentity(
+              owner: a,
+              resource: kind.resource,
+              id: id,
+              name: name,
+              category: category,
+              assertCurrent: () {},
+            );
+        await expectLater(
+          edit(' taken ', AccountCategory.personal),
+          throwsA(isA<DuplicateLedgerAccountName>()),
+        );
+        await edit(' Taken ', AccountCategory.project);
+        final row = await store.readOnlyRow(
+          owner: a,
+          resource: kind.resource,
+          id: id,
+        );
+        expect(row?['account'], 'Taken');
+        expect(row?['category'], 'project');
+        expect(
+          row?[kind == OfflineRecordKind.accounting ? 'balance' : 'points'],
+          123,
+        );
+        expect(
+          (await store.readOnlyRow(
+            owner: b,
+            resource: kind.resource,
+            id: id,
+          ))?['account'],
+          'Other',
+        );
+      },
+    );
+
+    test(
       '$kind accepts offline entries for legacy active accounts only',
       () async {
         const parent = 'legacy-ledger';
@@ -1511,7 +1564,10 @@ void main() {
             expense: 100,
           );
       await expectLater(complete('missing'), throwsStateError);
-      expect(await records.hasCalendarMemory('calendar-transaction'), isFalse);
+      expect(
+        await records.calendarMemoryIds({'calendar-transaction'}),
+        isEmpty,
+      );
       expect(
         (await records.readDetail(
           OfflineRecordKind.calendar,
@@ -1530,7 +1586,9 @@ void main() {
       expect(result.expenseSaved, isTrue);
       expect(result.incomeSaved, isFalse);
       expect(result.pointsSaved, isFalse);
-      expect(await records.hasCalendarMemory('calendar-transaction'), isTrue);
+      expect(await records.calendarMemoryIds({'calendar-transaction'}), {
+        'calendar-transaction',
+      });
       final defaults = await records.completionLedgerDefaults(
         accountingId: 'wallet',
       );

@@ -8,7 +8,6 @@ import 'package:life_pilot/memory_trace/widgets_memory_card.dart';
 class WidgetsMemoryDialog extends StatelessWidget {
   final ControllerEvent? controllerEvent;
   final EventViewModel eventViewModel;
-  final String tableName;
   final VoidCallback? onAccounting;
   final VoidCallback? onPoints;
   final VoidCallback? onCopy;
@@ -17,13 +16,107 @@ class WidgetsMemoryDialog extends StatelessWidget {
     super.key,
     required this.controllerEvent,
     required this.eventViewModel,
-    required this.tableName,
     this.onAccounting,
     this.onPoints,
     this.onCopy,
     this.onEdit,
     this.onDelete,
   });
+
+  @override
+  Widget build(BuildContext context) => _MemoryDialogFrame(
+    child: WidgetsMemoryCard(
+      controllerEvent: controllerEvent,
+      eventViewModel: eventViewModel,
+      offline: controllerEvent == null,
+      showFullDescription: true,
+      showSubEvents: true,
+      onAccounting: onAccounting,
+      onPoints: onPoints,
+      onCopy: onCopy,
+      onEdit: onEdit,
+      onDelete: onDelete,
+      onOpenLink: controllerEvent == null
+          ? null
+          : () => controllerEvent!.onOpenLink(eventViewModel),
+      onOpenMap: controllerEvent == null
+          ? null
+          : () => controllerEvent!.onOpenMap(eventViewModel),
+    ),
+  );
+}
+
+/// Only callers with a summary instead of full detail use the lazy reader.
+class WidgetsMemoryDetailLoader<T extends Object> extends StatefulWidget {
+  const WidgetsMemoryDetailLoader({
+    super.key,
+    required this.read,
+    required this.builder,
+  });
+
+  final Future<T> Function() read;
+  final Widget Function(T) builder;
+
+  @override
+  State<WidgetsMemoryDetailLoader<T>> createState() =>
+      _WidgetsMemoryDetailLoaderState<T>();
+}
+
+class _WidgetsMemoryDetailLoaderState<T extends Object>
+    extends State<WidgetsMemoryDetailLoader<T>> {
+  Future<T> _read() => Future.sync(widget.read);
+  late Future<T> _detail = _read();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<T>(
+    future: _detail,
+    builder: (context, snapshot) {
+      if (snapshot.data case final T detail) return widget.builder(detail);
+      final loc = AppLocalizations.of(context)!;
+      final failed =
+          snapshot.connectionState == ConnectionState.done && snapshot.hasError;
+      return _MemoryDialogFrame(
+        child: Material(
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 20, 48, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  loc.memoryTrace,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                Gaps.h12,
+                if (failed) ...[
+                  Text(loc.dashboardLoadFailed),
+                  TextButton(
+                    onPressed: () {
+                      final next = _read();
+                      setState(() {
+                        _detail = next;
+                      });
+                    },
+                    child: Text(loc.retry),
+                  ),
+                ] else
+                  const SizedBox.square(
+                    dimension: 32,
+                    child: CircularProgressIndicator(),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _MemoryDialogFrame extends StatelessWidget {
+  const _MemoryDialogFrame({required this.child});
+
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
@@ -38,27 +131,7 @@ class WidgetsMemoryDialog extends StatelessWidget {
         ),
         child: Stack(
           children: [
-            SingleChildScrollView(
-              child: WidgetsMemoryCard(
-                controllerEvent: controllerEvent,
-                eventViewModel: eventViewModel,
-                tableName: tableName,
-                offline: controllerEvent == null,
-                showFullDescription: true,
-                showSubEvents: true,
-                onAccounting: onAccounting,
-                onPoints: onPoints,
-                onCopy: onCopy,
-                onEdit: onEdit,
-                onDelete: onDelete,
-                onOpenLink: controllerEvent == null
-                    ? null
-                    : () => controllerEvent!.onOpenLink(eventViewModel),
-                onOpenMap: controllerEvent == null
-                    ? null
-                    : () => controllerEvent!.onOpenMap(eventViewModel),
-              ),
-            ),
+            SingleChildScrollView(child: child),
             PositionedDirectional(
               end: Gaps.w8.width,
               top: Gaps.h8.height,

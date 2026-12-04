@@ -26,7 +26,6 @@ class WidgetsMemoryCard extends StatelessWidget {
   final VoidCallback? onOpenLink;
   final VoidCallback? onOpenMap;
   final Widget? trailing;
-  final String tableName;
   final bool showSubEvents;
   final bool showFullDescription;
   final bool offline;
@@ -35,7 +34,6 @@ class WidgetsMemoryCard extends StatelessWidget {
     super.key,
     required this.controllerEvent,
     required this.eventViewModel,
-    required this.tableName,
     this.onTap,
     this.onDelete,
     this.onEdit,
@@ -55,7 +53,6 @@ class WidgetsMemoryCard extends StatelessWidget {
     return _WidgetsMemoryCardBody(
       controllerEvent: controllerEvent,
       eventViewModel: eventViewModel,
-      tableName: tableName,
       onTap: onTap,
       onDelete: onDelete,
       onEdit: onEdit,
@@ -128,7 +125,6 @@ class _WidgetsMemoryCardBody extends StatefulWidget {
   final VoidCallback? onOpenMap;
   final VoidCallback? onOpenLink;
   final Widget? trailing;
-  final String tableName;
   final bool showSubEvents;
   final bool showFullDescription;
   final bool offline;
@@ -136,7 +132,6 @@ class _WidgetsMemoryCardBody extends StatefulWidget {
   const _WidgetsMemoryCardBody({
     required this.controllerEvent,
     required this.eventViewModel,
-    required this.tableName,
     this.onTap,
     this.onDelete,
     this.onEdit,
