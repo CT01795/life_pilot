@@ -5,14 +5,19 @@ import 'package:provider/provider.dart';
 import 'package:life_pilot/accounting/accounting_account_navigation.dart';
 import 'package:life_pilot/accounting/controller_accounting_list.dart';
 import 'package:life_pilot/accounting/model_accounting_account.dart';
+import 'package:life_pilot/accounting/model_accounting_detail.dart';
+import 'package:life_pilot/accounting/page_accounting_detail.dart';
 import 'package:life_pilot/accounting/service_accounting.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/point_record/controller_point_record_list.dart';
 import 'package:life_pilot/point_record/model_point_record_account.dart';
+import 'package:life_pilot/point_record/model_point_record_detail.dart';
+import 'package:life_pilot/point_record/page_point_record_detail.dart';
 import 'package:life_pilot/point_record/point_record_account_navigation.dart';
 import 'package:life_pilot/point_record/service_point_record.dart';
+import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/utils/widgets/widgets_account_name_dialog.dart';
 
@@ -23,6 +28,8 @@ class _Auth extends ControllerAuth {
   String get currentAccount => account;
   @override
   DataStorageLocation get preferredStorage => storage;
+  @override
+  bool get isSysAdmin => false;
   void switchAccount() {
     account = 'b@example.com';
     notifyListeners();
@@ -67,6 +74,14 @@ class _Accounting extends ServiceAccounting {
   _Accounting(this.requests);
   final _Requests requests;
   int creates = 0;
+  @override
+  Future<LedgerExplorerPage<ModelAccountingDetail>> fetchExplorerPage({
+    required String accountId,
+    required String type,
+    required LedgerExplorerFilter filter,
+    required int offset,
+  }) async =>
+      const LedgerExplorerPage(rows: [], nextOffset: null, accountTotal: 0);
   @override
   Future<ModelAccountingAccount?> fetchAccountById({
     required String user,
@@ -130,6 +145,14 @@ class _Accounting extends ServiceAccounting {
 class _Points extends ServicePointRecord {
   _Points(this.requests);
   final _Requests requests;
+  @override
+  Future<LedgerExplorerPage<ModelPointRecordDetail>> fetchExplorerPage({
+    required String accountId,
+    required String type,
+    required LedgerExplorerFilter filter,
+    required int offset,
+  }) async =>
+      const LedgerExplorerPage(rows: [], nextOffset: null, accountTotal: 0);
   @override
   Future<ModelPointRecordAccount?> fetchAccountById({
     required String user,
@@ -546,8 +569,13 @@ void main() {
           if (accounting) {
             final controller = h.controller as ControllerAccountingList;
             await tester.pumpWidget(
-              Provider<ServiceAccounting>.value(
-                value: _Accounting(requests),
+              MultiProvider(
+                providers: [
+                  ChangeNotifierProvider<ControllerAuth>.value(value: auth),
+                  Provider<ServiceAccounting>.value(
+                    value: _Accounting(requests),
+                  ),
+                ],
                 child: _app(
                   Builder(
                     builder: (context) => TextButton(
@@ -564,8 +592,11 @@ void main() {
           } else {
             final controller = h.controller as ControllerPointRecordList;
             await tester.pumpWidget(
-              Provider<ServicePointRecord>.value(
-                value: _Points(requests),
+              MultiProvider(
+                providers: [
+                  ChangeNotifierProvider<ControllerAuth>.value(value: auth),
+                  Provider<ServicePointRecord>.value(value: _Points(requests)),
+                ],
                 child: _app(
                   Builder(
                     builder: (context) => TextButton(
@@ -583,22 +614,52 @@ void main() {
           await tester.tap(find.text('open'));
           await tester.pumpAndSettle();
           expect(find.text('personal account'), findsOneWidget);
-          await tester.tap(find.byType(Tab).last);
+          final loc = lookupAppLocalizations(const Locale('en'));
+          await tester.tap(
+            find.widgetWithText(
+              ChoiceChip,
+              accounting ? loc.accountProject : loc.pointGroup,
+            ),
+          );
           await tester.pumpAndSettle();
           expect(find.text('project account'), findsOneWidget);
-          await tester.tap(find.byType(Tab).first);
+          await tester.tap(
+            find.widgetWithText(ChoiceChip, loc.accountPersonal),
+          );
           await tester.pumpAndSettle();
           expect(find.text('personal account'), findsOneWidget);
           expect(h.ids(), isEmpty);
           // Creating in the isolated picker also refreshes the parent list.
           await tester.tap(find.widgetWithIcon(TextButton, Icons.add));
           await tester.pumpAndSettle();
-          await tester.enterText(find.byType(TextField), 'New account');
+          final nameDialog = find.byType(WidgetsAccountNameDialog);
+          await tester.enterText(
+            find.descendant(of: nameDialog, matching: find.byType(TextField)),
+            'New account',
+          );
           await tester.pump();
-          await tester.tap(find.byType(ElevatedButton));
+          await tester.tap(
+            find.descendant(
+              of: nameDialog,
+              matching: find.byType(ElevatedButton),
+            ),
+          );
           await tester.pumpAndSettle();
           expect(requests.creates, 1);
           expect(h.ids(), ['personal account']);
+          if (accounting) {
+            final detail = tester.widget<PageAccountingDetail>(
+              find.byType(PageAccountingDetail),
+            );
+            expect(detail.account.id, 'new');
+            expect(detail.linkedEventId, 'event');
+          } else {
+            final detail = tester.widget<PagePointRecordDetail>(
+              find.byType(PagePointRecordDetail),
+            );
+            expect(detail.account.id, 'new');
+            expect(detail.linkedEventId, 'event');
+          }
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(const SizedBox.shrink());
         },

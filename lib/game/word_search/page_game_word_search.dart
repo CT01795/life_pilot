@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/game/translation/service_offline_translation_speech.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/game/word_search/controller_game_word_search.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
@@ -21,14 +22,8 @@ class PageGameWordSearch extends StatefulWidget {
     required this.gameId,
     required this.gameLevel,
     this.questionBank = 'admin',
-  }) : offline = null;
-
-  PageGameWordSearch.offline({
-    super.key,
-    required this.gameId,
-    required this.gameLevel,
-    required ServiceOfflineGame this.offline,
-  }) : questionBank = 'my';
+    this.offline,
+  });
 
   @override
   State<PageGameWordSearch> createState() => _PageGameWordSearchState();
@@ -53,6 +48,7 @@ class _PageGameWordSearchState extends State<PageGameWordSearch> {
       userName: owner ?? AuthConstants.guest,
       service: offline ?? ServiceGame(),
       audioEnabled: offline == null,
+      offlineSpeech: offline == null ? null : ServiceOfflineTranslationSpeech(),
       maxQuestions: widget.gameLevel == -1 ? 10 : 999,
       board: WordSearchBoard(12), // ⭐ 12x12 Grid
       currentQuestion: ModelGameWordSearch(questionId: '', question: ''),

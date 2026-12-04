@@ -5,12 +5,15 @@ import 'dart:async';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/service_game_speech.dart';
+import 'package:life_pilot/game/translation/service_offline_translation_speech.dart';
+import 'package:life_pilot/utils/tts/native_speech.dart';
 import 'package:life_pilot/game/social/model_game_social.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/utils/logger.dart';
 
 class ControllerGameSocial extends SafeChangeNotifier {
-  final bool audioEnabled;
+  final bool _onlineAudioEnabled;
+  final ServiceOfflineTranslationSpeech? offlineSpeech;
   final String userName;
   final ServiceGame service;
   final String gameId;
@@ -37,15 +40,28 @@ class ControllerGameSocial extends SafeChangeNotifier {
     this.questionBank = 'admin',
     required this.maxQuestions,
     ServiceGameSpeech? speech,
-    this.audioEnabled = true,
-  }) : _speech = speech ?? ServiceGameSpeech();
+    bool audioEnabled = true,
+    this.offlineSpeech,
+  }) : _onlineAudioEnabled = audioEnabled,
+       _speech = speech ?? ServiceGameSpeech() {
+    if (offlineSpeech case final local?) {
+      unawaited(local.initialize().then((_) => _notifyIfActive()));
+    }
+  }
 
   final ServiceGameSpeech _speech;
 
+  bool canSpeak(String text) =>
+      offlineSpeech?.supports(speechLanguageForText(text)) ??
+      _onlineAudioEnabled;
+
   Future<void> speak(String text) async {
-    if (!audioEnabled) return;
     if (notifierDisposed) return;
-    await _speech.speak(text);
+    if (offlineSpeech case final local?) {
+      await local.speak(text, speechLanguageForText(text));
+    } else if (_onlineAudioEnabled) {
+      await _speech.speak(text);
+    }
   }
 
   bool get canAnswer =>
@@ -228,6 +244,7 @@ class ControllerGameSocial extends SafeChangeNotifier {
   @override
   void dispose() {
     _nextQuestionTimer?.cancel();
+    if (offlineSpeech case final local?) unawaited(local.dispose());
     unawaited(_speech.dispose());
     super.dispose();
   }

@@ -4,6 +4,7 @@ import 'package:life_pilot/game/sentence/model_game_sentence.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/service_game_speech.dart';
+import 'package:life_pilot/game/translation/service_offline_translation_speech.dart';
 import 'package:life_pilot/game/sentence/model_sentence_arrangement.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/utils/logger.dart';
@@ -15,7 +16,10 @@ class ControllerGameSentence extends SafeChangeNotifier {
   final String gameId;
   final int gameLevel;
   final String questionBank;
-  final bool audioEnabled;
+  final bool _onlineAudioEnabled;
+  final ServiceOfflineTranslationSpeech? offlineSpeech;
+  bool get audioEnabled =>
+      offlineSpeech?.supports('en-US') ?? _onlineAudioEnabled;
   final ServiceGameSpeech _speech;
   final _arrangement = ModelSentenceArrangement();
   final int maxQuestions;
@@ -43,8 +47,14 @@ class ControllerGameSentence extends SafeChangeNotifier {
     this.questionBank = 'admin',
     this.maxQuestions = 999,
     ServiceGameSpeech? speech,
-    this.audioEnabled = true,
-  }) : _speech = speech ?? ServiceGameSpeech();
+    bool audioEnabled = true,
+    this.offlineSpeech,
+  }) : _onlineAudioEnabled = audioEnabled,
+       _speech = speech ?? ServiceGameSpeech() {
+    if (offlineSpeech case final local?) {
+      unawaited(local.initialize().then((_) => _notifyIfActive()));
+    }
+  }
 
   Future<void> loadNextQuestion() async {
     if (notifierDisposed || isLoading || isFinished) return;
@@ -123,8 +133,12 @@ class ControllerGameSentence extends SafeChangeNotifier {
   }
 
   Future<void> speak(String text) async {
-    if (notifierDisposed || !audioEnabled) return;
-    await _speech.speak(text);
+    if (notifierDisposed) return;
+    if (offlineSpeech case final local?) {
+      await local.speak(text, 'en-US');
+    } else if (_onlineAudioEnabled) {
+      await _speech.speak(text);
+    }
   }
 
   bool get canArrange =>
@@ -232,6 +246,7 @@ class ControllerGameSentence extends SafeChangeNotifier {
   @override
   void dispose() {
     _nextQuestionTimer?.cancel();
+    if (offlineSpeech case final local?) unawaited(local.dispose());
     unawaited(_speech.dispose());
     super.dispose();
   }

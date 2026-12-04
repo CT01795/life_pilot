@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:life_pilot/game/service_game_speech.dart';
+import 'package:life_pilot/game/translation/service_offline_translation_speech.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/word_search/model_game_word_search.dart';
@@ -12,7 +13,10 @@ class ControllerGameWordSearch extends SafeChangeNotifier {
   final String gameId;
   final int gameLevel;
   final String questionBank;
-  final bool audioEnabled;
+  final bool _onlineAudioEnabled;
+  final ServiceOfflineTranslationSpeech? offlineSpeech;
+  bool get audioEnabled =>
+      offlineSpeech?.supports('en-US') ?? _onlineAudioEnabled;
 
   final WordSearchBoard board;
   ModelGameWordSearch currentQuestion;
@@ -49,11 +53,26 @@ class ControllerGameWordSearch extends SafeChangeNotifier {
     required this.board,
     required this.currentQuestion,
     ServiceGameSpeech? speech,
-    this.audioEnabled = true,
-  }) : _speech = speech ?? ServiceGameSpeech();
+    bool audioEnabled = true,
+    this.offlineSpeech,
+  }) : _onlineAudioEnabled = audioEnabled,
+       _speech = speech ?? ServiceGameSpeech() {
+    if (offlineSpeech case final local?) {
+      unawaited(
+        local.initialize().then((_) {
+          if (!notifierDisposed) notifyListeners();
+        }),
+      );
+    }
+  }
 
   Future<void> speak(String text) async {
-    if (audioEnabled && !notifierDisposed) await _speech.speakEnglish(text);
+    if (notifierDisposed) return;
+    if (offlineSpeech case final local?) {
+      await local.speak(text, 'en-US');
+    } else if (_onlineAudioEnabled) {
+      await _speech.speakEnglish(text);
+    }
   }
 
   Future<void> loadNextQuestion() async {
@@ -214,6 +233,7 @@ class ControllerGameWordSearch extends SafeChangeNotifier {
   void dispose() {
     _nextQuestionTimer?.cancel();
     unawaited(_speech.dispose());
+    if (offlineSpeech case final local?) unawaited(local.dispose());
     super.dispose();
   }
 }

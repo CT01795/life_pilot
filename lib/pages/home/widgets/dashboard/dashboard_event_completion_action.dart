@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/pages/home/controller_dashboard.dart';
 import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
+import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
+import 'package:life_pilot/pages/home/widgets/dashboard/event_completion_feedback.dart';
 import 'package:life_pilot/accounting/service_accounting.dart';
 import 'package:life_pilot/accounting/service_ledger_entry_defaults.dart';
 import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
@@ -213,35 +215,27 @@ Future<void> completeDashboardEvent(
   if (!isCurrent() || !context.mounted) {
     return;
   }
-  if (pendingWrites.isEmpty) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(loc.eventCompleted)));
-    return;
+  if (pendingWrites.isNotEmpty) {
+    await Future.wait(<Future<void>>[
+      context.read<ControllerAuth>().refreshSubscriptionUsage(),
+      if (accountingRecords.isNotEmpty)
+        context.read<ControllerDashboard>().refreshAccounting(
+          accountId: accountingAccountId!,
+        ),
+      if (choice.pointValue != null)
+        context.read<ControllerDashboard>().refreshPoints(
+          accountId: pointAccountId!,
+        ),
+    ]);
   }
-  final refreshes = <Future<void>>[
-    context.read<ControllerAuth>().refreshSubscriptionUsage(),
-    if (accountingRecords.isNotEmpty)
-      context.read<ControllerDashboard>().refreshAccounting(
-        accountId: accountingAccountId!,
-      ),
-    if (choice.pointValue != null)
-      context.read<ControllerDashboard>().refreshPoints(
-        accountId: pointAccountId!,
-      ),
-  ];
-  await Future.wait(refreshes);
-  if (!context.mounted) {
-    return;
-  }
-  final savedItems = <String>[
-    if (memorySaved) loc.eventMemory,
-    if (accountingSaved && choice.incomeValue != null) loc.eventIncome,
-    if (accountingSaved && choice.expenseValue != null) loc.eventExpense,
-    if (pointsSaved) loc.pointsRecord,
-  ];
-  final message = savedItems.isEmpty
-      ? loc.eventCompleted
-      : loc.eventCompletedWithRecords(savedItems.join(' · '));
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  if (!context.mounted || !isCurrent()) return;
+  showEventCompletionFeedback(
+    context,
+    ModelEventCompletionResult(
+      memorySaved: memorySaved,
+      incomeSaved: accountingSaved && choice.incomeValue != null,
+      expenseSaved: accountingSaved && choice.expenseValue != null,
+      pointsSaved: pointsSaved,
+    ),
+  );
 }

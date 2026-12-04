@@ -7,6 +7,7 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/service_offline_game.dart';
+import 'package:life_pilot/game/translation/service_offline_translation_speech.dart';
 import 'package:life_pilot/game/widgets_game_help_button.dart';
 import 'package:provider/provider.dart';
 
@@ -46,6 +47,7 @@ class _PageGameSocialState extends State<PageGameSocial> {
           AuthConstants.guest,
       service: offline ?? ServiceGame(),
       audioEnabled: offline == null,
+      offlineSpeech: offline == null ? null : ServiceOfflineTranslationSpeech(),
       questionBank: widget.questionBank,
       maxQuestions: widget.gameLevel == -1 ? 10 : 999,
     );
@@ -139,23 +141,26 @@ class _PageGameSocialState extends State<PageGameSocial> {
                             backgroundColor: Color(0xFFECEFF1),
                             padding: EdgeInsets.zero,
                           ),
-                          onPressed: () => controller.speak(q.scene),
+                          onPressed: controller.canSpeak(q.scene)
+                              ? () => controller.speak(q.scene)
+                              : null,
                           child: Row(
                             mainAxisSize: MainAxisSize.max, // 🔹 改成 max，佔滿整個按鈕
                             mainAxisAlignment: MainAxisAlignment.start,
                             children: [
-                              IconButton(
-                                tooltip: loc.pressToPlayAudio,
-                                onPressed: () => controller.speak(q.scene),
-                                style: IconButton.styleFrom(
-                                  minimumSize: const Size(56, 56),
+                              if (controller.canSpeak(q.scene))
+                                IconButton(
+                                  tooltip: loc.pressToPlayAudio,
+                                  onPressed: () => controller.speak(q.scene),
+                                  style: IconButton.styleFrom(
+                                    minimumSize: const Size(56, 56),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.volume_up,
+                                    color: Color(0xFF212121),
+                                  ),
+                                  iconSize: isCompact ? 40 : 48,
                                 ),
-                                icon: const Icon(
-                                  Icons.volume_up,
-                                  color: Color(0xFF212121),
-                                ),
-                                iconSize: isCompact ? 40 : 48,
-                              ),
                               Gaps.w8,
                               Expanded(
                                 child: Text(
@@ -186,7 +191,9 @@ class _PageGameSocialState extends State<PageGameSocial> {
                       selected: option == controller.lastAnswer,
                       canAnswer: controller.canAnswer,
                       onAnswer: () => onAnswer(option),
-                      onSpeak: () => controller.speak(option),
+                      onSpeak: controller.canSpeak(option)
+                          ? () => controller.speak(option)
+                          : null,
                       fontSize: GameTextSizing.answer(context, option),
                     ),
                 ],

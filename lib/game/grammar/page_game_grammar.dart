@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:life_pilot/game/translation/service_offline_translation_speech.dart';
 import 'package:life_pilot/game/game_text_sizing.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/game/grammar/controller_game_grammar.dart';
@@ -27,16 +28,8 @@ class PageGameGrammar extends StatefulWidget {
     this.questionBank = 'admin',
     this.service,
     this.speech,
-  }) : offline = null;
-
-  PageGameGrammar.offline({
-    super.key,
-    required this.gameId,
-    required this.gameLevel,
-    required ServiceOfflineGame this.offline,
-  }) : questionBank = 'my',
-       service = null,
-       speech = null;
+    this.offline,
+  });
 
   @override
   State<PageGameGrammar> createState() => _PageGameGrammarState();
@@ -63,6 +56,7 @@ class _PageGameGrammarState extends State<PageGameGrammar> {
       userName: owner ?? AuthConstants.guest,
       service: offline ?? widget.service ?? ServiceGame(),
       audioEnabled: offline == null,
+      offlineSpeech: offline == null ? null : ServiceOfflineTranslationSpeech(),
       speech: widget.speech,
       maxQuestions: widget.gameLevel == -1 ? 10 : 999,
       model: ModelGameGrammar(),

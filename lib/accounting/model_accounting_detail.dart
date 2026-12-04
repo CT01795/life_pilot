@@ -1,5 +1,3 @@
-import 'package:life_pilot/utils/date_time.dart';
-
 class ModelAccountingDetail {
   final String id;
   final String accountId;
@@ -15,7 +13,6 @@ class ModelAccountingDetail {
   num? exchangeRate;
 
   late final DateTime localTime;
-  late final String displayTime;
 
   ModelAccountingDetail({
     required this.id,
@@ -32,7 +29,6 @@ class ModelAccountingDetail {
     this.balance,
   }) {
     localTime = date.toLocal();
-    displayTime = DateTimeFormatter.formatTime(localTime);
   }
 
   ModelAccountingDetail copyWith({

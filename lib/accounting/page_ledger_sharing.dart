@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:intl/intl.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:life_pilot/utils/date_time.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_record_tile.dart';
 import 'package:life_pilot/accounting/service_ledger_sharing.dart';
 import 'package:life_pilot/accounting/repository_account_image.dart';
@@ -1241,9 +1240,7 @@ class _SharedLedgerEntriesPageState extends State<_SharedLedgerEntriesPage> {
               return WidgetsLedgerRecordTile(
                 key: ValueKey(entry['id']),
                 description: entry['description']?.toString() ?? '',
-                displayTime: date == null
-                    ? ''
-                    : DateTimeFormatter.formatTime(date),
+                date: date,
                 primaryCategory:
                     entry['primary_category']?.toString() ??
                     RecordCategories.uncategorized,

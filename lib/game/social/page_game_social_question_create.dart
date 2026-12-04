@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
-import 'package:life_pilot/utils/supabase.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
@@ -14,12 +13,14 @@ class PageGameSocialQuestionCreate extends StatefulWidget {
     this.service,
     this.initialTitle,
     this.initialCategory,
+    this.initialLevel = 1,
   });
 
   final ServiceGame? service;
   final MySocialQuestion? existingQuestion;
   final String? initialTitle;
   final String? initialCategory;
+  final int initialLevel;
 
   @override
   State<PageGameSocialQuestionCreate> createState() =>
@@ -54,9 +55,7 @@ class _PageGameSocialQuestionCreateState
   late final List<int> _initialScores;
   late final int _initialBestIndex;
 
-  bool get _isAdmin =>
-      !_service.isOfflineQuestionManagement &&
-      supabase.auth.currentUser?.id == AuthConstants.systemQuestionBankOwnerId;
+  bool get _isAdmin => _service.canManageAdminQuestionBank;
 
   @override
   void initState() {
@@ -205,7 +204,7 @@ class _PageGameSocialQuestionCreateState
           title: _titleController.text,
           scene: _sceneController.text,
           category: category,
-          level: 1,
+          level: widget.initialLevel,
           choices: choices,
         );
       } else {

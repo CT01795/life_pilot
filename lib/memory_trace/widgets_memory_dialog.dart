@@ -12,7 +12,7 @@ class WidgetsMemoryDialog extends StatelessWidget {
   final VoidCallback? onAccounting;
   final VoidCallback? onPoints;
   final VoidCallback? onCopy;
-  final Widget? trailing;
+  final VoidCallback? onEdit, onDelete;
   const WidgetsMemoryDialog({
     super.key,
     required this.controllerEvent,
@@ -21,7 +21,8 @@ class WidgetsMemoryDialog extends StatelessWidget {
     this.onAccounting,
     this.onPoints,
     this.onCopy,
-    this.trailing,
+    this.onEdit,
+    this.onDelete,
   });
 
   @override
@@ -45,11 +46,11 @@ class WidgetsMemoryDialog extends StatelessWidget {
                 offline: controllerEvent == null,
                 showFullDescription: true,
                 showSubEvents: true,
-                onTap: () => Navigator.pop(context),
                 onAccounting: onAccounting,
                 onPoints: onPoints,
                 onCopy: onCopy,
-                trailing: trailing,
+                onEdit: onEdit,
+                onDelete: onDelete,
                 onOpenLink: controllerEvent == null
                     ? null
                     : () => controllerEvent!.onOpenLink(eventViewModel),

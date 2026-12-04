@@ -12,6 +12,7 @@ import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/extension.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
+import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
 import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
 import 'package:life_pilot/local_storage/repository_local_record_history.dart';
 import 'package:life_pilot/utils/record_categories.dart';
@@ -387,9 +388,6 @@ final class ControllerOfflineRecords {
     String? id,
     String? parentId,
   }) async {
-    if (kind.isQuestion) {
-      throw ArgumentError('Use the question management service');
-    }
     _ensureCurrent();
     final previous = id == null ? null : await _row(kind, id);
     if (id != null && previous == null) {
@@ -738,7 +736,7 @@ final class ControllerOfflineRecords {
     return created;
   }
 
-  Future<void> completeWithRecords({
+  Future<ModelEventCompletionResult> completeWithRecords({
     required String id,
     required DateTime recordedAt,
     required bool addToMemory,
@@ -752,6 +750,7 @@ final class ControllerOfflineRecords {
     String pointCategory = RecordCategories.uncategorized,
   }) async {
     await access.confirmActive(profile);
+    var memorySaved = false;
     await _store.writeOfflineAtomically(
       profile: profile,
       assertActive: _ensureCurrent,
@@ -772,6 +771,7 @@ final class ControllerOfflineRecords {
             Fields.createdAt: DateTime.now().toUtc().toIso8601String(),
             'is_completed': false,
           }, exists: false);
+          memorySaved = true;
         }
         Future<void> add({
           required bool isPoints,
@@ -837,6 +837,12 @@ final class ControllerOfflineRecords {
           'is_completed': true,
         }, exists: true);
       },
+    );
+    return ModelEventCompletionResult(
+      memorySaved: memorySaved,
+      incomeSaved: income != null,
+      expenseSaved: expense != null,
+      pointsSaved: points != null,
     );
   }
 

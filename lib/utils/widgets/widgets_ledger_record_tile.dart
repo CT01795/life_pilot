@@ -7,7 +7,7 @@ import 'package:life_pilot/utils/record_categories.dart';
 class WidgetsLedgerRecordTile extends StatelessWidget {
   const WidgetsLedgerRecordTile({
     required this.description,
-    required this.displayTime,
+    required this.date,
     required this.primaryCategory,
     required this.value,
     required this.formatter,
@@ -18,7 +18,7 @@ class WidgetsLedgerRecordTile extends StatelessWidget {
   });
 
   final String description;
-  final String displayTime;
+  final DateTime? date;
   final String primaryCategory;
   final num? value;
   final NumberFormat formatter;
@@ -34,13 +34,15 @@ class WidgetsLedgerRecordTile extends StatelessWidget {
         ? '—'
         : '${amount > 0 ? '+' : ''}${formatter.format(amount)} ${currency ?? ''}'
               .trim();
+    final time = formatLedgerRecordTime(date, locale: loc.localeName);
+    final category = '[${RecordCategories.label(loc, primaryCategory)}]';
     return ListTile(
       title: Text(description, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: Row(
         children: [
           Expanded(
             child: Text(
-              '$displayTime  [${RecordCategories.label(loc, primaryCategory)}]',
+              time.isEmpty ? category : '$time  $category',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
@@ -74,4 +76,22 @@ class WidgetsLedgerRecordTile extends StatelessWidget {
       onTap: onEdit,
     );
   }
+}
+
+/// Ledger timestamps use the viewer's local date and locale in every mode.
+String formatLedgerRecordTime(
+  DateTime? date, {
+  required String locale,
+  DateTime? now,
+}) {
+  if (date == null) return '';
+  final local = date.toLocal();
+  final today = (now ?? DateTime.now()).toLocal();
+  if (local.year != today.year) {
+    return DateFormat.yMd(locale).add_Hm().format(local);
+  }
+  if (local.month != today.month || local.day != today.day) {
+    return DateFormat.Md(locale).add_Hm().format(local);
+  }
+  return DateFormat.Hm(locale).format(local);
 }

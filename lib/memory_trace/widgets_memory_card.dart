@@ -19,6 +19,7 @@ class WidgetsMemoryCard extends StatelessWidget {
   final EventViewModel eventViewModel;
   final VoidCallback? onTap;
   final VoidCallback? onDelete;
+  final VoidCallback? onEdit;
   final VoidCallback? onAccounting;
   final VoidCallback? onPoints;
   final VoidCallback? onCopy;
@@ -37,6 +38,7 @@ class WidgetsMemoryCard extends StatelessWidget {
     required this.tableName,
     this.onTap,
     this.onDelete,
+    this.onEdit,
     this.onAccounting,
     this.onPoints,
     this.onCopy,
@@ -56,6 +58,7 @@ class WidgetsMemoryCard extends StatelessWidget {
       tableName: tableName,
       onTap: onTap,
       onDelete: onDelete,
+      onEdit: onEdit,
       onAccounting: onAccounting,
       onPoints: onPoints,
       onCopy: onCopy,
@@ -118,6 +121,7 @@ class _WidgetsMemoryCardBody extends StatefulWidget {
   final EventViewModel eventViewModel;
   final VoidCallback? onTap;
   final VoidCallback? onDelete;
+  final VoidCallback? onEdit;
   final VoidCallback? onAccounting;
   final VoidCallback? onPoints;
   final VoidCallback? onCopy;
@@ -135,6 +139,7 @@ class _WidgetsMemoryCardBody extends StatefulWidget {
     required this.tableName,
     this.onTap,
     this.onDelete,
+    this.onEdit,
     this.onAccounting,
     this.onPoints,
     this.onCopy,
@@ -349,8 +354,41 @@ class _WidgetsMemoryCardBodyState extends State<_WidgetsMemoryCardBody> {
       return onTap == null ? row : Tooltip(message: loc.openMap, child: row);
     }
 
+    final actions = <Widget>[
+      if (widget.onCopy != null)
+        EventCardActionButton(
+          icon: Icons.copy_all_outlined,
+          tooltip: loc.copyContent,
+          onPressed: widget.onCopy,
+        ),
+      if (widget.onAccounting != null)
+        EventCardActionButton(
+          icon: Icons.currency_exchange,
+          tooltip: loc.accountRecords,
+          onPressed: widget.onAccounting,
+        ),
+      if (widget.onPoints != null)
+        EventCardActionButton(
+          icon: Icons.stars_rounded,
+          tooltip: loc.pointsRecord,
+          onPressed: widget.onPoints,
+        ),
+      if (widget.eventViewModel.canDelete && widget.onEdit != null)
+        EventCardActionButton(
+          icon: Icons.edit_outlined,
+          tooltip: loc.edit,
+          onPressed: widget.onEdit,
+        ),
+      if (widget.eventViewModel.canDelete && widget.onDelete != null)
+        EventCardActionButton(
+          icon: Icons.delete,
+          color: Colors.redAccent,
+          tooltip: loc.delete,
+          onPressed: widget.onDelete,
+        ),
+    ];
     final content = Padding(
-      padding: const EdgeInsets.fromLTRB(16, 15, 16, 72),
+      padding: const EdgeInsets.fromLTRB(16, 15, 16, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -415,6 +453,18 @@ class _WidgetsMemoryCardBodyState extends State<_WidgetsMemoryCardBody> {
                   ),
               ],
             ),
+          if (actions.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: Wrap(
+                  spacing: eventCardActionSpacing,
+                  runSpacing: eventCardActionSpacing,
+                  children: actions,
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -442,50 +492,6 @@ class _WidgetsMemoryCardBodyState extends State<_WidgetsMemoryCardBody> {
       ),
     );
 
-    return GestureDetector(
-      onTap: widget.offline || widget.eventViewModel.subEvents.isNotEmpty
-          ? widget.onTap
-          : null,
-      child: Stack(
-        children: [
-          container,
-          PositionedDirectional(
-            end: Gaps.w16.width,
-            bottom: Gaps.h8.height,
-            child: Wrap(
-              spacing: eventCardActionSpacing,
-              children: [
-                if (widget.onCopy != null)
-                  EventCardActionButton(
-                    icon: Icons.copy_all_outlined,
-                    tooltip: loc.copyContent,
-                    onPressed: widget.onCopy,
-                  ),
-                if (widget.onAccounting != null)
-                  EventCardActionButton(
-                    icon: Icons.currency_exchange,
-                    tooltip: loc.accountRecords,
-                    onPressed: widget.onAccounting,
-                  ),
-                if (widget.onPoints != null)
-                  EventCardActionButton(
-                    icon: Icons.stars_rounded,
-                    tooltip: loc.pointsRecord,
-                    onPressed: widget.onPoints,
-                  ),
-                // 🗑 Delete（只有 canDelete）
-                if (widget.eventViewModel.canDelete && widget.onDelete != null)
-                  EventCardActionButton(
-                    icon: Icons.delete,
-                    color: Colors.redAccent,
-                    tooltip: loc.delete,
-                    onPressed: widget.onDelete,
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
+    return GestureDetector(onTap: widget.onTap, child: container);
   }
 }

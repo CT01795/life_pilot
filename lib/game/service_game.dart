@@ -16,6 +16,7 @@ export 'package:life_pilot/game/question_bank_availability.dart';
 import 'package:life_pilot/game/grammar/model_game_grammar.dart';
 import 'package:life_pilot/game/mario_translation/model_game_mario_translation.dart';
 import 'package:life_pilot/game/model_game_item.dart';
+import 'package:life_pilot/game/model_game_catalog.dart';
 import 'package:life_pilot/game/model_game_user.dart';
 import 'package:life_pilot/game/sentence/model_game_sentence.dart';
 import 'package:life_pilot/game/social/model_game_social.dart';
@@ -58,6 +59,9 @@ class ServiceGame implements TranslationGameSource {
   final ({ControllerOfflineAccess access, OfflineProfile profile})?
   _deviceQuestions;
   bool get isOfflineQuestionManagement => _deviceQuestions != null;
+  bool get canManageAdminQuestionBank =>
+      !isOfflineQuestionManagement &&
+      supabase.auth.currentUser?.id == AuthConstants.systemQuestionBankOwnerId;
   ControllerOfflineAccess? get offlineQuestionAccess =>
       _deviceQuestions?.access;
   bool get offlineQuestionActive {
@@ -286,15 +290,8 @@ class ServiceGame implements TranslationGameSource {
   }
 
   List<ModelGameItem> _mapAndSortGames(Iterable<Map<String, dynamic>> rows) {
-    final games = rows.map(ModelGameItem.fromMap).toList();
-    games.sort((a, b) {
-      final typeOrder = a.gameType.compareTo(b.gameType);
-      if (typeOrder != 0) return typeOrder;
-      final nameOrder = a.gameName.compareTo(b.gameName);
-      if (nameOrder != 0) return nameOrder;
-      return a.level.compareTo(b.level);
-    });
-    return games;
+    return rows.map(ModelGameItem.fromMap).toList()
+      ..sort(ModelGameCatalog.compareItems);
   }
 
   Future<GameProgressWindow> fetchUserProgressWindow({
