@@ -1,0 +1,58 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:life_pilot/calendar/controller_calendar_memory_selection.dart';
+
+void main() {
+  test(
+    'existing memories are loaded by ID and cannot be added twice',
+    () async {
+      final reads = <Set<String>>[];
+      final controller = ControllerCalendarMemorySelection((ids) async {
+        reads.add(ids);
+        return {'saved'};
+      });
+      addTearDown(controller.dispose);
+
+      await controller.load({'saved', 'new'});
+      expect(reads.single, {'saved', 'new'});
+      expect(controller.added('saved'), isTrue);
+      await controller.add('saved', () async => fail('must not resave'));
+      controller.uncheck('saved');
+      expect(controller.added('saved'), isFalse);
+      final reopened = ControllerCalendarMemorySelection(
+        (_) async => {'saved'},
+      );
+      addTearDown(reopened.dispose);
+      await reopened.load({'saved'});
+      expect(reopened.added('saved'), isTrue);
+
+      final saving = Completer<bool>();
+      final operation = controller.add('new', () => saving.future);
+      expect(controller.busy('new'), isTrue);
+      expect(controller.added('new'), isFalse);
+      await controller.add(
+        'new',
+        () async => fail('must not save concurrently'),
+      );
+      saving.complete(true);
+      await operation;
+      expect(controller.added('new'), isTrue);
+      expect(controller.busy('new'), isFalse);
+    },
+  );
+
+  test('an old lookup cannot undo a memory saved during the read', () async {
+    final read = Completer<Set<String>>();
+    final write = Completer<bool>();
+    final controller = ControllerCalendarMemorySelection((_) => read.future);
+    addTearDown(controller.dispose);
+    final saving = controller.add('new', () => write.future);
+    final loading = controller.load({'new'});
+    write.complete(true);
+    await saving;
+    read.complete({});
+    await loading;
+    expect(controller.added('new'), isTrue);
+  });
+}

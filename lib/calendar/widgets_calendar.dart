@@ -130,11 +130,9 @@ class CalendarAppBar extends StatelessWidget {
 class CalendarBody extends StatelessWidget {
   final PageController pageController;
   final ControllerCalendar controllerCalendar;
-  final ControllerAuth auth;
 
   const CalendarBody({
     super.key,
-    required this.auth,
     required this.controllerCalendar,
     required this.pageController,
   });
@@ -168,7 +166,6 @@ class CalendarBody extends StatelessWidget {
                 );
                 return CalendarMonthView(
                   key: ValueKey(monthToShow.toMonthKey()), // ✅ 用顯示月份決定 key
-                  auth: auth,
                   controllerCalendar: controllerCalendar,
                   displayedMonth: monthToShow,
                 );
@@ -302,12 +299,10 @@ class WeekDayHeader extends StatelessWidget {
 
 class CalendarMonthView extends StatelessWidget {
   final ControllerCalendar controllerCalendar;
-  final ControllerAuth auth;
   final DateTime displayedMonth;
 
   const CalendarMonthView({
     super.key,
-    required this.auth,
     required this.controllerCalendar,
     required this.displayedMonth,
   });
@@ -319,7 +314,6 @@ class CalendarMonthView extends StatelessWidget {
     return CalendarMonthRows(
       weeks: weeks,
       buildWeek: (index, week) => WeekRow(
-        auth: auth,
         controllerCalendar: controllerCalendar,
         week: week,
         displayedMonth: displayedMonth,
@@ -331,14 +325,12 @@ class CalendarMonthView extends StatelessWidget {
 
 class WeekRow extends StatelessWidget {
   final ControllerCalendar controllerCalendar;
-  final ControllerAuth auth;
   final List<DateTime> week;
   final DateTime displayedMonth;
   final int weekIndex; // ✅ 提升為屬性
   const WeekRow({
     super.key,
     required this.controllerCalendar,
-    required this.auth,
     required this.week,
     required this.displayedMonth,
     required this.weekIndex,

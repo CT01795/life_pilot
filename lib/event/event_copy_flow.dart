@@ -99,6 +99,42 @@ Future<EventCopyDestination?> showEventCopyDestinationSheet(
   );
 }
 
+typedef EventCopyResult = ({EventCopyDestination destination, EventItem event});
+typedef EventCopyEditor = ({WidgetBuilder builder, VoidCallback? dispose});
+
+/// Shares selection and navigation without giving the view responsibility for
+/// saving or refreshing either source.
+Future<EventCopyResult?> runEventCopyFlow({
+  required BuildContext context,
+  required String account,
+  required Iterable<EventCopyDestination> destinations,
+  required bool Function() isCurrent,
+  required Future<EventItem> Function() loadSource,
+  required EventCopyEditor Function(EventCopyDestination, EventItem) editorFor,
+}) async {
+  final options = destinations.toList(growable: false);
+  if (options.isEmpty || !context.mounted || !isCurrent()) return null;
+  final destination = await showEventCopyDestinationSheet(context, options);
+  if (destination == null || !context.mounted || !isCurrent()) return null;
+  final source = await loadSource();
+  if (!context.mounted || !isCurrent()) return null;
+
+  final editor = editorFor(
+    destination,
+    buildEventCopyTemplate(source, currentAccount: account),
+  );
+  try {
+    final event = await Navigator.of(
+      context,
+    ).push<EventItem>(MaterialPageRoute(builder: editor.builder));
+    return event == null || !context.mounted || !isCurrent()
+        ? null
+        : (destination: destination, event: event);
+  } finally {
+    editor.dispose?.call();
+  }
+}
+
 Future<EventItem?> copyEventToAnotherPage({
   required BuildContext context,
   required EventItem event,
@@ -109,68 +145,64 @@ Future<EventItem?> copyEventToAnotherPage({
   final currentAccount = auth.currentAccount ?? '';
   if (currentAccount.isEmpty) return null;
 
-  final destination = await showEventCopyDestinationSheet(
-    context,
-    availableEventCopyDestinations(),
+  final revision = auth.personalDataRevision;
+  bool isCurrent() =>
+      context.mounted &&
+      auth.currentAccount == currentAccount &&
+      auth.personalDataRevision == revision;
+  final result = await runEventCopyFlow(
+    context: context,
+    account: currentAccount,
+    destinations: availableEventCopyDestinations(),
+    isCurrent: isCurrent,
+    loadSource: () async => event,
+    editorFor: (destination, template) {
+      if (destination == EventCopyDestination.calendar) {
+        final calendar = context.read<ControllerCalendar>();
+        return (
+          builder: (_) => PageCalendarAdd(
+            controllerCalendar: calendar,
+            templateEvent: template,
+          ),
+          dispose: null,
+        );
+      }
+      final targetController = ControllerEvent(
+        auth: auth,
+        serviceEvent: context.read<ServiceEvent>(),
+        serviceWeather: context.read<ServiceWeather>(),
+        modelEvent: ModelEvent(),
+        tableName: destination.tableName,
+        toTableName: destination == EventCopyDestination.memory
+            ? null
+            : TableNames.calendarEvents,
+      );
+      return (
+        builder: (_) => destination == EventCopyDestination.memory
+            ? PageMemoryAdd(
+                controllerEvent: targetController,
+                templateEvent: template,
+              )
+            : PageEventAdd(
+                controllerEvent: targetController,
+                templateEvent: template,
+              ),
+        dispose: targetController.dispose,
+      );
+    },
   );
-  if (destination == null || !context.mounted) return null;
-
-  final template = buildEventCopyTemplate(
-    event,
-    currentAccount: currentAccount,
-  );
-  EventItem? created;
+  if (result == null || !isCurrent()) return null;
+  final (destination: destination, event: created) = result;
   if (destination == EventCopyDestination.calendar) {
     final calendar = context.read<ControllerCalendar>();
-    created = await Navigator.of(context).push<EventItem?>(
-      MaterialPageRoute(
-        builder: (_) => PageCalendarAdd(
-          controllerCalendar: calendar,
-          templateEvent: template,
-        ),
-      ),
-    );
-    if (created != null && !calendar.notifierDisposed) {
-      // Saving invalidates all months touched by the event, including the
-      // visible grid. Like the regular Add action, rebuild that grid from the
-      // complete own + shared result instead of leaving an empty cache behind.
+    if (!calendar.notifierDisposed) {
       await calendar.addEvent(created);
     }
-  } else {
-    final targetController = ControllerEvent(
-      auth: auth,
-      serviceEvent: context.read<ServiceEvent>(),
-      serviceWeather: context.read<ServiceWeather>(),
-      modelEvent: ModelEvent(),
-      tableName: destination.tableName,
-      toTableName: destination == EventCopyDestination.memory
-          ? null
-          : TableNames.calendarEvents,
-    );
-    try {
-      created = await Navigator.of(context).push<EventItem?>(
-        MaterialPageRoute(
-          builder: (_) => destination == EventCopyDestination.memory
-              ? PageMemoryAdd(
-                  controllerEvent: targetController,
-                  templateEvent: template,
-                )
-              : PageEventAdd(
-                  controllerEvent: targetController,
-                  templateEvent: template,
-                ),
-        ),
-      );
-    } finally {
-      targetController.dispose();
-    }
+  } else if (destination.tableName == sourceTableName &&
+      sourceController != null &&
+      !sourceController.notifierDisposed) {
+    await sourceController.loadEvents(isGetPublicEvents: false, force: true);
   }
-
-  if (created != null) {
-    if (destination.tableName == sourceTableName && sourceController != null) {
-      await sourceController.loadEvents(isGetPublicEvents: false, force: true);
-    }
-    await auth.refreshSubscriptionUsage();
-  }
+  if (isCurrent()) await auth.refreshSubscriptionUsage();
   return created;
 }

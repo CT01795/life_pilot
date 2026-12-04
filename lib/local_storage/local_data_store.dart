@@ -1045,6 +1045,22 @@ class LocalDataStore {
     return Map<String, dynamic>.unmodifiable(snapshot['data']! as Map);
   }
 
+  Future<Set<String>> existingRecordIds({
+    required String owner,
+    required String resource,
+    required Set<String> ids,
+    bool Function(Map)? matches,
+  }) async {
+    if (ids.isEmpty) return {};
+    final keys = [for (final id in ids) _recordKey(owner, resource, id)];
+    final snapshots = await _records.records(keys).get(await _db);
+    return {
+      for (final row in snapshots)
+        if (row?['id'] case final String id)
+          if (matches == null || matches(row!['data'] as Map)) id,
+    };
+  }
+
   /// Bounded export read; only the projection leaves the local data layer.
   Future<({List<Map<String, dynamic>> rows, String? nextId})>
   readOfflineExportPage({

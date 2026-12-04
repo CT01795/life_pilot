@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/event/model_event_ordering.dart';
 import 'package:life_pilot/event/model_event.dart';
+import 'support/model_event_search_test_extension.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations_en.dart';
 import 'package:life_pilot/utils/date_time.dart';

@@ -40,7 +40,10 @@ final class ServiceOfflineGame extends ServiceGame {
   String questionManagementGame(String game) =>
       game.toLowerCase() == 'mario translation' ? _marioBank : game;
   static const _practiceIdPrefix = 'offline-practice:';
-  bool isPractice(ModelGameItem game) => game.id.startsWith(_practiceIdPrefix);
+  bool isPractice(ModelGameItem game) => isPracticeId(game.id);
+  bool isPracticeId(String id) => id.startsWith(_practiceIdPrefix);
+  String puzzleChallengePracticeId(String gameId) =>
+      '${_practiceIdPrefix}puzzle-challenge:$gameId';
   static const _games = [
     'Translation (CH-EN)',
     'Translation (CH-JP)',
@@ -555,9 +558,7 @@ final class ServiceOfflineGame extends ServiceGame {
     bool? newIsPass,
   }) async {
     await _checkUser(newUserName);
-    if (newScore < 2 ||
-        newGameId == null ||
-        newGameId.startsWith(_practiceIdPrefix)) {
+    if (newScore < 2 || newGameId == null || isPracticeId(newGameId)) {
       return;
     }
     await _save(TableNames.gameUser, {

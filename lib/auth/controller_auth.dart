@@ -395,9 +395,8 @@ class ControllerAuth extends SafeChangeNotifier {
   bool get storesNewDataLocally =>
       _preferredStorage == DataStorageLocation.local;
   int get personalDataRevision => _personalDataRevision;
-  bool get hasServerAdminRole =>
+  bool get isSysAdmin =>
       supabase.auth.currentUser?.appMetadata['role'] == AuthConstants.adminRole;
-  bool get isSysAdmin => hasServerAdminRole;
   AuthPage get currentPage => _currentPage;
 
   Future<void> refreshSubscriptionUsage({bool notify = true}) async {
@@ -903,9 +902,8 @@ class ControllerAuth extends SafeChangeNotifier {
     }
   }
 
-  final Map<String, String> _registerMap = {AuthConstants.email: ''};
-
-  Map<String, String> get registerMap => Map.unmodifiable(_registerMap);
+  String _prefilledEmail = '';
+  String get prefilledEmail => _prefilledEmail;
 
   // =========================================================
   // 🔹 統一狀態更新入口
@@ -921,7 +919,7 @@ class ControllerAuth extends SafeChangeNotifier {
     if (!_isLoggedIn && _currentAccount == null && !_isLoading) return;
     final signedOutAccount = _currentAccount;
     if (_currentAccount != null && !_isAnonymous) {
-      _registerMap[AuthConstants.email] = _currentAccount!;
+      _prefilledEmail = _currentAccount!;
     }
 
     _update(() {
@@ -1433,7 +1431,7 @@ class ControllerAuth extends SafeChangeNotifier {
   // -------------------- 頁面切換 --------------------
   void goToPage(AuthPage page, {String? email}) {
     _update(() {
-      if (email != null) _registerMap[AuthConstants.email] = email;
+      if (email != null) _prefilledEmail = email;
       _currentPage = page;
     });
   }

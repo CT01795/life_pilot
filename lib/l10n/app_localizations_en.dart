@@ -322,6 +322,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alarmUpdateFailed => 'Could not update the reminder. Please try again later';
 
   @override
+  String get alarmSettingsSavedDeviceNotUpdated => 'Reminder settings were saved, but notifications could not be updated on this device.';
+
+  @override
   String get allCities => 'All cities';
 
   @override
@@ -3047,6 +3050,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get gamePassed => 'Pass!';
+
+  @override
+  String get offlinePuzzleChallengePrompt => 'Play an optional challenge using questions on this device?';
 
   @override
   String gameProgressSummary(int passed, int total) {

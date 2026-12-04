@@ -195,15 +195,15 @@ class PointSummaryCard extends StatelessWidget {
                           section: DashboardSection.points,
                           account: context.read<ModelAuthView>().account!,
                         ),
-                  )
-                else if (isLoading && records.isEmpty)
+                  ),
+                if (isLoading && records.isEmpty)
                   const DashboardSectionLoading()
-                else if (records.isEmpty)
+                else if (!hasLoadFailed && records.isEmpty)
                   ListTile(
                     leading: const Icon(Icons.info_outline),
                     title: Text(loc.noInfoAvailable),
-                  )
-                else
+                  ),
+                if (records.isNotEmpty)
                   ...records
                       .take(5)
                       .map(

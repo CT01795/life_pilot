@@ -52,7 +52,7 @@ class _PageLoginState extends State<PageLogin> {
     super.didChangeDependencies();
     if (!_initialized) {
       _authView = context.read<ModelAuthView>();
-      _emailController.text = _authView.getRegisterEmail() ?? '';
+      _emailController.text = _authView.getRegisterEmail();
       _initialized = true;
     }
   }

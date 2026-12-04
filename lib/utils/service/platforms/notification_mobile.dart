@@ -79,6 +79,7 @@ class NotificationServiceMobile implements ServiceNotificationPlatform {
         event.startTime,
       );
       final now = DateTime.now().subtract(Duration(hours: 1));
+      var scheduled = 0;
       for (final option in event.reminderOptions) {
         final reminderTime = ServiceReminder.getReminderTime(
           reminderOption: option,
@@ -109,8 +110,9 @@ class NotificationServiceMobile implements ServiceNotificationPlatform {
               ? AndroidScheduleMode.exactAllowWhileIdle
               : AndroidScheduleMode.inexactAllowWhileIdle,
         );
+        scheduled++;
       }
-      return NotificationResult(success: true, message: '');
+      return NotificationResult(success: scheduled > 0);
     } catch (e) {
       return NotificationResult(success: false, message: e.toString());
     }

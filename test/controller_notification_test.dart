@@ -46,9 +46,53 @@ void main() {
     expect(service.scheduledEvents, [event]);
     expect(service.cancelledEventIds, isEmpty);
   });
+
+  test(
+    'replacement cancels old reminders before scheduling and reports failure',
+    () async {
+      final service = _FakeNotificationService()..scheduleSucceeds = false;
+      final controller = ControllerNotification(service: service);
+      final event = EventItem(
+        id: 'edited',
+        name: 'Edited',
+        reminderOptions: [CalendarReminderOption.fifteenMin],
+      );
+      expect(
+        await controller.syncEventReminder(
+          event: event,
+          previousEventId: 'previous',
+        ),
+        isFalse,
+      );
+      expect(service.operations, ['cancel:previous', 'schedule:edited']);
+      service.operations.clear();
+      service.cancelSucceeds = false;
+      expect(
+        await controller.syncEventReminder(
+          event: event,
+          previousEventId: 'previous',
+        ),
+        isFalse,
+      );
+      expect(service.operations, ['cancel:previous']);
+      service.operations.clear();
+      service.cancelSucceeds = true;
+      expect(
+        await controller.syncEventReminder(
+          event: event.copyWith(newReminderOptions: []),
+          previousEventId: 'previous',
+        ),
+        isTrue,
+      );
+      expect(service.operations, ['cancel:previous']);
+    },
+  );
 }
 
 class _FakeNotificationService implements ServiceNotificationPlatform {
+  bool scheduleSucceeds = true;
+  bool cancelSucceeds = true;
+  final operations = <String>[];
   final List<EventItem> scheduledEvents = [];
   final List<String> cancelledEventIds = [];
   final List<List<CalendarReminderOption>> cancelledOptions = [];
@@ -64,16 +108,19 @@ class _FakeNotificationService implements ServiceNotificationPlatform {
     required EventItem event,
   }) async {
     scheduledEvents.add(event);
-    return NotificationResult(success: true);
+    operations.add('schedule:${event.id}');
+    return NotificationResult(success: scheduleSucceeds);
   }
 
   @override
-  Future<void> cancelEventReminders({
+  Future<NotificationResult> cancelEventReminders({
     required String eventId,
     required List<CalendarReminderOption> reminderOptions,
   }) async {
     cancelledEventIds.add(eventId);
     cancelledOptions.add(List.of(reminderOptions));
+    operations.add('cancel:$eventId');
+    return NotificationResult(success: cancelSucceeds);
   }
 
   @override

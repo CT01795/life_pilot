@@ -30,6 +30,53 @@ void main() {
     ),
   );
 
+  testWidgets('quick entry only uses an explicit one-time choice', (
+    tester,
+  ) async {
+    final choices = <DashboardAccountOption?>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => choices.add(
+                await pickDashboardAccountForEntry(
+                  context,
+                  isCurrent: () => true,
+                  loadAccounts: ({required search, cursor, selectedId}) async =>
+                      const DashboardAccountOptionPage(
+                        rows: [
+                          DashboardAccountOption(
+                            id: 'trip',
+                            name: 'Trip wallet',
+                            category: 'project',
+                          ),
+                        ],
+                        nextCursor: null,
+                      ),
+                ),
+              ),
+              child: const Text('Quick entry'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Quick entry'));
+    await tester.pumpAndSettle();
+    expect(choices, isEmpty);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(choices, [null]);
+    await tester.tap(find.text('Quick entry'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Trip wallet'));
+    await tester.pumpAndSettle();
+    expect(choices.last?.id, 'trip');
+  });
+
   testWidgets('returns the selected account', (tester) async {
     DashboardAccountOption? selected;
     await tester.pumpWidget(

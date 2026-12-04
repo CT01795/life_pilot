@@ -44,9 +44,11 @@ class Service extends ServiceGame {
   }
 }
 
-void solve(ControllerGameSteamPolyomino controller) {
-  controller.placeBlock(controller.levelData.availableBlocks[0].clone(), 1, 1);
+ModelGamePolyominoPipeBlock solve(ControllerGameSteamPolyomino controller) {
+  final first = controller.levelData.availableBlocks[0].clone();
+  controller.placeBlock(first, 1, 1);
   controller.placeBlock(controller.levelData.availableBlocks[1].clone(), 2, 1);
+  return first;
 }
 
 void main() {
@@ -237,18 +239,17 @@ void main() {
   test(
     'board edits during save invalidate the old completion result',
     () async {
-      solve(controller);
+      final piece = solve(controller);
       final pending = controller.isLevelComplete();
-      controller.removeBlock(controller.placedBlocks.first);
+      controller.removeBlock(piece);
       service.requests[0].complete();
       expect(await pending, false);
     },
   );
   test('disposal prevents changes and late completion', () async {
-    solve(controller);
+    final piece = solve(controller);
     final pending = controller.isLevelComplete();
     final revision = controller.boardRevision;
-    final piece = controller.placedBlocks.first;
     controller.dispose();
     controller.removeBlock(piece);
     expect(controller.placeBlock(block(1), 0, 0), false);

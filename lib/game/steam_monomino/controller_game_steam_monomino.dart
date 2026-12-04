@@ -13,7 +13,6 @@ class ControllerGameSteamMonomino extends SafeChangeNotifier {
   late final List<Point<int>> remainingFixed = List.unmodifiable(
     level.remainingFixed,
   );
-  List<EnumMonominoTileDirection> get remainingTiles => _session.remainingTiles;
   int get usedSteps => _session.usedSteps;
   int score = 0;
   bool _scoreSaved = false;

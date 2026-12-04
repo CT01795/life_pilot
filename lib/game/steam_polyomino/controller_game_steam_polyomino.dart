@@ -13,7 +13,6 @@ class ControllerGameSteamPolyomino extends SafeChangeNotifier {
   final ModelGamePolyominoLevelData levelData;
   final ModelPolyominoBoard _board;
   List<List<ModelGamePolyominoTile>> get grid => _board.grid;
-  List<ModelGamePolyominoPipeBlock> get placedBlocks => _board.placedBlocks;
   int get boardRevision => _board.revision;
   bool _scoreSaved = false;
   Timer? _hintTimer;

@@ -157,7 +157,12 @@ class ControllerEvent extends SafeChangeNotifier {
   String get fromTableName => _tableName;
   ModelEvent get modelEvent => _modelEvent;
   List<EventItem> getFilteredEvents(AppLocalizations loc) =>
-      _modelEvent.getFilteredEvents(loc);
+      _modelEvent.filterByLabels((
+        free: loc.free,
+        pay: loc.pay,
+        outdoor: loc.outdoor,
+        indoor: loc.indoor,
+      ));
   bool isEventSelected(String eventId) {
     return _modelEvent.selectedEventIds.contains(eventId);
   }

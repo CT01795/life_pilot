@@ -189,7 +189,44 @@ class _DashboardAccountSelectorState extends State<DashboardAccountSelector> {
   }
 }
 
-/// Linked records use the same chooser without the dashboard clear action.
+/// A one-time choice for the draft; it does not change the dashboard default.
+Future<DashboardAccountOption?> pickDashboardAccountForEntry(
+  BuildContext context, {
+  required DashboardAccountLoader loadAccounts,
+  required bool Function() isCurrent,
+}) async {
+  final loc = AppLocalizations.of(context)!;
+  try {
+    final first = await loadAccounts(search: '');
+    if (!context.mounted || !isCurrent()) return null;
+    final choice = await _showDashboardAccountDialog(
+      context,
+      loc,
+      first.rows.toList(),
+      loadAccounts: ({required search, cursor, selectedId}) async {
+        if (!isCurrent()) {
+          return const DashboardAccountOptionPage(rows: [], nextCursor: null);
+        }
+        return loadAccounts(
+          search: search,
+          cursor: cursor,
+          selectedId: selectedId,
+        );
+      },
+      initialCursor: first.nextCursor,
+    );
+    return context.mounted && isCurrent() ? choice?.account : null;
+  } catch (_) {
+    if (context.mounted && isCurrent()) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(loc.accountListLoadFailed)));
+    }
+    return null;
+  }
+}
+
+/// One-time choices use the same chooser without the dashboard clear action.
 Future<_DashboardAccountSelection?> _showDashboardAccountDialog(
   BuildContext context,
   AppLocalizations loc,

@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
+import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
 import 'package:life_pilot/calendar/page_calendar_add.dart';
 import 'package:life_pilot/calendar/widgets_calendar_events_dialog.dart';
+import 'package:life_pilot/calendar/widgets_calendar_editor_flow.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/app_navigator.dart';
@@ -18,48 +20,31 @@ Future<void> onAddEventPressed({
   required BuildContext context,
   required ControllerCalendar controller,
   required DateTime date,
-}) async {
-  final newEvent = await Navigator.push<EventItem?>(
-    context,
-    MaterialPageRoute(
-      builder: (_) => PageCalendarAdd(
-        controllerCalendar: controller,
-        existingEvent: null,
-        initialDate: date,
-      ),
-    ),
-  );
-
-  if (newEvent != null && context.mounted) {
-    await controller.handleCrossMonthTap(tappedDate: newEvent.startDate!);
-    if (!context.mounted) return;
-    Navigator.pop(context, true); // 回傳 true 給外層
-  }
-}
+}) => openCalendarEditor(
+  context,
+  builder: (_) => PageCalendarAdd(
+    controllerCalendar: controller,
+    existingEvent: null,
+    initialDate: date,
+  ),
+  onSaved: (saved) =>
+      controller.handleCrossMonthTap(tappedDate: saved.startDate!),
+  closeDay: () => Navigator.pop(context, true),
+);
 
 Future<void> onEditPressed({
   required BuildContext context,
   required ControllerCalendar controller,
   required EventItem event,
-}) async {
-  final updatedEvent = await Navigator.push<EventItem?>(
-    context,
-    MaterialPageRoute(
-      builder: (_) => PageCalendarAdd(
-        controllerCalendar: controller,
-        existingEvent: event.copyWith(),
-      ),
-    ),
-  );
-  if (updatedEvent == null || !context.mounted) return;
-
-  await controller.onEditEvent(event: event, updatedEvent: updatedEvent);
-  if (!context.mounted) return;
-
-  if (Navigator.of(context).canPop()) {
-    Navigator.of(context).pop(); // 只有確定更新才關閉外層 dialog
-  }
-}
+}) => openCalendarEditor(
+  context,
+  builder: (_) => PageCalendarAdd(
+    controllerCalendar: controller,
+    existingEvent: event.copyWith(),
+  ),
+  onSaved: (saved) => controller.onEditEvent(event: event, updatedEvent: saved),
+  closeDay: () => Navigator.pop(context),
+);
 
 Future<void> onDeletePressed({
   required BuildContext context,
@@ -95,20 +80,21 @@ Future<void> onDeletePressed({
   }
 }
 
-Future<void> onMemoryCheckboxChanged({
+Future<bool> onMemoryCheckboxChanged({
   required BuildContext context,
   required ControllerCalendar controller,
   required bool? value,
   required EventItem event,
   required AppLocalizations loc,
   required DateTime selectedDate,
+  bool Function()? isCurrent,
 }) async {
   final tmpValue = value ?? false;
 
   // 取消選擇直接 toggle
   if (!tmpValue) {
     controller.toggleEventSelection(event.id, false);
-    return;
+    return false;
   }
 
   // 判斷是否已經存在
@@ -116,7 +102,7 @@ Future<void> onMemoryCheckboxChanged({
     event,
     tmpValue,
   );
-  if (!context.mounted) return;
+  if (!context.mounted || isCurrent?.call() == false) return false;
 
   // 顯示確認對話框
   final shouldTransfer = await confirmCalenderEventTransfer(
@@ -126,19 +112,22 @@ Future<void> onMemoryCheckboxChanged({
     loc: loc,
     isAlreadyAdded: isAlreadyAdded,
   );
-  if (!context.mounted) return;
+  if (!context.mounted || isCurrent?.call() == false) return false;
 
   if (shouldTransfer ?? false) {
-    await controller.handleEventCheckboxTransfer(
+    final transferred = await controller.handleEventCheckboxTransfer(
       tmpValue,
       isAlreadyAdded,
       event,
       selectedDate,
     );
-    if (!context.mounted) return;
-    AppNavigator.showSnackBar(loc.memoryAddOk);
+    if (transferred != null && context.mounted && isCurrent?.call() != false) {
+      AppNavigator.showSnackBar(loc.memoryAddOk);
+    }
+    return transferred != null;
   } else {
     controller.toggleEventSelection(event.id, false);
+    return isAlreadyAdded;
   }
 }
 
@@ -146,33 +135,40 @@ Future<void> onAlarmPressed({
   required BuildContext context,
   required ControllerCalendar controller,
   required EventItem event,
-  required AppLocalizations loc,
+}) => editCalendarReminderSettings(
+  context: context,
+  event: event,
+  save: (settings) =>
+      controller.saveReminderSettings(event: event, settings: settings),
+  onSaved: () async => Navigator.pop(context),
+);
+
+Future<void> editCalendarReminderSettings({
+  required BuildContext context,
+  required EventItem event,
+  required Future<CalendarReminderSaveResult> Function(CalendarReminderSettings)
+  save,
+  required Future<void> Function() onSaved,
 }) async {
-  final result = await showAlarmSettingsDialog(context, event, loc);
-
-  if (result == null || !context.mounted) {
-    return;
-  }
-
-  final msg = await controller.updateAlarmSettings(
-    event: event,
-    repeat: result["repeat"],
-    reminders: result["reminders"],
-    loc: loc,
-  );
-  if (!context.mounted) return;
-  if (msg["error"] != null) {
-    AppNavigator.showErrorBar(loc.alarmUpdateFailed);
-    return;
-  }
-
-  AppNavigator.showSnackBar(msg["msg"]!);
-  if (Navigator.of(context).canPop()) {
-    Navigator.of(context).pop();
-  }
+  final loc = AppLocalizations.of(context)!;
+  final settings = await _showAlarmSettingsDialog(context, event, loc);
+  bool isCurrent() =>
+      context.mounted && ModalRoute.of(context)?.isCurrent == true;
+  if (settings == null || !isCurrent()) return;
+  final result = await save(settings);
+  if (!isCurrent()) return;
+  final message = !result.settingsSaved
+      ? loc.alarmUpdateFailed
+      : !result.deviceUpdated
+      ? loc.alarmSettingsSavedDeviceNotUpdated
+      : settings.reminders.isEmpty
+      ? loc.cancelAlarm
+      : '${loc.setAlarm} ${settings.reminders.map((r) => r.label(loc)).join(", ")}';
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  if (result.settingsSaved) await onSaved();
 }
 
-Future<Map<String, dynamic>?> showAlarmSettingsDialog(
+Future<CalendarReminderSettings?> _showAlarmSettingsDialog(
   BuildContext context,
   EventItem event,
   AppLocalizations loc,
@@ -183,7 +179,7 @@ Future<Map<String, dynamic>?> showAlarmSettingsDialog(
   CalendarRepeatRule selectedRepeat = event.repeatOptions;
   Set<CalendarReminderOption> selectedReminders = {...event.reminderOptions};
 
-  final result = await showDialog<Map<String, dynamic>?>(
+  final result = await showDialog<CalendarReminderSettings>(
     context: context,
     barrierDismissible: true,
     builder: (_) {
@@ -272,10 +268,10 @@ Future<Map<String, dynamic>?> showAlarmSettingsDialog(
           ),
           FilledButton(
             onPressed: () {
-              Navigator.pop(context, {
-                "repeat": selectedRepeat,
-                "reminders": selectedReminders.toList(),
-              });
+              Navigator.pop(context, (
+                repeat: selectedRepeat,
+                reminders: selectedReminders.toList(growable: false),
+              ));
             },
             child: Text(loc.confirm),
           ),
@@ -323,7 +319,6 @@ Future<void> openDayDialog(
   final shouldReload = await showDialog<bool>(
     context: context,
     builder: (_) => CalendarEventsDialog(
-      auth: controller.auth!,
       controllerCalendar: controller,
       date: date,
       loc: loc,

@@ -100,7 +100,6 @@ void main() {
     () async {
       speech.throwInitialize = true;
       expect(await service.initialize(), false);
-      expect(service.isInitialized, false);
       await ready();
     },
   );

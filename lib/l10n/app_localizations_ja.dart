@@ -322,6 +322,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get alarmUpdateFailed => 'リマインダーを設定できませんでした。しばらくしてからもう一度お試しください';
 
   @override
+  String get alarmSettingsSavedDeviceNotUpdated => 'リマインダー設定は保存されましたが、この端末の通知を更新できませんでした。';
+
+  @override
   String get allCities => 'すべての都市';
 
   @override
@@ -3047,6 +3050,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get gamePassed => 'クリア！';
+
+  @override
+  String get offlinePuzzleChallengePrompt => 'この端末の問題で追加チャレンジに挑戦しますか？';
 
   @override
   String gameProgressSummary(int passed, int total) {

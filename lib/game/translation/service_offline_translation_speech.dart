@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 
-/// A game-scoped offline capability. Unsupported platforms never send text
+/// A screen-scoped offline capability. Unsupported platforms never send text
 /// to any speech implementation. The platform also rechecks voices at speak.
 final class ServiceOfflineTranslationSpeech {
   ServiceOfflineTranslationSpeech({
@@ -36,8 +36,8 @@ final class ServiceOfflineTranslationSpeech {
   bool supports(String tag) =>
       !_closed && _languages.contains(tag.toLowerCase().split('-').first);
 
-  Future<void> speak(String text, String tag) async {
-    final phrase = text.split('/').first.trim();
+  Future<void> speak(String text, String tag, {bool fullText = false}) async {
+    final phrase = (fullText ? text : text.split('/').first).trim();
     if (phrase.isEmpty || _closed || !_supported) return;
     await initialize();
     if (!supports(tag)) return;

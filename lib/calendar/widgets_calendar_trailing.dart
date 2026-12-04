@@ -3,7 +3,7 @@ import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/controller_calendar_ui.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/event/model_event_item.dart';
-import 'package:provider/provider.dart';
+import 'package:life_pilot/calendar/controller_calendar_memory_selection.dart';
 
 /// Presentation only: the day dialog decides what can be edited and saved.
 class CalendarDayActions extends StatelessWidget {
@@ -75,20 +75,22 @@ Widget widgetsCalendarTrailing({
   required ControllerCalendar controllerCalendar,
   required EventItem event,
   required DateTime selectedDate,
+  required ControllerCalendarMemorySelection memories,
+  required bool Function() isCurrent,
 }) {
   final loc = AppLocalizations.of(context)!;
   final auth = controllerCalendar.auth;
   final owned = controllerCalendar.isOwnEvent(event);
-  Widget actions(bool selected, ValueChanged<bool>? memory) =>
+  Widget actions(bool selected, bool saving, ValueChanged<bool>? memory) =>
       CalendarDayActions(
         memorySelected: selected,
+        savingMemory: saving,
         memory: memory,
         alarm: !event.isHoliday && owned
             ? () => onAlarmPressed(
                 context: context,
                 controller: controllerCalendar,
                 event: event,
-                loc: loc,
               )
             : null,
         hasAlarm: event.reminderOptions.isNotEmpty,
@@ -100,19 +102,41 @@ Widget widgetsCalendarTrailing({
               )
             : null,
       );
-  if (auth == null || auth.isAnonymous) return actions(false, null);
-  return Selector<ControllerCalendar, bool>(
-    selector: (_, controller) => controller.isEventSelected(event.id),
-    builder: (_, selected, _) => actions(
-      selected,
-      (value) => onMemoryCheckboxChanged(
-        context: context,
-        controller: controllerCalendar,
-        value: value,
-        event: event,
-        loc: loc,
-        selectedDate: selectedDate,
-      ),
+  if (auth == null || auth.isAnonymous || event.isHoliday) {
+    return actions(false, false, null);
+  }
+  return ListenableBuilder(
+    listenable: memories,
+    builder: (_, _) => actions(
+      memories.added(event.id),
+      memories.busy(event.id),
+      (value) async {
+        if (!isCurrent()) return;
+        if (!value) {
+          memories.uncheck(event.id);
+          return;
+        }
+        try {
+          await memories.add(
+            event.id,
+            () => onMemoryCheckboxChanged(
+              context: context,
+              controller: controllerCalendar,
+              value: true,
+              event: event,
+              loc: loc,
+              selectedDate: selectedDate,
+              isCurrent: isCurrent,
+            ),
+          );
+        } catch (_) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text(loc.eventSaveFailed)));
+          }
+        }
+      },
     ),
   );
 }

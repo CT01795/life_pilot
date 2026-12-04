@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
-import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/model_calendar_week_layout.dart';
 import 'package:life_pilot/calendar/widgets_calendar.dart';
@@ -40,11 +39,6 @@ class _Calendar extends ChangeNotifier implements ControllerCalendar {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class _Auth extends ChangeNotifier implements ControllerAuth {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
 void main() {
   testWidgets(
     'resizing and rebuilds reuse placement while scaling its pixels',
@@ -55,9 +49,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       final event = _Event();
       final controller = _Calendar(event);
-      final auth = _Auth();
       addTearDown(controller.dispose);
-      addTearDown(auth.dispose);
       final week = List.generate(7, (i) => DateTime(2026, 10, 4 + i));
       Widget app(double width) =>
           ChangeNotifierProvider<ControllerCalendar>.value(
@@ -71,7 +63,6 @@ void main() {
                     height: 160,
                     child: WeekRow(
                       controllerCalendar: controller,
-                      auth: auth,
                       week: week,
                       displayedMonth: DateTime(2026, 10),
                       weekIndex: 1,

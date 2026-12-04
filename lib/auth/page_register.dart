@@ -51,7 +51,7 @@ class _PageRegisterState extends State<PageRegister> {
     super.didChangeDependencies();
     if (!_initialized) {
       _authView = context.read<ModelAuthView>(); // ✅ 使用 Model 來統一處理狀態
-      _emailController.text = _authView.getRegisterEmail() ?? '';
+      _emailController.text = _authView.getRegisterEmail();
       _initialized = true;
       _hasAcceptedLegalTerms = false;
     }

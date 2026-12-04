@@ -7,6 +7,7 @@ import 'package:life_pilot/event/event_delete_exception.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/model_memory_initial_window.dart';
 import 'package:life_pilot/event/model_local_event_query.dart';
+import 'package:life_pilot/calendar/repository_calendar_memory_status.dart';
 import 'package:life_pilot/utils/api.dart';
 import 'package:life_pilot/utils/supabase.dart';
 import 'package:life_pilot/utils/const.dart';
@@ -107,6 +108,22 @@ class ServiceEvent {
 
   bool get _isCurrentUserAdmin =>
       supabase.auth.currentUser?.appMetadata['role'] == AuthConstants.adminRole;
+
+  Future<Set<String>> calendarMemoryIds({
+    required String account,
+    required Set<String> ids,
+    DataStorageLocation? storage,
+  }) async {
+    if (ids.isEmpty) return {};
+    if (await _usesLocalStorage(TableNames.memoryTrace, account, storage)) {
+      return LocalDataStore.instance.existingRecordIds(
+        owner: account,
+        resource: TableNames.memoryTrace,
+        ids: ids,
+      );
+    }
+    return const RepositoryCalendarMemoryStatus().cloudIds(account, ids);
+  }
 
   Future<List<String>> getCompletedCalendarEventIds({
     required String account,
