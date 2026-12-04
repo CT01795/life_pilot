@@ -19,10 +19,16 @@ import 'package:life_pilot/utils/service/service_personal_data.dart';
 import 'package:provider/provider.dart';
 
 class UserMenuButton extends StatelessWidget {
-  const UserMenuButton({super.key, this.offlineLock, this.offlineExport});
+  const UserMenuButton({
+    super.key,
+    this.offlineLock,
+    this.offlineExport,
+    this.offlineAccount,
+  });
 
   final VoidCallback? offlineLock;
   final VoidCallback? offlineExport;
+  final String? offlineAccount;
 
   @override
   Widget build(BuildContext context) {
@@ -45,6 +51,20 @@ class UserMenuButton extends StatelessWidget {
           }
         },
         itemBuilder: (_) => [
+          PopupMenuItem<String>(
+            enabled: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (offlineAccount case final String account)
+                  Text(account, style: const TextStyle(color: Colors.white)),
+                Text(
+                  '${loc.offlineWorkspaceHint}\n${loc.offlineReconnectHint}',
+                  style: const TextStyle(color: Colors.white70),
+                ),
+              ],
+            ),
+          ),
           if (offlineExport != null)
             PopupMenuItem(
               value: 'export',

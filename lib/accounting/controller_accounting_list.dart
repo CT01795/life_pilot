@@ -8,6 +8,7 @@ import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/utils/refresh_request_coordinator.dart';
 import 'package:life_pilot/accounting/model_accounting_account.dart';
+import 'package:life_pilot/accounting/repository_ledger_account_identity.dart';
 import 'package:life_pilot/accounting/service_accounting.dart';
 import 'package:life_pilot/utils/model_personal_data_scope.dart';
 
@@ -383,6 +384,34 @@ class ControllerAccountingList extends SafeChangeNotifier {
     // ⭐ 統一來源：重新拉一次
     if (_isCurrent(generation)) await loadAccounts(force: true);
     return modelAccountingAccount;
+  }
+
+  Future<void> editAccount({
+    required String accountId,
+    required String name,
+    required AccountCategory category,
+  }) async {
+    final generation = _accountGeneration;
+    final scope = _scopeKey(auth);
+    void assertCurrent() {
+      if (!_isCurrent(generation) || scope != _scopeKey(auth)) {
+        throw StateError('Account scope changed');
+      }
+    }
+
+    assertCurrent();
+    if (getAccountById(accountId) == null) {
+      throw StateError('Ledger account unavailable');
+    }
+    await RepositoryLedgerAccountIdentity().update(
+      scope: scope,
+      points: false,
+      accountId: accountId,
+      name: name,
+      category: category,
+      assertCurrent: assertCurrent,
+    );
+    if (_isCurrent(generation)) await loadAccounts(force: true);
   }
 
   Future<void> deleteAccount({required String accountId}) async {

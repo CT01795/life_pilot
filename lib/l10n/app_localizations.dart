@@ -99,6 +99,12 @@ abstract class AppLocalizations {
     Locale('zh')
   ];
 
+  /// Compact label for the offline workspace
+  ///
+  /// In en, this message translates to:
+  /// **'Offline'**
+  String get offlineModeLabel;
+
   /// Copy the event address to the device clipboard
   ///
   /// In en, this message translates to:

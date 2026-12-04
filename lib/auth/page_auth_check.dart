@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/auth/widgets_offline_mode_badge.dart';
 import 'package:life_pilot/auth/auth_gate.dart';
 import 'package:life_pilot/auth/widgets_offline_access.dart';
 import 'package:life_pilot/auth/model_auth_view.dart';
@@ -60,10 +61,16 @@ class _PageAuthCheckState extends State<PageAuthCheck> {
 }
 
 class MainPageBar extends StatelessWidget implements PreferredSizeWidget {
-  const MainPageBar({super.key, this.pageSelector, this.accountAction});
+  const MainPageBar({
+    super.key,
+    this.pageSelector,
+    this.accountAction,
+    this.offlineAccount,
+  });
 
   final Widget? pageSelector;
   final Widget? accountAction;
+  final String? offlineAccount;
 
   @override
   Widget build(BuildContext context) {
@@ -82,6 +89,8 @@ class MainPageBar extends StatelessWidget implements PreferredSizeWidget {
             )
           : Text(loc.appTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
       actions: [
+        if (offlineAccount case final String account)
+          WidgetsOfflineModeBadge(account: account),
         Tooltip(
           message: loc.language,
           child: LanguageToggleDropdown(compact: useCompactActions),

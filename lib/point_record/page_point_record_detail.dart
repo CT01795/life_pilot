@@ -245,6 +245,9 @@ class _PagePointRecordDetailViewState
                 const SubscriptionUsageBanner(resource: 'point_record_detail'),
                 _buildSummary(context, account, controller),
                 _buildNewRecordDatePicker(context),
+                WidgetsLedgerManualEntryButton(
+                  onPressed: () => _addManualRecord(context, controller),
+                ),
                 _buildMicButton(context, controller),
                 _buildRecordExplorer(context, controller),
                 WidgetsLedgerResultStatus(
@@ -440,15 +443,6 @@ class _PagePointRecordDetailViewState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton.tonalIcon(
-              onPressed: () => _addManualRecord(context, controller),
-              icon: const Icon(Icons.edit_outlined),
-              label: Text(loc.manualEntry),
-            ),
-          ),
-          Gaps.h8,
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(12),

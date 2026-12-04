@@ -290,6 +290,28 @@ class _AccountCard extends StatelessWidget {
                 )
               : null,
           actions: [
+            LedgerAccountEditButton(
+              onPressed: () {
+                final scope = auth.dataScope;
+                final controller = context.read<ControllerAccountingList>();
+                showLedgerAccountIdentityEditor(
+                  context,
+                  name: account.accountName,
+                  category: account.category,
+                  points: false,
+                  onSave: (draft) {
+                    if (auth.dataScope != scope) {
+                      throw StateError('Account scope changed');
+                    }
+                    return controller.editAccount(
+                      accountId: account.id,
+                      name: draft.name,
+                      category: draft.category,
+                    );
+                  },
+                );
+              },
+            ),
             //幣別切換按鈕
             IconButton(
               tooltip: loc.accountSwitchCurrency,

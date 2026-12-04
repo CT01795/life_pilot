@@ -247,6 +247,9 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
                 const SubscriptionUsageBanner(resource: 'accounting_detail'),
                 _buildSummary(context, account, controller),
                 _buildNewRecordDatePicker(context),
+                WidgetsLedgerManualEntryButton(
+                  onPressed: () => _addManualRecord(context, controller),
+                ),
                 _buildMicButton(context, controller),
                 _buildRecordExplorer(context, account, controller),
                 WidgetsLedgerResultStatus(
@@ -451,15 +454,6 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton.tonalIcon(
-              onPressed: () => _addManualRecord(context, controller),
-              icon: const Icon(Icons.edit_outlined),
-              label: Text(loc.manualEntry),
-            ),
-          ),
-          Gaps.h8,
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(12),

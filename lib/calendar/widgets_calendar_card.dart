@@ -25,14 +25,12 @@ class WidgetsCalendarCard extends StatelessWidget {
   final VoidCallback? onOpenMap;
   final VoidCallback? onOpenLink;
   final Widget? trailing;
-  final String tableName;
   final bool showSubEvents;
   final bool offline;
 
   const WidgetsCalendarCard({
     super.key,
     required this.eventViewModel,
-    required this.tableName,
     this.onTap,
     this.onDelete,
     this.onAccounting,
@@ -49,7 +47,6 @@ class WidgetsCalendarCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return _WidgetsCalendarCardBody(
       eventViewModel: eventViewModel,
-      tableName: tableName,
       onTap: onTap,
       onDelete: onDelete,
       onAccounting: onAccounting,
@@ -120,13 +117,11 @@ class _WidgetsCalendarCardBody extends StatelessWidget {
   final VoidCallback? onOpenMap;
   final VoidCallback? onOpenLink;
   final Widget? trailing;
-  final String tableName;
   final bool showSubEvents;
   final bool offline;
 
   const _WidgetsCalendarCardBody({
     required this.eventViewModel,
-    required this.tableName,
     this.onTap,
     this.onDelete,
     this.onAccounting,

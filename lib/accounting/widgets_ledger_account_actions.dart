@@ -2,6 +2,39 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
+import 'package:life_pilot/accounting/model_ledger_account_category.dart';
+import 'package:life_pilot/utils/widgets/widgets_ledger_account_form.dart';
+
+class LedgerAccountEditButton extends StatelessWidget {
+  const LedgerAccountEditButton({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: AppLocalizations.of(context)!.edit,
+    icon: const Icon(Icons.edit_outlined),
+    onPressed: onPressed,
+  );
+}
+
+Future<bool?> showLedgerAccountIdentityEditor(
+  BuildContext context, {
+  required String name,
+  required String category,
+  required bool points,
+  required Future<void> Function(LedgerAccountDraft) onSave,
+}) => showDialog<bool>(
+  context: context,
+  builder: (_) => WidgetsLedgerAccountForm(
+    initialName: name,
+    category: ModelLedgerAccountCategory.normalize(category),
+    isPoints: points,
+    editCategory: true,
+    editing: true,
+    onSave: onSave,
+  ),
+);
 
 Future<bool> confirmLedgerRecordDeletion(
   BuildContext context, {

@@ -7,8 +7,8 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/app_navigator.dart';
 import 'package:life_pilot/utils/const.dart';
-import 'package:life_pilot/utils/logger.dart';
 import 'package:life_pilot/utils/widgets/widgets_confirmation_dialog.dart';
+import 'package:life_pilot/event/widgets_event_deletion.dart';
 import 'package:provider/provider.dart';
 
 Future<void> onEditPressed({
@@ -51,34 +51,20 @@ Future<void> onDeletePressed({
     return;
   }
 
-  final shouldDelete = await showConfirmationDialog(
-    content: '${loc.eventDelete}「${event.name}」？',
-    confirmText: loc.delete,
-    cancelText: loc.cancel,
+  final deleted = await runEventDeletion(
+    context,
+    name: event.name,
+    strings: loc,
+    remove: () => controller.deleteEvent(event),
+    explainError: (error) => error is! EventDeleteException
+        ? null
+        : switch (error.error) {
+            EventDeleteError.published => loc.publishedContentDeleteAdminOnly,
+            EventDeleteError.previouslyPublished =>
+              loc.previouslyPublishedContentDeleteAdminOnly,
+          },
   );
-
-  if (shouldDelete != true || !context.mounted) return;
-
-  try {
-    await controller.deleteEvent(event);
-    if (!context.mounted) return;
-    AppNavigator.showSnackBar(loc.deleteOk);
-  } on EventDeleteException catch (error, stackTrace) {
-    logger.e('Delete event blocked', error: error, stackTrace: stackTrace);
-    if (!context.mounted) return;
-    final message = switch (error.error) {
-      EventDeleteError.published => loc.publishedContentDeleteAdminOnly,
-      EventDeleteError.previouslyPublished =>
-        loc.previouslyPublishedContentDeleteAdminOnly,
-    };
-    AppNavigator.showErrorBar(message);
-    return;
-  } catch (error, stackTrace) {
-    logger.e('Delete event failed', error: error, stackTrace: stackTrace);
-    if (!context.mounted) return;
-    AppNavigator.showErrorBar(loc.deleteError);
-    return;
-  }
+  if (!deleted || !context.mounted) return;
 
   if (Navigator.of(context).canPop()) {
     Navigator.of(context).pop(true);

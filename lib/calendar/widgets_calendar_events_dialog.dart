@@ -125,7 +125,6 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
                 ),
               WidgetsCalendarCard(
                 eventViewModel: eventViewModel,
-                tableName: tableName,
                 onTap: () => Navigator.pop(context),
                 onDelete: event.isHoliday || !isOwnEvent
                     ? null

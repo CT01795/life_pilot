@@ -13,8 +13,8 @@ import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/date_time.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/extension.dart';
-import 'package:life_pilot/utils/logger.dart';
 import 'package:life_pilot/utils/widgets/widgets_confirmation_dialog.dart';
+import 'package:life_pilot/event/widgets_event_deletion.dart';
 
 Future<void> onAddEventPressed({
   required BuildContext context,
@@ -52,71 +52,41 @@ Future<void> onDeletePressed({
   required EventItem event,
   required AppLocalizations loc,
 }) async {
-  final shouldDelete = await showConfirmationDialog(
-    content: '${loc.eventDelete}「${event.name}」？',
-    confirmText: loc.delete,
-    cancelText: loc.cancel,
+  final deleted = await runEventDeletion(
+    context,
+    name: event.name,
+    strings: loc,
+    remove: () => controller.deleteEvent(event),
   );
-
-  if (shouldDelete != true || !context.mounted) return;
-
-  try {
-    await controller.deleteEvent(event);
-    if (!context.mounted) return;
-    AppNavigator.showSnackBar(loc.deleteOk);
-  } catch (error, stackTrace) {
-    logger.e(
-      'Delete calendar event failed',
-      error: error,
-      stackTrace: stackTrace,
-    );
-    if (!context.mounted) return;
-    AppNavigator.showErrorBar(loc.deleteError);
-    return;
-  }
+  if (!deleted || !context.mounted) return;
 
   if (Navigator.of(context).canPop()) {
     Navigator.of(context).pop(true);
   }
 }
 
-Future<bool> onMemoryCheckboxChanged({
+Future<bool> addCalendarEventToMemory({
   required BuildContext context,
   required ControllerCalendar controller,
-  required bool? value,
   required EventItem event,
   required AppLocalizations loc,
   required DateTime selectedDate,
   bool Function()? isCurrent,
 }) async {
-  final tmpValue = value ?? false;
-
-  // 取消選擇直接 toggle
-  if (!tmpValue) {
-    controller.toggleEventSelection(event.id, false);
-    return false;
-  }
-
   // 判斷是否已經存在
-  final isAlreadyAdded = await controller.handleEventCheckboxIsAlreadyAdd(
-    event,
-    tmpValue,
-  );
+  final isAlreadyAdded = await controller.hasMemoryForEvent(event.id);
   if (!context.mounted || isCurrent?.call() == false) return false;
 
   // 顯示確認對話框
-  final shouldTransfer = await confirmCalenderEventTransfer(
-    context: context,
-    event: event,
-    controller: controller,
+  final shouldTransfer = await confirmCalendarMemorySave(
+    eventName: event.name,
     loc: loc,
     isAlreadyAdded: isAlreadyAdded,
   );
   if (!context.mounted || isCurrent?.call() == false) return false;
 
-  if (shouldTransfer ?? false) {
-    final transferred = await controller.handleEventCheckboxTransfer(
-      tmpValue,
+  if (shouldTransfer) {
+    final transferred = await controller.saveCalendarMemory(
       isAlreadyAdded,
       event,
       selectedDate,
@@ -126,7 +96,6 @@ Future<bool> onMemoryCheckboxChanged({
     }
     return transferred != null;
   } else {
-    controller.toggleEventSelection(event.id, false);
     return isAlreadyAdded;
   }
 }

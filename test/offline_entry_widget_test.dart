@@ -159,6 +159,20 @@ void main() {
               copyAttempts++;
               return false;
             },
+            onAccounting: (_, dayContext) async {
+              await showDialog<void>(
+                context: dayContext,
+                builder: (dialog) => AlertDialog(
+                  title: const Text('Pick an account'),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(dialog),
+                      child: Text(loc.cancel),
+                    ),
+                  ],
+                ),
+              );
+            },
           ),
         ),
       ),
@@ -171,6 +185,12 @@ void main() {
     await tester.tap(find.byTooltip(loc.copyContent).first);
     await tester.pumpAndSettle();
     expect(copyAttempts, 1);
+    expect(dayDialog, findsOneWidget);
+    await tester.tap(find.byTooltip(loc.accountRecords).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Pick an account'), findsOneWidget);
+    await tester.tap(find.text(loc.cancel));
+    await tester.pumpAndSettle();
     expect(dayDialog, findsOneWidget);
     Finder completionAt(int index) => find
         .descendant(

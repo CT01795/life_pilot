@@ -68,7 +68,6 @@ class WidgetsMemoryList extends StatelessWidget {
             key: ValueKey(eventViewModel.id),
             controllerEvent: controllerEvent,
             eventViewModel: eventViewModel,
-            tableName: controllerEvent.fromTableName,
             onTap: () => _showEventDialog(
               context: context,
               eventViewModel: eventViewModel,
@@ -145,7 +144,6 @@ class WidgetsMemoryList extends StatelessWidget {
         builder: (_, _) => WidgetsMemoryDialog(
           controllerEvent: controllerEvent,
           eventViewModel: eventViewModel,
-          tableName: tableName,
           onEdit: canModify()
               ? () {
                   if (!canModify()) return;

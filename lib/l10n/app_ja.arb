@@ -1,4 +1,6 @@
 {
+  "offlineModeLabel": "オフライン",
+  "@offlineModeLabel": {"description": "Compact label for the offline workspace"},
   "offlineCopyAddress": "住所をコピー",
   "@offlineCopyAddress": {"description": "Copy the event address to the device clipboard"},
   "offlineCopyLink": "リンクをコピー",

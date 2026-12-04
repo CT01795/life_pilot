@@ -339,7 +339,7 @@ final class ControllerOfflineRecords {
   }
 
   Future<({List<Map<String, dynamic>> rows, num positive, num negative})>
-  readLedgerFirstPage(
+  _readLedgerFirstPage(
     OfflineRecordKind kind, {
     required String parentId,
     required String ledgerSearch,
@@ -376,7 +376,7 @@ final class ControllerOfflineRecords {
     LedgerExplorerTotals? totals;
     final List<Map<String, dynamic>> rows;
     if (kind.isEntry && parentId != null && offset == 0) {
-      final first = await readLedgerFirstPage(
+      final first = await _readLedgerFirstPage(
         kind,
         parentId: parentId,
         ledgerSearch: filter.keyword,
@@ -682,9 +682,6 @@ final class ControllerOfflineRecords {
     await access.confirmActive(profile);
     return found;
   }
-
-  Future<bool> hasCalendarMemory(String id) async =>
-      (await calendarMemoryIds({id})).contains(id);
 
   Future<Set<String>> completedCalendarIds(Set<String> pending) async {
     await access.confirmActive(profile);

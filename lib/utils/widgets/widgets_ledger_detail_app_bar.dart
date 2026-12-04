@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/auth/widgets_offline_mode_badge.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 
 class WidgetsLedgerDetailAppBar extends StatelessWidget
@@ -7,11 +8,11 @@ class WidgetsLedgerDetailAppBar extends StatelessWidget
     super.key,
     required this.accountName,
     required this.onBack,
-    this.onAdd,
+    this.offlineAccount,
   });
   final String accountName;
   final VoidCallback onBack;
-  final VoidCallback? onAdd;
+  final String? offlineAccount;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
@@ -27,12 +28,8 @@ class WidgetsLedgerDetailAppBar extends StatelessWidget
       ),
       title: Text(accountName, maxLines: 1, overflow: TextOverflow.ellipsis),
       actions: [
-        if (onAdd != null)
-          IconButton(
-            tooltip: loc.add,
-            icon: const Icon(Icons.add),
-            onPressed: onAdd,
-          ),
+        if (offlineAccount case final String account)
+          WidgetsOfflineModeBadge(account: account),
       ],
     );
   }
