@@ -228,6 +228,7 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
   Future<void> commitRecords(
     List<PointRecordPreview> previews, {
     String? inputAccountId,
+    bool reloadDetails = true,
   }) async {
     final generation = _accountGeneration;
     if (previews.isEmpty || !_isCurrent(generation)) return;
@@ -245,7 +246,9 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
     await auth?.refreshSubscriptionResource('point_record_detail');
     if (!_isCurrent(generation)) return;
 
-    await loadToday(inputAccountId: inputAccountId ?? accountId, force: true);
+    if (reloadDetails) {
+      await loadToday(inputAccountId: inputAccountId ?? accountId, force: true);
+    }
   }
 
   Future<void> updatePointRecordDetail(PointRecordPreview preview) async {

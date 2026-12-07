@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/point_record/model_point_record_preview.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
@@ -183,11 +184,17 @@ Future<PointRecordPreview?> showPointRecordDialog(
                         });
                         try {
                           await onSave(updated);
-                        } catch (_) {
+                        } catch (error) {
                           if (context.mounted) {
                             setState(() {
                               saving = false;
-                              validationError = loc.unknownError;
+                              final message = subscriptionErrorMessage(
+                                loc,
+                                error,
+                              );
+                              validationError = message.isEmpty
+                                  ? loc.unknownError
+                                  : message;
                             });
                           }
                           return;

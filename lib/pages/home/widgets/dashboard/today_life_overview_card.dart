@@ -20,6 +20,9 @@ class TodayLifeOverviewCard extends StatelessWidget {
     this.onDiscoverEvents,
     this.onDiscoverPlaces,
     this.offlineSummary,
+    this.offlineScheduleReady = true,
+    this.offlineAccountingReady = true,
+    this.offlinePointsReady = true,
     this.showPoints = true,
   });
 
@@ -31,6 +34,9 @@ class TodayLifeOverviewCard extends StatelessWidget {
   final VoidCallback? onDiscoverEvents;
   final VoidCallback? onDiscoverPlaces;
   final OfflineHomeSummary? offlineSummary;
+  final bool offlineScheduleReady;
+  final bool offlineAccountingReady;
+  final bool offlinePointsReady;
   final bool showPoints;
 
   @override
@@ -234,7 +240,10 @@ class TodayLifeOverviewCard extends StatelessWidget {
                     ),
                   ),
                 ),
-              ] else if (scheduleOverview.nextFreeAt case final freeAt?) ...[
+              ] else if ((offlineScheduleReady
+                      ? scheduleOverview.nextFreeAt
+                      : null)
+                  case final freeAt?) ...[
                 Gaps.h12,
                 _WrappingOverviewAction(
                   icon: Icons.free_breakfast_outlined,
@@ -272,15 +281,17 @@ class TodayLifeOverviewCard extends StatelessWidget {
                   onPressed: onSchedulePressed,
                 ),
               ],
-              Gaps.h8,
-              ActionChip(
-                avatar: const Icon(Icons.upcoming_outlined, size: 18),
-                label: Text(
-                  loc.tomorrowScheduleCount(scheduleOverview.tomorrowCount),
+              if (offlineScheduleReady) ...[
+                Gaps.h8,
+                ActionChip(
+                  avatar: const Icon(Icons.upcoming_outlined, size: 18),
+                  label: Text(
+                    loc.tomorrowScheduleCount(scheduleOverview.tomorrowCount),
+                  ),
+                  tooltip: loc.jumpToScheduleSection,
+                  onPressed: onSchedulePressed,
                 ),
-                tooltip: loc.jumpToScheduleSection,
-                onPressed: onSchedulePressed,
-              ),
+              ],
               if (scheduleOverview.overdueCount > 0) ...[
                 Gaps.h8,
                 ActionChip(
@@ -332,7 +343,9 @@ class TodayLifeOverviewCard extends StatelessWidget {
                         width: tileWidth,
                         icon: Icons.calendar_today_outlined,
                         label: loc.todaySchedule,
-                        value: eventCount.toString(),
+                        value: offlineScheduleReady
+                            ? eventCount.toString()
+                            : '—',
                         statusIcon: eventCount > 0
                             ? Icons.event_available_outlined
                             : Icons.event_busy_outlined,
@@ -345,11 +358,11 @@ class TodayLifeOverviewCard extends StatelessWidget {
                         width: tileWidth,
                         icon: Icons.account_balance_wallet_outlined,
                         label: loc.todayIncomeExpense,
-                        value: hasAccountingAccount
-                            ? (accountingUnavailable
-                                  ? '—'
-                                  : '${numberFormats.decimal.format(accountingTotal)} $currency'
-                                        .trim())
+                        value: !offlineAccountingReady || accountingUnavailable
+                            ? '—'
+                            : hasAccountingAccount
+                            ? '${numberFormats.decimal.format(accountingTotal)} $currency'
+                                  .trim()
                             : loc.selectAccount,
                         statusIcon: !hasAccountingAccount
                             ? Icons.info_outline
@@ -372,10 +385,10 @@ class TodayLifeOverviewCard extends StatelessWidget {
                           width: tileWidth,
                           icon: Icons.stars_outlined,
                           label: loc.todayPoints,
-                          value: hasPointAccount
-                              ? (pointsUnavailable
-                                    ? '—'
-                                    : numberFormats.integer.format(pointsTotal))
+                          value: !offlinePointsReady || pointsUnavailable
+                              ? '—'
+                              : hasPointAccount
+                              ? numberFormats.integer.format(pointsTotal)
                               : loc.selectAccount,
                           statusIcon: !hasPointAccount
                               ? Icons.info_outline

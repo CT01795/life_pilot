@@ -26,11 +26,39 @@ class _Auth extends ControllerAuth {
 }
 
 class _Service extends ServiceEvent {
+  final dayReads = <(DateTime?, DateTime?)>[];
+  final dayRows = Completer<List<EventItem>?>();
+  final completion = Completer<void>();
   final deleted = Completer<void>();
   int calls = 0;
   String? owner;
   final reminderReads = <String, Completer<List<String>>>{};
   final reminderCandidates = <String, Set<String>?>{};
+
+  @override
+  Future<List<EventItem>?> getEvents({
+    required String tableName,
+    DateTime? dateS,
+    DateTime? dateE,
+    String? id,
+    String? inputUser,
+    DataStorageLocation? storageLocation,
+    int? limit,
+    int offset = 0,
+    bool Function()? shouldContinue,
+  }) {
+    dayReads.add((dateS, dateE));
+    return dayRows.future;
+  }
+
+  @override
+  Future<void> setCalendarCompletion({
+    required String account,
+    required String id,
+    required bool completed,
+    required DataStorageLocation storage,
+    required bool Function() isCurrent,
+  }) => completion.future;
 
   @override
   Future<List<String>> getCompletedCalendarEventIds({
@@ -59,6 +87,18 @@ class _Notifications implements ControllerNotification {
   final cancelled = <String>[];
   Completer<void>? pending;
   Set<String>? reminderIds;
+  final completed = <bool>[];
+  @override
+  Future<bool> syncEventReminder({
+    required EventItem event,
+    String? previousEventId,
+    bool initializeFirst = false,
+    bool cancelOnly = false,
+  }) async {
+    completed.add(event.isCompleted);
+    return true;
+  }
+
   @override
   Future<Set<String>?> pendingReminderEventIds() async => reminderIds;
   @override
@@ -104,6 +144,7 @@ void main() {
     event = EventItem(
       id: 'event',
       name: 'old',
+      account: 'one@example.com',
       startDate: DateTime(2026, 10, 9),
     );
     loader = _MonthLoader();
@@ -151,6 +192,42 @@ void main() {
     await controller.syncCompletedEventReminders();
     expect(service.reminderReads, isEmpty);
   });
+
+  test('conflict check reads a day outside the loaded month', () async {
+    final target = DateTime(2027, 3, 9);
+    final read = controller.readEventsForConflict(DateTime(2027, 3, 9, 15));
+    expect(service.dayReads, [(target, target)]);
+    final conflict = EventItem(id: 'conflict', startDate: target);
+    service.dayRows.complete([conflict]);
+    expect(await read, [conflict]);
+  });
+
+  test(
+    'completion changes cached rows only after a successful write',
+    () async {
+      final month = DateTime(2026, 10);
+      model.cacheMonthEvents(month, [event]);
+      final pending = controller.setCompleted(event, true);
+      expect(model.events.single.isCompleted, isFalse);
+      expect(notifications.completed, isEmpty);
+      service.completion.complete();
+      await pending;
+      expect(model.getEventsOfDay(event.startDate!).single.isCompleted, isTrue);
+      expect(notifications.completed, [true]);
+    },
+  );
+
+  test(
+    'completion failure neither changes the row nor its reminders',
+    () async {
+      final pending = controller.setCompleted(event, true);
+      final assertion = expectLater(pending, throwsStateError);
+      service.completion.completeError(StateError('denied'));
+      await assertion;
+      expect(model.events.single.isCompleted, isFalse);
+      expect(notifications.completed, isEmpty);
+    },
+  );
 
   test('only confirmed deletion cancels reminder and updates model', () async {
     final pending = controller.deleteEvent(event);

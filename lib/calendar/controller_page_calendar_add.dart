@@ -12,6 +12,70 @@ import 'package:life_pilot/utils/value_parser.dart';
 import 'package:uuid/uuid.dart';
 
 class ControllerPageCalendarAdd extends ControllerSpeechInput {
+  Future<List<EventItem>> findScheduleConflicts(
+    EventItem candidate,
+    Future<List<EventItem>> Function(DateTime) loadDay,
+  ) async {
+    final candidateStartDate = candidate.startDate;
+    if (candidateStartDate == null || candidate.isCompleted) return const [];
+    final candidateInterval = _eventInterval(candidate);
+    if (candidateInterval == null) return const [];
+
+    final dayEvents = await loadDay(candidateStartDate);
+    final conflicts = dayEvents
+        .where(
+          (event) =>
+              !event.isCompleted &&
+              event.id != candidate.id &&
+              _intervalsOverlap(candidateInterval, _eventInterval(event)),
+        )
+        .toList(growable: false);
+    conflicts.sort((left, right) {
+      final leftMinutes =
+          (left.startTime?.hour ?? 0) * 60 + (left.startTime?.minute ?? 0);
+      final rightMinutes =
+          (right.startTime?.hour ?? 0) * 60 + (right.startTime?.minute ?? 0);
+      return leftMinutes.compareTo(rightMinutes);
+    });
+    return conflicts;
+  }
+
+  ({DateTime start, DateTime end})? _eventInterval(EventItem event) {
+    final startDate = event.startDate;
+    final startTime = event.startTime;
+    if (startDate == null || startTime == null) return null;
+    final endDate = event.endDate ?? startDate;
+    final start = DateTime(
+      startDate.year,
+      startDate.month,
+      startDate.day,
+      startTime.hour,
+      startTime.minute,
+    );
+    final endTime = event.endTime;
+    final end = endTime != null
+        ? DateTime(
+            endDate.year,
+            endDate.month,
+            endDate.day,
+            endTime.hour,
+            endTime.minute,
+          )
+        : DateUtils.dateOnly(endDate).isAfter(DateUtils.dateOnly(startDate))
+        ? DateUtils.dateOnly(endDate).add(const Duration(days: 1))
+        : start.add(const Duration(hours: 1));
+    return end.isAfter(start) ? (start: start, end: end) : null;
+  }
+
+  bool _intervalsOverlap(
+    ({DateTime start, DateTime end}) candidate,
+    ({DateTime start, DateTime end})? existing,
+  ) {
+    return existing != null &&
+        candidate.start.isBefore(existing.end) &&
+        existing.start.isBefore(candidate.end);
+  }
+
   final ControllerAuth? auth;
   final String? offlineAccount;
   String? get _currentAccount => offlineAccount ?? auth?.currentAccount;

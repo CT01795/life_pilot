@@ -4,12 +4,19 @@ import 'package:life_pilot/accounting/service_ledger_sharing.dart';
 import 'package:life_pilot/accounting/page_accounting_detail.dart';
 import 'package:life_pilot/accounting/service_accounting.dart';
 import 'package:life_pilot/accounting/model_ledger_account_option.dart';
+import 'package:life_pilot/accounting/controller_accounting_detail.dart';
+import 'package:life_pilot/accounting/model_accounting_preview.dart';
+import 'package:life_pilot/accounting/widgets_accounting_record_dialog.dart';
+import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/auth/model_auth_view.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/pages/home/controller_dashboard.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_account_selector.dart';
 import 'package:life_pilot/point_record/page_point_record_detail.dart';
 import 'package:life_pilot/point_record/service_point_record.dart';
+import 'package:life_pilot/point_record/controller_point_record_detail.dart';
+import 'package:life_pilot/point_record/model_point_record_preview.dart';
+import 'package:life_pilot/point_record/widgets_point_record_record_dialog.dart';
 import 'package:provider/provider.dart';
 
 /// Navigation stays in View; discard results from an obsolete user, storage
@@ -128,16 +135,35 @@ Future<void> openHomeAccountingQuickAdd(BuildContext context) async {
     return;
   }
 
-  final saved = await Navigator.of(context).push<bool>(
-    MaterialPageRoute(
-      builder: (_) => PageAccountingDetail(
-        service: service,
-        account: account,
-        returnAfterSubmit: true,
-      ),
-    ),
+  final controller = ControllerAccountingDetail(
+    service: service,
+    auth: context.read<ControllerAuth?>(),
+    accountId: accountId,
   );
-  if (saved == true &&
+  AccountingPreview? saved;
+  try {
+    saved = await showAccountingRecordDialog(
+      context,
+      AccountingPreview(
+        description: '',
+        value: -1,
+        currency: account.currency,
+        exchangeRate: account.exchangeRate,
+        date: DateTime.now(),
+      ),
+      defaultCurrency: account.currency,
+      isNew: true,
+      onSave: (record) {
+        if (!context.mounted || !scope.isCurrent) {
+          throw StateError('Account selection changed');
+        }
+        return controller.commitRecords([record], reloadDetails: false);
+      },
+    );
+  } finally {
+    controller.dispose();
+  }
+  if (saved != null &&
       context.mounted &&
       scope.isCurrent &&
       selectedId == accountId) {
@@ -239,16 +265,28 @@ Future<void> openHomePointQuickAdd(BuildContext context) async {
     return;
   }
 
-  final saved = await Navigator.of(context).push<bool>(
-    MaterialPageRoute(
-      builder: (_) => PagePointRecordDetail(
-        service: service,
-        account: account,
-        returnAfterSubmit: true,
-      ),
-    ),
+  final controller = ControllerPointRecordDetail(
+    service: service,
+    auth: context.read<ControllerAuth?>(),
+    accountId: accountId,
   );
-  if (saved == true &&
+  PointRecordPreview? saved;
+  try {
+    saved = await showPointRecordDialog(
+      context,
+      PointRecordPreview(description: '', value: 1, date: DateTime.now()),
+      isNew: true,
+      onSave: (record) {
+        if (!context.mounted || !scope.isCurrent) {
+          throw StateError('Account selection changed');
+        }
+        return controller.commitRecords([record], reloadDetails: false);
+      },
+    );
+  } finally {
+    controller.dispose();
+  }
+  if (saved != null &&
       context.mounted &&
       scope.isCurrent &&
       selectedId == accountId) {

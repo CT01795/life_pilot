@@ -23,6 +23,7 @@ import 'package:life_pilot/utils/model_record_entry_defaults.dart';
 import 'package:life_pilot/utils/service/export/repository_personal_export_rows.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_offline_home_summary.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_dashboard_schedule_query.dart';
+import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
 import 'package:uuid/uuid.dart';
 
 /// An editor is permanently bound to its original unlocked user and cannot
@@ -219,31 +220,38 @@ final class ControllerOfflineRecords {
     );
   }
 
-  Future<OfflineHomeSummary> readHome(DateTime now) async {
+  Future<List<CalendarEvent>> readHomeSchedule(DateTime now) async {
     await access.confirmActive(profile);
     final owner = profile.account;
     final schedule = ModelDashboardScheduleQuery(now);
+    final calendar = await _store.calendarRowsInRange(
+      owner: owner,
+      resource: TableNames.calendarEvents,
+      start: schedule.reviewStart,
+      end: schedule.rangeEnd,
+    );
+    await access.confirmActive(profile);
+    return schedule.selectLocal(
+      calendar.where((row) {
+        final eventOwner = parseStringValue(
+          row[Fields.account],
+        ).trim().toLowerCase();
+        return eventOwner.isEmpty || eventOwner == owner;
+      }),
+    );
+  }
+
+  Future<OfflineHomeSummary> readHome(DateTime now) async {
+    await access.confirmActive(profile);
     final settings = await _readHomeSettings();
     final (accounting, points, calendar) = await (
       _homeLedger(OfflineRecordKind.accounting, now, settings),
       _homeLedger(OfflineRecordKind.points, now, settings),
-      _store.calendarRowsInRange(
-        owner: owner,
-        resource: TableNames.calendarEvents,
-        start: schedule.reviewStart,
-        end: schedule.rangeEnd,
-      ),
+      readHomeSchedule(now),
     ).wait;
     await access.confirmActive(profile);
     return (
-      events: schedule.selectLocal(
-        calendar.where((row) {
-          final eventOwner = parseStringValue(
-            row[Fields.account],
-          ).trim().toLowerCase();
-          return eventOwner.isEmpty || eventOwner == owner;
-        }),
-      ),
+      events: calendar,
       accounting: accounting.account,
       points: points.account,
       currency: accounting.currency,
@@ -424,6 +432,25 @@ final class ControllerOfflineRecords {
       if (kind.needsCurrency) 'main_currency': currency ?? currencyList.first,
     });
     return readDetail(kind, id);
+  }
+
+  Future<void> editLedgerIdentity(
+    OfflineRecordKind kind,
+    String id, {
+    required String name,
+    required AccountCategory category,
+  }) async {
+    if (!kind.isLedger) throw ArgumentError.value(kind);
+    await access.confirmActive(profile);
+    await _store.updateLedgerAccountIdentity(
+      owner: profile.account,
+      resource: kind.resource,
+      id: id,
+      name: name,
+      category: category,
+      assertCurrent: _ensureCurrent,
+      offlineProfile: profile,
+    );
   }
 
   Future<void> save(

@@ -3,11 +3,77 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/event/widgets_event_editor_flow.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_dialog.dart';
 import 'package:life_pilot/utils/const.dart';
 
 void main() {
+  testWidgets('cancel keeps memory details; save refreshes and closes', (
+    tester,
+  ) async {
+    final saved = EventItem(id: 'm1', name: 'Edited');
+    final updates = <EventItem>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              child: const Text('Open detail'),
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (dialog) => AlertDialog(
+                  actions: [
+                    TextButton(
+                      child: const Text('Edit memory'),
+                      onPressed: () => openEventEditor(
+                        dialog,
+                        isCurrent: () => true,
+                        closeSource: () => Navigator.pop(dialog),
+                        onSaved: (event) async {
+                          updates.add(event);
+                        },
+                        builder: (editor) => Scaffold(
+                          body: Column(
+                            children: [
+                              TextButton(
+                                child: const Text('Cancel editor'),
+                                onPressed: () => Navigator.pop(editor),
+                              ),
+                              TextButton(
+                                child: const Text('Save memory'),
+                                onPressed: () => Navigator.pop(editor, saved),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open detail'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit memory'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel editor'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit memory'), findsOneWidget);
+    expect(updates, isEmpty);
+    await tester.tap(find.text('Edit memory'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save memory'));
+    await tester.pumpAndSettle();
+    expect(find.text('Open detail'), findsOneWidget);
+    expect(find.text('Edit memory'), findsNothing);
+    expect(updates, [saved]);
+  });
+
   testWidgets('lazy memory detail retries within its own dialog frame', (
     tester,
   ) async {

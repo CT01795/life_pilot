@@ -29,7 +29,8 @@ class _PendingActions {
 
 class _Calendar extends _PendingActions implements ControllerCalendar {
   @override
-  Future<bool> hasMemoryForEvent(String id) => duplicate.future;
+  Future<Set<String>> calendarMemoryIds(Set<String> ids) async =>
+      await duplicate.future ? ids : {};
 }
 
 class _Events extends _PendingActions implements ControllerEvent {}

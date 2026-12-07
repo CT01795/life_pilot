@@ -76,20 +76,6 @@ class ControllerNotification {
       return false;
     }
   }
-
-  // 顯示今日事件通知，先在 Controller 過濾，提高效能
-  Future<List<EventNotification>> showTodayEvents({
-    required List<EventItem> events,
-    required String closeText,
-  }) async {
-    final newEvents = getTodayEventNotificationsList(events: events);
-    return newEvents.isNotEmpty
-        ? await _service.getTodayEventNotifications(
-            events: newEvents,
-            close: closeText,
-          )
-        : [];
-  }
 }
 
 extension CalendarTodayNotifications on ControllerNotification {
@@ -116,9 +102,9 @@ extension CalendarTodayNotifications on ControllerNotification {
     ];
     if (chosen.isEmpty) return;
     try {
-      final notices = await showTodayEvents(
+      final notices = await _service.getTodayEventNotifications(
         events: chosen,
-        closeText: closeText,
+        close: closeText,
       );
       if (notices.isEmpty || !isCurrent()) return;
       if (kIsWeb) {

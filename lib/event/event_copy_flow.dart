@@ -102,6 +102,18 @@ Future<EventCopyDestination?> showEventCopyDestinationSheet(
 typedef EventCopyResult = ({EventCopyDestination destination, EventItem event});
 typedef EventCopyEditor = ({WidgetBuilder builder, VoidCallback? dispose});
 
+/// Keep the source visible after cancellation and only close its own route.
+Future<void> copyFromEventDetails<T>(
+  BuildContext context,
+  Future<T?> Function() copy,
+) async {
+  bool isCurrent() =>
+      context.mounted && ModalRoute.of(context)?.isCurrent == true;
+  if (!isCurrent()) return;
+  final result = await copy();
+  if (result != null && isCurrent()) Navigator.of(context).pop();
+}
+
 /// Shares selection and navigation without giving the view responsibility for
 /// saving or refreshing either source.
 Future<EventCopyResult?> runEventCopyFlow({
@@ -146,9 +158,11 @@ Future<EventItem?> copyEventToAnotherPage({
   if (currentAccount.isEmpty) return null;
 
   final revision = auth.personalDataRevision;
+  final storage = auth.preferredStorage;
   bool isCurrent() =>
       context.mounted &&
       auth.currentAccount == currentAccount &&
+      auth.preferredStorage == storage &&
       auth.personalDataRevision == revision;
   final result = await runEventCopyFlow(
     context: context,
@@ -204,5 +218,5 @@ Future<EventItem?> copyEventToAnotherPage({
     await sourceController.loadEvents(isGetPublicEvents: false, force: true);
   }
   if (isCurrent()) await auth.refreshSubscriptionUsage();
-  return created;
+  return isCurrent() ? created : null;
 }

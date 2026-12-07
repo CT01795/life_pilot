@@ -763,6 +763,37 @@ class LocalDataStore {
     );
   }
 
+  Future<void> updateCalendarCompletion({
+    required String owner,
+    required String id,
+    required bool completed,
+    required void Function() assertCurrent,
+  }) async {
+    const resource = TableNames.calendarEvents;
+    final database = await _db;
+    await database.transaction((transaction) async {
+      assertCurrent();
+      _assertDeleteAllowed(owner);
+      final previous = await _records
+          .record(_recordKey(owner, resource, id))
+          .get(transaction);
+      final data = previous?['data'];
+      if (data is! Map) throw StateError('Calendar event unavailable');
+      await _putInTransaction(
+        transaction,
+        owner: owner,
+        resource: resource,
+        id: id,
+        data: {...Map<String, Object?>.from(data), 'is_completed': completed},
+        syncState: LocalSyncState.modifiedLocally,
+        originalCloudId: previous?['original_cloud_id'] as String?,
+        assertActive: assertCurrent,
+        expectedExisting: true,
+      );
+    });
+    _invalidateResource(owner, resource);
+  }
+
   Future<void> updateLedgerAccountIdentity({
     required String owner,
     required String resource,
@@ -770,6 +801,7 @@ class LocalDataStore {
     required String name,
     required AccountCategory category,
     required void Function() assertCurrent,
+    OfflineProfile? offlineProfile,
   }) async {
     if (!_isLedgerAccountResource(resource) ||
         !ModelLedgerAccountCategory.visible.contains(category) ||
@@ -779,7 +811,10 @@ class LocalDataStore {
     final database = await _db;
     await database.transaction((transaction) async {
       assertCurrent();
-      _assertDeleteAllowed(owner);
+      if (offlineProfile == null) _assertDeleteAllowed(owner);
+      if (offlineProfile != null && offlineProfile.account != owner) {
+        throw StateError('Offline account changed');
+      }
       final previous = await _records
           .record(_recordKey(owner, resource, id))
           .get(transaction);
@@ -799,6 +834,7 @@ class LocalDataStore {
         },
         syncState: LocalSyncState.modifiedLocally,
         assertActive: assertCurrent,
+        offlineProfile: offlineProfile,
         expectedExisting: true,
         validateNewLedger: true,
       );

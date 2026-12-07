@@ -495,7 +495,10 @@ class ControllerCalendar extends SafeChangeNotifier {
     EventItem newEvent, {
     bool stayOnCurrentMonth = true,
   }) async {
-    _modelCalendar.updateCachedEvent(event: newEvent);
+    invalidateEventCache(
+      startDate: newEvent.startDate,
+      endDate: newEvent.endDate,
+    );
     if (!stayOnCurrentMonth) {
       await goToMonth(month: DateTimeFormatter.monthOnly(newEvent.startDate!));
       return;
@@ -512,8 +515,11 @@ class ControllerCalendar extends SafeChangeNotifier {
   }) async {
     if (updatedEvent == null) return;
     // 移除快取
-    _modelCalendar.updateCachedEvent(event: event);
-    _modelCalendar.updateCachedEvent(event: updatedEvent);
+    invalidateEventCache(startDate: event.startDate, endDate: event.endDate);
+    invalidateEventCache(
+      startDate: updatedEvent.startDate,
+      endDate: updatedEvent.endDate,
+    );
     final newMonth = DateTimeFormatter.monthOnly(updatedEvent.startDate!);
     final oldMonth = DateTimeFormatter.monthOnly(event.startDate!);
     final now = DateTimeFormatter.monthOnly(currentMonth);
@@ -645,6 +651,84 @@ class ControllerCalendar extends SafeChangeNotifier {
   List<EventItem> getEventsOfDay(DateTime date) {
     return _modelCalendar.getEventsOfDay(date);
   }
+
+  Future<List<EventItem>> readEventsForConflict(DateTime date) async {
+    final session = auth;
+    final account = session?.currentAccount;
+    if (session == null ||
+        account == null ||
+        account.isEmpty ||
+        session.isAnonymous) {
+      throw StateError('Calendar account unavailable');
+    }
+    final isCurrent = captureCalendarMemoryScope();
+    final day = DateUtils.dateOnly(date);
+    final rows = await _serviceEvent
+        .getEvents(
+          tableName: _tableName,
+          dateS: day,
+          dateE: day,
+          inputUser: account,
+          storageLocation: session.preferredStorage,
+          shouldContinue: isCurrent,
+        )
+        .timeout(const Duration(seconds: 15));
+    if (!isCurrent() || rows == null) {
+      throw StateError('Calendar day unavailable');
+    }
+    return rows;
+  }
+
+  Future<void> setCompleted(EventItem event, bool completed) async {
+    final session = auth;
+    final account = session?.currentAccount;
+    if (session == null ||
+        account == null ||
+        account.isEmpty ||
+        session.isAnonymous ||
+        !isOwnEvent(event) ||
+        event.isHoliday ||
+        _tableName != TableNames.calendarEvents ||
+        notifierDisposed) {
+      throw StateError('Calendar event unavailable');
+    }
+    final id = (_dataGeneration, event.id);
+    if (!_completing.add(id)) return;
+    final isCurrent = captureCalendarMemoryScope();
+    notifyListeners();
+    try {
+      await _serviceEvent.setCalendarCompletion(
+        account: account,
+        id: event.id,
+        completed: completed,
+        storage: session.preferredStorage,
+        isCurrent: isCurrent,
+      );
+      final updated = event.copyWith(newIsCompleted: completed);
+      if (isCurrent()) {
+        _invalidateMonthReads(
+          ModelCalendar.affectedMonthKeys(
+            startDate: event.startDate,
+            endDate: event.endDate,
+          ),
+        );
+        _modelCalendar.updateCompletion(event.id, completed);
+        notifyListeners();
+      }
+      if (completed || isCurrent()) {
+        await _controllerNotification.syncEventReminder(
+          event: updated,
+          previousEventId: event.id,
+        );
+      }
+    } finally {
+      _completing.remove(id);
+      if (!notifierDisposed && _dataGeneration == id.$1) notifyListeners();
+    }
+  }
+
+  final _completing = <(int, String)>{};
+  bool isCompleting(String id) => _completing.contains((_dataGeneration, id));
 
   // ---------------------------------------------------------------------------
   // 🔔 通知管理
@@ -795,9 +879,6 @@ class ControllerCalendar extends SafeChangeNotifier {
     );
   }
 
-  Future<bool> hasMemoryForEvent(String id) async =>
-      (await calendarMemoryIds({id})).contains(id);
-
   Future<void> handleCrossMonthTap({required DateTime tappedDate}) async {
     if (tappedDate.month != currentMonth.month ||
         tappedDate.year != currentMonth.year) {
@@ -865,18 +946,6 @@ class ControllerCalendar extends SafeChangeNotifier {
   // ------------------ Public ------------------
   List<EventWeather>? getForecast({required String locationDisplay}) {
     return _serviceWeather.getForecast(locationDisplay: locationDisplay);
-  }
-
-  // 取得天氣預報（緩存）
-  Future<List<EventWeather>?> loadWeather(EventViewModel event) async {
-    return await _serviceWeather.loadWeather(
-      event: event,
-      hasLocation: event.hasLocation,
-      locationDisplay: event.locationDisplay,
-      startDate: event.startDate,
-      endDate: event.endDate,
-      tableName: _tableName,
-    );
   }
 
   // 開啟活動連結

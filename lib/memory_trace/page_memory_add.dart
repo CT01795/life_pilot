@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/event/widgets_event_editor_pop_guard.dart';
 import 'package:life_pilot/event/widgets_event_date_alert.dart';
 import 'dart:convert';
 import 'package:intl/intl.dart';
@@ -61,7 +62,6 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
   bool _isSaving = false;
   bool _hasUnsavedChanges = false;
   bool _allowPop = false;
-  bool _discardDialogVisible = false;
 
   @override
   void initState() {
@@ -94,22 +94,6 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
   void _markUnsavedChanges() {
     if (!mounted || _hasUnsavedChanges) return;
     setState(() => _hasUnsavedChanges = true);
-  }
-
-  Future<void> _confirmDiscardChanges(AppLocalizations loc) async {
-    if (_discardDialogVisible) return;
-    _discardDialogVisible = true;
-    final shouldDiscard = await showConfirmationDialog(
-      content: loc.unsavedChangesPrompt,
-      confirmText: loc.discardChanges,
-      cancelText: loc.cancel,
-    );
-    _discardDialogVisible = false;
-    if (!shouldDiscard || !mounted) return;
-
-    setState(() => _allowPop = true);
-    await Future<void>.delayed(Duration.zero);
-    if (mounted) Navigator.of(context).pop();
   }
 
   Future<void> _saveEvent(AppLocalizations loc) async {
@@ -181,11 +165,10 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
         appBar: AppBar(
           title: Text(loc.eventAddEdit),
           actions: [
-            PopScope(
-              canPop: _allowPop || !_hasUnsavedChanges,
-              onPopInvokedWithResult: (didPop, _) {
-                if (!didPop) _confirmDiscardChanges(loc);
-              },
+            EventEditorPopGuard(
+              hasChanges: _hasUnsavedChanges,
+              allowExit: _allowPop,
+              saving: _isSaving,
               child: TextButton(
                 onPressed: _isSaving ? null : () => _saveEvent(loc),
                 style: TextButton.styleFrom(

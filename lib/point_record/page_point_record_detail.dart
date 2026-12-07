@@ -32,7 +32,6 @@ import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 class PagePointRecordDetail extends StatelessWidget {
   final ModelPointRecordAccount account;
   final ServicePointRecord service;
-  final bool returnAfterSubmit;
   final VoidCallback? onRecordsChanged;
   final String? linkedEventId;
 
@@ -40,7 +39,6 @@ class PagePointRecordDetail extends StatelessWidget {
     super.key,
     required this.service,
     required this.account,
-    this.returnAfterSubmit = false,
     this.onRecordsChanged,
     this.linkedEventId,
   });
@@ -73,24 +71,15 @@ class PagePointRecordDetail extends StatelessWidget {
         Provider<ControllerSpeech>(create: (_) => ControllerSpeech()),
         Provider<ServiceSpeech>(create: (_) => ServiceSpeech()),
       ],
-      child: _PagePointRecordDetailView(
-        account,
-        returnAfterSubmit,
-        linkedEventId,
-      ),
+      child: _PagePointRecordDetailView(account, linkedEventId),
     );
   }
 }
 
 class _PagePointRecordDetailView extends StatefulWidget {
   final ModelPointRecordAccount account;
-  final bool returnAfterSubmit;
   final String? linkedEventId;
-  const _PagePointRecordDetailView(
-    this.account,
-    this.returnAfterSubmit,
-    this.linkedEventId,
-  );
+  const _PagePointRecordDetailView(this.account, this.linkedEventId);
 
   @override
   State<_PagePointRecordDetailView> createState() =>
@@ -480,7 +469,6 @@ class _PagePointRecordDetailViewState
                     Expanded(
                       child: TextField(
                         controller: _speechTextController,
-                        autofocus: widget.returnAfterSubmit,
                         decoration: InputDecoration(
                           border: const OutlineInputBorder(),
                           hintText: loc.pointsSpeechHint,
@@ -547,9 +535,6 @@ class _PagePointRecordDetailViewState
                         _speechTextController.clear();
                         _newRecordDate.didSave(created: true);
                       });
-                      if (widget.returnAfterSubmit && mounted) {
-                        Navigator.of(context).pop(true);
-                      }
                     },
                     label: Text(
                       loc.recordSubmit,
@@ -595,7 +580,6 @@ class _PagePointRecordDetailViewState
     }
     if (!mounted) return;
     setState(() => _newRecordDate.didSave(created: true));
-    if (widget.returnAfterSubmit) Navigator.of(context).pop(true);
   }
 
   Future<PointRecordPreview?> _showEditDetailDialog(
