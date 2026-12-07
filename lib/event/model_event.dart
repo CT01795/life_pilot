@@ -4,11 +4,10 @@ import 'package:life_pilot/event/model_event_ordering.dart';
 import 'package:life_pilot/event/model_event_search_query.dart';
 import 'package:life_pilot/event/model_event_search_index.dart';
 import 'package:life_pilot/event/model_search_filter.dart';
-import 'package:life_pilot/utils/date_time.dart';
 
 class ModelEvent {
   List<EventItem> _events = [];
-  bool _disposed = false;
+  List<EventItem> get events => List.unmodifiable(_events);
   //--------------------------- event ---------------------------
   final _searchFilter = SearchFilter();
   SearchFilter get searchFilter => _searchFilter;
@@ -121,16 +120,6 @@ class ModelEvent {
     removedEventIds.add(eventId);
     _invalidateFilteredEvents();
   }
-
-  //--------------------------- calendar ---------------------------
-  DateTime currentMonth = DateTimeFormatter.dateOnly(DateTime.now());
-
-  // 標記 disposed
-  void dispose() {
-    _disposed = true;
-  }
-
-  bool get isDisposed => _disposed;
 
   //--------------------------- 核心方法 ---------------------------
   void removeEvent(EventItem event) {

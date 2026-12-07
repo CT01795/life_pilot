@@ -6,6 +6,10 @@ import 'package:life_pilot/event/event_save_exception.dart';
 import 'package:life_pilot/event/event_delete_exception.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/model_memory_initial_window.dart';
+import 'package:life_pilot/event/model_memory_browser_page.dart';
+import 'package:life_pilot/event/model_event_search_index.dart';
+import 'package:life_pilot/event/model_event_search_query.dart';
+import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
 import 'package:life_pilot/event/model_local_event_query.dart';
 import 'package:life_pilot/calendar/repository_calendar_memory_status.dart';
 import 'package:life_pilot/utils/api.dart';
@@ -25,6 +29,73 @@ import 'package:life_pilot/utils/repository_cloud_gateway.dart';
 import 'package:life_pilot/utils/repository_event_cloud_operations.dart';
 
 class ServiceEvent {
+  Future<MemoryBrowserPage> browseMemories({
+    required String owner,
+    required DataStorageLocation storage,
+    required EventSearchLabels labels,
+    required String keywords,
+    DateTime? from,
+    DateTime? to,
+    String? city,
+    required int limit,
+    required int offset,
+  }) async {
+    if (storage == DataStorageLocation.local) {
+      final store = LocalDataStore.instance;
+      final page = await store.readMemoryBrowserPage(
+        owner: owner,
+        search: ModelOfflineMemorySearch(
+          keywords: keywords,
+          labels: labels,
+          start: from,
+          end: to,
+        ),
+        offset: offset,
+        limit: limit + 1,
+        city: city,
+        includeCounts: offset == 0,
+      );
+      final rows = await Future.wait([
+        for (final row in page.rows.take(limit))
+          store.readOnlyRow(
+            owner: owner,
+            resource: TableNames.memoryTrace,
+            id: row['id'] as String,
+          ),
+      ]);
+      return (
+        events: List<EventItem>.unmodifiable(
+          rows.nonNulls.map(_decodeEventRow),
+        ),
+        cities: page.cityCounts,
+        total: page.total,
+        hasMore: page.rows.length > limit,
+      );
+    }
+    final result = await supabase.rpc(
+      'get_my_memory_browser_page',
+      params: {
+        'p_expected_email': owner,
+        'p_terms': ModelEventSearchQuery(keywords).databaseTerms,
+        'p_labels': {
+          'free': labels.free.toLowerCase(),
+          'pay': labels.pay.toLowerCase(),
+          'outdoor': labels.outdoor.toLowerCase(),
+          'indoor': labels.indoor.toLowerCase(),
+        },
+        'p_from': from?.formatDateString(),
+        'p_to': to?.formatDateString(),
+        'p_city': city,
+        'p_limit': limit,
+        'p_offset': offset,
+      },
+    );
+    if (result is! Map) {
+      throw const FormatException('Invalid memory browser page');
+    }
+    return decodeMemoryBrowserPage(result, _decodeEventRow);
+  }
+
   Future<ModelMemoryInitialWindow> getLocalMemoryWindow({
     required String owner,
     required DateTime from,

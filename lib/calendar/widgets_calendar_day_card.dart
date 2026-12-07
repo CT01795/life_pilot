@@ -1,0 +1,89 @@
+import 'package:flutter/material.dart';
+import 'package:life_pilot/calendar/widgets_calendar_card.dart';
+import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/utils/const.dart';
+
+/// A day-dialog card only renders the actions supplied by its source.
+class CalendarDayCard extends StatelessWidget {
+  const CalendarDayCard({
+    super.key,
+    required this.event,
+    required this.canDelete,
+    this.offline = false,
+    this.ownerColor = Colors.lightBlue,
+    this.sharedBy,
+    this.onTap,
+    this.onDelete,
+    this.onAccounting,
+    this.onPoints,
+    this.onCopy,
+    this.onOpenMap,
+    this.onOpenLink,
+    this.trailing,
+  });
+
+  final EventItem event;
+  final bool canDelete, offline;
+  final Color ownerColor;
+  final String? sharedBy;
+  final VoidCallback? onTap, onDelete, onAccounting, onPoints, onCopy;
+  final ValueChanged<EventViewModel>? onOpenMap, onOpenLink;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context)!;
+    final view = EventViewModel.buildEventViewModel(
+      event: event,
+      parentLocation: '',
+      canDelete: canDelete,
+      showSubEvents: true,
+      loc: loc,
+      tableName: TableNames.calendarEvents,
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: BorderDirectional(
+          start: BorderSide(
+            color: event.isHoliday ? Colors.transparent : ownerColor,
+            width: 5,
+          ),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (sharedBy case final owner?)
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 8, 0),
+              child: Row(
+                children: [
+                  const Icon(Icons.lock_outline, size: 16),
+                  Gaps.w8,
+                  Expanded(
+                    child: Text(
+                      loc.calendarSharedBy(owner),
+                      style: Theme.of(context).textTheme.labelMedium,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          WidgetsCalendarCard(
+            eventViewModel: view,
+            offline: offline,
+            onTap: onTap,
+            onDelete: onDelete,
+            onAccounting: onAccounting,
+            onPoints: onPoints,
+            onCopy: onCopy,
+            onOpenMap: onOpenMap == null ? null : () => onOpenMap!(view),
+            onOpenLink: onOpenLink == null ? null : () => onOpenLink!(view),
+            trailing: trailing,
+          ),
+        ],
+      ),
+    );
+  }
+}

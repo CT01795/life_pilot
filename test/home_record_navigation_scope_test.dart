@@ -6,6 +6,7 @@ import 'package:life_pilot/accounting/model_accounting_account.dart';
 import 'package:life_pilot/accounting/model_accounting_preview.dart';
 import 'package:life_pilot/accounting/page_accounting_detail.dart';
 import 'package:life_pilot/accounting/service_accounting.dart';
+import 'package:life_pilot/accounting/service_ledger_entry_defaults.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/auth/model_auth_view.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
@@ -46,6 +47,8 @@ class _Accounting extends ServiceAccounting {
     expect(accountId, 'selected');
     expect(type, 'balance');
     expect(records.single.description, 'Quick record');
+    expect(records.single.value, 10);
+    expect(records.single.primaryCategory, 'other_income');
     writes++;
   }
 
@@ -88,6 +91,8 @@ class _Points extends ServicePointRecord {
     expect(accountId, 'selected');
     expect(type, 'points');
     expect(records.single.description, 'Quick record');
+    expect(records.single.value, -10);
+    expect(records.single.primaryCategory, 'uncategorized');
     writes++;
   }
 
@@ -128,6 +133,22 @@ class _Dashboard extends ControllerDashboard {
   @override
   Future<void> refreshPoints({required String accountId}) async {
     refreshed++;
+  }
+}
+
+class _Defaults extends ServiceLedgerEntryDefaults {
+  @override
+  Future<({(bool, String)? accounting, (bool, String)? points})> load({
+    required String expectedEmail,
+    String? accountingAccountId,
+    String? pointAccountId,
+  }) async {
+    expect(expectedEmail, 'a@example.com');
+    expect(accountingAccountId ?? pointAccountId, 'selected');
+    return (
+      accounting: accountingAccountId == null ? null : (true, 'other_income'),
+      points: pointAccountId == null ? null : (false, 'uncategorized'),
+    );
   }
 }
 
@@ -197,6 +218,7 @@ class _Fixture {
         ChangeNotifierProvider<ControllerDashboard>.value(value: dashboard),
         Provider<ServiceAccounting>.value(value: accounting),
         Provider<ServicePointRecord>.value(value: points),
+        Provider<ServiceLedgerEntryDefaults>.value(value: _Defaults()),
       ],
       child: MaterialApp(
         locale: const Locale('en'),

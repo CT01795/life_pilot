@@ -11,12 +11,11 @@ import 'package:life_pilot/calendar/controller_calendar_ui.dart'
 import 'package:life_pilot/calendar/page_calendar_add.dart';
 import 'package:life_pilot/event/widgets_event_editor_flow.dart';
 import 'package:life_pilot/calendar/widgets_calendar.dart';
-import 'package:life_pilot/calendar/widgets_calendar_card.dart';
+import 'package:life_pilot/calendar/widgets_calendar_day_card.dart';
 import 'package:life_pilot/calendar/widgets_calendar_trailing.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/controller_offline_records.dart';
-import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/date_time.dart';
 import 'package:life_pilot/utils/widgets/widgets_confirmation_dialog.dart';
 import 'package:life_pilot/event/widgets_event_deletion.dart';
@@ -129,19 +128,11 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
               onAdd: () => unawaited(_edit(day, dialog: dialog)),
               eventBuilder: (_, index) {
                 final event = events[index];
-                return WidgetsCalendarCard(
+                return CalendarDayCard(
                   key: ValueKey(event.id),
-                  eventViewModel: EventViewModel.buildEventViewModel(
-                    event: event,
-                    parentLocation: '',
-                    canDelete: !event.isHoliday,
-                    showSubEvents: true,
-                    loc: loc,
-                    tableName: TableNames.calendarEvents,
-                  ),
+                  event: event,
+                  canDelete: !event.isHoliday,
                   offline: true,
-                  onOpenLink: null,
-                  onOpenMap: null,
                   onCopy: event.isHoliday || widget.onCopy == null
                       ? null
                       : () async {

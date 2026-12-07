@@ -22,6 +22,7 @@ import 'package:life_pilot/game/game_question_source_rules.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/local_storage/controller_offline_records.dart';
 import 'package:life_pilot/local_storage/controller_offline_memory.dart';
+import 'package:life_pilot/local_storage/controller_offline_home.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/local_storage/model_offline_ledger_entry.dart';
 import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
@@ -1494,7 +1495,13 @@ void main() {
       await enroll(a, aPin);
       expect(await access.unlock(a, aPin), isTrue);
       final records = ControllerOfflineRecords(access, access.active!);
-      final home = await records.readHome(day);
+      final dashboard = ControllerOfflineHome.forRecords(
+        records,
+        now: () => day,
+      );
+      addTearDown(dashboard.dispose);
+      await dashboard.refreshAll();
+      final home = dashboard.summary!;
       expect(home.accounting?['id'], 'wallet');
       expect(home.accountingToday, 400);
       expect(
@@ -1502,11 +1509,8 @@ void main() {
         isNull,
       );
       await records.selectHomeLedger(OfflineRecordKind.accounting, null);
-      final cleared = await records.refreshHomeLedger(
-        home,
-        OfflineRecordKind.accounting,
-        day,
-      );
+      await dashboard.refresh(OfflineHomeSection.accounting);
+      final cleared = dashboard.summary!;
       expect(cleared.accounting, isNull);
       expect(identical(cleared.events, home.events), isTrue);
       expect(cleared.pointsToday, home.pointsToday);
@@ -1515,7 +1519,8 @@ void main() {
         await records.explicitHomeLedgerId(OfflineRecordKind.accounting),
         'wallet',
       );
-      expect((await records.readHome(day)).accountingToday, 400);
+      await dashboard.refresh(OfflineHomeSection.accounting);
+      expect(dashboard.summary!.accountingToday, 400);
       expect(
         await records.read(
           OfflineRecordKind.accounting,
@@ -1533,7 +1538,8 @@ void main() {
         'negative',
       );
       access.lock();
-      await expectLater(records.readHome(day), throwsStateError);
+      await dashboard.refreshAll();
+      expect(dashboard.summary, isNull);
     },
   );
 

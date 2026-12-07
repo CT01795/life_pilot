@@ -255,7 +255,6 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
     _generation++;
     _debounce?.cancel();
     textController.dispose();
-    search.dispose();
     super.dispose();
   }
 }

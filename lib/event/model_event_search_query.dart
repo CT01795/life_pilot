@@ -40,6 +40,22 @@ class ModelEventSearchQuery {
 
   bool get isEmpty => _terms.isEmpty;
 
+  /// Send the same parsed terms to the database rather than re-tokenizing them.
+  List<Map<String, Object>> get databaseTerms => [
+    for (final term in _terms)
+      {
+        'text': term.text,
+        if (term.age case final range?) ...{
+          'age_min': range.min,
+          'age_max': range.max,
+        },
+        if (term.price case final range?) ...{
+          'price_min': range.min,
+          'price_max': range.max,
+        },
+      },
+  ];
+
   bool matches(EventItem event, {required String Function() searchableText}) {
     return matchesWithText(
       event,

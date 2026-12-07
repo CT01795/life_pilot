@@ -50,6 +50,7 @@ class WidgetsMemoryList extends StatelessWidget {
           auth.currentAccount,
           auth.preferredStorage,
           controllerEvent.fromTableName,
+          controllerEvent.memoryCity,
           controllerEvent.modelEvent.searchFilter.keywords,
           controllerEvent.modelEvent.searchFilter.startDate,
           controllerEvent.modelEvent.searchFilter.endDate,

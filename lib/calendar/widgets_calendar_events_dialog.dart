@@ -12,7 +12,7 @@ import 'package:life_pilot/calendar/controller_calendar_ui.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/event_copy_flow.dart';
-import 'package:life_pilot/calendar/widgets_calendar_card.dart';
+import 'package:life_pilot/calendar/widgets_calendar_day_card.dart';
 import 'package:life_pilot/calendar/widgets_calendar_trailing.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/date_time.dart';
@@ -101,99 +101,60 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
       onClose: () => Navigator.pop(context, false),
       eventBuilder: (context, index) {
         final event = updatedEventsOfDay[index];
-        final eventViewModel = EventViewModel.buildEventViewModel(
-          event: event,
-          parentLocation: '',
-          canDelete: controllerCalendar.canDelete(account: event.account ?? ''),
-          showSubEvents: true,
-          loc: loc,
-          tableName: tableName,
-        );
-
         final isOwnEvent = controllerCalendar.isOwnEvent(event);
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            border: BorderDirectional(
-              start: BorderSide(
-                color: event.isHoliday
-                    ? Colors.transparent
-                    : controllerCalendar.eventOwnerColor(event),
-                width: 5,
-              ),
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (!isOwnEvent && !event.isHoliday)
-                Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 8, 0),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.lock_outline, size: 16),
-                      Gaps.w8,
-                      Expanded(
-                        child: Text(
-                          loc.calendarSharedBy(event.account ?? ''),
-                          style: Theme.of(context).textTheme.labelMedium,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              WidgetsCalendarCard(
-                key: ValueKey(event.id),
-                eventViewModel: eventViewModel,
-                onTap: () => Navigator.pop(context),
-                onDelete: event.isHoliday || !isOwnEvent
-                    ? null
-                    : () async {
-                        await onDeletePressed(
-                          context: context,
-                          controller: controllerCalendar,
-                          event: event,
-                          loc: loc,
-                        );
-                      },
-                onAccounting: isOwnEvent
-                    ? () => context
-                          .read<ControllerAccountingList>()
-                          .handleAccounting(context: context, eventId: event.id)
-                    : null,
-                onPoints: isOwnEvent
-                    ? () => context
-                          .read<ControllerPointRecordList>()
-                          .handlePointRecord(
-                            context: context,
-                            eventId: event.id,
-                          )
-                    : null,
-                onCopy: event.isHoliday
-                    ? null
-                    : () => copyEventToAnotherPage(
-                        context: context,
-                        event: event,
-                        sourceTableName: tableName,
-                      ),
-                onOpenMap: () => controllerCalendar.onOpenMap(eventViewModel),
-                onOpenLink: () => controllerCalendar.onOpenLink(eventViewModel),
-                trailing: widgetsCalendarTrailing(
+        return CalendarDayCard(
+          key: ValueKey(event.id),
+          event: event,
+          canDelete: controllerCalendar.canDelete(account: event.account ?? ''),
+          ownerColor: controllerCalendar.eventOwnerColor(event),
+          sharedBy: !isOwnEvent && !event.isHoliday
+              ? event.account ?? ''
+              : null,
+          onTap: () => Navigator.pop(context),
+          onDelete: event.isHoliday || !isOwnEvent
+              ? null
+              : () async {
+                  await onDeletePressed(
+                    context: context,
+                    controller: controllerCalendar,
+                    event: event,
+                    loc: loc,
+                  );
+                },
+          onAccounting: isOwnEvent
+              ? () => context.read<ControllerAccountingList>().handleAccounting(
                   context: context,
-                  controllerCalendar: controllerCalendar,
+                  eventId: event.id,
+                )
+              : null,
+          onPoints: isOwnEvent
+              ? () => context
+                    .read<ControllerPointRecordList>()
+                    .handlePointRecord(context: context, eventId: event.id)
+              : null,
+          onCopy: event.isHoliday
+              ? null
+              : () => copyEventToAnotherPage(
+                  context: context,
                   event: event,
-                  selectedDate: dateOnly,
-                  memories: _memories,
-                  isCurrent: _isCurrent,
-                  complete:
-                      isOwnEvent &&
-                          !event.isHoliday &&
-                          controllerCalendar.auth?.isAnonymous == false
-                      ? (value) => unawaited(_complete(event, value))
-                      : null,
-                  completing: controllerCalendar.isCompleting(event.id),
+                  sourceTableName: tableName,
                 ),
-              ),
-            ],
+          onOpenMap: controllerCalendar.onOpenMap,
+          onOpenLink: controllerCalendar.onOpenLink,
+          trailing: widgetsCalendarTrailing(
+            context: context,
+            controllerCalendar: controllerCalendar,
+            event: event,
+            selectedDate: dateOnly,
+            memories: _memories,
+            isCurrent: _isCurrent,
+            complete:
+                isOwnEvent &&
+                    !event.isHoliday &&
+                    controllerCalendar.auth?.isAnonymous == false
+                ? (value) => unawaited(_complete(event, value))
+                : null,
+            completing: controllerCalendar.isCompleting(event.id),
           ),
         );
       },
