@@ -175,6 +175,8 @@ class CalendarBody extends StatelessWidget {
                   key: ValueKey(monthToShow.toMonthKey()), // ✅ 用顯示月份決定 key
                   controllerCalendar: controllerCalendar,
                   displayedMonth: monthToShow,
+                  onMonthChanged: () =>
+                      pageController.showMonth(controllerCalendar.pageIndex),
                 );
               },
             ),
@@ -322,11 +324,13 @@ class WeekDayHeader extends StatelessWidget {
 class CalendarMonthView extends StatelessWidget {
   final ControllerCalendar controllerCalendar;
   final DateTime displayedMonth;
+  final VoidCallback? onMonthChanged;
 
   const CalendarMonthView({
     super.key,
     required this.controllerCalendar,
     required this.displayedMonth,
+    this.onMonthChanged,
   });
 
   @override
@@ -340,6 +344,7 @@ class CalendarMonthView extends StatelessWidget {
         week: week,
         displayedMonth: displayedMonth,
         weekIndex: index,
+        onMonthChanged: onMonthChanged,
       ),
     );
   }
@@ -350,12 +355,14 @@ class WeekRow extends StatelessWidget {
   final List<DateTime> week;
   final DateTime displayedMonth;
   final int weekIndex; // ✅ 提升為屬性
+  final VoidCallback? onMonthChanged;
   const WeekRow({
     super.key,
     required this.controllerCalendar,
     required this.week,
     required this.displayedMonth,
     required this.weekIndex,
+    this.onMonthChanged,
   });
 
   @override
@@ -370,8 +377,12 @@ class WeekRow extends StatelessWidget {
           week: week,
           displayedMonth: displayedMonth,
           weekEvents: weekEvents,
-          onDayPressed: (date) =>
-              openDayDialog(context, controllerCalendar, date),
+          onDayPressed: (date) => openDayDialog(
+            context,
+            controllerCalendar,
+            date,
+            onMonthChanged: onMonthChanged,
+          ),
           eventColor: controllerCalendar.eventOwnerColor,
         ),
       );

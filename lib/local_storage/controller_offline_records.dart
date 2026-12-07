@@ -231,7 +231,7 @@ final class ControllerOfflineRecords {
     );
   }
 
-  Future<List<Map<String, dynamic>>> read(
+  Future<List<Map<String, dynamic>>> readLedgerRows(
     OfflineRecordKind kind, {
     String? parentId,
     int offset = 0,
@@ -244,6 +244,9 @@ final class ControllerOfflineRecords {
     void Function(Map row)? onMatch,
   }) async {
     await access.confirmActive(profile);
+    if (!kind.isLedger && !kind.isEntry) {
+      throw ArgumentError('offline_ledger_resource_required');
+    }
     if (kind.isEntry && (parentId == null || parentId.isEmpty)) {
       throw ArgumentError('offline_entry_account_required');
     }
@@ -281,9 +284,7 @@ final class ControllerOfflineRecords {
                     fallback: RecordCategories.uncategorized,
                   ) ==
                   primaryCategory) &&
-          (keyword.isEmpty ||
-              !(kind.isLedger || kind.isEntry) ||
-              matchesLedger(row)) &&
+          (keyword.isEmpty || matchesLedger(row)) &&
           (!kind.isEntry ||
               positiveEntry == null ||
               (positiveEntry
@@ -328,7 +329,7 @@ final class ControllerOfflineRecords {
     String? currency,
   }) async {
     num positive = 0, negative = 0;
-    final rows = await read(
+    final rows = await readLedgerRows(
       kind,
       parentId: parentId,
       ledgerSearch: ledgerSearch,
@@ -367,7 +368,7 @@ final class ControllerOfflineRecords {
       rows = first.rows;
       totals = (positive: first.positive, negative: first.negative);
     } else {
-      rows = await read(
+      rows = await readLedgerRows(
         kind,
         offset: offset,
         parentId: parentId,
@@ -392,7 +393,7 @@ final class ControllerOfflineRecords {
   ) async {
     if (!kind.isLedger) throw ArgumentError('Not a ledger account');
     final existing = kind.needsCurrency
-        ? await read(kind, accountCategory: category, limit: 1)
+        ? await readLedgerRows(kind, accountCategory: category, limit: 1)
         : const <Map<String, dynamic>>[];
     final currency = parseOptionalStringValue(
       existing.firstOrNull?['main_currency'],

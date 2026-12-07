@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:collection/collection.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
 import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
+import 'package:life_pilot/utils/record_row_utils.dart';
+import 'package:life_pilot/utils/value_parser.dart';
 import 'package:sembast/sembast.dart';
 
 /// Maintains the small offline list projection alongside each authoritative
@@ -84,6 +86,13 @@ abstract final class RepositoryLocalOfflineRecordIndex {
       'owner': owner,
       'resource': resource,
       'data': projection,
+      if (kind.isEntry) ...{
+        'ledger_reserved':
+            projection['primary_category'] == reservedRecordCategory ? 1 : 0,
+        'ledger_date': tryParseDateTimeValue(
+          projection['date'],
+        )?.microsecondsSinceEpoch,
+      },
       if (kind == OfflineRecordKind.memories)
         'search_data': ModelOfflineMemorySearch.projection(data),
       'updated_at': updatedAt,
@@ -152,6 +161,7 @@ abstract final class RepositoryLocalOfflineRecordIndex {
         // it without sorting every matching summary. Totals still see all rows.
         final capacity = offset + limit;
         int order(Map a, Map b) {
+          if (kind.isEntry) return _ledgerEntryOrder(a, b);
           if (kind == OfflineRecordKind.memories) {
             final first = a['data']['start_date'];
             final second = b['data']['start_date'];
@@ -162,7 +172,7 @@ abstract final class RepositoryLocalOfflineRecordIndex {
                 : second.compareTo(first);
             if (date != 0) return date;
           }
-          return _entryOrder(a, b);
+          return _modifiedOrder(a, b);
         }
 
         final page =
@@ -188,12 +198,18 @@ abstract final class RepositoryLocalOfflineRecordIndex {
         txn,
         finder: Finder(
           filter: filter,
-          sortOrders: [
-            if (kind == OfflineRecordKind.memories)
-              SortOrder('data.start_date', false),
-            SortOrder('updated_at', false),
-            SortOrder('data.id'),
-          ],
+          sortOrders: kind.isEntry
+              ? [
+                  SortOrder('ledger_reserved', false),
+                  SortOrder('ledger_date', false),
+                  SortOrder('data.id', false),
+                ]
+              : [
+                  if (kind == OfflineRecordKind.memories)
+                    SortOrder('data.start_date', false),
+                  SortOrder('updated_at', false),
+                  SortOrder('data.id'),
+                ],
           offset: onMatch == null ? offset : null,
           limit: onMatch == null ? limit : null,
         ),
@@ -254,7 +270,22 @@ abstract final class RepositoryLocalOfflineRecordIndex {
     );
   }
 
-  static int _entryOrder(Map a, Map b) {
+  static int _ledgerEntryOrder(Map a, Map b) {
+    final reserved = (b['ledger_reserved'] as int).compareTo(
+      a['ledger_reserved'] as int,
+    );
+    if (reserved != 0) return reserved;
+    final left = a['ledger_date'] as int?;
+    final right = b['ledger_date'] as int?;
+    final date = left == null
+        ? (right == null ? 0 : 1)
+        : (right == null ? -1 : right.compareTo(left));
+    return date != 0
+        ? date
+        : (b['data']['id'] as String).compareTo(a['data']['id'] as String);
+  }
+
+  static int _modifiedOrder(Map a, Map b) {
     final updated = (b['updated_at'] as String? ?? '').compareTo(
       a['updated_at'] as String? ?? '',
     );
@@ -281,7 +312,7 @@ abstract final class RepositoryLocalOfflineRecordIndex {
     final version = kind == OfflineRecordKind.memories
         ? 5
         : kind.isEntry
-        ? 4
+        ? 5
         : kind.isLedger
         ? 2
         : 1;

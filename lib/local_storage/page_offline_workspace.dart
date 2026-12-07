@@ -9,7 +9,6 @@ import 'package:life_pilot/accounting/widgets_linked_ledger_picker.dart';
 import 'package:life_pilot/accounting/widgets_linked_ledger_navigation.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/accounting/widgets_account_image_tile.dart';
-import 'package:life_pilot/accounting/model_ledger_account_category.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_card.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_category_bar.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_overview.dart';
@@ -897,8 +896,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     }
   }
 
-  void _chooseLedgerCategory(int index) {
-    final category = ModelLedgerAccountCategory.visible[index];
+  void _chooseLedgerCategory(AccountCategory category) {
     if (!_kind.isLedger || _ledgerCategory(_kind) == category) return;
     setState(() {
       _ledgerCategories[_kind] = category;
@@ -1201,7 +1199,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   }) => ({required search, cursor, selectedId}) async {
     final id = parseOptionalStringValue(selected?['id']);
     final offset = parseIntValue(cursor?['offset']);
-    final rows = await _controller.read(
+    final rows = await _controller.readLedgerRows(
       kind,
       offset: offset,
       ledgerSearch: search,
@@ -1261,7 +1259,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         pickAccount: () => showLinkedLedgerPicker<Map<String, dynamic>>(
           sourceDialog ?? context,
           points: ledger == OfflineRecordKind.points,
-          load: (category, search, offset, limit) => _controller.read(
+          load: (category, search, offset, limit) => _controller.readLedgerRows(
             ledger,
             accountCategory: category,
             ledgerSearch: search,
@@ -1624,16 +1622,11 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
             )
           : null,
       bottomNavigationBar: !_atHome && _kind.isLedger
-          ? DefaultTabController(
+          ? WidgetsLedgerAccountCategoryBar(
               key: ValueKey(_kind),
-              initialIndex: ModelLedgerAccountCategory.visible.indexOf(
-                _ledgerCategory(_kind),
-              ),
-              length: ModelLedgerAccountCategory.visible.length,
-              child: WidgetsLedgerAccountCategoryBar(
-                points: _kind == OfflineRecordKind.points,
-                onTap: _chooseLedgerCategory,
-              ),
+              points: _kind == OfflineRecordKind.points,
+              category: _ledgerCategory(_kind),
+              onChanged: _chooseLedgerCategory,
             )
           : null,
       appBar: !_atHome && _kind.isEntry

@@ -556,8 +556,9 @@ class ControllerCalendar extends SafeChangeNotifier {
       startDate: newEvent.startDate,
       endDate: newEvent.endDate,
     );
-    if (!stayOnCurrentMonth) {
-      await goToMonth(month: DateTimeFormatter.monthOnly(newEvent.startDate!));
+    final start = newEvent.startDate;
+    if (!stayOnCurrentMonth && start != null) {
+      await goToMonth(month: DateTimeFormatter.monthOnly(start));
       return;
     }
     // Re-read the current month without navigating or reusing a snapshot.
@@ -571,6 +572,8 @@ class ControllerCalendar extends SafeChangeNotifier {
     required EventItem? updatedEvent,
   }) async {
     if (updatedEvent == null) return;
+    final generation = _dataGeneration;
+    final scope = _currentDataScopeKey(auth);
     // 移除快取
     invalidateEventCache(startDate: event.startDate, endDate: event.endDate);
     invalidateEventCache(
@@ -582,8 +585,9 @@ class ControllerCalendar extends SafeChangeNotifier {
     final now = DateTimeFormatter.monthOnly(currentMonth);
     await reloadEvents(month: now, notify: true);
     if (newMonth != oldMonth) {
-      reloadEvents(month: newMonth, notify: newMonth == now);
-      reloadEvents(month: oldMonth, notify: oldMonth == now);
+      for (final month in {newMonth, oldMonth}..remove(now)) {
+        unawaited(_preloadMonth(month, generation, scope));
+      }
     }
   }
 

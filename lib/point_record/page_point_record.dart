@@ -63,41 +63,14 @@ class _PagePointRecordBody extends StatefulWidget {
   State<_PagePointRecordBody> createState() => _PagePointRecordState();
 }
 
-class _PagePointRecordState extends State<_PagePointRecordBody>
-    with SingleTickerProviderStateMixin {
-  late TabController _tabController;
+class _PagePointRecordState extends State<_PagePointRecordBody> {
   final TextEditingController _accountSearchController =
       TextEditingController();
   bool _didLoadInitialData = false;
 
   @override
-  void initState() {
-    super.initState();
-
-    _tabController = TabController(length: 2, vsync: this);
-    _tabController.index = 0;
-    final controller = context.read<ControllerPointRecordList>();
-    _tabController.addListener(() {
-      if (_tabController.indexIsChanging) return;
-
-      switch (_tabController.index) {
-        case 0:
-          controller.setCategory(AccountCategory.personal.name);
-          break;
-        case 1:
-          controller.setCategory(AccountCategory.project.name);
-          break;
-        case 2:
-          controller.setCategory(AccountCategory.master.name);
-          break;
-      }
-    });
-  }
-
-  @override
   void dispose() {
     _accountSearchController.dispose();
-    _tabController.dispose();
     super.dispose();
   }
 
@@ -118,9 +91,14 @@ class _PagePointRecordState extends State<_PagePointRecordBody>
   Widget build(BuildContext context) {
     return Scaffold(
       body: _buildBody(),
-      bottomNavigationBar: WidgetsLedgerAccountCategoryBar(
-        controller: _tabController,
-        points: true,
+      bottomNavigationBar: Selector<ControllerPointRecordList, String>(
+        selector: (_, controller) => controller.category,
+        builder: (context, category, _) => WidgetsLedgerAccountCategoryBar(
+          category: ModelLedgerAccountCategory.normalize(category),
+          points: true,
+          onChanged: (value) =>
+              context.read<ControllerPointRecordList>().setCategory(value.name),
+        ),
       ),
       floatingActionButton: LedgerAccountAddButton(
         points: true,
