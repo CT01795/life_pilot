@@ -60,8 +60,13 @@ void main() {
       channel: channel,
       supported: true,
     );
-    final speaking = service.speak('text', 'en-US');
+    var finished = false;
+    final speaking = service.speak('text', 'en-US').then((_) {
+      finished = true;
+    });
     await service.dispose();
+    await Future<void>.delayed(Duration.zero);
+    expect(finished, isTrue, reason: 'Closing must not wait for native speech');
     reply.complete(['en']);
     await speaking;
     expect(service.supports('en'), isFalse);

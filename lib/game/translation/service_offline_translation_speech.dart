@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
@@ -15,22 +17,36 @@ final class ServiceOfflineTranslationSpeech {
   final MethodChannel channel;
   final bool _supported;
   final _owner = const Uuid().v4();
-  Future<void>? _initialization;
+  Completer<void>? _initialization;
+  Timer? _languageTimeout;
   Set<String> _languages = {};
   bool _closed = false;
 
-  Future<void> initialize() => _initialization ??= _readLanguages();
+  Future<void> initialize() {
+    if (!_supported || _closed) return Future<void>.value();
+    if (_initialization case final pending?) return pending.future;
+    final pending = _initialization = Completer<void>();
+    _languageTimeout = Timer(const Duration(seconds: 3), _finishDiscovery);
+    unawaited(_readLanguages(pending));
+    return pending.future;
+  }
 
-  Future<void> _readLanguages() async {
-    if (!_supported || _closed) return;
+  Future<void> _readLanguages(Completer<void> pending) async {
     try {
-      final languages = await channel
-          .invokeListMethod<String>('languages')
-          .timeout(const Duration(seconds: 3));
-      if (!_closed) _languages = {...?languages};
+      final languages = await channel.invokeListMethod<String>('languages');
+      if (!_closed && !pending.isCompleted) _languages = {...?languages};
     } catch (_) {
       // An unavailable engine is not a reason to use online speech.
+    } finally {
+      _finishDiscovery();
     }
+  }
+
+  void _finishDiscovery() {
+    _languageTimeout?.cancel();
+    _languageTimeout = null;
+    final pending = _initialization;
+    if (pending != null && !pending.isCompleted) pending.complete();
   }
 
   bool supports(String tag) =>
@@ -55,6 +71,7 @@ final class ServiceOfflineTranslationSpeech {
   Future<void> dispose() async {
     if (_closed) return;
     _closed = true;
+    _finishDiscovery();
     if (!_supported || _languages.isEmpty) return;
     try {
       await channel.invokeMethod<void>('stop', {'owner': _owner});

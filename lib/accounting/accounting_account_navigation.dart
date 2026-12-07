@@ -9,6 +9,7 @@ import 'package:life_pilot/accounting/service_accounting.dart';
 /// Navigation and account picker widgets belong to View, not Controller.
 extension AccountingAccountNavigation on ControllerAccountingList {
   // 共用方法：點 Accounting
+  /*先找帳戶是否存在, 如果存在進入明細; 如果不存在, 就要先選擇帳戶*/
   Future<void> handleAccounting({
     required BuildContext context,
     required String eventId,
