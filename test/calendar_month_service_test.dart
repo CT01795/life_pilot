@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:life_pilot/calendar/model_calendar.dart';
+import 'package:life_pilot/calendar/model_calendar_event_ordering.dart';
 import 'package:life_pilot/calendar/model_calendar_month_query.dart';
 import 'package:life_pilot/calendar/service_calendar_month.dart';
 import 'package:life_pilot/event/model_event_item.dart';
@@ -406,7 +406,7 @@ void main() {
       row('no-date', null, null, '', ''),
     ];
     final original = List.of(rows);
-    final ordered = ModelCalendar.orderedEvents(rows);
+    final ordered = ModelCalendarEventOrdering.ordered(rows);
     expect(ordered.map((event) => event.id), [
       'before',
       'a',

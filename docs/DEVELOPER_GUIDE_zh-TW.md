@@ -215,7 +215,7 @@ Controller 依區塊發布狀態：必要摘要先顯示，推薦、天氣、圖
 
 ## 15 回憶走廊與日期游標
 
-回憶首屏使用 `get_my_memory_window` 回傳資料、下一個日期與 `has_more`。`ModelEvent.appendMemoryEvents` 必須使用可變集合或建立新集合，不得把 RPC 回傳的不可變 List 直接追加。
+回憶清單使用 `get_my_memory_browser_thumbnail_page`，依關鍵字、日期與城市回傳摘要、縮圖、城市筆數及 `has_more`；開啟、編輯或複製時才用 `get_my_memory_browser_detail` 讀取完整內容。離線則使用本機索引。翻頁失敗保留已載入卡片，並從同一位置重試；`ModelEvent.appendMemoryEvents` 必須使用可變集合或建立新集合，不得直接追加到 RPC 回傳的不可變 List。
 
 載入更多的目標是：遇到空白日期區間時在同一次操作中繼續前進，直到找到資料或資料庫確認結束。Controller 不應要求使用者重複點擊才能跨過空區間。
 

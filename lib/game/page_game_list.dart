@@ -786,12 +786,16 @@ class _PageGameListState extends State<PageGameList> {
     final localeName = Localizations.localeOf(context).toString();
     final currentYearDateFormat = DateFormat('MM/dd HH:mm', localeName);
     final previousYearDateFormat = DateFormat('yyyy/MM/dd HH:mm', localeName);
+    Widget shell(Widget body) => Scaffold(
+      appBar: widget.offline == null ? null : AppBar(title: Text(loc.game)),
+      body: body,
+    );
     if (controllerGameList.isLoading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return shell(const Center(child: CircularProgressIndicator()));
     }
     if (controllerGameList.loadError != null) {
-      return Scaffold(
-        body: Center(
+      return shell(
+        Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -805,7 +809,7 @@ class _PageGameListState extends State<PageGameList> {
     }
 
     if (controllerGameList.firstGame == null) {
-      return Scaffold(body: Center(child: Text(loc.noData)));
+      return shell(Center(child: Text(loc.noData)));
     }
 
     final gameMap = selectedCategory != null
@@ -814,9 +818,8 @@ class _PageGameListState extends State<PageGameList> {
     final levelList = gameMap?[selectedGameName];
     final recentStats = _progressController.summary;
 
-    return Scaffold(
-      appBar: widget.offline == null ? null : AppBar(title: Text(loc.game)),
-      body: Padding(
+    return shell(
+      Padding(
         padding: Insets.all8,
         child: ListView(
           children: [

@@ -7,6 +7,67 @@ import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 
 void main() {
   test(
+    'same-scope refresh keeps rows, viewport and totals until all pages are ready',
+    () async {
+      final access = ValueNotifier(true);
+      final pager = ControllerLedgerPagination<int>(
+        canRead: () => access.value,
+        accessChanges: access,
+      );
+      addTearDown(() {
+        pager.dispose();
+        access.dispose();
+      });
+      const original = LedgerExplorerPage(
+        rows: [1, 2],
+        nextOffset: 2,
+        totals: (positive: 10, negative: 0),
+      );
+      await pager.start(
+        (_) async => throw StateError('no read'),
+        scope: 'account/filter',
+        restored: original,
+      );
+      final viewport = pager.viewportRevision;
+      final offsets = <int>[];
+      final pending = Completer<LedgerExplorerPage<int>>();
+      final refresh = pager.start((offset) async {
+        offsets.add(offset);
+        if (offset == 0) {
+          return const LedgerExplorerPage(
+            rows: [7],
+            nextOffset: 3,
+            totals: (positive: 13, negative: -3),
+          );
+        }
+        return pending.future;
+      }, scope: 'account/filter');
+      await Future<void>.delayed(Duration.zero);
+      expect(pager.loading, isTrue);
+      expect(pager.page, same(original));
+      expect(pager.viewportRevision, same(viewport));
+      expect(offsets, [0, 3]);
+      pending.complete(const LedgerExplorerPage(rows: [8], nextOffset: null));
+      await refresh;
+      expect(pager.page?.rows, [7, 8]);
+      expect(pager.page?.totals, (positive: 13, negative: -3));
+      await pager.start(
+        (_) async => throw StateError('failed'),
+        scope: 'account/filter',
+      );
+      expect(pager.page?.rows, [7, 8]);
+      expect(pager.error, isA<StateError>());
+      final changed = pager.start(
+        (_) async => throw StateError('different scope'),
+        scope: 'account/new filter',
+      );
+      expect(pager.page, isNull);
+      expect(pager.viewportRevision, isNot(same(viewport)));
+      await changed;
+    },
+  );
+
+  test(
     'pagination retries the same offset and keeps complete totals',
     () async {
       final access = ValueNotifier(true);

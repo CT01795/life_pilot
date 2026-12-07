@@ -41,21 +41,31 @@ class WidgetsMemoryList extends StatelessWidget {
       key: PageStorageKey(controllerEvent.fromTableName),
       events: filteredEvents,
       scrollController: scrollController,
-      footer: WidgetsLoadMore(
-        owner: controllerEvent,
-        hasMore: controllerEvent.hasMoreMemory,
-        loading: controllerEvent.isLoadingMoreMemory,
-        count: filteredEvents.length,
-        scope: (
-          auth.currentAccount,
-          auth.preferredStorage,
-          controllerEvent.fromTableName,
-          controllerEvent.memoryCity,
-          controllerEvent.modelEvent.searchFilter.keywords,
-          controllerEvent.modelEvent.searchFilter.startDate,
-          controllerEvent.modelEvent.searchFilter.endDate,
+      footer: Selector<ControllerEvent, (bool, bool, bool, Object?)>(
+        selector: (_, c) => (
+          c.hasMoreMemory,
+          c.isLoadingMoreMemory,
+          !c.isLoadingEvents && !c.hasLoadEventsError,
+          c.memoryLoadMoreError,
         ),
-        onLoadMore: controllerEvent.loadMoreMemoryEvents,
+        builder: (_, state, _) => WidgetsLoadMore(
+          owner: controllerEvent,
+          hasMore: state.$1,
+          loading: state.$2,
+          enabled: state.$3,
+          error: state.$4,
+          count: filteredEvents.length,
+          scope: (
+            auth.currentAccount,
+            auth.preferredStorage,
+            controllerEvent.fromTableName,
+            controllerEvent.memoryCity,
+            controllerEvent.modelEvent.searchFilter.keywords,
+            controllerEvent.modelEvent.searchFilter.startDate,
+            controllerEvent.modelEvent.searchFilter.endDate,
+          ),
+          onLoadMore: controllerEvent.loadMoreMemoryEvents,
+        ),
       ),
       cardBuilder: (context, event) {
         final eventViewModel = controllerEvent.buildViewModel(
@@ -63,7 +73,7 @@ class WidgetsMemoryList extends StatelessWidget {
           loc: loc,
         );
         return Selector<ControllerEvent, bool>(
-          selector: (_, controller) => controller.isLoadingMemoryRecords,
+          selector: (_, controller) => controller.isLoadingEvents,
           builder: (_, loading, child) =>
               IgnorePointer(ignoring: loading, child: child),
           child: WidgetsMemoryCard(
@@ -99,12 +109,8 @@ class WidgetsMemoryList extends StatelessWidget {
             onCopy: () => _copyMemory(context, event, summary: true),
             onOpenLink: () => controllerEvent.onOpenLink(eventViewModel),
             onOpenMap: () => controllerEvent.onOpenMap(eventViewModel),
-            trailing: eventViewModel.canDelete
-                ? IconButton(
-                    icon: const Icon(Icons.edit),
-                    tooltip: loc.edit,
-                    onPressed: () => _editMemory(context, eventViewModel),
-                  )
+            onEdit: eventViewModel.canDelete
+                ? () => _editMemory(context, eventViewModel)
                 : null,
             showSubEvents: false,
           ),

@@ -1,5 +1,6 @@
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
+import 'package:life_pilot/record_statistics/controller_ledger_pagination.dart';
 import 'package:life_pilot/point_record/model_point_record_detail.dart';
 import 'package:life_pilot/point_record/model_point_record_preview.dart';
 import 'package:life_pilot/point_record/service_point_record.dart';
@@ -128,19 +129,25 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
   Future<void> _loadToday(int generation, {String? inputAccountId}) async {
     final request = ++_requestId;
     final filter = _explorerFilter;
+    final target = inputAccountId ?? accountId;
+    final retainRows = target == accountId ? todayRecords.length : 0;
     isLoadingMore = false;
     isLoading = true;
     explorerError = null;
     notifyListeners();
     try {
       if (!_isCurrent(generation, request)) return;
-      final page = await service.fetchExplorerPage(
-        accountId: inputAccountId ?? accountId,
-        type: currentType,
-        filter: filter,
-        offset: 0,
+      final page = await readLedgerRefreshWindow(
+        keepRows: retainRows,
+        isCurrent: () => _isCurrent(generation, request),
+        reader: (offset) => service.fetchExplorerPage(
+          accountId: target,
+          type: currentType,
+          filter: filter,
+          offset: offset,
+        ),
       );
-      if (!_isCurrent(generation, request)) return;
+      if (page == null || !_isCurrent(generation, request)) return;
       todayRecords = page.rows;
       _explorerOffset = page.nextOffset;
       hasMore = _explorerOffset != null;
@@ -150,7 +157,6 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
     } catch (error) {
       if (_isCurrent(generation, request)) {
         explorerError = error;
-        explorerTotals = null;
         rethrow;
       }
     } finally {

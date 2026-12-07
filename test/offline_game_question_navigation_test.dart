@@ -92,8 +92,9 @@ void main() {
           ),
         ),
       );
-      await settle();
       final loc = lookupAppLocalizations(const Locale('en'));
+      expect(find.widgetWithText(AppBar, loc.game), findsOneWidget);
+      await settle();
       final start = find.text(loc.gameStart);
       await tester.ensureVisible(start);
       await tester.tap(start);

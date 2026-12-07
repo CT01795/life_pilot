@@ -842,6 +842,76 @@ class LocalDataStore {
     _invalidateResource(owner, resource);
   }
 
+  Future<bool> switchAccountingCurrency({
+    required String owner,
+    required String id,
+    required String currency,
+    required void Function() assertCurrent,
+    OfflineProfile? offlineProfile,
+  }) async {
+    const resource = TableNames.accountingAccount;
+    const details = TableNames.accountingDetail;
+    if (!currencyList.contains(currency)) throw ArgumentError.value(currency);
+    final database = await _db;
+    final ownerKey = owner.trim().toLowerCase();
+    final changed = await database.transaction((txn) async {
+      assertCurrent();
+      final key = _recordKey(ownerKey, resource, id);
+      final previous = await _records.record(key).get(txn);
+      final row = previous?['data'] as Map?;
+      if (!ModelLedgerAccountCategory.isActive(row)) {
+        throw StateError('Ledger account unavailable');
+      }
+      if (row!['main_currency'] == currency) return false;
+      final totalKey = _ledgerTotalKey(ownerKey, details, {
+        'account_id': id,
+        'currency': currency,
+      })!;
+      var total = tryParseNumValue(
+        (await _settings.record(totalKey).get(txn))?['value'],
+      );
+      if (total == null) {
+        final matches = await _records.find(
+          txn,
+          finder: Finder(
+            filter: Filter.and([
+              Filter.equals('owner', ownerKey),
+              Filter.equals('resource', details),
+              Filter.equals('data.account_id', id),
+              Filter.equals('data.currency', currency),
+            ]),
+          ),
+        );
+        total = matches.fold<num>(
+          0,
+          (sum, snapshot) =>
+              sum +
+              _ledgerValue(details, (snapshot.value['data'] as Map)['value']),
+        );
+      }
+      await _putInTransaction(
+        txn,
+        owner: ownerKey,
+        resource: resource,
+        id: id,
+        data: {
+          ...Map<String, Object?>.from(row),
+          'main_currency': currency,
+          'balance': total,
+          'exchange_rate': null,
+        },
+        syncState: LocalSyncState.modifiedLocally,
+        originalCloudId: previous?['original_cloud_id'] as String?,
+        assertActive: assertCurrent,
+        expectedExisting: true,
+        offlineProfile: offlineProfile,
+      );
+      return true;
+    });
+    if (changed) _invalidateResource(ownerKey, resource);
+    return changed;
+  }
+
   static const _gameCatalogResource = 'local_game_catalog_snapshot';
   static const _gameCatalogId = 'catalog';
 

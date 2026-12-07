@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:life_pilot/calendar/model_calendar_creation_date.dart';
 import 'package:life_pilot/calendar/widgets_calendar_day_frame.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/calendar/controller_offline_calendar.dart';
@@ -293,7 +294,7 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
             onToday: () => unawaited(_goTo(DateTime.now())),
             onAdd: () {
               if (!_controller.loading && _controller.error == null) {
-                unawaited(_edit(current ? DateTime.now() : month));
+                unawaited(_edit(calendarCreationDate(month, DateTime.now())));
               }
             },
             onSharing: null,

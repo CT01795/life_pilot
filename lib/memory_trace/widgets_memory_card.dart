@@ -25,7 +25,6 @@ class WidgetsMemoryCard extends StatelessWidget {
   final VoidCallback? onCopy;
   final VoidCallback? onOpenLink;
   final VoidCallback? onOpenMap;
-  final Widget? trailing;
   final bool showSubEvents;
   final bool showFullDescription;
   final bool offline;
@@ -42,7 +41,6 @@ class WidgetsMemoryCard extends StatelessWidget {
     this.onCopy,
     required this.onOpenMap,
     required this.onOpenLink,
-    this.trailing,
     this.showSubEvents = true,
     this.showFullDescription = false,
     this.offline = false,
@@ -61,7 +59,6 @@ class WidgetsMemoryCard extends StatelessWidget {
       onCopy: onCopy,
       onOpenMap: onOpenMap,
       onOpenLink: onOpenLink,
-      trailing: trailing,
       showSubEvents: showSubEvents,
       showFullDescription: showFullDescription,
       offline: offline,
@@ -124,7 +121,6 @@ class _WidgetsMemoryCardBody extends StatefulWidget {
   final VoidCallback? onCopy;
   final VoidCallback? onOpenMap;
   final VoidCallback? onOpenLink;
-  final Widget? trailing;
   final bool showSubEvents;
   final bool showFullDescription;
   final bool offline;
@@ -140,7 +136,6 @@ class _WidgetsMemoryCardBody extends StatefulWidget {
     this.onCopy,
     required this.onOpenMap,
     required this.onOpenLink,
-    this.trailing,
     this.showSubEvents = true,
     this.showFullDescription = false,
     required this.offline,
@@ -311,13 +306,6 @@ class _WidgetsMemoryCardBodyState extends State<_WidgetsMemoryCardBody> {
               //overflow: TextOverflow.ellipsis, // 防止文字過長
             ),
           ),
-          if (widget.trailing != null)
-            Builder(
-              builder: (context) {
-                // 這裡的 context 已經在 widget 樹內，可以安全使用 Provider
-                return widget.trailing!;
-              },
-            ),
         ],
       );
     }

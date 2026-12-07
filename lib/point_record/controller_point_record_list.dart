@@ -278,18 +278,30 @@ class ControllerPointRecordList extends SafeChangeNotifier {
   Future<ModelPointRecordAccount> createAccount({
     required String name,
     String? eventId,
+    AccountCategory? accountCategory,
   }) async {
     if (notifierDisposed) throw StateError('Controller disposed');
     final generation = _accountGeneration;
+    final selectedCategory = category;
+    final destination = accountCategory?.name ?? selectedCategory;
     final modelPointRecordAccount = await service.createAccount(
       name: name,
       user: auth?.currentAccount ?? '',
       currency: null,
-      category: category,
+      category: destination,
       eventId: eventId,
     );
-    // ⭐ 統一來源：重新拉一次
-    if (_isCurrent(generation)) await loadAccounts(force: true);
+    if (_isCurrent(generation) && category == selectedCategory) {
+      if (accountCategory != null) {
+        _searchDebounce?.cancel();
+        searchQuery = '';
+      }
+      if (destination != selectedCategory) {
+        await setCategory(destination);
+      } else {
+        await loadAccounts(force: true);
+      }
+    }
     return modelPointRecordAccount;
   }
 

@@ -236,11 +236,19 @@ Future<void> openHomeAccountingDetails(BuildContext context) async {
   );
   if (!context.mounted || !scope.isCurrent) return;
   if (account == null) return;
+  var changed = false;
   await Navigator.of(context).push<bool>(
     MaterialPageRoute(
-      builder: (_) => PageAccountingDetail(service: service, account: account),
+      builder: (_) => PageAccountingDetail(
+        service: service,
+        account: account,
+        onRecordsChanged: () => changed = true,
+      ),
     ),
   );
+  if (changed && context.mounted && scope.isCurrent) {
+    await dashboard.refreshAccounting(accountId: accountId);
+  }
 }
 
 Future<void> openHomePointQuickAdd(BuildContext context) async {
@@ -369,9 +377,17 @@ Future<void> openHomePointDetails(BuildContext context) async {
   );
   if (!context.mounted || !scope.isCurrent) return;
   if (account == null) return;
+  var changed = false;
   await Navigator.of(context).push<bool>(
     MaterialPageRoute(
-      builder: (_) => PagePointRecordDetail(service: service, account: account),
+      builder: (_) => PagePointRecordDetail(
+        service: service,
+        account: account,
+        onRecordsChanged: () => changed = true,
+      ),
     ),
   );
+  if (changed && context.mounted && scope.isCurrent) {
+    await dashboard.refreshPoints(accountId: accountId);
+  }
 }

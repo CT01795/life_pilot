@@ -35,7 +35,6 @@ class PagePointRecordDetail extends StatelessWidget {
   final ServicePointRecord service;
   final VoidCallback? onRecordsChanged;
   final ModelLinkedEntryDraft? linkedEvent;
-  String? get linkedEventId => linkedEvent?.id;
 
   const PagePointRecordDetail({
     super.key,

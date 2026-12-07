@@ -526,32 +526,19 @@ class ServiceAccounting {
     required String currency,
   }) async {
     try {
-      if (await _storesLocally) {
-        final owner = _localOwner!;
-        final account = await LocalDataStore.instance.readOnlyRow(
+      final owner = _localOwner;
+      final local = await _storesLocally;
+      void assertCurrent() {
+        if (_localOwner != owner) throw StateError('Ledger account changed');
+      }
+
+      assertCurrent();
+      if (local && owner != null) {
+        await LocalDataStore.instance.switchAccountingCurrency(
           owner: owner,
-          resource: TableNames.accountingAccount,
           id: accountId,
-        );
-        if (account == null) {
-          throw StateError('Local accounting account not found.');
-        }
-        final totals = await LocalDataStore.instance.ledgerTotals(
-          owner: owner,
-          resource: TableNames.accountingDetail,
-          accounts: [(accountId: accountId, currency: currency)],
-        );
-        await LocalDataStore.instance.put(
-          owner: owner,
-          resource: TableNames.accountingAccount,
-          id: accountId,
-          data: {
-            ...account,
-            'main_currency': currency,
-            'balance': totals[(accountId, currency)] ?? 0,
-            'exchange_rate': null,
-          },
-          syncState: LocalSyncState.modifiedLocally,
+          currency: currency,
+          assertCurrent: assertCurrent,
         );
         return;
       }

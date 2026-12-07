@@ -53,7 +53,6 @@ class ControllerEvent extends SafeChangeNotifier {
   final SubmissionSavedCallback? onSubmissionSaved;
   final SubmissionDeletedCallback? onSubmissionDeleted;
   bool _isLoadingEvents = false;
-  bool _isLoadingMemoryRecords = false;
   bool _hasLoadedEventsSuccessfully = false;
   Object? _loadEventsError;
   final Set<String> _weatherPreloadAttemptedIds = {};
@@ -65,6 +64,7 @@ class ControllerEvent extends SafeChangeNotifier {
   int _filterRevision = 0;
   Timer? _searchDebounce;
   bool _isLoadingMoreMemory = false;
+  Object? _memoryLoadMoreError;
   bool _hasMoreMemory = true;
   EventSearchLabels? _memoryBrowserLabels;
   String? _memoryCity;
@@ -153,8 +153,8 @@ class ControllerEvent extends SafeChangeNotifier {
     _publicEventsUpdatedToday = false;
     _publicEventsRefreshRunning = false;
     _isLoadingEvents = false;
-    _isLoadingMemoryRecords = false;
     _isLoadingMoreMemory = false;
+    _memoryLoadMoreError = null;
     _isLoadingMoreEvents = false;
     _hasLoadedEventsSuccessfully = false;
     _loadEventsError = null;
@@ -207,7 +207,6 @@ class ControllerEvent extends SafeChangeNotifier {
   ScrollController get scrollController => _scrollController;
   TextEditingController get searchController => _searchController;
   bool get isLoadingEvents => _isLoadingEvents;
-  bool get isLoadingMemoryRecords => _isLoadingMemoryRecords;
   bool get hasLoadedEventsSuccessfully => _hasLoadedEventsSuccessfully;
   bool get hasLoadEventsError => _loadEventsError != null;
   int get filterRevision => _filterRevision;
@@ -215,6 +214,7 @@ class ControllerEvent extends SafeChangeNotifier {
       _isLoadingMoreMemory ||
       (_tableName == TableNames.memoryTrace && _isLoadingEvents);
   bool get hasMoreMemory => _hasMoreMemory;
+  Object? get memoryLoadMoreError => _memoryLoadMoreError;
   bool get isLoadingMoreEvents => _isLoadingMoreEvents;
   bool get hasMoreEvents => _hasMoreEvents;
   bool get usesCloudPagination =>
@@ -658,6 +658,7 @@ class ControllerEvent extends SafeChangeNotifier {
     _hasLoadedEventsSuccessfully = false;
     _modelEvent.setProgressiveEvents(const []);
     _hasMoreMemory = false;
+    _memoryLoadMoreError = null;
     _nextCloudOffset = 0;
     _memoryCityCounts = const {};
     _memoryMatchCount = 0;
@@ -711,9 +712,9 @@ class ControllerEvent extends SafeChangeNotifier {
     final generation = _dataScopeGeneration;
     final revision = ++_eventLoadRevision;
     _isLoadingMoreMemory = false;
+    _memoryLoadMoreError = null;
     _isLoadingMoreEvents = false;
     _isLoadingEvents = true;
-    _isLoadingMemoryRecords = _tableName == TableNames.memoryTrace;
     _loadEventsError = null;
     if (!_disposed) notifyListeners();
 
@@ -772,7 +773,6 @@ class ControllerEvent extends SafeChangeNotifier {
           _nextCloudOffset = 0;
         }
       }
-      _isLoadingMemoryRecords = false;
       if (isMemoryTrace) {
         _modelEvent.setProgressiveEvents(loadedEvents);
       } else {
@@ -799,7 +799,6 @@ class ControllerEvent extends SafeChangeNotifier {
     } finally {
       if (_isCurrentEventLoad(generation, revision)) {
         _isLoadingEvents = false;
-        _isLoadingMemoryRecords = false;
         notifyListeners();
       }
     }
@@ -854,16 +853,14 @@ class ControllerEvent extends SafeChangeNotifier {
     if (_tableName != TableNames.memoryTrace ||
         _isLoadingEvents ||
         _isLoadingMoreMemory ||
+        _loadEventsError != null ||
         !_hasMoreMemory) {
-      return;
-    }
-    if (_loadEventsError != null) {
-      await loadEvents(isGetPublicEvents: false);
       return;
     }
     final generation = _dataScopeGeneration;
     final revision = _eventLoadRevision;
     _isLoadingMoreMemory = true;
+    _memoryLoadMoreError = null;
     if (!_disposed) notifyListeners();
     try {
       if (!_isCurrentEventLoad(generation, revision)) return;
@@ -879,7 +876,7 @@ class ControllerEvent extends SafeChangeNotifier {
           error: error,
           stackTrace: stackTrace,
         );
-        rethrow;
+        _memoryLoadMoreError = error;
       }
     } finally {
       if (_isCurrentEventLoad(generation, revision)) {

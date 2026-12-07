@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:life_pilot/calendar/model_calendar.dart';
+import 'package:life_pilot/calendar/model_calendar_event_ordering.dart';
 import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
 import 'package:life_pilot/calendar/service_calendar.dart';
 import 'package:life_pilot/calendar/controller_notification.dart';
@@ -98,7 +99,7 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
       grid.clearAll();
       grid.cacheMonthEvents(
         month,
-        ModelCalendar.orderedEvents([...rows, ...holidays]),
+        ModelCalendarEventOrdering.ordered([...rows, ...holidays]),
       );
     } catch (e) {
       if (!notifierDisposed && revision == _revision) error = e;

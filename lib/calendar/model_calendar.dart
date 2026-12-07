@@ -3,7 +3,6 @@ import 'package:life_pilot/utils/date_time.dart';
 import 'package:life_pilot/utils/extension.dart';
 import 'package:life_pilot/calendar/model_calendar_week_layout.dart';
 import 'package:life_pilot/calendar/model_calendar_day_grouping.dart';
-import 'package:life_pilot/calendar/model_calendar_event_ordering.dart';
 import 'package:life_pilot/calendar/model_calendar_day_lookup.dart';
 
 class ModelCalendar {
@@ -76,10 +75,6 @@ class ModelCalendar {
       return weeks;
     });
   }
-
-  /// Orders a private copy; storage and request orchestration live elsewhere.
-  static List<EventItem> orderedEvents(Iterable<EventItem> events) =>
-      ModelCalendarEventOrdering.ordered(events);
 
   void cacheMonthEvents(DateTime month, List<EventItem> inEvents) {
     final key = month.toMonthKey();

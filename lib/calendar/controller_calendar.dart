@@ -8,6 +8,7 @@ import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/calendar/controller_notification.dart';
 import 'package:life_pilot/calendar/controller_page_calendar_add.dart';
 import 'package:life_pilot/calendar/model_calendar.dart';
+import 'package:life_pilot/calendar/model_calendar_event_ordering.dart';
 import 'package:life_pilot/calendar/model_calendar_month_query.dart';
 import 'package:life_pilot/calendar/service_calendar_month.dart';
 import 'package:life_pilot/event/model_event_item.dart';
@@ -203,7 +204,7 @@ class ControllerCalendar extends SafeChangeNotifier {
         if (!notify || !isCurrent() || currentMonth.toMonthKey() != monthKey) {
           return;
         }
-        final ordered = ModelCalendar.orderedEvents(events);
+        final ordered = ModelCalendarEventOrdering.ordered(events);
         _previewMonths.add(monthKey);
         _modelCalendar.cacheMonthEvents(targetMonth, ordered);
         _modelCalendar.setEvents(ordered);
@@ -217,7 +218,7 @@ class ControllerCalendar extends SafeChangeNotifier {
     }
 
     // ✅ STOP UI card 不再觸發 weather
-    final ordered = ModelCalendar.orderedEvents(result);
+    final ordered = ModelCalendarEventOrdering.ordered(result);
     unawaited(_warmUpWeather(ordered, shouldContinue: isCurrent));
     _modelCalendar.cacheMonthEvents(targetMonth, ordered);
     _previewMonths.remove(monthKey);

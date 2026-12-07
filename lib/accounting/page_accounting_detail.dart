@@ -35,7 +35,6 @@ class PageAccountingDetail extends StatelessWidget {
   final ServiceAccounting service;
   final VoidCallback? onRecordsChanged;
   final ModelLinkedEntryDraft? linkedEvent;
-  String? get linkedEventId => linkedEvent?.id;
   const PageAccountingDetail({
     super.key,
     required this.service,
