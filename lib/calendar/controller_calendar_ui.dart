@@ -104,18 +104,6 @@ Future<bool> addCalendarEventToMemory({
   }
 }
 
-Future<void> onAlarmPressed({
-  required BuildContext context,
-  required ControllerCalendar controller,
-  required EventItem event,
-}) => editCalendarReminderSettings(
-  context: context,
-  event: event,
-  save: (settings) =>
-      controller.saveReminderSettings(event: event, settings: settings),
-  onSaved: () async => Navigator.pop(context),
-);
-
 Future<void> editCalendarReminderSettings({
   required BuildContext context,
   required EventItem event,

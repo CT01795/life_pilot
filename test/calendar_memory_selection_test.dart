@@ -17,8 +17,16 @@ void main() {
       await controller.load({'saved', 'new'});
       expect(reads.single, {'saved', 'new'});
       expect(controller.added('saved'), isTrue);
-      await controller.add('saved', () async => fail('must not resave'));
-      controller.uncheck('saved');
+      await controller.setSelected(
+        'saved',
+        true,
+        () async => fail('must not resave'),
+      );
+      await controller.setSelected(
+        'saved',
+        false,
+        () async => fail('must not write'),
+      );
       expect(controller.added('saved'), isFalse);
       final reopened = ControllerCalendarMemorySelection(
         (_) async => {'saved'},
@@ -28,11 +36,16 @@ void main() {
       expect(reopened.added('saved'), isTrue);
 
       final saving = Completer<bool>();
-      final operation = controller.add('new', () => saving.future);
+      final operation = controller.setSelected(
+        'new',
+        true,
+        () => saving.future,
+      );
       expect(controller.busy('new'), isTrue);
       expect(controller.added('new'), isFalse);
-      await controller.add(
+      await controller.setSelected(
         'new',
+        true,
         () async => fail('must not save concurrently'),
       );
       saving.complete(true);
@@ -47,7 +60,7 @@ void main() {
     final write = Completer<bool>();
     final controller = ControllerCalendarMemorySelection((_) => read.future);
     addTearDown(controller.dispose);
-    final saving = controller.add('new', () => write.future);
+    final saving = controller.setSelected('new', true, () => write.future);
     final loading = controller.load({'new'});
     write.complete(true);
     await saving;

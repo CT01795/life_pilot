@@ -1,9 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/event/model_event_regions.dart';
 
-export 'package:life_pilot/event/model_event_regions.dart'
-    show EventRegionData, eventRegionKey;
-
 class WidgetsEventMap extends StatelessWidget {
   final Map<String, int> counts;
   final ValueChanged<String> onCitySelected;

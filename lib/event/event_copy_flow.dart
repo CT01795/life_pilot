@@ -152,6 +152,7 @@ Future<EventItem?> copyEventToAnotherPage({
   required EventItem event,
   required String sourceTableName,
   ControllerEvent? sourceController,
+  Future<EventItem> Function()? loadSource,
 }) async {
   final auth = context.read<ControllerAuth>();
   final currentAccount = auth.currentAccount ?? '';
@@ -169,7 +170,7 @@ Future<EventItem?> copyEventToAnotherPage({
     account: currentAccount,
     destinations: availableEventCopyDestinations(),
     isCurrent: isCurrent,
-    loadSource: () async => event,
+    loadSource: loadSource ?? () async => event,
     editorFor: (destination, template) {
       if (destination == EventCopyDestination.calendar) {
         final calendar = context.read<ControllerCalendar>();

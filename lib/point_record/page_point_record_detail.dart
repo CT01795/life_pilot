@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
+import 'package:life_pilot/record_statistics/model_linked_entry_draft.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_list_viewport.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_detail_app_bar.dart';
@@ -33,14 +34,15 @@ class PagePointRecordDetail extends StatelessWidget {
   final ModelPointRecordAccount account;
   final ServicePointRecord service;
   final VoidCallback? onRecordsChanged;
-  final String? linkedEventId;
+  final ModelLinkedEntryDraft? linkedEvent;
+  String? get linkedEventId => linkedEvent?.id;
 
   const PagePointRecordDetail({
     super.key,
     required this.service,
     required this.account,
     this.onRecordsChanged,
-    this.linkedEventId,
+    this.linkedEvent,
   });
 
   @override
@@ -71,15 +73,15 @@ class PagePointRecordDetail extends StatelessWidget {
         Provider<ControllerSpeech>(create: (_) => ControllerSpeech()),
         Provider<ServiceSpeech>(create: (_) => ServiceSpeech()),
       ],
-      child: _PagePointRecordDetailView(account, linkedEventId),
+      child: _PagePointRecordDetailView(account, linkedEvent),
     );
   }
 }
 
 class _PagePointRecordDetailView extends StatefulWidget {
   final ModelPointRecordAccount account;
-  final String? linkedEventId;
-  const _PagePointRecordDetailView(this.account, this.linkedEventId);
+  final ModelLinkedEntryDraft? linkedEvent;
+  const _PagePointRecordDetailView(this.account, this.linkedEvent);
 
   @override
   State<_PagePointRecordDetailView> createState() =>
@@ -501,7 +503,7 @@ class _PagePointRecordDetailViewState
                         return;
                       }
                       for (final preview in previews) {
-                        preview.eventId = widget.linkedEventId;
+                        preview.eventId = widget.linkedEvent?.id;
                         preview.date = _newRecordDate.value;
                         preview.primaryCategory =
                             latest?.primaryCategory ??
@@ -557,9 +559,9 @@ class _PagePointRecordDetailViewState
   ) async {
     final latest = controller.explorerLatest;
     final draft = PointRecordPreview(
-      description: '',
+      description: widget.linkedEvent?.name ?? '',
       value: latest?.value ?? 1,
-      eventId: widget.linkedEventId,
+      eventId: widget.linkedEvent?.id,
       date: _newRecordDate.value,
       primaryCategory:
           latest?.primaryCategory ?? RecordCategories.uncategorized,

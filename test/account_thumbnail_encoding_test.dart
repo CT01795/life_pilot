@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as image;
 import 'package:life_pilot/accounting/model_account_thumbnail.dart';
 import 'package:life_pilot/accounting/repository_account_image.dart';
+import 'package:life_pilot/event/service_memory_thumbnail.dart';
 
 AccountThumbnailPixels pixels(
   int width,
@@ -24,6 +25,23 @@ AccountThumbnailPixels pixels(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'memory thumbnail preserves portrait ratio and does not fetch URLs',
+    () async {
+      final original = image.encodePng(image.Image(width: 200, height: 400));
+      final encoded = await ServiceMemoryThumbnail.encode(
+        'data:image/png;base64,${base64Encode(original)}',
+      );
+      expect(encoded, isNotNull);
+      final thumbnail = image.decodeImage(base64Decode(encoded!))!;
+      expect((thumbnail.width, thumbnail.height), (160, 320));
+      expect(base64Decode(encoded).length, lessThanOrEqualTo(49152));
+      expect(
+        await ServiceMemoryThumbnail.encode('https://example.com/image.jpg'),
+        isNull,
+      );
+    },
+  );
   test(
     'repository compresses complex originals without changing original bytes',
     () async {

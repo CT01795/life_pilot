@@ -7,6 +7,8 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/event_date_range.dart';
 import 'package:life_pilot/event/event_save_exception.dart';
 import 'package:life_pilot/event/service_event_transfer.dart';
+import 'package:life_pilot/event/service_memory_thumbnail.dart';
+import 'dart:async';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/extension.dart';
@@ -21,7 +23,6 @@ import 'package:life_pilot/utils/graph.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/utils/model_record_entry_defaults.dart';
 import 'package:life_pilot/utils/service/export/repository_personal_export_rows.dart';
-import 'package:life_pilot/pages/home/model/dashboard/model_offline_home_summary.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_dashboard_schedule_query.dart';
 import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
 import 'package:uuid/uuid.dart';
@@ -199,25 +200,14 @@ final class ControllerOfflineRecords {
     return (account: account, currency: currency, total: day.total);
   }
 
-  Future<OfflineHomeSummary> refreshHomeLedger(
-    OfflineHomeSummary current,
-    OfflineRecordKind kind,
-    DateTime now,
-  ) async {
+  Future<({Map<String, dynamic>? account, String currency, num total})>
+  readHomeLedger(OfflineRecordKind kind, DateTime now) async {
     profile.requireResource(kind.resource);
     await access.confirmActive(profile);
     final data = await _homeLedger(kind, now, await _readHomeSettings());
     await access.confirmActive(profile);
     profile.requireResource(kind.resource);
-    final points = kind == OfflineRecordKind.points;
-    return (
-      events: current.events,
-      accounting: points ? current.accounting : data.account,
-      points: points ? data.account : current.points,
-      currency: points ? current.currency : data.currency,
-      accountingToday: points ? current.accountingToday : data.total,
-      pointsToday: points ? data.total.toInt() : current.pointsToday,
-    );
+    return data;
   }
 
   Future<List<CalendarEvent>> readHomeSchedule(DateTime now) async {
@@ -606,7 +596,30 @@ final class ControllerOfflineRecords {
             (parentId == null || detail['account_id'] != parentId))) {
       throw StateError('offline_record_missing');
     }
+    final image = detail['master_graph_url'];
+    if (kind == OfflineRecordKind.memories &&
+        detail[ServiceMemoryThumbnail.field] == null &&
+        image is String) {
+      unawaited(_backfillMemoryThumbnail(id, image));
+    }
     return detail;
+  }
+
+  Future<void> _backfillMemoryThumbnail(String id, String image) async {
+    try {
+      final thumbnail = await ServiceMemoryThumbnail.encode(image);
+      if (thumbnail == null) return;
+      await _store.backfillMemoryThumbnail(
+        owner: profile.account,
+        id: id,
+        expectedImage: image,
+        thumbnail: thumbnail,
+        profile: profile,
+        assertCurrent: _ensureCurrent,
+      );
+    } catch (_) {
+      // Locking the device or failing to derive a thumbnail cannot affect reads.
+    }
   }
 
   Future<List<EventItem>> readCalendarWindow(
@@ -849,6 +862,9 @@ final class ControllerOfflineRecords {
           );
           await write(TableNames.memoryTrace, id, {
             ...memory.toJson(),
+            ServiceMemoryThumbnail.field: await ServiceMemoryThumbnail.encode(
+              memory.masterGraphUrl,
+            ),
             Fields.createdAt: DateTime.now().toUtc().toIso8601String(),
             'is_completed': false,
           }, exists: false);
@@ -937,6 +953,11 @@ final class ControllerOfflineRecords {
         : await _row(OfflineRecordKind.memories, item.id);
     if (!isNew && previous == null) throw StateError('offline_record_missing');
     normalizeSavedEventDates(item);
+    final thumbnail =
+        previous?['master_graph_url'] == item.masterGraphUrl &&
+            previous?[ServiceMemoryThumbnail.field] != null
+        ? previous![ServiceMemoryThumbnail.field]
+        : await ServiceMemoryThumbnail.encode(item.masterGraphUrl);
     await _store.putOffline(
       profile: profile,
       resource: OfflineRecordKind.memories.resource,
@@ -944,6 +965,7 @@ final class ControllerOfflineRecords {
       data: {
         ...?previous,
         ...item.toJson(),
+        ServiceMemoryThumbnail.field: thumbnail,
         Fields.account: profile.account,
         Fields.createdAt:
             previous?[Fields.createdAt] ??
@@ -981,6 +1003,9 @@ final class ControllerOfflineRecords {
       data: {
         ...?previous,
         ...event.toJson(),
+        ServiceMemoryThumbnail.field: await ServiceMemoryThumbnail.encode(
+          event.masterGraphUrl,
+        ),
         Fields.createdAt:
             previous?[Fields.createdAt] ??
             DateTime.now().toUtc().toIso8601String(),

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
+import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
 import 'package:sembast/sembast_memory.dart';
 
 void main() {
@@ -29,56 +30,71 @@ void main() {
   tearDown(() => database.close());
 
   test(
-    'memory windows skip date gaps without repeating undated records',
+    'memory thumbnail backfill cannot overwrite a changed original',
     () async {
-      Future<void> seed(String id, String? date, {String account = owner}) =>
-          store.put(
-            owner: account,
-            resource: resource,
-            id: id,
-            data: {'id': id, 'name': id, 'start_date': date},
-          );
-      await seed('today', '2026-11-27');
-      await seed('undated', null);
-      await seed('malformed', 'not a date');
-      await seed('old', '2026-07-05');
-      await seed('older', '2026-07-04');
-      await seed('unrelated', '2026-11-27', account: 'other@example.com');
-      final first = await store.memoryWindow(
+      await store.put(
         owner: owner,
-        start: DateTime(2026, 11),
-        end: DateTime(2026, 12),
+        resource: resource,
+        id: 'photo',
+        data: {'id': 'photo', 'name': 'Trip', 'master_graph_url': 'original'},
       );
-      expect(
-        first.rows.map((row) => row['id']),
-        unorderedEquals(['today', 'undated', 'malformed']),
-      );
-      expect(first.nextDate, DateTime(2026, 7, 5));
-      final more = await store.memoryWindow(
+      await store.backfillMemoryThumbnail(
         owner: owner,
-        start: first.start,
-        end: first.end,
-        older: true,
+        id: 'photo',
+        expectedImage: 'old',
+        thumbnail: 'stale',
       );
-      expect(
-        more.rows.map((row) => row['id']),
-        unorderedEquals(['old', 'older']),
-      );
-      expect(more.end, DateTime(2026, 7, 5));
-      expect(more.nextDate, isNull);
-      await store.delete(owner: owner, resource: resource, id: 'undated');
-      await store.delete(owner: owner, resource: resource, id: 'malformed');
-      await store.delete(owner: owner, resource: resource, id: 'today');
-      final fallback = await store.memoryWindow(
+      expect((await read()).single['thumbnail_base64'], isNull);
+      await store.backfillMemoryThumbnail(
         owner: owner,
-        start: DateTime(2026, 11),
-        end: DateTime(2026, 12),
+        id: 'photo',
+        expectedImage: 'original',
+        thumbnail: 'preview',
       );
-      expect(fallback.rows.single['id'], 'old');
-      expect(fallback.start, DateTime(2026, 7, 5));
-      expect(fallback.nextDate, DateTime(2026, 7, 4));
+      expect((await read()).single['master_graph_url'], 'original');
+      expect((await read()).single['thumbnail_base64'], 'preview');
     },
   );
+
+  test('memory pages keep gap, undated rows and account isolation', () async {
+    for (final (id, date, account) in [
+      ('today', '2026-11-27', owner),
+      ('undated', null, owner),
+      ('malformed', 'not a date', owner),
+      ('old', '2026-07-05', owner),
+      ('older', '2026-07-04', owner),
+      ('other', '2026-11-27', 'other@example.com'),
+    ]) {
+      await store.put(
+        owner: account,
+        resource: resource,
+        id: id,
+        data: {'id': id, 'name': id, 'start_date': date},
+      );
+    }
+    final lookup = ModelOfflineMemorySearch(
+      keywords: '',
+      labels: (free: '', pay: '', indoor: '', outdoor: ''),
+    );
+    Future<OfflineMemoryPage> page(int offset) => store.readMemoryBrowserPage(
+      owner: owner,
+      search: lookup,
+      offset: offset,
+      limit: 2,
+      city: null,
+      includeCounts: offset == 0,
+    );
+    final first = await page(0);
+    expect(first.total, 5);
+    expect(
+      [
+        ...first.rows,
+        ...(await page(2)).rows,
+        ...(await page(4)).rows,
+      ].map((row) => row['id']),
+      unorderedEquals(['today', 'undated', 'malformed', 'old', 'older']),
+    );
+  });
 
   test(
     'reuses the same read-only snapshot without cloning every row',

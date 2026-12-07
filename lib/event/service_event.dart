@@ -5,8 +5,8 @@ import 'package:life_pilot/event/event_date_range.dart';
 import 'package:life_pilot/event/event_save_exception.dart';
 import 'package:life_pilot/event/event_delete_exception.dart';
 import 'package:life_pilot/event/model_event_item.dart';
-import 'package:life_pilot/event/model_memory_initial_window.dart';
 import 'package:life_pilot/event/model_memory_browser_page.dart';
+import 'package:life_pilot/event/service_memory_thumbnail.dart';
 import 'package:life_pilot/event/model_event_search_index.dart';
 import 'package:life_pilot/event/model_event_search_query.dart';
 import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
@@ -55,17 +55,9 @@ class ServiceEvent {
         city: city,
         includeCounts: offset == 0,
       );
-      final rows = await Future.wait([
-        for (final row in page.rows.take(limit))
-          store.readOnlyRow(
-            owner: owner,
-            resource: TableNames.memoryTrace,
-            id: row['id'] as String,
-          ),
-      ]);
       return (
         events: List<EventItem>.unmodifiable(
-          rows.nonNulls.map(_decodeEventRow),
+          page.rows.take(limit).map(_decodeEventRow),
         ),
         cities: page.cityCounts,
         total: page.total,
@@ -73,7 +65,7 @@ class ServiceEvent {
       );
     }
     final result = await supabase.rpc(
-      'get_my_memory_browser_page',
+      'get_my_memory_browser_thumbnail_page',
       params: {
         'p_expected_email': owner,
         'p_terms': ModelEventSearchQuery(keywords).databaseTerms,
@@ -96,58 +88,67 @@ class ServiceEvent {
     return decodeMemoryBrowserPage(result, _decodeEventRow);
   }
 
-  Future<ModelMemoryInitialWindow> getLocalMemoryWindow({
+  Future<EventItem> readMemoryDetail({
     required String owner,
-    required DateTime from,
-    required DateTime to,
-    bool older = false,
+    required DataStorageLocation storage,
+    required String id,
   }) async {
-    final window = await LocalDataStore.instance.memoryWindow(
-      owner: owner,
-      start: from,
-      end: to,
-      older: older,
-    );
-    return ModelMemoryInitialWindow(
-      events: window.rows.map(_decodeEventRow).toList(growable: false),
-      hasPageMore: false,
-      hasMore: window.nextDate != null,
-      windowStart: window.start,
-      windowEnd: window.end,
-      nextDate: window.nextDate,
-    );
+    final row = storage == DataStorageLocation.local
+        ? await LocalDataStore.instance.readOnlyRow(
+            owner: owner,
+            resource: TableNames.memoryTrace,
+            id: id,
+          )
+        : await supabase.rpc(
+            'get_my_memory_browser_detail',
+            params: {'p_expected_email': owner, 'p_id': id},
+          );
+    if (row is! Map) throw StateError('Memory unavailable');
+    final image = row['master_graph_url'];
+    if (image is String && row[ServiceMemoryThumbnail.field] == null) {
+      unawaited(_backfillMemoryThumbnail(owner, storage, id, image));
+    }
+    return _decodeEventRow(Map<String, dynamic>.from(row));
   }
 
-  Future<ModelMemoryInitialWindow> getMemoryWindow({
-    required DateTime from,
-    required DateTime to,
-    required int limit,
-    int offset = 0,
-    bool expandFallback = false,
-  }) async {
-    final params = <String, Object>{
-      'p_from': from.formatDateString(),
-      'p_to': to.formatDateString(),
-      'p_limit': limit,
-      'p_offset': offset,
-      'p_expand_fallback': expandFallback,
-    };
+  Future<void> _backfillMemoryThumbnail(
+    String owner,
+    DataStorageLocation storage,
+    String id,
+    String image,
+  ) async {
     try {
-      final result = await supabase.rpc('get_my_memory_window', params: params);
-      if (result is! Map) {
-        throw const FormatException('Invalid memory window response');
+      final thumbnail = await ServiceMemoryThumbnail.encode(image);
+      if (thumbnail == null) return;
+      void assertCurrent() {
+        if (supabase.auth.currentUser?.email?.trim().toLowerCase() !=
+            owner.trim().toLowerCase()) {
+          throw StateError('Memory account changed');
+        }
       }
-      return ModelMemoryInitialWindow.fromJson(
-        Map<String, dynamic>.from(result),
-        _decodeEventRow,
-      );
-    } catch (error, stackTrace) {
-      logger.e(
-        'Memory window query failed: $params',
-        error: error,
-        stackTrace: stackTrace,
-      );
-      rethrow;
+
+      assertCurrent();
+      if (storage == DataStorageLocation.local) {
+        await LocalDataStore.instance.backfillMemoryThumbnail(
+          owner: owner,
+          id: id,
+          expectedImage: image,
+          thumbnail: thumbnail,
+          assertCurrent: assertCurrent,
+        );
+      } else {
+        await supabase.rpc(
+          'backfill_my_memory_thumbnail',
+          params: {
+            'p_expected_email': owner,
+            'p_id': id,
+            'p_original_sha256': ServiceMemoryThumbnail.fingerprint(image),
+            'p_thumbnail': thumbnail,
+          },
+        );
+      }
+    } catch (_) {
+      // A derived image must never block opening the original record.
     }
   }
 
@@ -606,24 +607,27 @@ class ServiceEvent {
             resource: tableName,
             id: event.id,
           );
+      final data = event.toJson();
+      if (tableName == TableNames.memoryTrace) {
+        data[ServiceMemoryThumbnail.field] =
+            await ServiceMemoryThumbnail.encode(event.masterGraphUrl);
+      }
       if (storageLocation == DataStorageLocation.local ||
           alreadyStoredLocally) {
         await LocalDataStore.instance.put(
           owner: currentAccount,
           resource: tableName,
           id: event.id,
-          data: event.toJson(),
+          data: data,
           syncState: isNew && !alreadyStoredLocally
               ? LocalSyncState.localOnly
               : LocalSyncState.modifiedLocally,
         );
         return;
       }
-      //final Map<String, dynamic> data = event.toJson();
       if (isNew) {
-        await supabase.from(tableName).insert([event.toJson()]);
+        await supabase.from(tableName).insert([data]);
       } else {
-        final data = event.toJson();
         var query = supabase
             .from(tableName)
             .update(data)

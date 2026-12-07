@@ -1927,6 +1927,8 @@ void main() {
       const records = 'records';
       final legacy = stringMapStoreFactory.store(records);
       final largeImage = List.filled(4096, 'ab').join();
+      final fullDescription = List.filled(100, 'Private note ').join();
+      final descriptionPreview = fullDescription.substring(0, 240);
       await db.transaction((txn) async {
         for (var i = 0; i < 66; i++) {
           final id = i.toString().padLeft(3, '0');
@@ -1939,7 +1941,7 @@ void main() {
               'id': id,
               'name': 'Legacy $id',
               'start_date': '2026-12-01',
-              'description': 'Private note',
+              'description': fullDescription,
               'master_graph_url': largeImage,
               'sub_events': [
                 {'name': 'Child'},
@@ -1966,6 +1968,7 @@ void main() {
         'id': '000',
         'name': 'Legacy 000',
         'start_date': '2026-12-01',
+        'description': descriptionPreview,
       });
       expect(next.last['id'], '065');
       final detail = await controller.readDetail(
@@ -1973,7 +1976,7 @@ void main() {
         '000',
       );
       expect(detail['master_graph_url'], largeImage);
-      expect(detail['description'], 'Private note');
+      expect(detail['description'], fullDescription);
       expect(detail['sub_events'], [
         {'name': 'Child'},
       ]);
@@ -1992,7 +1995,7 @@ void main() {
           (row) =>
               row['id'] == '000' &&
               row['name'] == 'Edited' &&
-              !row.containsKey('description'),
+              row['description'] == descriptionPreview,
         ),
         isTrue,
       );

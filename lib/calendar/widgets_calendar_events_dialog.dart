@@ -125,12 +125,16 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
               ? () => context.read<ControllerAccountingList>().handleAccounting(
                   context: context,
                   eventId: event.id,
+                  eventName: event.name,
                 )
               : null,
           onPoints: isOwnEvent
-              ? () => context
-                    .read<ControllerPointRecordList>()
-                    .handlePointRecord(context: context, eventId: event.id)
+              ? () =>
+                    context.read<ControllerPointRecordList>().handlePointRecord(
+                      context: context,
+                      eventId: event.id,
+                      eventName: event.name,
+                    )
               : null,
           onCopy: event.isHoliday
               ? null
@@ -141,13 +145,46 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
                 ),
           onOpenMap: controllerCalendar.onOpenMap,
           onOpenLink: controllerCalendar.onOpenLink,
-          trailing: widgetsCalendarTrailing(
-            context: context,
-            controllerCalendar: controllerCalendar,
+          trailing: CalendarDayActionBinding(
             event: event,
-            selectedDate: dateOnly,
             memories: _memories,
             isCurrent: _isCurrent,
+            saveMemory:
+                !event.isHoliday &&
+                    controllerCalendar.auth?.isAnonymous == false
+                ? () => addCalendarEventToMemory(
+                    context: context,
+                    controller: controllerCalendar,
+                    event: event,
+                    loc: loc,
+                    selectedDate: dateOnly,
+                    isCurrent: _isCurrent,
+                  )
+                : null,
+            alarm: isOwnEvent && !event.isHoliday
+                ? () => editCalendarReminderSettings(
+                    context: context,
+                    event: event,
+                    save: (settings) => controllerCalendar.saveReminderSettings(
+                      event: event,
+                      settings: settings,
+                    ),
+                    onSaved: () async {
+                      if (context.mounted &&
+                          _isCurrent() &&
+                          ModalRoute.of(context)?.isCurrent == true) {
+                        Navigator.pop(context);
+                      }
+                    },
+                  )
+                : null,
+            edit: isOwnEvent
+                ? () => onEditPressed(
+                    context: context,
+                    controller: controllerCalendar,
+                    event: event,
+                  )
+                : null,
             complete:
                 isOwnEvent &&
                     !event.isHoliday &&

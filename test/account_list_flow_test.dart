@@ -582,6 +582,7 @@ void main() {
                       onPressed: () => controller.handleAccounting(
                         context: context,
                         eventId: 'event',
+                        eventName: 'Trip to Taipei',
                       ),
                       child: const Text('open'),
                     ),
@@ -603,6 +604,7 @@ void main() {
                       onPressed: () => controller.handlePointRecord(
                         context: context,
                         eventId: 'event',
+                        eventName: 'Trip to Taipei',
                       ),
                       child: const Text('open'),
                     ),
@@ -653,12 +655,14 @@ void main() {
             );
             expect(detail.account.id, 'new');
             expect(detail.linkedEventId, 'event');
+            expect(detail.linkedEvent?.name, 'Trip to Taipei');
           } else {
             final detail = tester.widget<PagePointRecordDetail>(
               find.byType(PagePointRecordDetail),
             );
             expect(detail.account.id, 'new');
             expect(detail.linkedEventId, 'event');
+            expect(detail.linkedEvent?.name, 'Trip to Taipei');
           }
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(const SizedBox.shrink());

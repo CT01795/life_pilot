@@ -166,28 +166,23 @@ void main() {
     );
     await put('equal', boundary.toIso8601String());
     await put('invalid', 'not-a-date');
-    windows(LocalDataStore target, {bool older = true}) => target.memoryWindow(
-      owner: owner,
-      start: boundary,
-      end: boundary,
-      older: older,
-    );
-    final first = await windows(store);
-    expect(first.rows.map((row) => row['id']), ['latest']);
-    expect(first.nextDate, old);
-    final current = await windows(store, older: false);
+    Future<List<String?>> ids(LocalDataStore target, DateTime day) async =>
+        (await target.eventRowsInRange(
+          owner: owner,
+          resource: 'memory_trace',
+          start: day,
+          end: day,
+        )).map((row) => row['id'] as String?).toList();
+    expect(await ids(store, latest), contains('latest'));
     expect(
-      current.rows.map((row) => row['id']),
+      await ids(store, boundary),
       unorderedEquals(['equal', 'next-day', 'invalid']),
     );
-
     final restarted = LocalDataStore.withDatabase(database);
     await put('latest', DateTime(2026, 11, 20).toIso8601String());
-    expect((await windows(restarted)).rows.single['id'], 'old');
+    expect(await ids(restarted, latest), isNot(contains('latest')));
     await restarted.delete(owner: owner, resource: 'memory_trace', id: 'old');
-    final remaining = await windows(restarted);
-    expect(remaining.rows, isEmpty);
-    expect(remaining.nextDate, isNull);
+    expect(await ids(restarted, old), isNot(contains('old')));
   });
 
   test(
