@@ -22,12 +22,14 @@ class CalendarEventsDialog extends StatefulWidget {
   final ControllerCalendar controllerCalendar;
   final DateTime date;
   final AppLocalizations loc;
+  final VoidCallback? onMonthChanged;
 
   const CalendarEventsDialog({
     super.key,
     required this.controllerCalendar,
     required this.date,
     required this.loc,
+    this.onMonthChanged,
   });
 
   @override
@@ -97,6 +99,8 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
         context: context,
         controller: controllerCalendar,
         date: date,
+        onMonthChanged: widget.onMonthChanged,
+        closeDay: true,
       ),
       onClose: () => Navigator.pop(context, false),
       eventBuilder: (context, index) {

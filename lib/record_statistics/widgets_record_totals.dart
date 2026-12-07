@@ -18,7 +18,6 @@ class WidgetsRecordTotals extends StatefulWidget {
   final num? total;
   final Object? revision;
   final bool showStatistics;
-  final bool monthOnly;
   final ServiceRecordStatistics? service;
   final ServiceOfflineRecordStatistics? offline;
   const WidgetsRecordTotals({
@@ -30,7 +29,6 @@ class WidgetsRecordTotals extends StatefulWidget {
     this.total,
     this.revision,
     this.showStatistics = true,
-    this.monthOnly = false,
     this.service,
     this.offline,
   });
@@ -105,7 +103,6 @@ class _WidgetsRecordTotalsState extends State<WidgetsRecordTotals> {
             total: data?.total,
             month: data?.month,
             today: data?.today,
-            monthOnly: widget.monthOnly,
           ),
           if (controller.loading) const LinearProgressIndicator(),
           if (controller.error != null)
@@ -151,13 +148,11 @@ class RecordTotalsDisplay extends StatelessWidget {
     this.total,
     this.month,
     this.today,
-    this.monthOnly = false,
     super.key,
   });
   final bool points;
   final String? currency;
   final num? total, month, today;
-  final bool monthOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -190,11 +185,9 @@ class RecordTotalsDisplay extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!monthOnly)
-          row(points ? loc.totalPoints : loc.totalIncomeExpense, total),
+        row(points ? loc.totalPoints : loc.totalIncomeExpense, total),
         row(points ? loc.monthlyPoints : loc.monthlyIncomeExpense, month),
-        if (!monthOnly)
-          row(points ? loc.todayPoints : loc.todayIncomeExpense, today),
+        row(points ? loc.todayPoints : loc.todayIncomeExpense, today),
       ],
     );
   }

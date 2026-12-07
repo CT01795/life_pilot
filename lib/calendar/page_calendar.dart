@@ -5,7 +5,7 @@ import 'package:life_pilot/apps/config_app.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/model_calendar_creation_date.dart';
 import 'package:life_pilot/event/model_event_item.dart';
-import 'package:life_pilot/calendar/page_calendar_add.dart';
+import 'package:life_pilot/calendar/controller_calendar_ui.dart';
 import 'package:life_pilot/calendar/service_calendar_sharing.dart';
 import 'package:life_pilot/calendar/widgets_calendar.dart';
 import 'package:life_pilot/calendar/widgets_calendar_sharing_dialog.dart';
@@ -85,31 +85,19 @@ class _PageCalendarState extends State<PageCalendar> {
                           _navigateMonth(controller.previousMonth),
                       onNext: () => _navigateMonth(controller.nextMonth),
                       onToday: () => _navigateMonth(controller.goToToday),
-                      onAdd: () async {
-                        final currentMonth = controller.currentMonth;
-                        final now = DateTime.now();
-
-                        // Navigator 與 UI 都在 View 處理
-                        final newEvent = await Navigator.push<EventItem?>(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => PageCalendarAdd(
-                              controllerCalendar: controller,
-                              existingEvent: null,
-                              initialDate: calendarCreationDate(
-                                currentMonth,
-                                now,
-                              ),
-                            ),
-                          ),
-                        );
-
-                        if (mounted && newEvent != null) {
-                          await _navigateMonth(
-                            () => controller.addEvent(newEvent),
-                          );
-                        }
-                      },
+                      onAdd: () => onAddEventPressed(
+                        context: context,
+                        controller: controller,
+                        date: calendarCreationDate(
+                          controller.currentMonth,
+                          DateTime.now(),
+                        ),
+                        onMonthChanged: () {
+                          if (mounted) {
+                            pageController.showMonth(controller.pageIndex);
+                          }
+                        },
+                      ),
                       onSharing: () => showDialog<void>(
                         context: context,
                         builder: (_) => CalendarSharingDialog(

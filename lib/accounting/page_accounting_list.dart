@@ -31,40 +31,14 @@ class PageAccountingList extends StatefulWidget {
   State<PageAccountingList> createState() => _PageAccountingListState();
 }
 
-class _PageAccountingListState extends State<PageAccountingList>
-    with SingleTickerProviderStateMixin {
-  late TabController _tabController;
+class _PageAccountingListState extends State<PageAccountingList> {
   final TextEditingController _accountSearchController =
       TextEditingController();
   bool _didLoadInitialData = false;
 
   @override
-  void initState() {
-    super.initState();
-
-    _tabController = TabController(length: 2, vsync: this);
-    _tabController.index = 0;
-    final controller = context.read<ControllerAccountingList>();
-    _tabController.addListener(() {
-      if (_tabController.indexIsChanging) return;
-      switch (_tabController.index) {
-        case 0:
-          controller.setCategory(AccountCategory.personal.name);
-          break;
-        case 1:
-          controller.setCategory(AccountCategory.project.name);
-          break;
-        case 2:
-          controller.setCategory(AccountCategory.master.name);
-          break;
-      }
-    });
-  }
-
-  @override
   void dispose() {
     _accountSearchController.dispose();
-    _tabController.dispose();
     super.dispose();
   }
 
@@ -87,8 +61,13 @@ class _PageAccountingListState extends State<PageAccountingList>
   Widget build(BuildContext context) {
     return Scaffold(
       body: _buildBody(),
-      bottomNavigationBar: WidgetsLedgerAccountCategoryBar(
-        controller: _tabController,
+      bottomNavigationBar: Selector<ControllerAccountingList, String>(
+        selector: (_, controller) => controller.category,
+        builder: (context, category, _) => WidgetsLedgerAccountCategoryBar(
+          category: ModelLedgerAccountCategory.normalize(category),
+          onChanged: (value) =>
+              context.read<ControllerAccountingList>().setCategory(value.name),
+        ),
       ),
       floatingActionButton: LedgerAccountAddButton(
         points: false,

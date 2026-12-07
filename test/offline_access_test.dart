@@ -47,6 +47,10 @@ import 'package:sembast/sembast_memory.dart';
 import 'package:provider/provider.dart';
 
 void main() {
+  ModelOfflineMemorySearch emptyMemorySearch() => ModelOfflineMemorySearch(
+    keywords: '',
+    labels: (free: 'Free', pay: 'Paid', indoor: 'Indoor', outdoor: 'Outdoor'),
+  );
   TestWidgetsFlutterBinding.ensureInitialized();
   const a = 'alice@example.test';
   const b = 'bob@example.test';
@@ -452,8 +456,11 @@ void main() {
     expect(await access.unlock(a, aPin), isTrue);
     final profile = access.active!;
     final records = ControllerOfflineRecords(access, profile, store: store);
-    expect(await records.read(OfflineRecordKind.accounting), isEmpty);
-    await expectLater(records.read(OfflineRecordKind.points), throwsStateError);
+    expect(await records.readLedgerRows(OfflineRecordKind.accounting), isEmpty);
+    await expectLater(
+      records.readLedgerRows(OfflineRecordKind.points),
+      throwsStateError,
+    );
     await expectLater(
       records.save(OfflineRecordKind.points, {'account': 'no'}),
       throwsStateError,
@@ -730,7 +737,7 @@ void main() {
           }, parentId: id);
           await controller.load(force: true);
           expect(controller.data?.total, 92);
-          final last = (await records.read(
+          final last = (await records.readLedgerRows(
             entry,
             parentId: id,
           )).singleWhere((row) => row['value'] == 5);
@@ -837,7 +844,10 @@ void main() {
         records.addCalendarMemory(id, day, replaceExisting: false),
         throwsStateError,
       );
-      expect((await records.read(OfflineRecordKind.memories)).length, 1);
+      expect(
+        (await records.readMemoryPage(emptyMemorySearch(), includeCounts: true, offset: 0)).total,
+        1,
+      );
       await records.addCalendarMemory(
         id,
         DateTime(2026, 12, 1),
@@ -1315,7 +1325,7 @@ void main() {
       );
       expect(results.where((created) => created), hasLength(1));
       await records.save(kind, {'account': 'wallet', 'category': 'project'});
-      expect(await records.read(kind), hasLength(2));
+      expect(await records.readLedgerRows(kind), hasLength(2));
     });
 
     test(
@@ -1405,29 +1415,32 @@ void main() {
           access.active!,
           store: store,
         );
-        expect((await records.read(kind)).single['id'], parent);
+        expect((await records.readLedgerRows(kind)).single['id'], parent);
         expect(
-          (await records.read(
+          (await records.readLedgerRows(
             kind,
             accountCategory: AccountCategory.personal,
           )).single['id'],
           parent,
         );
         expect(
-          await records.read(kind, accountCategory: AccountCategory.project),
+          await records.readLedgerRows(
+            kind,
+            accountCategory: AccountCategory.project,
+          ),
           isEmpty,
         );
         await records.save(kind, {
           'account': 'New team',
           'category': AccountCategory.project.name,
         });
-        final project = (await records.read(
+        final project = (await records.readLedgerRows(
           kind,
           accountCategory: AccountCategory.project,
         )).single;
         expect(project['category'], 'project');
         await records.save(kind, {'account': 'Default account'});
-        final personal = await records.read(
+        final personal = await records.readLedgerRows(
           kind,
           accountCategory: AccountCategory.personal,
         );
@@ -1450,7 +1463,7 @@ void main() {
           accountId: parent,
         );
         expect(draft?['value'], 35);
-        final entry = (await records.read(
+        final entry = (await records.readLedgerRows(
           kind.child!,
           parentId: parent,
         )).firstWhere((row) => row['value'] == 35);
@@ -1483,7 +1496,7 @@ void main() {
         expect(saved['group'], 'Trip');
         expect(saved['date'], editedTime.toIso8601String());
         expect(
-          (await records.read(
+          (await records.readLedgerRows(
             kind.child!,
             parentId: parent,
           )).singleWhere((row) => row['value'] == -10)['primary_category'],
@@ -1633,14 +1646,14 @@ void main() {
       await dashboard.refresh(OfflineHomeSection.accounting);
       expect(dashboard.summary!.accountingToday, 400);
       expect(
-        await records.read(
+        await records.readLedgerRows(
           OfflineRecordKind.accounting,
           ledgerSearch: '  WALLET ',
         ),
         hasLength(1),
       );
       expect(
-        (await records.read(
+        (await records.readLedgerRows(
           OfflineRecordKind.accountingEntry,
           parentId: 'wallet',
           ledgerSearch: 'transit',
@@ -1712,7 +1725,7 @@ void main() {
       expect(defaults.accounting, (false, 'uncategorized'));
       expect(defaults.points, isNull);
       await expectLater(complete('wallet'), throwsStateError);
-      final rows = await records.read(
+      final rows = await records.readLedgerRows(
         OfflineRecordKind.accountingEntry,
         parentId: 'wallet',
       );
@@ -1877,7 +1890,9 @@ void main() {
         'main_currency': 'TWD',
       });
       final wallet =
-          (await alice.read(OfflineRecordKind.accounting)).single['id']
+          (await alice.readLedgerRows(
+                OfflineRecordKind.accounting,
+              )).single['id']
               as String;
       await alice.save(OfflineRecordKind.accountingEntry, {
         'description': 'Cash',
@@ -1886,7 +1901,7 @@ void main() {
         'currency': 'TWD',
       }, parentId: wallet);
       expect(
-        (await alice.read(
+        (await alice.readLedgerRows(
           OfflineRecordKind.accountingEntry,
           parentId: wallet,
         )).single['value'],
@@ -1899,9 +1914,15 @@ void main() {
         access.active!,
         store: store,
       );
-      expect(await bob.read(OfflineRecordKind.calendar), isEmpty);
+      expect(
+        await bob.readCalendarWindow(
+          DateTime(2026, 12, 1),
+          DateTime(2026, 12, 31),
+        ),
+        isEmpty,
+      );
       await expectLater(
-        alice.read(OfflineRecordKind.calendar),
+        alice.readCalendarWindow(DateTime(2026, 12, 1), DateTime(2026, 12, 31)),
         throwsStateError,
       );
       await expectLater(
@@ -2068,11 +2089,18 @@ void main() {
         access.active!,
         store: store,
       );
-      final first = await controller.read(OfflineRecordKind.memories);
-      final next = await controller.read(
-        OfflineRecordKind.memories,
+      final first = (await controller.readMemoryPage(
+        emptyMemorySearch(),
+        includeCounts: true,
+        offset: 0,
+        limit: 41,
+      )).rows;
+      final next = (await controller.readMemoryPage(
+        emptyMemorySearch(),
+        includeCounts: true,
         offset: 40,
-      );
+        limit: 41,
+      )).rows;
       expect(first, hasLength(41));
       expect(next, hasLength(26));
       expect(first.first, {
@@ -2102,7 +2130,12 @@ void main() {
         largeImage,
       );
       expect(
-        (await controller.read(OfflineRecordKind.memories)).any(
+        (await controller.readMemoryPage(
+          emptyMemorySearch(),
+          includeCounts: true,
+          offset: 0,
+          limit: 41,
+        )).rows.any(
           (row) =>
               row['id'] == '000' &&
               row['name'] == 'Edited' &&
@@ -2112,13 +2145,24 @@ void main() {
       );
       await controller.delete(OfflineRecordKind.memories, '000');
       expect(
-        (await controller.read(
-          OfflineRecordKind.memories,
-        )).any((row) => row['id'] == '000'),
+        (await controller.readMemoryPage(
+          emptyMemorySearch(),
+          includeCounts: true,
+          offset: 0,
+          limit: 41,
+        )).rows.any((row) => row['id'] == '000'),
         isFalse,
       );
       await store.deleteAllRecords(owner: a);
-      expect(await controller.read(OfflineRecordKind.memories), isEmpty);
+      expect(
+        (await controller.readMemoryPage(
+          emptyMemorySearch(),
+          includeCounts: true,
+          offset: 0,
+          limit: 41,
+        )).rows,
+        isEmpty,
+      );
     },
   );
 

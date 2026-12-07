@@ -21,6 +21,8 @@ Future<void> onAddEventPressed({
   required BuildContext context,
   required ControllerCalendar controller,
   required DateTime date,
+  VoidCallback? onMonthChanged,
+  bool closeDay = false,
 }) => openEventEditor(
   context,
   isCurrent: controller.captureCalendarMemoryScope(),
@@ -29,9 +31,11 @@ Future<void> onAddEventPressed({
     existingEvent: null,
     initialDate: date,
   ),
-  onSaved: (saved) =>
-      controller.handleCrossMonthTap(tappedDate: saved.startDate!),
-  closeSource: () => Navigator.pop(context, true),
+  onSaved: (saved) async {
+    await controller.addEvent(saved, stayOnCurrentMonth: false);
+    if (context.mounted) onMonthChanged?.call();
+  },
+  closeSource: closeDay ? () => Navigator.pop(context) : null,
 );
 
 Future<void> onEditPressed({
@@ -259,25 +263,26 @@ Future<CalendarReminderSettings?> _showAlarmSettingsDialog(
 Future<void> openDayDialog(
   BuildContext context,
   ControllerCalendar controller,
-  DateTime date,
-) async {
+  DateTime date, {
+  VoidCallback? onMonthChanged,
+}) async {
   final loc = AppLocalizations.of(context)!;
   final dateOnly = DateTimeFormatter.dateOnly(date);
 
   // ✅ 若點到的是不同月份，就先載入那個月份的資料
   await controller.handleCrossMonthTap(tappedDate: date);
+  if (!context.mounted) return;
   final eventsOfDay = controller.getEventsOfDay(dateOnly);
 
   /// ✅ ① 如果沒有事件 → 直接跳新增頁
   if (eventsOfDay.isEmpty) {
     final status = controller.visibleMonthLoad;
     if (!context.mounted || status.loading || status.failed) return;
-    await openEventEditor(
-      context,
-      isCurrent: controller.captureCalendarMemoryScope(),
-      builder: (_) =>
-          PageCalendarAdd(controllerCalendar: controller, initialDate: date),
-      onSaved: (_) => controller.reloadEvents(month: controller.currentMonth),
+    await onAddEventPressed(
+      context: context,
+      controller: controller,
+      date: date,
+      onMonthChanged: onMonthChanged,
     );
 
     return; // 🔥 直接結束，不開 Dialog
@@ -291,6 +296,7 @@ Future<void> openDayDialog(
       controllerCalendar: controller,
       date: date,
       loc: loc,
+      onMonthChanged: onMonthChanged,
     ),
   );
 
