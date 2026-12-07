@@ -34,10 +34,8 @@ class UserMenuButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
     if (offlineLock != null) {
-      return PopupMenuButton<String>(
-        icon: const Icon(Icons.account_circle, color: Colors.white, size: 28),
-        tooltip: loc.userMenuButton,
-        color: const Color(0xFF0066CC),
+      return _popup(
+        context,
         onSelected: (value) {
           switch (value) {
             case 'export':
@@ -51,49 +49,30 @@ class UserMenuButton extends StatelessWidget {
           }
         },
         itemBuilder: (_) => [
-          PopupMenuItem<String>(
-            enabled: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (offlineAccount case final String account)
-                  Text(account, style: const TextStyle(color: Colors.white)),
-                Text(
-                  '${loc.offlineWorkspaceHint}\n${loc.offlineReconnectHint}',
-                  style: const TextStyle(color: Colors.white70),
-                ),
-              ],
-            ),
+          _accountHeader(
+            account: offlineAccount,
+            description:
+                '${loc.offlineWorkspaceHint}\n${loc.offlineReconnectHint}',
           ),
+          const PopupMenuDivider(),
           if (offlineExport != null)
-            PopupMenuItem(
-              value: 'export',
-              child: Text(
-                '${loc.exportExcel} · ${loc.dataStorageLocal}',
-                style: const TextStyle(color: Colors.white),
-              ),
+            _entry(
+              'export',
+              Icons.file_download_outlined,
+              '${loc.exportExcel} · ${loc.dataStorageLocal}',
             ),
-          PopupMenuItem(
-            value: 'privacyPolicy',
-            child: Text(
-              loc.privacyPolicy,
-              style: const TextStyle(color: Colors.white),
-            ),
+          _entry(
+            'privacyPolicy',
+            Icons.privacy_tip_outlined,
+            loc.privacyPolicy,
           ),
-          PopupMenuItem(
-            value: 'termsOfService',
-            child: Text(
-              loc.termsOfService,
-              style: const TextStyle(color: Colors.white),
-            ),
+          _entry(
+            'termsOfService',
+            Icons.description_outlined,
+            loc.termsOfService,
           ),
-          PopupMenuItem(
-            value: 'lock',
-            child: Text(
-              loc.offlineLockSwitch,
-              style: const TextStyle(color: Colors.white),
-            ),
-          ),
+          const PopupMenuDivider(),
+          _entry('lock', Icons.lock_outline, loc.offlineLockSwitch),
         ],
       );
     }
@@ -111,16 +90,8 @@ class UserMenuButton extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    final availableMenuWidth = MediaQuery.sizeOf(context).width - 24;
-    final menuWidth = availableMenuWidth.clamp(240.0, 360.0);
-    return PopupMenuButton<String>(
-      icon: const Icon(Icons.account_circle, color: Colors.white, size: 28),
-      tooltip: loc.userMenuButton,
-      color: const Color(0xFF0066CC), // 改成跟 LanguageToggleDropdown 一樣
-      constraints: BoxConstraints(
-        minWidth: menuWidth < 320 ? menuWidth : 320,
-        maxWidth: menuWidth,
-      ),
+    return _popup(
+      context,
       onSelected: (value) async {
         switch (value) {
           case "feedback":
@@ -198,171 +169,111 @@ class UserMenuButton extends StatelessWidget {
             break;
         }
       },
-      itemBuilder: (context) => [
-        PopupMenuItem(
-          value: "account",
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                auth.account!.contains('@')
-                    ? auth.account!.split('@')[0]
-                    : auth.account!,
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
-              ),
-              Text(
-                auth.account!,
-                style: const TextStyle(fontSize: 12, color: Colors.white70),
-              ),
-            ],
-          ),
+      itemBuilder: (_) => [
+        _accountHeader(
+          account: auth.account!,
+          description: auth.account!,
+          showShortName: true,
         ),
         const PopupMenuDivider(),
-        PopupMenuItem(
-          value: "accountSecurity",
-          child: Row(
-            children: [
-              const Icon(Icons.security_outlined, color: Colors.white),
-              Gaps.w8,
-              Text(
-                loc.accountSecurity,
-                style: const TextStyle(color: Colors.white),
-              ),
-            ],
+        _entry('accountSecurity', Icons.security_outlined, loc.accountSecurity),
+        if (isSysAdmin && isCloudStorage)
+          _entry(
+            'moduleAuthorization',
+            Icons.admin_panel_settings_outlined,
+            loc.moduleAuthorization,
           ),
-        ),
-        if (isSysAdmin)
-          if (isCloudStorage)
-            PopupMenuItem(
-              value: "moduleAuthorization",
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.admin_panel_settings_outlined,
-                    color: Colors.white,
-                  ),
-                  Gaps.w8,
-                  Expanded(
-                    child: Text(
-                      loc.moduleAuthorization,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                  ),
-                ],
-              ),
-            ),
         if (!isVendor && (isSysAdmin || !auth.quotaFreePeriodActive))
-          PopupMenuItem(
-            value: "subscriptionPlans",
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.workspace_premium_outlined,
-                  color: Colors.white,
-                ),
-                Gaps.w8,
-                Expanded(
-                  child: Text(
-                    loc.subscriptionPlansTitle,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white),
-                  ),
-                ),
-              ],
-            ),
+          _entry(
+            'subscriptionPlans',
+            Icons.workspace_premium_outlined,
+            loc.subscriptionPlansTitle,
           ),
         if (!isVendor) ...[
-          PopupMenuItem(
-            value: "dataStorage",
-            child: Row(
-              children: [
-                const Icon(Icons.storage_outlined, color: Colors.white),
-                Gaps.w8,
-                Expanded(
-                  child: Text(
-                    loc.dataStorageTitle,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          _entry('dataStorage', Icons.storage_outlined, loc.dataStorageTitle),
           if (isCloudStorage)
-            PopupMenuItem(
-              value: "requestDataExport",
-              child: Row(
-                children: [
-                  const Icon(Icons.file_download_outlined, color: Colors.white),
-                  Gaps.w8,
-                  Expanded(
-                    child: FittedBox(
-                      alignment: Alignment.centerLeft,
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        loc.accountMenuDataExport,
-                        style: const TextStyle(color: Colors.white),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+            _entry(
+              'requestDataExport',
+              Icons.file_download_outlined,
+              loc.accountMenuDataExport,
             ),
         ],
-        PopupMenuItem(
-          value: "feedback",
-          child: Row(
-            children: [
-              const Icon(Icons.feedback_outlined, color: Colors.white),
-              Gaps.w8,
-              Text(loc.feedback, style: const TextStyle(color: Colors.white)),
-            ],
-          ),
-        ),
-        PopupMenuItem(
-          value: "privacyPolicy",
-          child: Row(
-            children: [
-              const Icon(Icons.privacy_tip_outlined, color: Colors.white),
-              Gaps.w8,
-              Text(
-                loc.privacyPolicy,
-                style: const TextStyle(color: Colors.white),
-              ),
-            ],
-          ),
-        ),
-        PopupMenuItem(
-          value: "termsOfService",
-          child: Row(
-            children: [
-              const Icon(Icons.description_outlined, color: Colors.white),
-              Gaps.w8,
-              Text(
-                loc.termsOfService,
-                style: const TextStyle(color: Colors.white),
-              ),
-            ],
-          ),
+        _entry('feedback', Icons.feedback_outlined, loc.feedback),
+        _entry('privacyPolicy', Icons.privacy_tip_outlined, loc.privacyPolicy),
+        _entry(
+          'termsOfService',
+          Icons.description_outlined,
+          loc.termsOfService,
         ),
         const PopupMenuDivider(),
-        PopupMenuItem(
-          value: "logout",
-          child: Row(
-            children: [
-              const Icon(Icons.logout_outlined, color: Colors.white),
-              Gaps.w8,
-              Text(loc.logout, style: const TextStyle(color: Colors.white)),
-            ],
-          ),
-        ),
+        _entry('logout', Icons.logout_outlined, loc.logout),
       ],
     );
   }
+
+  Widget _popup(
+    BuildContext context, {
+    required PopupMenuItemSelected<String> onSelected,
+    required PopupMenuItemBuilder<String> itemBuilder,
+  }) {
+    final width = (MediaQuery.sizeOf(context).width - 24).clamp(0.0, 360.0);
+    return PopupMenuButton<String>(
+      icon: const Icon(Icons.account_circle, color: Colors.white, size: 28),
+      tooltip: AppLocalizations.of(context)!.userMenuButton,
+      color: const Color(0xFF0066CC),
+      constraints: BoxConstraints(
+        minWidth: width.clamp(0.0, 320.0),
+        maxWidth: width,
+      ),
+      onSelected: onSelected,
+      itemBuilder: itemBuilder,
+    );
+  }
+
+  PopupMenuItem<String> _accountHeader({
+    required String? account,
+    required String description,
+    bool showShortName = false,
+  }) => PopupMenuItem<String>(
+    enabled: false,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (account case final String name)
+          Text(
+            showShortName ? name.split('@').first : name,
+            softWrap: true,
+            style: const TextStyle(
+              fontWeight: FontWeight.bold,
+              color: Colors.white,
+            ),
+          ),
+        Text(
+          description,
+          softWrap: true,
+          style: const TextStyle(fontSize: 12, color: Colors.white70),
+        ),
+      ],
+    ),
+  );
+
+  PopupMenuItem<String> _entry(String value, IconData icon, String label) =>
+      PopupMenuItem<String>(
+        value: value,
+        child: Row(
+          children: [
+            Icon(icon, color: Colors.white),
+            Gaps.w8,
+            Expanded(
+              child: Text(
+                label,
+                softWrap: true,
+                style: const TextStyle(color: Colors.white),
+              ),
+            ),
+          ],
+        ),
+      );
 
   void _openLegalDocument(BuildContext context, {required String assetPath}) {
     showDialog(

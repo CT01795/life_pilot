@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
@@ -204,6 +206,30 @@ void main() {
       expect(dayDialog, findsOneWidget);
       expect(tester.widget<Checkbox>(completionAt(i)).value, isTrue);
     }
+
+    await tester.tap(find.byTooltip(loc.setAlarm).first);
+    await tester.pumpAndSettle();
+    expect(find.text(loc.repeatOptions), findsOneWidget);
+    final dayContext = tester.element(dayDialog);
+    final navigator = Navigator.of(dayContext);
+    unawaited(
+      navigator.push<void>(
+        DialogRoute(
+          context: dayContext,
+          builder: (_) => const AlertDialog(content: Text('Sign-in prompt')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    access.lock();
+    await tester.pumpAndSettle();
+    expect(
+      find.byType(CalendarDayDialogFrame, skipOffstage: false),
+      findsNothing,
+    );
+    expect(find.text(loc.repeatOptions, skipOffstage: false), findsNothing);
+    expect(find.text('Sign-in prompt'), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

@@ -861,7 +861,7 @@ class ControllerAuth extends SafeChangeNotifier {
           dashboardController!.refreshAll(account: account),
         ],
         if (controllerCalendar != null)
-          controllerCalendar!.loadCalendarEvents(month: DateTime.now()),
+          controllerCalendar!.reloadEvents(month: DateTime.now()),
       ]);
     } catch (error, stackTrace) {
       if (!current()) return;
@@ -891,7 +891,7 @@ class ControllerAuth extends SafeChangeNotifier {
           dashboardController!.refreshAll(account: account),
         ],
         if (controllerCalendar != null)
-          controllerCalendar!.loadCalendarEvents(month: DateTime.now()),
+          controllerCalendar!.reloadEvents(month: DateTime.now()),
       ]);
     } catch (error, stackTrace) {
       logger.e(
@@ -1347,7 +1347,7 @@ class ControllerAuth extends SafeChangeNotifier {
 
   Future<void> _loadCalendarAfterLogin() async {
     try {
-      await controllerCalendar?.loadCalendarEvents(month: DateTime.now());
+      await controllerCalendar?.reloadEvents(month: DateTime.now());
     } catch (error, stackTrace) {
       logger.e(
         'Failed to load calendar after restoring login state',

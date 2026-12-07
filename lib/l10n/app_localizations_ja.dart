@@ -810,6 +810,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get restart => '再スタート';
 
   @override
+  String get replayGameLevel => 'このレベルをやり直す';
+
+  @override
   String get retry => '再試行';
 
   @override

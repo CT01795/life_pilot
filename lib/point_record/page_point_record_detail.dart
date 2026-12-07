@@ -224,7 +224,7 @@ class _PagePointRecordDetailViewState
     return Scaffold(
       appBar: WidgetsLedgerDetailAppBar(
         accountName: account.accountName,
-        onBack: () => Navigator.pop(context, true),
+        onBack: () => Navigator.pop(context),
       ),
       body: WidgetsLedgerListViewport(
         slivers: [
@@ -263,12 +263,6 @@ class _PagePointRecordDetailViewState
     ControllerPointRecordDetail controller,
   ) {
     final loc = AppLocalizations.of(context)!;
-    final colors = Theme.of(context).colorScheme;
-    final metrics = controller.explorerTotals;
-    final net = (metrics?.positive ?? 0) + (metrics?.negative ?? 0);
-    String metricValue(int value) =>
-        '${numberFormatter.format(value)} ${loc.pointsUnit}'.trim();
-
     return WidgetsRecordExplorer(
       searchController: _recordSearchController,
       searchHint: loc.recordSearchHint,
@@ -294,28 +288,11 @@ class _PagePointRecordDetailViewState
         setState(() => _filters.category = value);
         _applyExplorer();
       },
-      metrics: [
-        if (metrics != null) ...[
-          RecordExplorerMetric(
-            icon: Icons.add_circle_outline,
-            label: loc.eventPointIncrease,
-            value: metricValue(metrics.positive.toInt()),
-            color: Colors.green,
-          ),
-          RecordExplorerMetric(
-            icon: Icons.remove_circle_outline,
-            label: loc.eventPointDecrease,
-            value: metricValue(metrics.negative.abs().toInt()),
-            color: colors.error,
-          ),
-          RecordExplorerMetric(
-            icon: Icons.swap_vert,
-            label: loc.recordNetChange,
-            value: metricValue(net.toInt()),
-            color: net < 0 ? colors.error : colors.primary,
-          ),
-        ],
-      ],
+      metrics: buildLedgerExplorerMetrics(
+        context,
+        points: true,
+        totals: controller.explorerTotals,
+      ),
     );
   }
 

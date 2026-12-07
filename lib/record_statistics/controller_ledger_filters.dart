@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
+import 'package:life_pilot/utils/value_parser.dart';
 
 /// Shared user-selected filters; the owning controller still reads rows and
 /// totals from its own data source.
@@ -13,7 +14,7 @@ class ControllerLedgerFilters {
 
   void applyKeyword(String text) {
     cancelPending();
-    _keyword = normalize(text);
+    _keyword = normalizeStringValue(text);
   }
 
   void reset() {
@@ -24,7 +25,7 @@ class ControllerLedgerFilters {
 
   void debounce(String text, void Function() apply) {
     cancelPending();
-    if (normalize(text).isEmpty) {
+    if (normalizeStringValue(text).isEmpty) {
       apply();
     } else {
       _pending = Timer(const Duration(milliseconds: 250), apply);
@@ -35,8 +36,6 @@ class ControllerLedgerFilters {
     _pending?.cancel();
     _pending = null;
   }
-
-  static String normalize(String text) => text.trim().toLowerCase();
 
   LedgerExplorerFilter query({
     required Iterable<String> categories,
@@ -50,7 +49,7 @@ class ControllerLedgerFilters {
     categoryKeys: {
       if (_keyword.isNotEmpty)
         for (final key in categories)
-          if (normalize(label(key)).contains(_keyword)) key,
+          if (normalizeStringValue(label(key)).contains(_keyword)) key,
     },
   );
 }

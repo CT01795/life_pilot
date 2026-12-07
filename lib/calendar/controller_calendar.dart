@@ -54,6 +54,7 @@ class ControllerCalendar extends SafeChangeNotifier {
   // ------------------------
   final Map<String, int> _reloadTokensByMonth = {};
   final Set<String> _previewMonths = {};
+  ({String key, int token, bool loading, bool failed})? _monthFeedback;
   int _dataGeneration = 0;
   String? _dataScopeKey;
   RefreshRequestCoordinator _monthLoads = RefreshRequestCoordinator();
@@ -73,6 +74,22 @@ class ControllerCalendar extends SafeChangeNotifier {
 
   List<EventItem> get events => _modelCalendar.events;
 
+  ({bool loading, bool failed}) get visibleMonthLoad {
+    final feedback = _monthFeedback;
+    return feedback != null && feedback.key == currentMonth.toMonthKey()
+        ? (loading: feedback.loading, failed: feedback.failed)
+        : (loading: false, failed: false);
+  }
+
+  Future<void> retryVisibleMonth() async {
+    if (visibleMonthLoad.loading) return;
+    try {
+      await reloadEvents(month: currentMonth);
+    } catch (_) {
+      // The foreground read reports its failure through visibleMonthLoad.
+    }
+  }
+
   void invalidateEventCache({required DateTime? startDate, DateTime? endDate}) {
     final keys = ModelCalendar.affectedMonthKeys(
       startDate: startDate,
@@ -87,6 +104,7 @@ class ControllerCalendar extends SafeChangeNotifier {
     for (final key in keys) {
       final token = _reloadTokensByMonth[key];
       if (token != null) _reloadTokensByMonth[key] = token + 1;
+      if (_monthFeedback?.key == key) _monthFeedback = null;
     }
   }
 
@@ -136,7 +154,7 @@ class ControllerCalendar extends SafeChangeNotifier {
     if (notifierDisposed || _lastLocale == _localeProvider.locale) return;
     _lastLocale = _localeProvider.locale;
     clearAll();
-    unawaited(reloadEvents(notify: true));
+    unawaited(retryVisibleMonth());
   }
 
   void updateLocalization(AppLocalizations loc) {
@@ -168,7 +186,7 @@ class ControllerCalendar extends SafeChangeNotifier {
 
   Future<void> init() async {
     await goToMonth(month: currentMonth, notify: true);
-    await checkAndGenerateNextEvents();
+    await _checkAndGenerateNextEvents();
     notifyListeners();
   }
 
@@ -181,53 +199,92 @@ class ControllerCalendar extends SafeChangeNotifier {
     final requestScope = _currentDataScopeKey(auth);
     final targetMonth = DateTimeFormatter.monthOnly(month ?? currentMonth);
     final monthKey = targetMonth.toMonthKey();
+    final activeRead = _monthFeedback;
+    if (!notify && activeRead?.key == monthKey && activeRead?.loading == true) {
+      // A background read must not supersede the visible read of the same key.
+      return;
+    }
     final myToken = (_reloadTokensByMonth[monthKey] ?? 0) + 1;
     _reloadTokensByMonth[monthKey] = myToken;
     final weeks = _modelCalendar.getWeeks(targetMonth);
     bool isCurrent() =>
         _isCurrentDataScope(requestGeneration, requestScope) &&
         _reloadTokensByMonth[monthKey] == myToken;
-    final result = await _monthLoader.loadMonth(
-      ModelCalendarMonthQuery(
-        month: targetMonth,
-        start: weeks.first.first,
-        end: weeks.last.last,
-        account: auth?.currentAccount,
-        storage: auth?.preferredStorage,
-        locale: _localeProvider.locale,
-        tableName: _tableName,
-      ),
-      shouldContinue: isCurrent,
-      onEventsReady: (events) {
-        // The grid reads month snapshots too. Mark this snapshot provisional
-        // so a later visit still retries the complete event/holiday load.
-        if (!notify || !isCurrent() || currentMonth.toMonthKey() != monthKey) {
-          return;
-        }
-        final ordered = ModelCalendarEventOrdering.ordered(events);
-        _previewMonths.add(monthKey);
-        _modelCalendar.cacheMonthEvents(targetMonth, ordered);
-        _modelCalendar.setEvents(ordered);
-        notifyListeners();
-      },
-    );
-
-    if (!_isCurrentDataScope(requestGeneration, requestScope) ||
-        _reloadTokensByMonth[monthKey] != myToken) {
-      return;
-    }
-
-    // ✅ STOP UI card 不再觸發 weather
-    final ordered = ModelCalendarEventOrdering.ordered(result);
-    unawaited(_warmUpWeather(ordered, shouldContinue: isCurrent));
-    _modelCalendar.cacheMonthEvents(targetMonth, ordered);
-    _previewMonths.remove(monthKey);
-    final isCurrentMonth = currentMonth.toMonthKey() == monthKey;
-    if (isCurrentMonth) {
-      _modelCalendar.setEvents(ordered);
-    }
-    if (notify && isCurrentMonth) {
+    final showProgress = notify && currentMonth.toMonthKey() == monthKey;
+    final hadSnapshot = _modelCalendar.cachedEvents.containsKey(monthKey);
+    if (showProgress) {
+      _monthFeedback = (
+        key: monthKey,
+        token: myToken,
+        loading: true,
+        failed: false,
+      );
       notifyListeners();
+    }
+    var failed = false;
+    try {
+      if (!isCurrent()) return;
+      final result = await _monthLoader.loadMonth(
+        ModelCalendarMonthQuery(
+          month: targetMonth,
+          start: weeks.first.first,
+          end: weeks.last.last,
+          account: auth?.currentAccount,
+          storage: auth?.preferredStorage,
+          locale: _localeProvider.locale,
+          tableName: _tableName,
+        ),
+        shouldContinue: isCurrent,
+        onEventsReady: (events) {
+          // The grid reads month snapshots too. Mark this snapshot provisional
+          // so a later visit still retries the complete event/holiday load.
+          if (hadSnapshot ||
+              !notify ||
+              !isCurrent() ||
+              currentMonth.toMonthKey() != monthKey) {
+            return;
+          }
+          final ordered = ModelCalendarEventOrdering.ordered(events);
+          _previewMonths.add(monthKey);
+          _modelCalendar.cacheMonthEvents(targetMonth, ordered);
+          _modelCalendar.setEvents(ordered);
+          notifyListeners();
+        },
+      );
+
+      if (!_isCurrentDataScope(requestGeneration, requestScope) ||
+          _reloadTokensByMonth[monthKey] != myToken) {
+        return;
+      }
+
+      // ✅ STOP UI card 不再觸發 weather
+      final ordered = ModelCalendarEventOrdering.ordered(result);
+      unawaited(_warmUpWeather(ordered, shouldContinue: isCurrent));
+      _modelCalendar.cacheMonthEvents(targetMonth, ordered);
+      _previewMonths.remove(monthKey);
+      final isCurrentMonth = currentMonth.toMonthKey() == monthKey;
+      if (isCurrentMonth) {
+        _modelCalendar.setEvents(ordered);
+      }
+      if (notify && isCurrentMonth && !showProgress) {
+        notifyListeners();
+      }
+    } catch (_) {
+      failed = true;
+      rethrow;
+    } finally {
+      if (showProgress &&
+          isCurrent() &&
+          _monthFeedback?.key == monthKey &&
+          _monthFeedback?.token == myToken) {
+        _monthFeedback = (
+          key: monthKey,
+          token: myToken,
+          loading: false,
+          failed: failed,
+        );
+        if (currentMonth.toMonthKey() == monthKey) notifyListeners();
+      }
     }
   }
 
@@ -316,14 +373,6 @@ class ControllerCalendar extends SafeChangeNotifier {
     return tmp;
   }
 
-  // 載入月曆事件（含服務端與假日）
-  Future<void> loadCalendarEvents({
-    required DateTime month,
-    bool notify = true,
-  }) async {
-    await reloadEvents(notify: notify, month: month);
-  }
-
   // ------------------------
   // 月份操作
   // ------------------------
@@ -371,12 +420,19 @@ class ControllerCalendar extends SafeChangeNotifier {
     final key = targetMonth.toMonthKey();
     currentMonth = targetMonth;
     if (_modelCalendar.cachedEvents.containsKey(key) &&
-        !_previewMonths.contains(key)) {
+        !_previewMonths.contains(key) &&
+        !visibleMonthLoad.failed) {
       // ✅ 同步更新 events
       _modelCalendar.setMonthFromCache(key);
       if (notify) notifyListeners();
     } else {
-      await reloadEvents(month: targetMonth, notify: notify);
+      try {
+        await reloadEvents(month: targetMonth, notify: notify);
+      } catch (_) {
+        if (!notify) rethrow;
+        // Keep the visible month selected with its retry state and old rows.
+        return;
+      }
     }
     if (!_isCurrentDataScope(generation, scope) || _requestedMonth != null) {
       return;
@@ -429,7 +485,7 @@ class ControllerCalendar extends SafeChangeNotifier {
   // ------------------------
   // 重複事件生成
   // ------------------------
-  Future<void> checkAndGenerateNextEvents() async {
+  Future<void> _checkAndGenerateNextEvents() async {
     final DateTime today = DateTime.now();
     final Set<String> dirtyMonths = {};
 
@@ -524,10 +580,10 @@ class ControllerCalendar extends SafeChangeNotifier {
     final newMonth = DateTimeFormatter.monthOnly(updatedEvent.startDate!);
     final oldMonth = DateTimeFormatter.monthOnly(event.startDate!);
     final now = DateTimeFormatter.monthOnly(currentMonth);
-    await loadCalendarEvents(month: now, notify: true);
+    await reloadEvents(month: now, notify: true);
     if (newMonth != oldMonth) {
-      loadCalendarEvents(month: newMonth, notify: newMonth == now);
-      loadCalendarEvents(month: oldMonth, notify: oldMonth == now);
+      reloadEvents(month: newMonth, notify: newMonth == now);
+      reloadEvents(month: oldMonth, notify: oldMonth == now);
     }
   }
 
@@ -615,10 +671,10 @@ class ControllerCalendar extends SafeChangeNotifier {
     }
     if (_isCurrentDataScope(generation, scope)) {
       try {
-        await loadCalendarEvents(month: updatedEvent.startDate ?? currentMonth);
+        await reloadEvents(month: updatedEvent.startDate ?? currentMonth);
         if (_isCurrentDataScope(generation, scope) &&
             updatedEvent.repeatOptions.key.startsWith('every')) {
-          await checkAndGenerateNextEvents();
+          await _checkAndGenerateNextEvents();
         }
       } catch (error, stackTrace) {
         logger.w(
@@ -884,7 +940,7 @@ class ControllerCalendar extends SafeChangeNotifier {
     if (tappedDate.month != currentMonth.month ||
         tappedDate.year != currentMonth.year) {
       // 預載其他月份事件，但不改 displayedMonth
-      await loadCalendarEvents(
+      await reloadEvents(
         month: DateTime(tappedDate.year, tappedDate.month),
         notify: false,
       );
@@ -897,6 +953,7 @@ class ControllerCalendar extends SafeChangeNotifier {
   // ------------------------
   void clearAll({bool notify = true}) {
     _previewMonths.clear();
+    _monthFeedback = null;
     _dataGeneration++;
     _monthLoads = RefreshRequestCoordinator();
     _requestedMonth = null;

@@ -521,6 +521,8 @@
   "@requiredField": {"description": "Label for requiredField"},
   "restart": "再スタート",
   "@restart": {"description": "Label for restart"},
+  "replayGameLevel": "このレベルをやり直す",
+  "@replayGameLevel": {"description": "Restart the current game level from its initial board"},
   "retry": "再試行",
   "@retry": {"description": "Retry button label"},
   "review": "レビュー",

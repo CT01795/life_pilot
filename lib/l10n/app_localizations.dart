@@ -1659,6 +1659,12 @@ abstract class AppLocalizations {
   /// **'Restart'**
   String get restart;
 
+  /// Restart the current game level from its initial board
+  ///
+  /// In en, this message translates to:
+  /// **'Replay this level'**
+  String get replayGameLevel;
+
   /// Retry button label
   ///
   /// In en, this message translates to:

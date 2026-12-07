@@ -1,6 +1,7 @@
 // --- AppBar Widget ---
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:life_pilot/utils/widgets/widgets_load_error.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/controller_calendar_ui.dart';
@@ -128,7 +129,7 @@ class CalendarAppBar extends StatelessWidget {
 
 // --- Calendar Body Widget ---
 class CalendarBody extends StatelessWidget {
-  final PageController pageController;
+  final CalendarMonthPageController pageController;
   final ControllerCalendar controllerCalendar;
 
   const CalendarBody({
@@ -141,23 +142,29 @@ class CalendarBody extends StatelessWidget {
   Widget build(BuildContext context) {
     return Selector<ControllerCalendar, DateTime>(
       selector: (_, _) => DateUtils.dateOnly(DateTime.now()),
-      builder: (_, _, _) => LayoutBuilder(
-        builder: (context, constraints) {
-          return CalendarViewport(
-            weekdayHeader: Selector<ControllerCalendar, bool>(
-              selector: (_, controller) =>
-                  DateTimeCompare.isCurrentMonth(controller.currentMonth),
-              builder: (_, current, _) =>
-                  WeekDayHeader(isCurrentMonth: current),
+      builder: (_, _, _) =>
+          Selector<ControllerCalendar, ({bool loading, bool failed})>(
+            selector: (_, controller) => controller.visibleMonthLoad,
+            builder: (_, status, pager) => CalendarViewport(
+              weekdayHeader: Selector<ControllerCalendar, bool>(
+                selector: (_, controller) =>
+                    DateTimeCompare.isCurrentMonth(controller.currentMonth),
+                builder: (_, current, _) =>
+                    WeekDayHeader(isCurrentMonth: current),
+              ),
+              loading: status.loading,
+              onRetry: status.failed
+                  ? controllerCalendar.retryVisibleMonth
+                  : null,
+              monthView: pager!,
             ),
-            monthView: CalendarMonthPager(
+            child: CalendarMonthPager(
               controller: pageController,
               onPageChanged: (index) async {
+                if (index == controllerCalendar.pageIndex) return;
                 final newMonth = controllerCalendar.pageIndexToMonth(
                   index: index,
                 );
-                // ✅ 不直接觸發 UI，等資料載完再一次刷新
-                //await controllerCalendar.loadCalendarEvents(month: newMonth);
                 await controllerCalendar.goToMonth(month: newMonth);
               },
               itemBuilder: (context, index) {
@@ -171,10 +178,27 @@ class CalendarBody extends StatelessWidget {
                 );
               },
             ),
-          );
-        },
-      ),
+          ),
     );
+  }
+}
+
+/// Keeps toolbar navigation separate from user swipes. Jumps are immediate so
+/// an old animation cannot override the last requested month.
+class CalendarMonthPageController extends PageController {
+  CalendarMonthPageController({required super.initialPage})
+    : super(keepPage: false);
+
+  bool _synchronizing = false;
+
+  void showMonth(int index) {
+    if (!hasClients || page == index) return;
+    _synchronizing = true;
+    try {
+      jumpToPage(index);
+    } finally {
+      _synchronizing = false;
+    }
   }
 }
 
@@ -188,14 +212,16 @@ class CalendarMonthPager extends StatelessWidget {
     required this.itemBuilder,
   });
 
-  final PageController controller;
+  final CalendarMonthPageController controller;
   final ValueChanged<int> onPageChanged;
   final IndexedWidgetBuilder itemBuilder;
 
   @override
   Widget build(BuildContext context) => PageView.builder(
     controller: controller,
-    onPageChanged: onPageChanged,
+    onPageChanged: (index) {
+      if (!controller._synchronizing) onPageChanged(index);
+    },
     itemBuilder: itemBuilder,
   );
 }
@@ -218,11 +244,7 @@ class CalendarViewport extends StatelessWidget {
     children: [
       weekdayHeader,
       if (loading) const LinearProgressIndicator(),
-      if (onRetry != null)
-        TextButton(
-          onPressed: onRetry,
-          child: Text(AppLocalizations.of(context)!.retry),
-        ),
+      if (onRetry case final retry?) WidgetsLoadError(onRetry: retry),
       Expanded(child: monthView),
     ],
   );

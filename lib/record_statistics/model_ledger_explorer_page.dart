@@ -14,7 +14,7 @@ class LedgerExplorerFilter {
   final Set<String> categoryKeys;
   final String? currency;
   final bool? positive;
-  String get normalizedKeyword => keyword.trim().toLowerCase();
+  String get normalizedKeyword => normalizeStringValue(keyword);
 
   bool matches(Map row) {
     if (positive case final direction?) {

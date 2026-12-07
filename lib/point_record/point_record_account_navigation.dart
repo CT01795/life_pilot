@@ -1,6 +1,8 @@
 import 'package:life_pilot/record_statistics/model_linked_entry_draft.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/accounting/widgets_linked_ledger_picker.dart';
+import 'package:life_pilot/accounting/widgets_linked_ledger_navigation.dart';
+import 'package:life_pilot/pages/home/controller_dashboard.dart';
 import 'package:provider/provider.dart';
 import 'package:life_pilot/point_record/controller_point_record_list.dart';
 import 'package:life_pilot/point_record/model_point_record_account.dart';
@@ -20,59 +22,42 @@ extension PointRecordAccountNavigation on ControllerPointRecordList {
       auth?.preferredStorage,
       auth?.personalDataRevision,
     );
-    final existingAccount = await findAccountByEventId(eventId: eventId);
-    if (!context.mounted ||
-        notifierDisposed ||
-        scope !=
+    bool current() =>
+        !notifierDisposed &&
+        scope ==
             (
               auth?.currentAccount,
               auth?.preferredStorage,
               auth?.personalDataRevision,
-            )) {
-      return;
-    }
-
-    final account =
-        existingAccount ??
-        await showLinkedLedgerPicker<ModelPointRecordAccount>(
-          context,
-          points: true,
-          load: loadLinkableAccounts,
-          create: (category, name) =>
-              createLinkedAccount(category, name, eventId: eventId),
-          idOf: (row) => row.id,
-          nameOf: (row) => row.accountName,
-          isCurrent: () =>
-              !notifierDisposed &&
-              scope ==
-                  (
-                    auth?.currentAccount,
-                    auth?.preferredStorage,
-                    auth?.personalDataRevision,
-                  ),
-          lease: auth,
-        );
-    if (account == null ||
-        !context.mounted ||
-        notifierDisposed ||
-        scope !=
-            (
-              auth?.currentAccount,
-              auth?.preferredStorage,
-              auth?.personalDataRevision,
-            )) {
-      return;
-    }
-
-    await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => PagePointRecordDetail(
-          service: accountService,
-          account: account,
-          linkedEvent: ModelLinkedEntryDraft(id: eventId, name: eventName),
-        ),
+            );
+    final changed = await openLinkedLedgerDetail<ModelPointRecordAccount>(
+      context: context,
+      isCurrent: current,
+      findAccount: () => findAccountByEventId(eventId: eventId),
+      pickAccount: () => showLinkedLedgerPicker<ModelPointRecordAccount>(
+        context,
+        points: true,
+        load: loadLinkableAccounts,
+        create: (category, name) =>
+            createLinkedAccount(category, name, eventId: eventId),
+        idOf: (row) => row.id,
+        nameOf: (row) => row.accountName,
+        isCurrent: current,
+        lease: auth,
+      ),
+      buildDetail: (_, account, markChanged) => PagePointRecordDetail(
+        service: accountService,
+        account: account,
+        onRecordsChanged: markChanged,
+        linkedEvent: ModelLinkedEntryDraft(id: eventId, name: eventName),
       ),
     );
+    if (changed == null || !context.mounted || !current()) return;
+    final dashboard = context.read<ControllerDashboard?>();
+    if (dashboard != null &&
+        dashboard.setting.pointAccountId == changed.id &&
+        dashboard.sharedLedger(points: true) == null) {
+      await dashboard.refreshPoints(accountId: changed.id);
+    }
   }
 }
