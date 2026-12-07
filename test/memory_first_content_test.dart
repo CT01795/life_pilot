@@ -6,6 +6,8 @@ import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/event/model_event.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/model_memory_initial_window.dart';
+import 'package:life_pilot/event/model_memory_browser_page.dart';
+import 'package:life_pilot/event/model_event_search_index.dart';
 import 'package:life_pilot/event/service_event.dart';
 import 'package:life_pilot/l10n/app_localizations_en.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
@@ -39,6 +41,25 @@ class _Service extends ServiceEvent {
       >[];
   final cloudReads = <({DateTime from, DateTime to, int offset})>[];
   List<EventItem> cloudRows = [];
+  final browserReads =
+      <({String? city, int offset, Completer<MemoryBrowserPage> result})>[];
+
+  @override
+  Future<MemoryBrowserPage> browseMemories({
+    required String owner,
+    required DataStorageLocation storage,
+    required EventSearchLabels labels,
+    required String keywords,
+    DateTime? from,
+    DateTime? to,
+    String? city,
+    required int limit,
+    required int offset,
+  }) {
+    final result = Completer<MemoryBrowserPage>();
+    browserReads.add((city: city, offset: offset, result: result));
+    return result.future;
+  }
 
   @override
   Future<ModelMemoryInitialWindow> getLocalMemoryWindow({
@@ -199,4 +220,67 @@ void main() {
     expect(controller.hasMoreMemory, false);
     expect(service.localReads, isEmpty);
   });
+
+  test(
+    'memory browser keeps full counts when selecting a city and paging',
+    () async {
+      controller.configureMemoryBrowser((
+        free: 'Free',
+        pay: 'Pay',
+        indoor: 'Indoor',
+        outdoor: 'Outdoor',
+      ));
+      MemoryBrowserPage browserPage(
+        String id, {
+        bool count = true,
+        bool more = false,
+      }) => (
+        events: <EventItem>[
+          EventItem(
+            id: id,
+            name: id,
+            startDate: id == 'next' ? DateTime(2026, 11, 26) : now,
+          ),
+        ],
+        cities: count
+            ? <String, int>{'台北': 2, '台中': 15}
+            : const <String, int>{},
+        total: count ? 17 : 0,
+        hasMore: more,
+      );
+      final first = controller.loadEvents(isGetPublicEvents: false);
+      service.browserReads.single.result.complete(
+        browserPage('first', more: true),
+      );
+      await first;
+      expect(controller.memoryMatchCount, 17);
+
+      final obsolete = controller.loadMoreMemoryEvents();
+      expect(service.browserReads.last.offset, 1);
+      controller.selectMemoryCity('台中');
+      final reset = controller.loadEvents(isGetPublicEvents: false);
+      expect(service.browserReads.last.city, '台中');
+      expect(service.browserReads.last.offset, 0);
+      service.browserReads.last.result.complete(
+        browserPage('taichung', more: true),
+      );
+      await reset;
+      service.browserReads[1].result.complete(
+        browserPage('obsolete', count: false),
+      );
+      await obsolete;
+      expect(controller.memoryBrowserEvents.single.id, 'taichung');
+      final more = controller.loadMoreMemoryEvents();
+      service.browserReads.last.result.complete(
+        browserPage('next', count: false),
+      );
+      await more;
+      expect(controller.memoryBrowserEvents.map((event) => event.id), [
+        'taichung',
+        'next',
+      ]);
+      expect(controller.memoryCityCounts, {'台北': 2, '台中': 15});
+      expect(controller.memoryMatchCount, 17);
+    },
+  );
 }

@@ -4,7 +4,6 @@ import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/event/model_event_item.dart';
-import 'package:life_pilot/event/model_event_regions.dart';
 import 'package:life_pilot/memory_trace/page_memory_add.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_filters.dart';
 import 'package:life_pilot/event/widgets_event_map.dart' show WidgetsEventMap;
@@ -54,9 +53,7 @@ class MemoryGenericEventPage extends StatefulWidget {
 
 class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
   bool _showMap = false;
-  String? _selectedCity;
   late DataStorageLocation _loadedStorage;
-  final _regions = ModelEventRegions();
   bool _hasLoaded = false; // ✅ 避免重複觸發 loadEvents()
 
   ControllerEvent get _controller => widget.controllerEvent;
@@ -65,7 +62,6 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
 
   @override
   void dispose() {
-    _regions.clear();
     _appBarHandler.dispose();
     super.dispose();
   }
@@ -101,6 +97,25 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
     await _controller.initializePage();
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final loc = AppLocalizations.of(context)!;
+    final labels = (
+      free: loc.free,
+      pay: loc.pay,
+      indoor: loc.indoor,
+      outdoor: loc.outdoor,
+    );
+    if (!_hasLoaded) {
+      _controller.configureMemoryBrowser(labels);
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _controller.configureMemoryBrowser(labels);
+      });
+    }
+  }
+
   Future<void> _reloadAfterStorageChange() async {
     if (mounted) setState(() => _hasLoaded = false);
     await _safeLoadEvents();
@@ -120,10 +135,8 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
   }
 
   void _showCityList(String? city) {
-    setState(() {
-      _selectedCity = city;
-      _showMap = false;
-    });
+    setState(() => _showMap = false);
+    _controller.selectMemoryCity(city);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (_controller.scrollController.hasClients) {
@@ -237,74 +250,74 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
                 ),
                 Expanded(
                   // ✅ 讓 ListView 可以使用剩餘高度
-                  child: Selector<ControllerEvent, List<EventItem>>(
-                    selector: (_, c) => c.getFilteredEvents(loc), // 只監聽事件列表
-                    builder: (_, filteredEvents, _) {
-                      final regionData = _regions.select(filteredEvents);
-                      final cityCounts = regionData.counts;
-                      final effectiveCity =
-                          _selectedCity != null &&
-                              cityCounts.containsKey(_selectedCity)
-                          ? _selectedCity
-                          : null;
-                      if (_selectedCity != effectiveCity) {
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          if (mounted) {
-                            setState(() => _selectedCity = effectiveCity);
-                          }
-                        });
-                      }
-                      final visibleEvents = effectiveCity == null
-                          ? filteredEvents
-                          : regionData.eventsFor(effectiveCity);
-                      return Column(
-                        children: [
-                          MemoryCityFilters(
-                            counts: cityCounts,
-                            total: filteredEvents.length,
-                            selected: effectiveCity,
-                            onSelected: _showCityList,
-                          ),
-                          Expanded(
-                            child: AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 180),
-                              switchInCurve: Curves.easeOut,
-                              switchOutCurve: Curves.easeOut,
-                              child:
-                                  visibleEvents.isEmpty &&
-                                      !_controller.hasMoreMemory
-                                  ? KeyedSubtree(
-                                      key: const ValueKey('empty'),
-                                      child: MemoryEmptyState(
-                                        text: widget.emptyText,
-                                        onClear:
-                                            _controller.hasActiveSearchFilters
-                                            ? _controller.clearSearchFilters
-                                            : null,
-                                      ),
-                                    )
-                                  : _showMap
-                                  ? KeyedSubtree(
-                                      key: const ValueKey('map'),
-                                      child: WidgetsEventMap(
-                                        counts: regionData.counts,
-                                        onCitySelected: _showCityList,
-                                      ),
-                                    )
-                                  : KeyedSubtree(
-                                      key: const ValueKey('list'),
-                                      child: widget.listBuilder(
-                                        filteredEvents: visibleEvents,
-                                        scrollController:
-                                            _controller.scrollController,
-                                      ),
-                                    ),
-                            ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
+                  child:
+                      Selector<
+                        ControllerEvent,
+                        (List<EventItem>, Map<String, int>, int, String?, bool)
+                      >(
+                        selector: (_, c) => (
+                          c.memoryBrowserEvents,
+                          c.memoryCityCounts,
+                          c.memoryMatchCount,
+                          c.memoryCity,
+                          c.hasMoreMemory,
+                        ),
+                        builder: (_, result, _) {
+                          final (
+                            visibleEvents,
+                            cityCounts,
+                            total,
+                            selected,
+                            hasMore,
+                          ) = result;
+                          return Column(
+                            children: [
+                              MemoryCityFilters(
+                                counts: cityCounts,
+                                total: total,
+                                selected: selected,
+                                onSelected: _showCityList,
+                              ),
+                              Expanded(
+                                child: AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 180),
+                                  switchInCurve: Curves.easeOut,
+                                  switchOutCurve: Curves.easeOut,
+                                  child: visibleEvents.isEmpty && !hasMore
+                                      ? KeyedSubtree(
+                                          key: const ValueKey('empty'),
+                                          child: MemoryEmptyState(
+                                            text: widget.emptyText,
+                                            onClear:
+                                                (selected != null ||
+                                                    _controller
+                                                        .hasActiveSearchFilters)
+                                                ? _controller.clearSearchFilters
+                                                : null,
+                                          ),
+                                        )
+                                      : _showMap
+                                      ? KeyedSubtree(
+                                          key: const ValueKey('map'),
+                                          child: WidgetsEventMap(
+                                            counts: cityCounts,
+                                            onCitySelected: _showCityList,
+                                          ),
+                                        )
+                                      : KeyedSubtree(
+                                          key: const ValueKey('list'),
+                                          child: widget.listBuilder(
+                                            filteredEvents: visibleEvents,
+                                            scrollController:
+                                                _controller.scrollController,
+                                          ),
+                                        ),
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
                 ),
               ],
             ),

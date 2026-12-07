@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/accounting/page_ledger_sharing.dart';
 import 'package:life_pilot/accounting/service_ledger_sharing.dart';
+import 'package:life_pilot/accounting/service_ledger_entry_defaults.dart';
 import 'package:life_pilot/accounting/page_accounting_detail.dart';
 import 'package:life_pilot/accounting/service_accounting.dart';
 import 'package:life_pilot/accounting/model_ledger_account_option.dart';
@@ -17,6 +18,7 @@ import 'package:life_pilot/point_record/service_point_record.dart';
 import 'package:life_pilot/point_record/controller_point_record_detail.dart';
 import 'package:life_pilot/point_record/model_point_record_preview.dart';
 import 'package:life_pilot/point_record/widgets_point_record_record_dialog.dart';
+import 'package:life_pilot/utils/record_categories.dart';
 import 'package:provider/provider.dart';
 
 /// Navigation stays in View; discard results from an obsolete user, storage
@@ -72,6 +74,34 @@ DashboardAccountOptionPage _accountOptions(
   ],
   nextCursor: page.nextCursor,
 );
+
+Future<(bool, String)?> _readEntryDefaults(
+  BuildContext context,
+  _HomeRecordScope scope, {
+  required String user,
+  required String accountId,
+}) async {
+  final service =
+      context.read<ServiceLedgerEntryDefaults?>() ??
+      ServiceLedgerEntryDefaults();
+  try {
+    final result = await service.load(
+      expectedEmail: user,
+      accountingAccountId: scope.points ? null : accountId,
+      pointAccountId: scope.points ? accountId : null,
+    );
+    return (scope.points ? result.points : result.accounting) ??
+        (scope.points, RecordCategories.uncategorized);
+  } catch (_) {
+    if (context.mounted && scope.isCurrent) {
+      final loc = AppLocalizations.of(context)!;
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(loc.dashboardLoadFailed)));
+    }
+    return null;
+  }
+}
 
 Future<void> openHomeAccountingQuickAdd(BuildContext context) async {
   final shared = context.read<ControllerDashboard>().sharedLedger(
@@ -135,6 +165,13 @@ Future<void> openHomeAccountingQuickAdd(BuildContext context) async {
     return;
   }
 
+  final defaults = await _readEntryDefaults(
+    context,
+    scope,
+    user: user,
+    accountId: accountId,
+  );
+  if (defaults == null || !context.mounted || !scope.isCurrent) return;
   final controller = ControllerAccountingDetail(
     service: service,
     auth: context.read<ControllerAuth?>(),
@@ -146,7 +183,8 @@ Future<void> openHomeAccountingQuickAdd(BuildContext context) async {
       context,
       AccountingPreview(
         description: '',
-        value: -1,
+        value: defaults.$1 ? 1 : -1,
+        primaryCategory: defaults.$2,
         currency: account.currency,
         exchangeRate: account.exchangeRate,
         date: DateTime.now(),
@@ -265,6 +303,13 @@ Future<void> openHomePointQuickAdd(BuildContext context) async {
     return;
   }
 
+  final defaults = await _readEntryDefaults(
+    context,
+    scope,
+    user: user,
+    accountId: accountId,
+  );
+  if (defaults == null || !context.mounted || !scope.isCurrent) return;
   final controller = ControllerPointRecordDetail(
     service: service,
     auth: context.read<ControllerAuth?>(),
@@ -274,7 +319,12 @@ Future<void> openHomePointQuickAdd(BuildContext context) async {
   try {
     saved = await showPointRecordDialog(
       context,
-      PointRecordPreview(description: '', value: 1, date: DateTime.now()),
+      PointRecordPreview(
+        description: '',
+        value: defaults.$1 ? 1 : -1,
+        primaryCategory: defaults.$2,
+        date: DateTime.now(),
+      ),
       isNew: true,
       onSave: (record) {
         if (!context.mounted || !scope.isCurrent) {

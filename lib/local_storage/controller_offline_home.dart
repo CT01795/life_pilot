@@ -12,42 +12,46 @@ class ControllerOfflineHome extends SafeChangeNotifier {
     required this._canRead,
     required this.sections,
     required this._readSection,
-  }) {
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now {
     _accessChanges.addListener(_accessChanged);
   }
 
-  factory ControllerOfflineHome.forRecords(ControllerOfflineRecords records) =>
-      ControllerOfflineHome(
-        accessChanges: records.access,
-        canRead: () =>
-            identical(records.access.active, records.profile) &&
-            records.profile.validAt(DateTime.now()),
-        sections: [
-          OfflineHomeSection.schedule,
-          OfflineHomeSection.accounting,
-          if (records.profile.allowsModule('pointsRecord'))
-            OfflineHomeSection.points,
-        ],
-        readSection: (section, now) async {
-          if (section == OfflineHomeSection.schedule) {
-            return (
-              events: await records.readHomeSchedule(now),
-              accounting: null,
-              points: null,
-              currency: '',
-              accountingToday: 0,
-              pointsToday: 0,
-            );
-          }
-          return records.refreshHomeLedger(
-            _empty,
-            section == OfflineHomeSection.points
-                ? OfflineRecordKind.points
-                : OfflineRecordKind.accounting,
-            now,
-          );
-        },
+  factory ControllerOfflineHome.forRecords(
+    ControllerOfflineRecords records, {
+    DateTime Function()? now,
+  }) => ControllerOfflineHome(
+    now: now,
+    accessChanges: records.access,
+    canRead: () =>
+        identical(records.access.active, records.profile) &&
+        records.profile.validAt(DateTime.now()),
+    sections: [
+      OfflineHomeSection.schedule,
+      OfflineHomeSection.accounting,
+      if (records.profile.allowsModule('pointsRecord'))
+        OfflineHomeSection.points,
+    ],
+    readSection: (section, now) async {
+      if (section == OfflineHomeSection.schedule) {
+        return (
+          events: await records.readHomeSchedule(now),
+          accounting: null,
+          points: null,
+          currency: '',
+          accountingToday: 0,
+          pointsToday: 0,
+        );
+      }
+      return records.refreshHomeLedger(
+        _empty,
+        section == OfflineHomeSection.points
+            ? OfflineRecordKind.points
+            : OfflineRecordKind.accounting,
+        now,
       );
+    },
+  );
 
   static const OfflineHomeSummary _empty = (
     events: [],
@@ -59,6 +63,7 @@ class ControllerOfflineHome extends SafeChangeNotifier {
   );
 
   final Listenable _accessChanges;
+  final DateTime Function() _now;
   final bool Function() _canRead;
   final Future<OfflineHomeSummary> Function(OfflineHomeSection, DateTime)
   _readSection;
@@ -76,12 +81,11 @@ class ControllerOfflineHome extends SafeChangeNotifier {
   int? revisionOf(OfflineHomeSection section) => _revisions[section];
 
   Future<void> refreshAll() async {
-    final now = DateTime.now();
+    final now = _now();
     await Future.wait([for (final section in sections) _refresh(section, now)]);
   }
 
-  Future<void> refresh(OfflineHomeSection section) =>
-      _refresh(section, DateTime.now());
+  Future<void> refresh(OfflineHomeSection section) => _refresh(section, _now());
 
   Future<void> _refresh(OfflineHomeSection section, DateTime now) async {
     if (notifierDisposed || !_canRead() || !sections.contains(section)) return;

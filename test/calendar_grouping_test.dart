@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/calendar/model_calendar.dart';
+import 'package:life_pilot/calendar/model_calendar_day_grouping.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/utils/date_time.dart';
 
@@ -25,14 +26,11 @@ void main() {
     final model = ModelCalendar();
     final event = _CountingEvent();
     final weeks = model.getWeeks(DateTime(2026, 10));
-    final grouped = model.groupEventsByWeekAndDay(
-      weeks: weeks,
-      inEvents: [event],
-    );
+    model.cacheMonthEvents(DateTime(2026, 10), [event]);
     expect(event.reads, 1);
-    final matches = grouped.values
-        .expand((week) => week.values)
-        .where((day) => day.isNotEmpty)
+    final matches = weeks
+        .expand((week) => week)
+        .where((day) => model.getEventsOfDay(day).isNotEmpty)
         .length;
     expect(matches, 31);
   });
@@ -58,10 +56,8 @@ void main() {
                 : start.add(Duration(days: random.nextInt(40) - 2)),
           );
         });
-        final grouped = model.groupEventsByWeekAndDay(
-          weeks: weeks,
-          inEvents: events,
-        );
+        model.clearAll();
+        model.cacheMonthEvents(base, events);
         for (var w = 0; w < weeks.length; w++) {
           for (var d = 0; d < weeks[w].length; d++) {
             final day = weeks[w][d];
@@ -70,7 +66,11 @@ void main() {
               final end = DateTimeFormatter.dateOnly(event.endDate ?? start);
               return !day.isBefore(start) && !day.isAfter(end);
             }).toList();
-            expect(grouped[w]![d], expected, reason: '$month / $w / $d');
+            expect(
+              model.getEventsOfDay(day),
+              expected,
+              reason: '$month / $w / $d',
+            );
           }
         }
       }
@@ -79,10 +79,7 @@ void main() {
 
   test('empty month grid does not access event dates', () {
     final event = _CountingEvent();
-    expect(
-      ModelCalendar().groupEventsByWeekAndDay(weeks: [], inEvents: [event]),
-      isEmpty,
-    );
+    expect(ModelCalendarDayGrouping.group(weeks: [], events: [event]), isEmpty);
     expect(event.reads, 0);
   });
 }

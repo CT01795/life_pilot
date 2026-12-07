@@ -1350,9 +1350,7 @@ class LocalDataStore {
     required bool includeCounts,
   }) async {
     profile.requireResource(TableNames.memoryTrace);
-    return RepositoryLocalOfflineRecordIndex.readMemoryPage(
-      await _db,
-      records: _records,
+    return readMemoryBrowserPage(
       owner: profile.account,
       search: search,
       offset: offset,
@@ -1361,6 +1359,24 @@ class LocalDataStore {
       includeCounts: includeCounts,
     );
   }
+
+  Future<OfflineMemoryPage> readMemoryBrowserPage({
+    required String owner,
+    required ModelOfflineMemorySearch search,
+    required int offset,
+    required int limit,
+    required String? city,
+    required bool includeCounts,
+  }) async => RepositoryLocalOfflineRecordIndex.readMemoryPage(
+    await _db,
+    records: _records,
+    owner: owner,
+    search: search,
+    offset: offset,
+    limit: limit,
+    city: city,
+    includeCounts: includeCounts,
+  );
 
   Future<List<String>> readOfflineEventLedgerIds({
     required OfflineProfile profile,

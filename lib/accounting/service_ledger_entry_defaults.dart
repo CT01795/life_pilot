@@ -3,6 +3,7 @@ import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/local_storage/repository_local_record_history.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/model_record_entry_defaults.dart';
+import 'package:life_pilot/utils/record_categories.dart';
 import 'package:life_pilot/utils/supabase.dart';
 
 class ServiceLedgerEntryDefaults {
@@ -26,6 +27,7 @@ class ServiceLedgerEntryDefaults {
                 resource: TableNames.accountingDetail,
                 accountId: accountingAccountId,
                 type: 'balance',
+                excludedCategory: RecordCategories.reserved,
               ),
         pointAccountId == null
             ? Future.value()
@@ -34,6 +36,7 @@ class ServiceLedgerEntryDefaults {
                 resource: TableNames.pointRecordDetail,
                 accountId: pointAccountId,
                 type: 'points',
+                excludedCategory: RecordCategories.reserved,
               ),
       ]);
       return (

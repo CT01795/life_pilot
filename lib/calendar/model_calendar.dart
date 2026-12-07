@@ -85,19 +85,11 @@ class ModelCalendar {
     final key = month.toMonthKey();
     _weekLayouts.remove(key);
     final weeks = getWeeks(month);
-    final tmp = groupEventsByWeekAndDay(weeks: weeks, inEvents: inEvents);
+    final tmp = ModelCalendarDayGrouping.group(weeks: weeks, events: inEvents);
     cachedEvents[key] = tmp;
     flatMonthEventsCache[key] = {
       for (var e in inEvents) e.id: e,
     }.values.toList();
-  }
-
-  // 依照週、日將事件分組
-  Map<int, Map<int, List<EventItem>>> groupEventsByWeekAndDay({
-    required List<List<DateTime>> weeks,
-    required List<EventItem> inEvents,
-  }) {
-    return ModelCalendarDayGrouping.group(weeks: weeks, events: inEvents);
   }
 
   // 查詢特定日期的事件
@@ -133,9 +125,9 @@ class ModelCalendar {
       _weekLayouts.remove(entry.key);
       final weeks = weeksCache[entry.key];
       if (weeks != null) {
-        cachedEvents[entry.key] = groupEventsByWeekAndDay(
+        cachedEvents[entry.key] = ModelCalendarDayGrouping.group(
           weeks: weeks,
-          inEvents: rows,
+          events: rows,
         );
       }
     }

@@ -241,25 +241,6 @@ final class ControllerOfflineRecords {
     );
   }
 
-  Future<OfflineHomeSummary> readHome(DateTime now) async {
-    await access.confirmActive(profile);
-    final settings = await _readHomeSettings();
-    final (accounting, points, calendar) = await (
-      _homeLedger(OfflineRecordKind.accounting, now, settings),
-      _homeLedger(OfflineRecordKind.points, now, settings),
-      readHomeSchedule(now),
-    ).wait;
-    await access.confirmActive(profile);
-    return (
-      events: calendar,
-      accounting: accounting.account,
-      points: points.account,
-      currency: accounting.currency,
-      accountingToday: accounting.total,
-      pointsToday: points.total.toInt(),
-    );
-  }
-
   Future<List<Map<String, dynamic>>> read(
     OfflineRecordKind kind, {
     String? parentId,

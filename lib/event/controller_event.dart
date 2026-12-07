@@ -10,6 +10,8 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/model_event_page.dart';
 import 'package:life_pilot/event/model_event_load_policy.dart';
 import 'package:life_pilot/event/model_memory_initial_window.dart';
+import 'package:life_pilot/event/model_memory_browser_page.dart';
+import 'package:life_pilot/event/model_event_search_index.dart';
 import 'package:life_pilot/event/model_event_preference.dart';
 import 'package:life_pilot/event/model_event_view_cache.dart';
 import 'package:life_pilot/event/public_event_refresh.dart';
@@ -68,6 +70,14 @@ class ControllerEvent extends SafeChangeNotifier {
   DateTime? _memoryLoadedEndDate;
   bool _isLoadingMoreMemory = false;
   bool _hasMoreMemory = true;
+  EventSearchLabels? _memoryBrowserLabels;
+  String? _memoryCity;
+  Map<String, int> _memoryCityCounts = const {};
+  int _memoryMatchCount = 0;
+  String? get memoryCity => _memoryCity;
+  Map<String, int> get memoryCityCounts => _memoryCityCounts;
+  int get memoryMatchCount => _memoryMatchCount;
+  List<EventItem> get memoryBrowserEvents => _modelEvent.events;
   // Memory rows can include embedded photos. Keep their logical page smaller
   // without changing the date window or the recommended-content page size.
   int get _cloudPageSize =>
@@ -129,6 +139,9 @@ class ControllerEvent extends SafeChangeNotifier {
     _loadEventsError = null;
     _memoryLoadedStartDate = null;
     _memoryLoadedEndDate = null;
+    _memoryCity = null;
+    _memoryCityCounts = const {};
+    _memoryMatchCount = 0;
     _hasMoreMemory = true;
     _hasMoreEvents = true;
     _nextCloudOffset = 0;
@@ -262,6 +275,9 @@ class ControllerEvent extends SafeChangeNotifier {
       ..markRemoved(event.id);
     _invalidateViewModel(event.id);
     if (!_disposed) notifyListeners();
+    if (_memoryBrowserLabels != null) {
+      await loadEvents(isGetPublicEvents: false, force: true);
+    }
   }
 
   Future<void> approveEvent({required EventItem event}) async {
@@ -380,6 +396,11 @@ class ControllerEvent extends SafeChangeNotifier {
     required EventItem? updatedEvent,
   }) async {
     if (updatedEvent == null || _disposed) return;
+    if (_memoryBrowserLabels != null) {
+      _invalidateViewModel(event.id);
+      await loadEvents(isGetPublicEvents: false, force: true);
+      return;
+    }
     _modelEvent.updateEvent(updatedEvent);
     _sortRecommendedContent();
     _invalidateViewModel(event.id);
@@ -463,6 +484,7 @@ class ControllerEvent extends SafeChangeNotifier {
     _searchDebounce = null;
     _modelEvent.updateSearchKeywords(keywords);
     _filterRevision++;
+    _reloadMemoryFilters();
 
     if (keywords == null || keywords.isEmpty) {
       _searchController.clear();
@@ -500,6 +522,8 @@ class ControllerEvent extends SafeChangeNotifier {
     _modelEvent.clearSearchAll();
     _searchController.clear();
     _filterRevision++;
+    _memoryCity = null;
+    _reloadMemoryFilters();
     if (!_disposed) notifyListeners();
   }
 
@@ -510,6 +534,7 @@ class ControllerEvent extends SafeChangeNotifier {
     _modelEvent.updateStartDate(startDate);
     if (previous == (filter.startDate, filter.endDate)) return;
     _filterRevision++;
+    _reloadMemoryFilters();
     if (!_disposed) notifyListeners();
   }
 
@@ -520,6 +545,7 @@ class ControllerEvent extends SafeChangeNotifier {
     _modelEvent.updateEndDate(endDate);
     if (previous == (filter.startDate, filter.endDate)) return;
     _filterRevision++;
+    _reloadMemoryFilters();
     if (!_disposed) notifyListeners();
   }
 
@@ -593,6 +619,53 @@ class ControllerEvent extends SafeChangeNotifier {
     return page.events;
   }
 
+  void configureMemoryBrowser(EventSearchLabels labels) {
+    final previous = _memoryBrowserLabels;
+    if (_tableName != TableNames.memoryTrace || previous == labels) return;
+    _memoryBrowserLabels = labels;
+    if (previous != null && _modelEvent.searchFilter.keywords.isNotEmpty) {
+      _reloadMemoryFilters();
+    }
+  }
+
+  void selectMemoryCity(String? city) {
+    if (_memoryBrowserLabels == null || _memoryCity == city) return;
+    _memoryCity = city;
+    _reloadMemoryFilters();
+  }
+
+  void _reloadMemoryFilters() {
+    if (_disposed || _memoryBrowserLabels == null) return;
+    _hasLoadedEventsSuccessfully = false;
+    _modelEvent.setProgressiveEvents(const []);
+    _hasMoreMemory = false;
+    unawaited(loadEvents(isGetPublicEvents: false, force: true));
+  }
+
+  Future<MemoryBrowserPage> _readMemoryBrowser({required int offset}) async {
+    final owner = auth.currentAccount;
+    if (owner == null || owner.isEmpty) {
+      return (
+        events: const <EventItem>[],
+        cities: const <String, int>{},
+        total: 0,
+        hasMore: false,
+      );
+    }
+    final filter = _modelEvent.searchFilter;
+    return _serviceEvent.browseMemories(
+      owner: owner,
+      storage: auth.preferredStorage,
+      labels: _memoryBrowserLabels!,
+      keywords: filter.keywords,
+      from: filter.startDate,
+      to: filter.endDate,
+      city: _memoryCity,
+      limit: _cloudPageSize,
+      offset: offset,
+    );
+  }
+
   Future<void> loadEvents({
     required bool isGetPublicEvents,
     bool force = false,
@@ -627,7 +700,20 @@ class ControllerEvent extends SafeChangeNotifier {
           ? DateTime(today.year + 2, today.month, today.day)
           : null;
       List<EventItem> loadedEvents;
-      if (isMemoryTrace) {
+      if (isMemoryTrace && _memoryBrowserLabels != null) {
+        var page = await _readMemoryBrowser(offset: 0);
+        if (!_isCurrentEventLoad(generation, revision)) return;
+        if (_memoryCity != null && !page.cities.containsKey(_memoryCity)) {
+          _memoryCity = null;
+          page = await _readMemoryBrowser(offset: 0);
+          if (!_isCurrentEventLoad(generation, revision)) return;
+        }
+        _memoryCityCounts = page.cities;
+        _memoryMatchCount = page.total;
+        _hasMoreMemory = page.hasMore;
+        _nextCloudOffset = page.events.length;
+        loadedEvents = page.events;
+      } else if (isMemoryTrace) {
         final localOwner = auth.currentAccount;
         final window = usesCloudPagination
             ? await _serviceEvent.getMemoryWindow(
@@ -772,6 +858,14 @@ class ControllerEvent extends SafeChangeNotifier {
     if (!_disposed) notifyListeners();
     try {
       if (!_isCurrentEventLoad(generation, revision)) return;
+      if (_memoryBrowserLabels != null) {
+        final page = await _readMemoryBrowser(offset: _nextCloudOffset);
+        if (!_isCurrentEventLoad(generation, revision)) return;
+        _modelEvent.appendMemoryEvents(page.events);
+        _nextCloudOffset += page.events.length;
+        _hasMoreMemory = page.hasMore && page.events.isNotEmpty;
+        return;
+      }
       if (usesCloudPagination && _hasMoreEvents) {
         final nextWindow = await _serviceEvent.getMemoryWindow(
           from: loadedStart,
