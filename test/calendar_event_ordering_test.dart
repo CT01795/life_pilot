@@ -1,7 +1,7 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:life_pilot/calendar/model_calendar.dart';
+import 'package:life_pilot/calendar/model_calendar_event_ordering.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 
 EventItem _event(
@@ -65,7 +65,7 @@ int _legacy(EventItem left, EventItem right) {
 void main() {
   final day = DateTime(2026, 10, 21);
   List<String> ids(Iterable<EventItem> rows) =>
-      ModelCalendar.orderedEvents(rows).map((e) => e.id).toList();
+      ModelCalendarEventOrdering.ordered(rows).map((e) => e.id).toList();
   test(
     'matches previous ordering including equal keys in 100 random batches',
     () {
@@ -121,7 +121,7 @@ void main() {
     final a = _event('a', date: day),
         b = _event('b', date: day.subtract(const Duration(days: 1)));
     final rows = List<EventItem>.unmodifiable([a, b]);
-    final ordered = ModelCalendar.orderedEvents(rows);
+    final ordered = ModelCalendarEventOrdering.ordered(rows);
     expect(rows, [a, b]);
     expect(ordered, [b, a]);
     expect(ordered.first, same(b));
@@ -129,7 +129,7 @@ void main() {
   test('empty and single-entry sources return independent lists', () {
     expect(ids([]), isEmpty);
     final rows = [_event('a')];
-    final ordered = ModelCalendar.orderedEvents(rows);
+    final ordered = ModelCalendarEventOrdering.ordered(rows);
     expect(identical(rows, ordered), false);
     expect(ordered.single, same(rows.single));
   });
@@ -159,7 +159,7 @@ void main() {
     'each date/time is read once without touching photos or child details',
     () {
       final rows = List.generate(1000, (i) => _CountedEvent('$i'));
-      final ordered = ModelCalendar.orderedEvents(rows);
+      final ordered = ModelCalendarEventOrdering.ordered(rows);
       expect(ordered.length, 1000);
       expect(rows.every((e) => e.dateReads == 1 && e.timeReads == 1), true);
     },

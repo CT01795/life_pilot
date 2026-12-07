@@ -3,15 +3,10 @@ import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/event/model_event.dart';
 import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/utils/const.dart';
-import 'package:life_pilot/l10n/app_localizations.dart';
-import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/memory_trace/page_memory_base_event.dart';
 import 'package:life_pilot/event/service_event.dart';
 import 'package:life_pilot/utils/service/service_weather.dart';
 import 'package:provider/provider.dart';
-
-import 'widgets_memory_list.dart';
-import '../utils/widgets/widgets_search_panel.dart';
 
 class PageMemoryTrace extends StatefulWidget {
   const PageMemoryTrace({super.key});
@@ -45,7 +40,6 @@ class _PageMemoryTraceState extends State<PageMemoryTrace> {
 
   @override
   Widget build(BuildContext context) {
-    final loc = AppLocalizations.of(context)!;
     final auth = context.read<ControllerAuth>();
     // 如果帳戶還沒載入，先顯示 loading
     // ✅ 這裡不會因為語言切換而重建 ControllerEvent
@@ -55,21 +49,6 @@ class _PageMemoryTraceState extends State<PageMemoryTrace> {
       child: MemoryGenericEventPage(
         auth: auth,
         controllerEvent: _controllerEvent,
-        title: '',
-        emptyText: loc.memoryTraceZero,
-        searchPanelBuilder: widgetsSearchPanel,
-        listBuilder:
-            ({
-              required List<EventItem> filteredEvents,
-              required ScrollController scrollController,
-            }) {
-              return WidgetsMemoryList(
-                filteredEvents: filteredEvents,
-                scrollController: scrollController,
-                controllerEvent: _controllerEvent,
-                auth: auth,
-              );
-            },
       ),
     );
   }

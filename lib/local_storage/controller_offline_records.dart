@@ -424,6 +424,17 @@ final class ControllerOfflineRecords {
     );
   }
 
+  Future<bool> switchAccountingCurrency(String id, String currency) async {
+    await access.confirmActive(profile);
+    return _store.switchAccountingCurrency(
+      owner: profile.account,
+      id: id,
+      currency: currency,
+      assertCurrent: _ensureCurrent,
+      offlineProfile: profile,
+    );
+  }
+
   Future<void> save(
     OfflineRecordKind kind,
     Map<String, Object?> fields, {

@@ -5,6 +5,39 @@ import 'package:life_pilot/utils/safe_change_notifier.dart';
 typedef LedgerPageReader<T> =
     Future<LedgerExplorerPage<T>> Function(int offset);
 
+/// Rebuild a visible window without publishing a partial refresh.
+/// Full-filter totals always come from the first page.
+Future<LedgerExplorerPage<T>?> readLedgerRefreshWindow<T>({
+  required LedgerPageReader<T> reader,
+  required int keepRows,
+  required bool Function() isCurrent,
+}) async {
+  if (!isCurrent()) return null;
+  final first = await reader(0);
+  if (!isCurrent()) return null;
+  var nextOffset = first.nextOffset;
+  final rows = <T>[...first.rows];
+  var lastOffset = 0;
+  while (rows.length < keepRows &&
+      nextOffset != null &&
+      nextOffset > lastOffset) {
+    lastOffset = nextOffset;
+    final more = await reader(lastOffset);
+    if (!isCurrent()) return null;
+    rows.addAll(more.rows);
+    nextOffset = more.nextOffset;
+  }
+  return LedgerExplorerPage<T>(
+    rows: List.unmodifiable(rows),
+    nextOffset: nextOffset != null && nextOffset > lastOffset
+        ? nextOffset
+        : null,
+    totals: first.totals,
+    accountTotal: first.accountTotal,
+    latest: first.latest,
+  );
+}
+
 /// Account-scoped list state. Both cloud and device readers can return the
 /// same page model; the reader determines how to calculate complete totals.
 class ControllerLedgerPagination<T> extends SafeChangeNotifier {
@@ -19,8 +52,11 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
   final Listenable accessChanges;
   LedgerPageReader<T>? _reader;
   Future<void>? _append;
+  Object? _scope;
   Object _revision = Object();
+  Object _viewportRevision = Object();
   Object get revision => _revision;
+  Object get viewportRevision => _viewportRevision;
   LedgerExplorerPage<T>? page;
   bool loading = false;
   bool loadingMore = false;
@@ -40,8 +76,31 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
     notifyListeners();
   }
 
-  void _replace(LedgerPageReader<T>? reader) {
+  /// Apply a write that doesn't change membership or ordering.
+  bool patchVisibleRows(T Function(T) patch) {
+    final previous = page;
+    if (notifierDisposed ||
+        !canRead() ||
+        loading ||
+        loadingMore ||
+        previous == null) {
+      return false;
+    }
+    page = LedgerExplorerPage<T>(
+      rows: List.unmodifiable(previous.rows.map(patch)),
+      nextOffset: previous.nextOffset,
+      totals: previous.totals,
+      accountTotal: previous.accountTotal,
+      latest: previous.latest,
+    );
+    notifyListeners();
+    return true;
+  }
+
+  void _replace(LedgerPageReader<T>? reader, {Object? scope}) {
+    if (scope == null || scope != _scope) _viewportRevision = Object();
     _revision = Object();
+    _scope = scope;
     _append = null;
     _reader = reader;
     page = null;
@@ -51,22 +110,29 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
 
   Future<void> start(
     LedgerPageReader<T> reader, {
+    Object? scope,
     LedgerExplorerPage<T>? restored,
   }) async {
     if (notifierDisposed || !canRead()) return;
-    _replace(reader);
+    final retained = scope != null && scope == _scope ? page : null;
+    _replace(reader, scope: scope);
     if (restored != null) {
       page = restored;
       notifyListeners();
       return;
     }
+    page = retained;
     final ticket = _revision;
     loading = true;
     notifyListeners();
     if (!_current(ticket)) return;
     try {
-      final result = await reader(0);
-      if (_current(ticket)) page = result;
+      final result = await readLedgerRefreshWindow(
+        reader: reader,
+        keepRows: retained?.rows.length ?? 0,
+        isCurrent: () => _current(ticket),
+      );
+      if (result != null && _current(ticket)) page = result;
     } catch (failure) {
       if (_current(ticket)) error = failure;
     } finally {

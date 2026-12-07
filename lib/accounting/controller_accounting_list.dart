@@ -360,12 +360,14 @@ class ControllerAccountingList extends SafeChangeNotifier {
   Future<ModelAccountingAccount> createAccount({
     required String name,
     String? eventId,
+    AccountCategory? accountCategory,
+    String? requestedCurrency,
   }) async {
     if (notifierDisposed) throw StateError('Controller disposed');
     final generation = _accountGeneration;
     final user = auth?.currentAccount ?? '';
     final selectedCategory = category;
-    var currency = mainCurrency;
+    var currency = requestedCurrency ?? mainCurrency;
     if (currency == null || currency.isEmpty) {
       await loadMainCurrency();
       currency = mainCurrency ?? 'TWD';
@@ -373,16 +375,26 @@ class ControllerAccountingList extends SafeChangeNotifier {
     if (!_isCurrent(generation) || category != selectedCategory) {
       throw StateError('Account scope changed');
     }
-    mainCurrency = currency;
+    if (requestedCurrency == null) mainCurrency = currency;
+    final destination = accountCategory?.name ?? selectedCategory;
     final modelAccountingAccount = await _service.createAccount(
       name: name,
       user: user,
       currency: currency,
-      category: selectedCategory,
+      category: destination,
       eventId: eventId,
     );
-    // ⭐ 統一來源：重新拉一次
-    if (_isCurrent(generation)) await loadAccounts(force: true);
+    if (_isCurrent(generation) && category == selectedCategory) {
+      if (accountCategory != null) {
+        _searchDebounce?.cancel();
+        searchQuery = '';
+      }
+      if (destination != selectedCategory) {
+        await setCategory(destination);
+      } else {
+        await loadAccounts(force: true);
+      }
+    }
     return modelAccountingAccount;
   }
 
@@ -486,6 +498,6 @@ class ControllerAccountingList extends SafeChangeNotifier {
     if (notifierDisposed) return;
     final generation = _accountGeneration;
     await _service.switchMainCurrency(accountId: accountId, currency: currency);
-    if (_isCurrent(generation)) await loadAccounts(force: true);
+    if (_isCurrent(generation)) await refreshAccount(accountId);
   }
 }

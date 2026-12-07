@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/apps/config_app.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
+import 'package:life_pilot/calendar/model_calendar_creation_date.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/calendar/page_calendar_add.dart';
 import 'package:life_pilot/calendar/service_calendar_sharing.dart';
@@ -101,9 +102,10 @@ class _PageCalendarState extends State<PageCalendar> {
                             builder: (_) => PageCalendarAdd(
                               controllerCalendar: controller,
                               existingEvent: null,
-                              initialDate: currentMonth.month == now.month
-                                  ? now
-                                  : currentMonth,
+                              initialDate: calendarCreationDate(
+                                currentMonth,
+                                now,
+                              ),
                             ),
                           ),
                         );

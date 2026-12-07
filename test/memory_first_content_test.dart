@@ -116,11 +116,14 @@ void main() {
       );
       await first;
       final append = controller.loadMoreMemoryEvents();
-      final failure = expectLater(append, throwsStateError);
-      service.browserReads.last.result.completeError(StateError('retry'));
-      await failure;
+      final failure = StateError('retry');
+      service.browserReads.last.result.completeError(failure);
+      await append;
+      expect(controller.memoryLoadMoreError, same(failure));
+      expect(controller.hasLoadEventsError, isFalse);
       expect(controller.memoryBrowserEvents, hasLength(12));
       final retry = controller.loadMoreMemoryEvents();
+      expect(controller.memoryLoadMoreError, isNull);
       expect(service.browserReads.last.offset, 12);
       service.browserReads.last.result.complete(page(['last']));
       await retry;

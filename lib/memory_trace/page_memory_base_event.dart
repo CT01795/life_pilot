@@ -6,8 +6,8 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/memory_trace/page_memory_add.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_filters.dart';
+import 'package:life_pilot/memory_trace/widgets_memory_list.dart';
 import 'package:life_pilot/event/widgets_event_map.dart' show WidgetsEventMap;
-import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/service/export/service_export_excel.dart';
 import 'package:life_pilot/utils/service/export/service_export_platform.dart';
 import 'package:provider/provider.dart';
@@ -15,36 +15,16 @@ import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 
 import '../utils/widgets/widgets_appbar.dart';
-
-typedef EventListBuilder =
-    Widget Function({
-      required List<EventItem> filteredEvents,
-      required ScrollController scrollController,
-    });
-
-typedef SearchPanelBuilder =
-    Widget Function({
-      required ControllerEvent controllerEvent,
-      required AppLocalizations loc,
-      required BuildContext context,
-    });
+import 'package:life_pilot/utils/widgets/widgets_search_panel.dart';
 
 class MemoryGenericEventPage extends StatefulWidget {
   final ControllerEvent controllerEvent;
-  final String title;
-  final String emptyText;
   final ControllerAuth auth;
-  final EventListBuilder listBuilder;
-  final SearchPanelBuilder? searchPanelBuilder;
 
   const MemoryGenericEventPage({
     super.key,
     required this.controllerEvent,
-    required this.title,
-    required this.emptyText,
     required this.auth,
-    required this.listBuilder,
-    this.searchPanelBuilder,
   });
 
   @override
@@ -146,12 +126,11 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
   }
 
   Widget _buildSearchPanel(AppLocalizations loc, BuildContext context) {
-    if (!widget.controllerEvent.showSearchPanel ||
-        widget.searchPanelBuilder == null) {
+    if (!widget.controllerEvent.showSearchPanel) {
       return const SizedBox.shrink();
     }
 
-    return widget.searchPanelBuilder!(
+    return widgetsSearchPanel(
       controllerEvent: _controller,
       loc: loc,
       context: context,
@@ -172,25 +151,24 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
         }
       });
     }
-    final loadState = context.select<ControllerEvent, (bool, bool, bool, bool)>(
+    final loadState = context.select<ControllerEvent, (bool, bool, bool)>(
       (controller) => (
         controller.isLoadingEvents,
         controller.hasLoadEventsError,
         controller.hasLoadedEventsSuccessfully,
-        controller.isLoadingMemoryRecords,
       ),
     );
 
     return Scaffold(
       appBar: widgetsWhiteAppBar(
-        title: widget.title,
+        title: loc.memoryTrace,
         titleWidget: Align(
           alignment: Alignment.centerLeft,
           child: FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: FilledButton.tonalIcon(
-              onPressed: loadState.$4 ? null : () => _onAddPressed(context),
+              onPressed: loadState.$1 ? null : () => _onAddPressed(context),
               style: FilledButton.styleFrom(
                 minimumSize: const Size(72, 48),
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -214,20 +192,11 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
           ? const Center(child: CircularProgressIndicator())
           : loadState.$2 && !loadState.$3
           ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(loc.dashboardLoadFailed),
-                  Gaps.h12,
-                  FilledButton.icon(
-                    onPressed: () async {
-                      _hasLoaded = false;
-                      await _safeLoadEvents();
-                    },
-                    icon: const Icon(Icons.refresh),
-                    label: Text(loc.retry),
-                  ),
-                ],
+              child: MemoryLoadError(
+                onRetry: () => _controller.loadEvents(
+                  isGetPublicEvents: false,
+                  force: true,
+                ),
               ),
             )
           : Column(
@@ -287,7 +256,7 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
                                       ? KeyedSubtree(
                                           key: const ValueKey('empty'),
                                           child: MemoryEmptyState(
-                                            text: widget.emptyText,
+                                            text: loc.memoryTraceZero,
                                             onClear:
                                                 (selected != null ||
                                                     _controller
@@ -306,8 +275,10 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
                                         )
                                       : KeyedSubtree(
                                           key: const ValueKey('list'),
-                                          child: widget.listBuilder(
+                                          child: WidgetsMemoryList(
                                             filteredEvents: visibleEvents,
+                                            auth: widget.auth,
+                                            controllerEvent: _controller,
                                             scrollController:
                                                 _controller.scrollController,
                                           ),

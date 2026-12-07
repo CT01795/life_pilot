@@ -392,6 +392,36 @@ void main() {
       );
     }
 
+    for (final scopeChanged in [false, true]) {
+      testWidgets(
+        '$isPoints: a changed detail refreshes only its current home account (scope changed: $scopeChanged)',
+        (tester) async {
+          final f = _Fixture();
+          addTearDown(f.dispose);
+          await tester.pumpWidget(f.app(isPoints: isPoints, quick: false));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Open'));
+          f.complete();
+          await tester.pumpAndSettle();
+          final navigator = f.navigation.currentState!;
+          final route = navigator.requested.single as MaterialPageRoute<bool>;
+          final page = route.builder(f.context);
+          if (page is PagePointRecordDetail) {
+            page.onRecordsChanged!();
+          } else {
+            (page as PageAccountingDetail).onRecordsChanged!();
+          }
+          if (scopeChanged) f.auth.revision++;
+          navigator.result.complete(null); // system back doesn't send a value
+          await tester.pump();
+          await f.operation;
+          expect(f.dashboard.refreshed, scopeChanged ? 0 : 1);
+          route.dispose();
+          await tester.pumpWidget(const SizedBox());
+        },
+      );
+    }
+
     testWidgets(
       '$isPoints: saving after scope change cannot refresh old account',
       (tester) async {

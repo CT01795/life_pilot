@@ -8,6 +8,7 @@ import 'package:life_pilot/accounting/model_accounting_account.dart';
 import 'package:life_pilot/accounting/model_accounting_detail.dart';
 import 'package:life_pilot/accounting/page_accounting_detail.dart';
 import 'package:life_pilot/accounting/service_accounting.dart';
+import 'package:life_pilot/accounting/widgets_ledger_account_overview.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
@@ -18,6 +19,7 @@ import 'package:life_pilot/point_record/page_point_record_detail.dart';
 import 'package:life_pilot/point_record/point_record_account_navigation.dart';
 import 'package:life_pilot/point_record/service_point_record.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
+import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/utils/widgets/widgets_account_name_dialog.dart';
 
@@ -43,6 +45,7 @@ class _Auth extends ControllerAuth {
 
 class _Requests {
   int creates = 0;
+  final createdDrafts = <(String, String, String?)>[];
   final refreshed = <String>[];
   final categories = <String>[];
   final searches = <String?>[];
@@ -134,6 +137,7 @@ class _Accounting extends ServiceAccounting {
   }) async {
     creates++;
     requests.creates++;
+    requests.createdDrafts.add((name, category, currency));
     return ModelAccountingAccount(
       id: 'new',
       accountName: name,
@@ -204,6 +208,7 @@ class _Points extends ServicePointRecord {
     String? eventId,
   }) async {
     requests.creates++;
+    requests.createdDrafts.add((name, category, currency));
     return ModelPointRecordAccount(
       id: 'new',
       accountName: name,
@@ -654,14 +659,14 @@ void main() {
               find.byType(PageAccountingDetail),
             );
             expect(detail.account.id, 'new');
-            expect(detail.linkedEventId, 'event');
+            expect(detail.linkedEvent?.id, 'event');
             expect(detail.linkedEvent?.name, 'Trip to Taipei');
           } else {
             final detail = tester.widget<PagePointRecordDetail>(
               find.byType(PagePointRecordDetail),
             );
             expect(detail.account.id, 'new');
-            expect(detail.linkedEventId, 'event');
+            expect(detail.linkedEvent?.id, 'event');
             expect(detail.linkedEvent?.name, 'Trip to Taipei');
           }
           expect(tester.takeException(), isNull);
@@ -689,6 +694,69 @@ void main() {
       auth.dispose();
     },
   );
+
+  test(
+    'overview creation loads the chosen category and uses the draft',
+    () async {
+      final auth = _Auth();
+      addTearDown(auth.dispose);
+      final accountingRequests = _Requests()..immediate = true;
+      final pointsRequests = _Requests()..immediate = true;
+      final accounting = ControllerAccountingList(
+        service: _Accounting(accountingRequests),
+        auth: auth,
+      );
+      final points = ControllerPointRecordList(
+        service: _Points(pointsRequests),
+        auth: auth,
+      );
+      addTearDown(accounting.dispose);
+      addTearDown(points.dispose);
+
+      await accounting.createAccount(
+        name: 'Travel',
+        accountCategory: AccountCategory.project,
+        requestedCurrency: 'USD',
+      );
+      await points.createAccount(
+        name: 'Team',
+        accountCategory: AccountCategory.project,
+      );
+
+      expect(accountingRequests.createdDrafts, [('Travel', 'project', 'USD')]);
+      expect(pointsRequests.createdDrafts, [('Team', 'project', null)]);
+      expect(accountingRequests.categories, ['project']);
+      expect(pointsRequests.categories, ['project']);
+    },
+  );
+
+  testWidgets('overview retries without hiding existing cards', (tester) async {
+    var retries = 0;
+    Future<void> show({required bool failed, required int count}) =>
+        tester.pumpWidget(
+          _app(
+            Scaffold(
+              body: WidgetsLedgerAccountOverview(
+                search: const TextField(),
+                loading: false,
+                failed: failed,
+                onRetry: () => retries++,
+                itemCount: count,
+                itemBuilder: (_, _) => const Text('Existing account'),
+              ),
+            ),
+          ),
+        );
+    await show(failed: true, count: 1);
+    final loc = AppLocalizations.of(tester.element(find.byType(TextField)))!;
+    expect(find.text('Existing account'), findsOneWidget);
+    expect(find.text(loc.accountListEmpty), findsNothing);
+    await tester.tap(find.text(loc.retry));
+    expect(retries, 1);
+    await show(failed: false, count: 0);
+    expect(find.text(loc.accountListEmpty), findsOneWidget);
+    expect(find.text(loc.retry), findsNothing);
+  });
 
   testWidgets('name dialog rejects whitespace and returns trimmed input', (
     tester,

@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_account_form.dart';
-import 'package:life_pilot/utils/widgets/widgets_ledger_list_viewport.dart';
+import 'package:life_pilot/accounting/widgets_ledger_account_overview.dart';
 import 'package:life_pilot/accounting/repository_account_image.dart';
 import 'package:life_pilot/accounting/widgets_account_image_tile.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_card.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_category_bar.dart';
+import 'package:life_pilot/accounting/model_ledger_account_category.dart';
 import 'package:life_pilot/accounting/page_ledger_sharing.dart';
 import 'package:life_pilot/accounting/service_ledger_sharing.dart';
 import 'package:life_pilot/record_statistics/widgets_record_totals.dart';
@@ -20,7 +21,6 @@ import 'package:life_pilot/point_record/model_point_record_account.dart';
 import 'package:life_pilot/point_record/page_point_record_detail.dart';
 import 'package:life_pilot/point_record/service_point_record.dart';
 import 'package:provider/provider.dart';
-import 'package:life_pilot/utils/widgets/widgets_load_error.dart';
 import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
 import 'package:life_pilot/utils/widgets/widgets_account_search_field.dart';
 
@@ -116,102 +116,71 @@ class _PagePointRecordState extends State<_PagePointRecordBody>
 
   @override
   Widget build(BuildContext context) {
-    final loc = AppLocalizations.of(context)!;
     return Scaffold(
-      body: Column(children: [Expanded(child: _buildBody())]),
+      body: _buildBody(),
       bottomNavigationBar: WidgetsLedgerAccountCategoryBar(
         controller: _tabController,
         points: true,
       ),
-      floatingActionButton: FloatingActionButton(
-        tooltip: loc.createPointsAccount,
-        child: const Icon(Icons.add, size: 50),
-        onPressed: () {
-          _showAddDialog(context);
-        },
+      floatingActionButton: LedgerAccountAddButton(
+        points: true,
+        onPressed: () => _showAddDialog(context),
       ),
     );
   }
 
   Widget _buildBody() {
+    final scope = context.watch<ModelAuthView?>()?.dataScope;
+    final owner = scope?.account;
     return Consumer<ControllerPointRecordList>(
-      builder: (context, controller, _) => Column(
-        children: [
-          WidgetsAccountSearchField(
+      builder: (context, controller, _) {
+        final accounts = controller.accounts;
+        final showShares =
+            owner != null &&
+            scope?.storage.name == 'cloud' &&
+            (!controller.isLoading || accounts.isNotEmpty) &&
+            controller.searchQuery.isEmpty;
+        final sharedOffset = showShares ? 1 : 0;
+        final contentCount = accounts.length + sharedOffset;
+        final showFooter =
+            accounts.isNotEmpty &&
+            (controller.hasMore ||
+                controller.isLoadingMore ||
+                controller.loadMoreError != null ||
+                controller.hasRequestedMore);
+        return WidgetsLedgerAccountOverview(
+          search: WidgetsAccountSearchField(
             controller: _accountSearchController,
             hintText: AppLocalizations.of(context)!.accountName,
             onChanged: controller.updateSearchQueryDebounced,
             onClear: () => controller.applySearchQuery(''),
           ),
-          if (controller.loadError != null)
-            WidgetsLoadError(onRetry: () => controller.loadAccounts()),
-          Expanded(child: _buildAccountList()),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildAccountList() {
-    final scope = context.watch<ModelAuthView?>()?.dataScope;
-    final owner = scope?.account;
-    final listController = context.read<ControllerPointRecordList>();
-    final showShares =
-        owner != null &&
-        scope?.storage.name == 'cloud' &&
-        listController.searchQuery.isEmpty;
-    return Selector<ControllerPointRecordList, bool>(
-      selector: (_, c) => c.isLoading,
-      builder: (context, isLoading, _) {
-        if (isLoading &&
-            context.read<ControllerPointRecordList>().accounts.isEmpty) {
-          return const Center(child: CircularProgressIndicator());
-        }
-
-        return Consumer<ControllerPointRecordList>(
-          builder: (context, controller, _) {
-            final accounts = controller.accounts;
-            if (accounts.isEmpty && !showShares) {
-              if (context.read<ControllerPointRecordList>().loadError != null) {
-                return const SizedBox.shrink();
-              }
-              return Center(
-                child: Text(AppLocalizations.of(context)!.accountListEmpty),
+          loading: controller.isLoading,
+          failed: controller.loadError != null,
+          onRetry: () => controller.loadAccounts(),
+          itemCount: contentCount + (showFooter ? 1 : 0),
+          itemBuilder: (context, index) {
+            if (showFooter && index == contentCount) {
+              return WidgetsLoadMore(
+                owner: controller,
+                hasMore: controller.hasMore,
+                count: accounts.length,
+                scope: controller.category,
+                loading: controller.isLoadingMore,
+                error: controller.loadMoreError,
+                onLoadMore: controller.loadMoreAccounts,
               );
             }
-
-            final sharedOffset = showShares ? 1 : 0;
-            final showFooter =
-                controller.hasMore ||
-                controller.isLoadingMore ||
-                controller.loadMoreError != null ||
-                controller.hasRequestedMore;
-            final contentCount = accounts.length + sharedOffset;
-            return WidgetsLedgerListViewport.rows(
-              itemCount: contentCount + (showFooter ? 1 : 0),
-              itemBuilder: (context, index) {
-                if (showFooter && index == contentCount) {
-                  return WidgetsLoadMore(
-                    owner: controller,
-                    hasMore: controller.hasMore,
-                    count: accounts.length,
-                    scope: controller.category,
-                    loading: controller.isLoadingMore,
-                    error: controller.loadMoreError,
-                    onLoadMore: controller.loadMoreAccounts,
-                  );
-                }
-                if (showShares && index == 0) {
-                  return SharedLedgerOverview(
-                    key: ValueKey(owner),
-                    kind: LedgerKind.points,
-                  );
-                }
-                final account = accounts[index - sharedOffset];
-                return _AccountCard(
-                  key: ValueKey(account.id),
-                  accountId: account.id,
-                );
-              },
+            if (showShares && index == 0) {
+              return SharedLedgerOverview(
+                key: ValueKey(owner),
+                kind: LedgerKind.points,
+              );
+            }
+            final account = accounts[index - sharedOffset];
+            return _AccountCard(
+              key: ValueKey(account.id),
+              accountId: account.id,
             );
           },
         );
@@ -219,17 +188,33 @@ class _PagePointRecordState extends State<_PagePointRecordBody>
     );
   }
 
-  void _showAddDialog(BuildContext context) {
+  Future<void> _showAddDialog(BuildContext context) async {
     final controller = context.read<ControllerPointRecordList>();
-    showDialog<bool>(
+    final auth = context.read<ModelAuthView>();
+    final scope = auth.dataScope;
+    final saved = await showDialog<bool>(
       context: context,
       builder: (_) => WidgetsLedgerAccountForm(
         isPoints: true,
+        category: ModelLedgerAccountCategory.normalize(controller.category),
+        editCategory: true,
         onSave: (draft) async {
-          await controller.createAccount(name: draft.name);
+          if (!context.mounted || auth.dataScope != scope) {
+            throw StateError('Account scope changed');
+          }
+          await controller.createAccount(
+            name: draft.name,
+            accountCategory: draft.category,
+          );
         },
       ),
     );
+    if (mounted &&
+        saved == true &&
+        auth.dataScope == scope &&
+        controller.searchQuery.isEmpty) {
+      _accountSearchController.clear();
+    }
   }
 }
 

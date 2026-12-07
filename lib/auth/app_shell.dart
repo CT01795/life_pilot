@@ -8,11 +8,13 @@ class AppShell extends StatelessWidget {
     this.appBar = const MainPageBar(),
     this.body = const PageMain(),
     this.bottomNavigationBar,
+    this.floatingActionButton,
   });
 
   final PreferredSizeWidget appBar;
   final Widget body;
   final Widget? bottomNavigationBar;
+  final Widget? floatingActionButton;
 
   @override
   Widget build(BuildContext context) {
@@ -20,6 +22,7 @@ class AppShell extends StatelessWidget {
       appBar: appBar,
       body: body,
       bottomNavigationBar: bottomNavigationBar,
+      floatingActionButton: floatingActionButton,
     );
   }
 }

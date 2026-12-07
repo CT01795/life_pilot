@@ -7,12 +7,14 @@ class DashboardBody extends StatelessWidget {
   const DashboardBody({
     super.key,
     required this.onRefresh,
+    this.scrollKey,
     this.sections = const [],
     this.loading = false,
     this.failed = false,
   });
 
   final Future<void> Function() onRefresh;
+  final PageStorageKey<Object>? scrollKey;
   final List<Widget> sections;
   final bool loading;
   final bool failed;
@@ -21,6 +23,7 @@ class DashboardBody extends StatelessWidget {
   Widget build(BuildContext context) => RefreshIndicator(
     onRefresh: onRefresh,
     child: ListView(
+      key: scrollKey,
       physics: const AlwaysScrollableScrollPhysics(),
       padding: Insets.all12,
       children: [

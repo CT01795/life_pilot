@@ -10,12 +10,15 @@ class WidgetsLedgerListViewport extends StatelessWidget {
     super.key,
     required int itemCount,
     required IndexedWidgetBuilder itemBuilder,
+    double bottomPadding = 0,
   }) : slivers = [
          SliverList.builder(
            itemCount: itemCount,
            itemBuilder: itemBuilder,
            addAutomaticKeepAlives: false,
          ),
+         if (bottomPadding > 0)
+           SliverToBoxAdapter(child: SizedBox(height: bottomPadding)),
        ];
 
   final List<Widget> slivers;
