@@ -85,6 +85,7 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
     super.dispose();
   }
 
+  /*更新 auth 物件*/
   void updateAuth(ControllerAuth nextAuth, {bool notify = true}) {
     if (notifierDisposed) return;
     final nextAccount = _scopeKey(nextAuth);
@@ -112,6 +113,7 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
     if (notify) notifyListeners();
   }
 
+  /*取得明細資料*/
   Future<void> loadToday({String? inputAccountId, bool force = false}) {
     final generation = _accountGeneration;
     if (!_isCurrent(generation)) return Future<void>.value();
@@ -128,6 +130,7 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
     }, force: force);
   }
 
+  /*取得明細資料*/
   Future<void> _loadToday(int generation, {String? inputAccountId}) async {
     final request = ++_requestId;
     final filter = _explorerFilter;
@@ -164,6 +167,7 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
     }
   }
 
+  /*取得更多明細資料*/
   Future<void> loadMore({String? inputAccountId}) async {
     final startOffset = _explorerOffset;
     if (notifierDisposed ||
@@ -225,6 +229,7 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
     notifyListeners();
   }
 
+  /*解析語音字串*/
   List<AccountingPreview> parseFromSpeech(
     String text,
     String? currency,
@@ -244,6 +249,7 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
         .toList();
   }
 
+  /*寫入多筆明細資料*/
   Future<void> commitRecords(
     List<AccountingPreview> previews, {
     String? inputAccountId,
@@ -271,7 +277,7 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
     }
   }
 
-  // 更新單筆 accounting_detail
+  /*更新單筆 accounting_detail*/
   Future<void> updateAccountingDetail(AccountingPreview preview) async {
     final generation = _accountGeneration;
     if (!_isCurrent(generation) ||
@@ -295,6 +301,7 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
     await loadToday(force: true);
   }
 
+  /*刪除單筆 accounting_detail*/
   Future<void> deleteAccountingDetail(String detailId) async {
     final generation = _accountGeneration;
     if (!_isCurrent(generation)) return;

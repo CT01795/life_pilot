@@ -368,6 +368,8 @@ class ServiceAccounting {
   }
 
   // ===== 明細 =====
+  /*參數 offset 從第幾筆開始讀取 0、20、40 limit 每次最多讀取幾筆 20;
+    final offset = pageIndex * pageSize;*/
   Future<LedgerExplorerPage<ModelAccountingDetail>> fetchExplorerPage({
     required String accountId,
     required String type,
@@ -412,6 +414,7 @@ class ServiceAccounting {
     );
   }
 
+  /*寫入一筆新的明細*/
   Future<void> insertRecordsBatch({
     required String accountId,
     required String type,
@@ -464,6 +467,7 @@ class ServiceAccounting {
     }
   }
 
+  /*更新一筆明細*/
   Future<void> updateAccountingDetail({
     required String detailId,
     required num newValue,
@@ -516,6 +520,7 @@ class ServiceAccounting {
     }
   }
 
+  /*切換主要貨幣*/
   Future<void> switchMainCurrency({
     required String accountId,
     required String currency,
@@ -560,6 +565,7 @@ class ServiceAccounting {
     }
   }
 
+  /*刪除一筆明細*/
   Future<void> deleteAccountingDetail({required String detailId}) async {
     final owner = _localOwner;
     if (await _storesLocally) {
@@ -579,6 +585,7 @@ class ServiceAccounting {
     );
   }
 
+  /*雲端明細增/修/刪的共用function*/
   Future<void> _writeHistory(
     String function, {
     required Map<String, dynamic> params,
