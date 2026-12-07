@@ -37,7 +37,6 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
   _MemoryScope? _publishedScope;
   int get refreshRevision => _refreshRevision;
   List<EventItem> events = const [];
-  Map<String, Map<String, dynamic>> rows = const {};
   Map<String, int> cityCounts = const {};
   int totalMatches = 0;
   String? selectedCity;
@@ -122,7 +121,6 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
     _publishedScope = null;
     _offset = 0;
     events = const [];
-    rows = const {};
     cityCounts = const {};
     totalMatches = 0;
     hasMore = false;
@@ -201,11 +199,7 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
           resolvedCity = null;
         }
       }
-      final visible = pageRows.take(limit).toList(growable: false);
-      final nextRows = Map<String, Map<String, dynamic>>.unmodifiable({
-        if (append) ...rows,
-        for (final row in visible) row['id'] as String: row,
-      });
+      final visible = pageRows.take(limit);
       final seen = {
         if (append)
           for (final event in events) event.id,
@@ -229,7 +223,6 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
         if (pageRows.length > limit) _refreshRevision++;
       }
       _offset = (append ? _offset : 0) + visible.length;
-      rows = nextRows;
       events = nextEvents;
       hasMore = pageRows.length > limit;
     } catch (failure) {

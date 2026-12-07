@@ -21,7 +21,7 @@ class PageCalendar extends StatefulWidget {
 
 class _PageCalendarState extends State<PageCalendar> {
   late final ControllerCalendar controller;
-  late final PageController pageController;
+  late final CalendarMonthPageController pageController;
   bool _isInitialized = false;
 
   @override
@@ -30,7 +30,9 @@ class _PageCalendarState extends State<PageCalendar> {
     if (_isInitialized) return; // 避免重複初始化
     controller = context.read<ControllerCalendar>();
 
-    pageController = PageController(initialPage: controller.pageIndex);
+    pageController = CalendarMonthPageController(
+      initialPage: controller.pageIndex,
+    );
 
     _isInitialized = true;
 
@@ -79,18 +81,10 @@ class _PageCalendarState extends State<PageCalendar> {
                       monthColor: isCurrentMonth
                           ? Colors.blueAccent
                           : Colors.black,
-                      onPrevious: () async {
-                        await controller.previousMonth();
-                        _updatePageController(controller.pageIndex);
-                      },
-                      onNext: () async {
-                        await controller.nextMonth();
-                        _updatePageController(controller.pageIndex);
-                      },
-                      onToday: () async {
-                        await controller.goToToday();
-                        _updatePageController(controller.pageIndex);
-                      },
+                      onPrevious: () =>
+                          _navigateMonth(controller.previousMonth),
+                      onNext: () => _navigateMonth(controller.nextMonth),
+                      onToday: () => _navigateMonth(controller.goToToday),
                       onAdd: () async {
                         final currentMonth = controller.currentMonth;
                         final now = DateTime.now();
@@ -110,10 +104,10 @@ class _PageCalendarState extends State<PageCalendar> {
                           ),
                         );
 
-                        if (newEvent != null) {
-                          await controller.addEvent(newEvent);
-                          _updatePageController(controller.pageIndex);
-                          // 把業務邏輯交給 Controller
+                        if (mounted && newEvent != null) {
+                          await _navigateMonth(
+                            () => controller.addEvent(newEvent),
+                          );
                         }
                       },
                       onSharing: () => showDialog<void>(
@@ -147,25 +141,13 @@ class _PageCalendarState extends State<PageCalendar> {
     await showMonthYearPicker(
       context: context,
       initialDate: controller.currentMonth,
-      onChanged: (newDate) async {
-        // 1. 更新 controller 的 currentMonth 並載入該月事件
-        await controller.goToMonth(month: newDate);
-        _updatePageController(controller.pageIndex);
-      },
+      onChanged: (newDate) =>
+          _navigateMonth(() => controller.goToMonth(month: newDate)),
     );
   }
 
-  bool _isAnimatingPage = false;
-  Future<void> _updatePageController(int index) async {
-    if (_isAnimatingPage) return;
-    if (pageController.hasClients && pageController.page?.round() != index) {
-      _isAnimatingPage = true;
-      await pageController.animateToPage(
-        index,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeInOut,
-      );
-      _isAnimatingPage = false;
-    }
+  Future<void> _navigateMonth(Future<void> Function() navigate) async {
+    await navigate();
+    if (mounted) pageController.showMonth(controller.pageIndex);
   }
 }

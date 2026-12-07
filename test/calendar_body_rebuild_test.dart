@@ -40,6 +40,12 @@ class _Calendar extends ControllerCalendar {
         toTableName: TableNames.memoryTrace,
         closeText: 'Close',
       );
+  var status = (loading: false, failed: false);
+  int retries = 0;
+  @override
+  ({bool loading, bool failed}) get visibleMonthLoad => status;
+  @override
+  Future<void> retryVisibleMonth() async => retries++;
   @override
   Future<void> init() async {}
   @override
@@ -58,7 +64,7 @@ void main() {
   testWidgets('shared month pager follows swipes and direct month selection', (
     tester,
   ) async {
-    final pager = PageController(initialPage: 100);
+    final pager = CalendarMonthPageController(initialPage: 100);
     addTearDown(pager.dispose);
     final selected = <int>[];
     await tester.pumpWidget(
@@ -74,9 +80,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(selected, [101]);
     expect(find.text('month 101'), findsOneWidget);
-    pager.jumpToPage(104);
+    pager.showMonth(103);
+    pager.showMonth(104);
     await tester.pumpAndSettle();
-    expect(selected.last, 104);
+    expect(selected, [101]);
     expect(find.text('month 104'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -119,6 +126,19 @@ void main() {
       await tester.pumpAndSettle();
       final firstBody = tester.widget<CalendarBody>(find.byType(CalendarBody));
       expect(find.text('Original'), findsOneWidget);
+      controller.status = (loading: true, failed: false);
+      controller.signal();
+      await tester.pump();
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.text('Original'), findsOneWidget);
+      controller.status = (loading: false, failed: true);
+      controller.signal();
+      await tester.pump();
+      final loc = lookupAppLocalizations(const Locale('en'));
+      expect(find.text(loc.dashboardLoadFailed), findsOneWidget);
+      await tester.tap(find.text(loc.retry));
+      expect(controller.retries, 1);
+      controller.status = (loading: false, failed: false);
       controller.signal();
       await tester.pump();
       expect(

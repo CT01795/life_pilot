@@ -810,6 +810,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get restart => '다시 시작';
 
   @override
+  String get replayGameLevel => '이 레벨 다시 하기';
+
+  @override
   String get retry => '다시 시도';
 
   @override

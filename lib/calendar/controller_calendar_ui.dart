@@ -14,6 +14,7 @@ import 'package:life_pilot/utils/date_time.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/extension.dart';
 import 'package:life_pilot/utils/widgets/widgets_confirmation_dialog.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/event/widgets_event_deletion.dart';
 
 Future<void> onAddEventPressed({
@@ -110,11 +111,15 @@ Future<void> editCalendarReminderSettings({
   required Future<CalendarReminderSaveResult> Function(CalendarReminderSettings)
   save,
   required Future<void> Function() onSaved,
+  RouteViewScope? scope,
 }) async {
+  if (scope?.isCurrent() == false) return;
   final loc = AppLocalizations.of(context)!;
-  final settings = await _showAlarmSettingsDialog(context, event, loc);
+  final settings = await _showAlarmSettingsDialog(context, event, loc, scope);
   bool isCurrent() =>
-      context.mounted && ModalRoute.of(context)?.isCurrent == true;
+      context.mounted &&
+      scope?.isCurrent() != false &&
+      ModalRoute.of(context)?.isCurrent == true;
   if (settings == null || !isCurrent()) return;
   final result = await save(settings);
   if (!isCurrent()) return;
@@ -133,6 +138,7 @@ Future<CalendarReminderSettings?> _showAlarmSettingsDialog(
   BuildContext context,
   EventItem event,
   AppLocalizations loc,
+  RouteViewScope? scope,
 ) async {
   final repeatOptions = CalendarRepeatRule.values;
   final reminderOptions = CalendarReminderOption.values;
@@ -144,7 +150,7 @@ Future<CalendarReminderSettings?> _showAlarmSettingsDialog(
     context: context,
     barrierDismissible: true,
     builder: (_) {
-      return AlertDialog(
+      final dialog = AlertDialog(
         //title: Text(loc.set_alarm),
         content: StatefulBuilder(
           builder: (context, setState) {
@@ -238,6 +244,13 @@ Future<CalendarReminderSettings?> _showAlarmSettingsDialog(
           ),
         ],
       );
+      return scope == null
+          ? dialog
+          : WidgetsRouteScope(
+              changes: scope.changes,
+              isCurrent: scope.isCurrent,
+              child: dialog,
+            );
     },
   );
   return result;
@@ -257,13 +270,14 @@ Future<void> openDayDialog(
 
   /// ✅ ① 如果沒有事件 → 直接跳新增頁
   if (eventsOfDay.isEmpty) {
+    final status = controller.visibleMonthLoad;
+    if (!context.mounted || status.loading || status.failed) return;
     await openEventEditor(
       context,
       isCurrent: controller.captureCalendarMemoryScope(),
       builder: (_) =>
           PageCalendarAdd(controllerCalendar: controller, initialDate: date),
-      onSaved: (_) =>
-          controller.loadCalendarEvents(month: controller.currentMonth),
+      onSaved: (_) => controller.reloadEvents(month: controller.currentMonth),
     );
 
     return; // 🔥 直接結束，不開 Dialog
@@ -281,6 +295,6 @@ Future<void> openDayDialog(
   );
 
   if (shouldReload == true) {
-    await controller.loadCalendarEvents(month: controller.currentMonth);
+    await controller.reloadEvents(month: controller.currentMonth);
   }
 }

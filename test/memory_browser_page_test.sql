@@ -1,5 +1,10 @@
 \set ON_ERROR_STOP on
 -- Run only in a disposable, empty PostgreSQL database.
+-- Match production by default; pass -v memory_id_type=uuid for UUID installations.
+\if :{?memory_id_type}
+\else
+\set memory_id_type text
+\endif
 create schema auth;
 create role anon;
 create role authenticated;
@@ -9,7 +14,8 @@ create function auth.uid() returns uuid language sql stable as
 create function public.life_pilot_user_email() returns text language sql stable as
   $$ select 'alice@example.test'::text $$;
 create table public.memory_trace (
-  id uuid primary key default gen_random_uuid(), account text not null,
+  id :memory_id_type primary key default cast(gen_random_uuid()::text as :memory_id_type),
+  account text not null,
   start_date date, end_date date, start_time time, city text,
   country text, location text, name text, type text, description text, unit text,
   end_time time, master_url text, master_graph_url text,
@@ -28,6 +34,7 @@ create table public.point_record_detail (like public.accounting_detail);
 \ir ../supabase/migrations/20261207000200_memory_browser_page.sql
 \ir ../supabase/migrations/20261207000300_memory_summary_and_detail.sql
 \ir ../supabase/migrations/20261207000400_memory_thumbnails.sql
+\ir ../supabase/migrations/20261207000500_fix_memory_browser_id_types.sql
 
 grant usage on schema auth to authenticated;
 grant select on public.memory_trace to authenticated;
@@ -115,7 +122,7 @@ begin
     raise exception 'preview replaced the original or was not returned';
   end if;
   if public.get_my_memory_browser_detail('alice@example.test',
-    (select id from public.memory_trace where account = 'other@example.test')) is not null then
+    (select id::uuid from public.memory_trace where account = 'other@example.test')) is not null then
     raise exception 'detail leaked another account';
   end if;
   begin

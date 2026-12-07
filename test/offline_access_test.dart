@@ -29,6 +29,8 @@ import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
 import 'package:life_pilot/local_storage/page_offline_workspace.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/memory_trace/widgets_memory_card.dart';
+import 'package:life_pilot/memory_trace/widgets_memory_dialog.dart';
 import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
 import 'package:life_pilot/pages/home/widgets/page_selector_dropdown.dart';
 import 'package:life_pilot/record_statistics/controller_record_statistics.dart';
@@ -85,6 +87,104 @@ void main() {
     planEnd: end,
     modules: modules,
     isCurrent: () => true,
+  );
+
+  testWidgets(
+    'offline linked ledger returns to memory detail, which closes on lock',
+    (tester) async {
+      await tester.runAsync(() async {
+        await enroll(a, aPin);
+        expect(await access.unlock(a, aPin), isTrue);
+        await store.put(
+          owner: a,
+          resource: OfflineRecordKind.memories.resource,
+          id: 'memory',
+          data: {
+            'id': 'memory',
+            'name': 'A private memory',
+            'start_date': '2026-12-01',
+          },
+        );
+        await store.put(
+          owner: a,
+          resource: OfflineRecordKind.accounting.resource,
+          id: 'wallet',
+          data: {
+            'id': 'wallet',
+            'account': 'Wallet',
+            'is_valid': true,
+            'main_currency': 'TWD',
+          },
+        );
+        await store.put(
+          owner: a,
+          resource: OfflineRecordKind.accountingEntry.resource,
+          id: 'entry',
+          data: {
+            'id': 'entry',
+            'account_id': 'wallet',
+            'event_id': 'memory',
+            'description': 'Linked entry',
+            'date': '2026-12-01',
+            'value': -20,
+            'currency': 'TWD',
+          },
+        );
+      });
+
+      Future<void> settle() async {
+        for (var i = 0; i < 5; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump(const Duration(milliseconds: 120));
+        }
+      }
+
+      final auth = ControllerAuth();
+      addTearDown(auth.dispose);
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider(create: (_) => ModelAuthView(auth)),
+            ChangeNotifierProvider(
+              create: (_) => ProviderLocale(locale: const Locale('en')),
+            ),
+          ],
+          child: MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: PageOfflineWorkspace(access: access, profile: access.active!),
+          ),
+        ),
+      );
+      await settle();
+      tester
+          .widget<PageSelectorControl>(find.byType(PageSelectorControl))
+          .onChanged(PageType.memoryTrace);
+      await settle();
+      tester.widget<WidgetsMemoryCard>(find.byType(WidgetsMemoryCard)).onTap!();
+      await settle();
+      final detailFinder = find.byType(WidgetsMemoryDialog);
+      final sourceRoute = ModalRoute.of(tester.element(detailFinder));
+      final detail = tester.widget<WidgetsMemoryDialog>(detailFinder);
+      detail.onAccounting!();
+      await settle();
+      expect(find.byType(WidgetsLedgerDetailAppBar), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await settle();
+      expect(ModalRoute.of(tester.element(detailFinder)), same(sourceRoute));
+
+      access.lock();
+      await settle();
+      expect(
+        find.byType(WidgetsMemoryDialog, skipOffstage: false),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
   );
 
   for (final points in [false, true]) {
@@ -519,11 +619,23 @@ void main() {
       expect(controller.events.first.id, 'memory-1');
       expect(controller.hasMore, isTrue);
       expect(controller.cityCounts, {'台北': 40, '台南': 2});
-      expect(controller.rows.values.first.keys, isNot(contains('sub_events')));
-      expect(
-        controller.rows.values.first.keys,
-        isNot(contains('master_graph_url')),
+      final projection = await memoryStore.readOfflineMemoryPage(
+        profile: access.active!,
+        search: ModelOfflineMemorySearch(
+          keywords: 'hidden keyword',
+          labels: (
+            free: 'Free',
+            pay: 'Paid',
+            indoor: 'Indoor',
+            outdoor: 'Outdoor',
+          ),
+        ),
+        offset: 0,
+        includeCounts: false,
+        limit: 1,
       );
+      expect(projection.rows.single.keys, isNot(contains('sub_events')));
+      expect(projection.rows.single.keys, isNot(contains('master_graph_url')));
       await controller.loadMore();
       expect(controller.events.map((event) => event.id).toSet().length, 42);
       expect(controller.events.last.id, 'memory-42');
@@ -557,7 +669,6 @@ void main() {
       final stale = controller.reload();
       access.lock();
       expect(controller.events, isEmpty);
-      expect(controller.rows, isEmpty);
       await stale;
       expect(controller.events, isEmpty);
     },

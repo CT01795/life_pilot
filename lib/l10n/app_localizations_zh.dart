@@ -810,6 +810,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get restart => '重新開始';
 
   @override
+  String get replayGameLevel => '重玩本關';
+
+  @override
   String get retry => '重試';
 
   @override

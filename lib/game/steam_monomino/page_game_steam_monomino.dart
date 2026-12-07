@@ -32,6 +32,8 @@ class PageGameSteamMonomino extends StatefulWidget {
 class _PageGameSteamMonominoState extends State<PageGameSteamMonomino> {
   late ControllerGameSteamMonomino controller;
   bool _checking = false;
+  int _checkTicket = 0;
+  int _hintTicket = 0;
 
   @override
   void initState() {
@@ -55,17 +57,27 @@ class _PageGameSteamMonominoState extends State<PageGameSteamMonomino> {
 
   Future<void> _checkPath() async {
     if (_checking) return;
+    final ticket = ++_checkTicket;
     setState(() => _checking = true);
     try {
       await _showCheckResult();
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || ticket != _checkTicket) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(AppLocalizations.of(context)!.unknownError)),
       );
     } finally {
-      if (mounted) setState(() => _checking = false);
+      if (mounted && ticket == _checkTicket) {
+        setState(() => _checking = false);
+      }
     }
+  }
+
+  void _restartLevel() {
+    _checkTicket++;
+    _hintTicket++;
+    controller.resetLevel();
+    setState(() => _checking = false);
   }
 
   Future<void> _showCheckResult() async {
@@ -151,15 +163,21 @@ class _PageGameSteamMonominoState extends State<PageGameSteamMonomino> {
                     child: AdaptiveButtonLabel(loc.checkPath),
                   ),
                 ),
+                OutlinedButton.icon(
+                  onPressed: _restartLevel,
+                  icon: const Icon(Icons.restart_alt),
+                  label: AdaptiveButtonLabel(loc.replayGameLevel),
+                ),
                 if (controller.usedSteps > 20)
                   Tooltip(
                     message: loc.hint,
                     child: ElevatedButton(
                       onPressed: () async {
+                        final ticket = ++_hintTicket;
                         controller.showHint();
                         setState(() {});
                         await Future.delayed(Duration(seconds: 2));
-                        if (!mounted) return;
+                        if (!mounted || ticket != _hintTicket) return;
                         controller.clearHint();
                         setState(() {});
                       },

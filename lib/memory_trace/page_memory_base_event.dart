@@ -7,6 +7,7 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/memory_trace/page_memory_add.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_filters.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_list.dart';
+import 'package:life_pilot/memory_trace/widgets_memory_scroll_scope.dart';
 import 'package:life_pilot/event/widgets_event_map.dart' show WidgetsEventMap;
 import 'package:life_pilot/utils/service/export/service_export_excel.dart';
 import 'package:life_pilot/utils/service/export/service_export_platform.dart';
@@ -117,12 +118,6 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
   void _showCityList(String? city) {
     setState(() => _showMap = false);
     _controller.selectMemoryCity(city);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (_controller.scrollController.hasClients) {
-        _controller.scrollController.jumpTo(0);
-      }
-    });
   }
 
   Widget _buildSearchPanel(AppLocalizations loc, BuildContext context) {
@@ -140,9 +135,15 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
-    final storage = context.select<ControllerAuth, DataStorageLocation>(
-      (auth) => auth.preferredStorage,
-    );
+    final accountScope = context
+        .select<ControllerAuth, (String?, DataStorageLocation, int)>(
+          (auth) => (
+            auth.currentAccount,
+            auth.preferredStorage,
+            auth.personalDataRevision,
+          ),
+        );
+    final storage = accountScope.$2;
     if (storage != _loadedStorage) {
       _loadedStorage = storage;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -222,7 +223,14 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
                   child:
                       Selector<
                         ControllerEvent,
-                        (List<EventItem>, Map<String, int>, int, String?, bool)
+                        (
+                          List<EventItem>,
+                          Map<String, int>,
+                          int,
+                          String?,
+                          bool,
+                          (String, DateTime?, DateTime?),
+                        )
                       >(
                         selector: (_, c) => (
                           c.memoryBrowserEvents,
@@ -230,6 +238,11 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
                           c.memoryMatchCount,
                           c.memoryCity,
                           c.hasMoreMemory,
+                          (
+                            c.modelEvent.searchFilter.keywords,
+                            c.modelEvent.searchFilter.startDate,
+                            c.modelEvent.searchFilter.endDate,
+                          ),
                         ),
                         builder: (_, result, _) {
                           final (
@@ -238,6 +251,7 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
                             total,
                             selected,
                             hasMore,
+                            filter,
                           ) = result;
                           return Column(
                             children: [
@@ -248,41 +262,45 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
                                 onSelected: _showCityList,
                               ),
                               Expanded(
-                                child: AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 180),
-                                  switchInCurve: Curves.easeOut,
-                                  switchOutCurve: Curves.easeOut,
-                                  child: visibleEvents.isEmpty && !hasMore
-                                      ? KeyedSubtree(
-                                          key: const ValueKey('empty'),
-                                          child: MemoryEmptyState(
-                                            text: loc.memoryTraceZero,
-                                            onClear:
-                                                (selected != null ||
-                                                    _controller
-                                                        .hasActiveSearchFilters)
-                                                ? _controller.clearSearchFilters
-                                                : null,
+                                child: WidgetsMemoryScrollScope(
+                                  filter: (accountScope, filter, selected),
+                                  child: AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 180),
+                                    switchInCurve: Curves.easeOut,
+                                    switchOutCurve: Curves.easeOut,
+                                    child: visibleEvents.isEmpty && !hasMore
+                                        ? KeyedSubtree(
+                                            key: const ValueKey('empty'),
+                                            child: MemoryEmptyState(
+                                              text: loc.memoryTraceZero,
+                                              onClear:
+                                                  (selected != null ||
+                                                      _controller
+                                                          .hasActiveSearchFilters)
+                                                  ? _controller
+                                                        .clearSearchFilters
+                                                  : null,
+                                            ),
+                                          )
+                                        : _showMap
+                                        ? KeyedSubtree(
+                                            key: const ValueKey('map'),
+                                            child: WidgetsEventMap(
+                                              counts: cityCounts,
+                                              onCitySelected: _showCityList,
+                                            ),
+                                          )
+                                        : KeyedSubtree(
+                                            key: const ValueKey('list'),
+                                            child: WidgetsMemoryList(
+                                              filteredEvents: visibleEvents,
+                                              auth: widget.auth,
+                                              controllerEvent: _controller,
+                                              scrollController:
+                                                  _controller.scrollController,
+                                            ),
                                           ),
-                                        )
-                                      : _showMap
-                                      ? KeyedSubtree(
-                                          key: const ValueKey('map'),
-                                          child: WidgetsEventMap(
-                                            counts: cityCounts,
-                                            onCitySelected: _showCityList,
-                                          ),
-                                        )
-                                      : KeyedSubtree(
-                                          key: const ValueKey('list'),
-                                          child: WidgetsMemoryList(
-                                            filteredEvents: visibleEvents,
-                                            auth: widget.auth,
-                                            controllerEvent: _controller,
-                                            scrollController:
-                                                _controller.scrollController,
-                                          ),
-                                        ),
+                                  ),
                                 ),
                               ),
                             ],

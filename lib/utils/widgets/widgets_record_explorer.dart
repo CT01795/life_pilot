@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 import 'package:life_pilot/utils/const.dart';
 
 class RecordCategoryFilterOption {
@@ -20,6 +23,49 @@ class RecordExplorerMetric {
   final String label;
   final String value;
   final Color color;
+}
+
+/// Presents the full-filter totals supplied by the Controller, without
+/// depending on how many rows are visible or where they were loaded.
+List<RecordExplorerMetric> buildLedgerExplorerMetrics(
+  BuildContext context, {
+  required bool points,
+  required LedgerExplorerTotals? totals,
+  String? currency,
+}) {
+  if (totals == null) return const [];
+  final loc = AppLocalizations.of(context)!;
+  final colors = Theme.of(context).colorScheme;
+  final formatter = NumberFormat(
+    points ? '#,##0' : '#,##0.####',
+    loc.localeName,
+  );
+  final unit = points ? loc.pointsUnit : currency?.trim();
+  String valueWithUnit(num value) => [
+    formatter.format(value),
+    if (unit != null && unit.isNotEmpty) unit,
+  ].join(' ');
+  final net = totals.positive + totals.negative;
+  return [
+    RecordExplorerMetric(
+      icon: points ? Icons.add_circle_outline : Icons.south_west,
+      label: points ? loc.eventPointIncrease : loc.eventIncome,
+      value: valueWithUnit(totals.positive),
+      color: Colors.green,
+    ),
+    RecordExplorerMetric(
+      icon: points ? Icons.remove_circle_outline : Icons.north_east,
+      label: points ? loc.eventPointDecrease : loc.eventExpense,
+      value: valueWithUnit(totals.negative.abs()),
+      color: colors.error,
+    ),
+    RecordExplorerMetric(
+      icon: Icons.swap_vert,
+      label: loc.recordNetChange,
+      value: valueWithUnit(net),
+      color: net < 0 ? colors.error : colors.primary,
+    ),
+  ];
 }
 
 class WidgetsRecordExplorer extends StatefulWidget {

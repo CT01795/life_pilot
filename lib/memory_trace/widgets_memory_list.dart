@@ -1,4 +1,5 @@
 import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/accounting/accounting_account_navigation.dart';
 import 'package:life_pilot/point_record/point_record_account_navigation.dart';
@@ -229,63 +230,56 @@ class WidgetsMemoryList extends StatelessWidget {
       context: context,
       barrierDismissible: true,
       barrierColor: const Color.fromARGB(200, 128, 128, 128),
-      builder: (dialog) => ListenableBuilder(
-        listenable: auth,
-        builder: (_, _) => !current()
-            ? const SizedBox.shrink()
-            : WidgetsMemoryDetailLoader<EventItem>(
-                read: () => controllerEvent.readMemoryDetail(eventViewModel.id),
-                builder: (event) {
-                  final eventViewModel = controllerEvent.buildViewModel(
-                    event: event,
-                    loc: AppLocalizations.of(dialog)!,
-                  );
-                  bool canModify() => current() && eventViewModel.canDelete;
-                  return WidgetsMemoryDialog(
-                    controllerEvent: controllerEvent,
-                    eventViewModel: eventViewModel,
-                    onEdit: canModify()
-                        ? () {
-                            if (!canModify()) return;
-                            _editMemory(
-                              dialog,
-                              eventViewModel,
-                              closeDetails: true,
-                            );
-                          }
-                        : null,
-                    onDelete: canModify()
-                        ? () {
-                            if (!canModify()) return;
-                            onDeletePressed(
-                              context: dialog,
-                              controller: controllerEvent,
-                              event: eventViewModel.event,
-                              loc: AppLocalizations.of(dialog)!,
-                            );
-                          }
-                        : null,
-                    onCopy: () => copyFromEventDetails(
-                      dialog,
-                      () => _copyMemory(context, event),
-                    ),
-                    onAccounting: () => context
-                        .read<ControllerAccountingList>()
-                        .handleAccounting(
-                          context: context,
-                          eventId: eventViewModel.id,
-                          eventName: event.name,
-                        ),
-                    onPoints: () => context
-                        .read<ControllerPointRecordList>()
-                        .handlePointRecord(
-                          context: context,
-                          eventId: eventViewModel.id,
-                          eventName: event.name,
-                        ),
-                  );
-                },
+      builder: (dialog) => WidgetsRouteScope(
+        changes: auth,
+        isCurrent: current,
+        child: WidgetsMemoryDetailLoader<EventItem>(
+          read: () => controllerEvent.readMemoryDetail(eventViewModel.id),
+          builder: (event) {
+            final eventViewModel = controllerEvent.buildViewModel(
+              event: event,
+              loc: AppLocalizations.of(dialog)!,
+            );
+            bool canModify() => current() && eventViewModel.canDelete;
+            return WidgetsMemoryDialog(
+              controllerEvent: controllerEvent,
+              eventViewModel: eventViewModel,
+              onEdit: canModify()
+                  ? () {
+                      if (!canModify()) return;
+                      _editMemory(dialog, eventViewModel, closeDetails: true);
+                    }
+                  : null,
+              onDelete: canModify()
+                  ? () {
+                      if (!canModify()) return;
+                      onDeletePressed(
+                        context: dialog,
+                        controller: controllerEvent,
+                        event: eventViewModel.event,
+                        loc: AppLocalizations.of(dialog)!,
+                      );
+                    }
+                  : null,
+              onCopy: () => copyFromEventDetails(
+                dialog,
+                () => _copyMemory(context, event),
               ),
+              onAccounting: () =>
+                  context.read<ControllerAccountingList>().handleAccounting(
+                    context: context,
+                    eventId: eventViewModel.id,
+                    eventName: event.name,
+                  ),
+              onPoints: () =>
+                  context.read<ControllerPointRecordList>().handlePointRecord(
+                    context: context,
+                    eventId: eventViewModel.id,
+                    eventName: event.name,
+                  ),
+            );
+          },
+        ),
       ),
     );
   }

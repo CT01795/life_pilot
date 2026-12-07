@@ -810,6 +810,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get restart => 'Restart';
 
   @override
+  String get replayGameLevel => 'Replay this level';
+
+  @override
   String get retry => 'Retry';
 
   @override

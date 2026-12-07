@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:life_pilot/calendar/model_calendar_creation_date.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/calendar/widgets_calendar_day_frame.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/calendar/controller_offline_calendar.dart';
@@ -46,9 +47,8 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
   static const _baseYear = 1900;
   int _pageOf(DateTime date) => (date.year - _baseYear) * 12 + date.month - 1;
   DateTime _monthOf(int page) => DateTime(_baseYear, page + 1);
-  late final _pager = PageController(
+  late final _pager = CalendarMonthPageController(
     initialPage: _pageOf(_controller.month),
-    keepPage: false,
   );
 
   @override
@@ -100,6 +100,13 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
 
   Future<void> _openDay(DateTime day) async {
     if (!mounted || _controller.loading || _controller.error != null) return;
+    final access = widget.records.access;
+    final profile = widget.records.profile;
+    bool isCurrent() =>
+        mounted &&
+        identical(access.active, profile) &&
+        profile.validAt(DateTime.now());
+    if (!isCurrent()) return;
     if (_controller.eventsOfDay(day).isEmpty) {
       await _edit(day);
       return;
@@ -118,93 +125,94 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
     try {
       await showDialog<void>(
         context: context,
-        builder: (dialog) => ListenableBuilder(
-          listenable: _controller,
-          builder: (dialog, _) {
-            final events = _controller.eventsOfDay(day);
-            return CalendarDayDialogFrame(
-              date: day,
-              count: events.length,
-              onClose: () => Navigator.pop(dialog),
-              onAdd: () => unawaited(_edit(day, dialog: dialog)),
-              eventBuilder: (_, index) {
-                final event = events[index];
-                return CalendarDayCard(
-                  key: ValueKey(event.id),
-                  event: event,
-                  canDelete: !event.isHoliday,
-                  offline: true,
-                  onCopy: event.isHoliday || widget.onCopy == null
-                      ? null
-                      : () async {
-                          final calendarChanged = await widget.onCopy!(event);
-                          if (calendarChanged && mounted) {
-                            await _controller.goTo(_controller.month);
-                            if (mounted &&
-                                dialog.mounted &&
-                                _controller.error == null) {
-                              loadMemoryStatus();
-                            }
-                          }
-                        },
-                  onAccounting: event.isHoliday || widget.onAccounting == null
-                      ? null
-                      : () => unawaited(widget.onAccounting!(event, dialog)),
-                  onPoints: event.isHoliday || widget.onPoints == null
-                      ? null
-                      : () => unawaited(widget.onPoints!(event, dialog)),
-                  trailing: event.isHoliday
-                      ? null
-                      : CalendarDayActionBinding(
-                          event: event,
-                          memories: memories,
-                          isCurrent: () =>
-                              mounted &&
-                              dialog.mounted &&
-                              identical(
-                                widget.records.access.active,
-                                widget.records.profile,
-                              ),
-                          completing: _controller.isCompleting(event.id),
-                          complete: (value) async {
-                            try {
-                              await _controller.complete(event, value);
-                            } catch (_) {
-                              if (mounted && dialog.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text(loc.eventSaveFailed)),
-                                );
+        builder: (dialog) => WidgetsRouteScope(
+          changes: access,
+          isCurrent: isCurrent,
+          child: ListenableBuilder(
+            listenable: _controller,
+            builder: (dialog, _) {
+              final events = _controller.eventsOfDay(day);
+              return CalendarDayDialogFrame(
+                date: day,
+                count: events.length,
+                onClose: () => Navigator.pop(dialog),
+                onAdd: () => unawaited(_edit(day, dialog: dialog)),
+                eventBuilder: (_, index) {
+                  final event = events[index];
+                  return CalendarDayCard(
+                    key: ValueKey(event.id),
+                    event: event,
+                    canDelete: !event.isHoliday,
+                    offline: true,
+                    onCopy: event.isHoliday || widget.onCopy == null
+                        ? null
+                        : () async {
+                            final calendarChanged = await widget.onCopy!(event);
+                            if (calendarChanged && mounted) {
+                              await _controller.goTo(_controller.month);
+                              if (mounted &&
+                                  dialog.mounted &&
+                                  _controller.error == null) {
+                                loadMemoryStatus();
                               }
                             }
                           },
-                          saveMemory: () =>
-                              _copyToMemory(dialog, loc, event, day),
-                          alarm: () => editCalendarReminderSettings(
-                            context: dialog,
+                    onAccounting: event.isHoliday || widget.onAccounting == null
+                        ? null
+                        : () => unawaited(widget.onAccounting!(event, dialog)),
+                    onPoints: event.isHoliday || widget.onPoints == null
+                        ? null
+                        : () => unawaited(widget.onPoints!(event, dialog)),
+                    trailing: event.isHoliday
+                        ? null
+                        : CalendarDayActionBinding(
                             event: event,
-                            save: (settings) =>
-                                _controller.saveReminderSettings(
-                                  event: event,
-                                  settings: settings,
-                                ),
-                            onSaved: () async {
-                              Navigator.pop(dialog);
-                              if (mounted) {
-                                await _controller.goTo(_controller.month);
+                            memories: memories,
+                            isCurrent: () => dialog.mounted && isCurrent(),
+                            completing: _controller.isCompleting(event.id),
+                            complete: (value) async {
+                              try {
+                                await _controller.complete(event, value);
+                              } catch (_) {
+                                if (mounted && dialog.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(loc.eventSaveFailed),
+                                    ),
+                                  );
+                                }
                               }
                             },
+                            saveMemory: () =>
+                                _copyToMemory(dialog, loc, event, day),
+                            alarm: () => editCalendarReminderSettings(
+                              context: dialog,
+                              event: event,
+                              scope: (changes: access, isCurrent: isCurrent),
+                              save: (settings) =>
+                                  _controller.saveReminderSettings(
+                                    event: event,
+                                    settings: settings,
+                                  ),
+                              onSaved: () async {
+                                Navigator.pop(dialog);
+                                if (mounted) {
+                                  await _controller.goTo(_controller.month);
+                                }
+                              },
+                            ),
+                            edit: () => unawaited(
+                              _edit(day, event: event, dialog: dialog),
+                            ),
                           ),
-                          edit: () => unawaited(
-                            _edit(day, event: event, dialog: dialog),
-                          ),
-                        ),
-                  onDelete: event.isHoliday
-                      ? null
-                      : () => _deleteEvent(dialog, event),
-                );
-              },
-            );
-          },
+                    onDelete: event.isHoliday
+                        ? null
+                        : () => _deleteEvent(dialog, event),
+                  );
+                },
+              );
+            },
+          ),
         ),
       );
     } finally {
@@ -264,10 +272,7 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
 
   Future<void> _goTo(DateTime day) {
     final load = _controller.goTo(day);
-    final page = _pageOf(day);
-    if (_pager.hasClients && _pager.page?.round() != page) {
-      _pager.jumpToPage(page);
-    }
+    _pager.showMonth(_pageOf(day));
     return load;
   }
 

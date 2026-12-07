@@ -226,7 +226,7 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
     return Scaffold(
       appBar: WidgetsLedgerDetailAppBar(
         accountName: account.accountName,
-        onBack: () => Navigator.pop(context, true),
+        onBack: () => Navigator.pop(context),
       ),
       body: WidgetsLedgerListViewport(
         slivers: [
@@ -266,15 +266,7 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
     ControllerAccountingDetail controller,
   ) {
     final loc = AppLocalizations.of(context)!;
-    final colors = Theme.of(context).colorScheme;
-    final currency = controller.currentCurrency ?? account.currency ?? '';
-    final metrics = controller.explorerTotals;
-    final net = (metrics?.positive ?? 0) + (metrics?.negative ?? 0);
-
-    String metricValue(num value) => [
-      numberFormatter.format(value),
-      if (currency.isNotEmpty) currency,
-    ].join(' ');
+    final currency = controller.currentCurrency ?? account.currency;
 
     return WidgetsRecordExplorer(
       searchController: _recordSearchController,
@@ -301,28 +293,12 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
         setState(() => _filters.category = value);
         _applyExplorer();
       },
-      metrics: [
-        if (metrics != null) ...[
-          RecordExplorerMetric(
-            icon: Icons.south_west,
-            label: loc.eventIncome,
-            value: metricValue(metrics.positive),
-            color: Colors.green,
-          ),
-          RecordExplorerMetric(
-            icon: Icons.north_east,
-            label: loc.eventExpense,
-            value: metricValue(metrics.negative.abs()),
-            color: colors.error,
-          ),
-          RecordExplorerMetric(
-            icon: Icons.swap_vert,
-            label: loc.recordNetChange,
-            value: metricValue(net),
-            color: net < 0 ? colors.error : colors.primary,
-          ),
-        ],
-      ],
+      metrics: buildLedgerExplorerMetrics(
+        context,
+        points: false,
+        totals: controller.explorerTotals,
+        currency: currency,
+      ),
     );
   }
 

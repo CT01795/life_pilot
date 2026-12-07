@@ -525,6 +525,8 @@
   "@requiredField": {"description": "Label for requiredField"},
   "restart": "다시 시작",
   "@restart": {"description": "Label for restart"},
+  "replayGameLevel": "이 레벨 다시 하기",
+  "@replayGameLevel": {"description": "Restart the current game level from its initial board"},
   "retry": "다시 시도",
   "@retry": {"description": "Retry button label"},
   "review": "검토",

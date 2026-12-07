@@ -1,0 +1,89 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/auth/model_auth_view.dart';
+import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/local_storage/local_data_store.dart';
+import 'package:life_pilot/pages/home/widgets/user_menu_button.dart';
+import 'package:provider/provider.dart';
+
+const _account = 'a.very.long.account.name.for.a.narrow.menu@example.test';
+
+class _Auth extends ControllerAuth {
+  @override
+  String get currentAccount => _account;
+  @override
+  bool get isSysAdmin => false;
+  @override
+  bool get isVendor => false;
+  @override
+  DataStorageLocation get preferredStorage => DataStorageLocation.cloud;
+}
+
+void main() {
+  for (final offline in [true, false]) {
+    testWidgets(
+      'narrow user menu wraps while keeping mode-specific actions (offline=$offline)',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(240, 450);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+
+        final auth = offline ? null : _Auth();
+        final view = auth == null ? null : ModelAuthView(auth);
+        addTearDown(() {
+          view?.dispose();
+          auth?.dispose();
+        });
+        final button = offline
+            ? UserMenuButton(
+                offlineAccount: _account,
+                offlineLock: () {},
+                offlineExport: () {},
+              )
+            : MultiProvider(
+                providers: [
+                  ChangeNotifierProvider<ControllerAuth>.value(value: auth!),
+                  ChangeNotifierProvider<ModelAuthView>.value(value: view!),
+                ],
+                child: const UserMenuButton(),
+              );
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(1.6)),
+              child: child!,
+            ),
+            home: Scaffold(appBar: AppBar(actions: [button])),
+          ),
+        );
+        final loc = lookupAppLocalizations(const Locale('en'));
+        final menu = tester.widget<PopupMenuButton<String>>(
+          find.byType(PopupMenuButton<String>),
+        );
+        expect(menu.constraints?.maxWidth, 216);
+        await tester.tap(find.byTooltip(loc.userMenuButton));
+        await tester.pumpAndSettle();
+        expect(find.text(_account), findsOneWidget);
+        expect(find.text(loc.privacyPolicy), findsOneWidget);
+        expect(find.text(loc.termsOfService), findsOneWidget);
+        expect(
+          find.text(loc.accountSecurity),
+          offline ? findsNothing : findsOneWidget,
+        );
+        expect(
+          find.text(loc.offlineLockSwitch),
+          offline ? findsOneWidget : findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
+}

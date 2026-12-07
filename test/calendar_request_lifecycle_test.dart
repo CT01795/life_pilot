@@ -219,20 +219,46 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(model.events.single.id, 'old');
       expect(model.cachedEvents.containsKey('2026-10'), true);
+      expect(controller.visibleMonthLoad, (loading: false, failed: false));
     },
   );
 
-  test('foreground failure remains observable and allows retry', () async {
-    final pending = controller.goToMonth(month: DateTime(2026, 10));
-    final result = expectLater(pending, throwsStateError);
+  test(
+    'foreground failure preserves displayed rows and retries only that month',
+    () async {
+      final month = DateTime(2026, 10);
+      controller.currentMonth = month;
+      model.cacheMonthEvents(month, rows());
+      model.setEvents(rows());
+      final pending = controller.retryVisibleMonth();
+      expect(controller.visibleMonthLoad, (loading: true, failed: false));
+      await controller.reloadEvents(month: month, notify: false);
+      expect(model.requests, hasLength(1));
+      model.previews.single!([]);
+      expect(model.events.single.id, 'old');
+      model.requests.first.completeError(StateError('load failed'));
+      await pending;
+      expect(controller.visibleMonthLoad, (loading: false, failed: true));
+      expect(model.events.single.id, 'old');
+      final retry = controller.retryVisibleMonth();
+      expect(controller.visibleMonthLoad, (loading: true, failed: false));
+      expect(model.months, [month, month]);
+      model.requests.last.complete([]);
+      await retry;
+      expect(controller.visibleMonthLoad, (loading: false, failed: false));
+      expect(model.events, isEmpty);
+      expect(model.months, [month, month]);
+    },
+  );
+
+  test('month navigation keeps the failed month selected for retry', () async {
+    final month = DateTime(2026, 10);
+    final pending = controller.goToMonth(month: month);
     model.requests.first.completeError(StateError('load failed'));
-    await result;
-    expect(model.requests.length, 1);
-    final retry = controller.goToMonth(month: DateTime(2026, 10));
-    expect(model.requests.length, 2);
-    controller.dispose();
-    model.requests.last.complete([]);
-    await retry;
+    await pending;
+    expect(controller.currentMonth, month);
+    expect(controller.visibleMonthLoad, (loading: false, failed: true));
+    expect(model.months, [month]);
   });
 
   test('clearing scope rejects results from the previous generation', () async {
