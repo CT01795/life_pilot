@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/event/widgets_event_editor_pop_guard.dart';
 import 'package:life_pilot/event/widgets_event_date_alert.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
@@ -58,7 +59,6 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
   bool _isSaving = false;
   bool _hasUnsavedChanges = false;
   bool _allowPop = false;
-  bool _discardDialogVisible = false;
 
   @override
   void initState() {
@@ -92,22 +92,6 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
     setState(() => _hasUnsavedChanges = true);
   }
 
-  Future<void> _confirmDiscardChanges(AppLocalizations loc) async {
-    if (_discardDialogVisible) return;
-    _discardDialogVisible = true;
-    final shouldDiscard = await showConfirmationDialog(
-      content: loc.unsavedChangesPrompt,
-      confirmText: loc.discardChanges,
-      cancelText: loc.cancel,
-    );
-    _discardDialogVisible = false;
-    if (!shouldDiscard || !mounted) return;
-
-    setState(() => _allowPop = true);
-    await Future<void>.delayed(Duration.zero);
-    if (mounted) Navigator.of(context).pop();
-  }
-
   Future<void> _saveEvent(AppLocalizations loc) async {
     if (_isSaving) return;
     if (controllerAdd.hasInvalidDates) {
@@ -117,12 +101,33 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     setState(() => _isSaving = true);
+    final isCurrent = widget.controllerCalendar?.captureCalendarMemoryScope();
     try {
       FocusScope.of(context).unfocus();
 
       EventItem event = controllerAdd.toEventItem();
-      final conflicts = await _scheduleConflicts(event);
-      if (!mounted) return;
+      final List<EventItem> conflicts;
+      try {
+        conflicts = await controllerAdd.findScheduleConflicts(
+          event,
+          widget.loadOfflineEventsOfDay ??
+              widget.controllerCalendar!.readEventsForConflict,
+        );
+      } catch (_) {
+        if (context.mounted && isCurrent?.call() != false) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(loc.dashboardLoadFailed),
+              action: SnackBarAction(
+                label: loc.retry,
+                onPressed: () => _saveEvent(loc),
+              ),
+            ),
+          );
+        }
+        return;
+      }
+      if (!mounted || isCurrent?.call() == false) return;
       if (conflicts.isNotEmpty) {
         final details = conflicts
             .take(3)
@@ -133,13 +138,14 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
           confirmText: loc.continueLabel,
           cancelText: loc.cancel,
         );
-        if (!shouldContinue || !mounted) return;
+        if (!shouldContinue || !mounted || isCurrent?.call() == false) return;
       }
       final saveOffline = widget.saveOffline;
       if (saveOffline != null) {
         await saveOffline(event, isNew: widget.existingEvent == null);
       } else {
         event = await ClusterItem.getLatLngFromAddressItem(event);
+        if (!mounted || isCurrent?.call() == false) return;
         await widget.controllerCalendar!.saveEventWithNotification(
           oldEvent: widget.existingEvent ?? event,
           newEvent: event,
@@ -172,76 +178,12 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
     }
   }
 
-  Future<List<EventItem>> _scheduleConflicts(EventItem candidate) async {
-    final candidateStartDate = candidate.startDate;
-    if (candidateStartDate == null || candidate.isCompleted) return const [];
-    final candidateInterval = _eventInterval(candidate);
-    if (candidateInterval == null) return const [];
-
-    final loadDay = widget.loadOfflineEventsOfDay;
-    final dayEvents = loadDay != null
-        ? await loadDay(candidateStartDate)
-        : widget.controllerCalendar!.getEventsOfDay(candidateStartDate);
-    final conflicts = dayEvents
-        .where(
-          (event) =>
-              !event.isCompleted &&
-              event.id != candidate.id &&
-              _intervalsOverlap(candidateInterval, _eventInterval(event)),
-        )
-        .toList(growable: false);
-    conflicts.sort((left, right) {
-      final leftMinutes =
-          (left.startTime?.hour ?? 0) * 60 + (left.startTime?.minute ?? 0);
-      final rightMinutes =
-          (right.startTime?.hour ?? 0) * 60 + (right.startTime?.minute ?? 0);
-      return leftMinutes.compareTo(rightMinutes);
-    });
-    return conflicts;
-  }
-
   String _conflictLabel(EventItem event) {
     final startTime = event.startTime;
     final time = startTime == null
         ? ''
         : MaterialLocalizations.of(context).formatTimeOfDay(startTime);
     return time.isEmpty ? '• ${event.name}' : '• $time  ${event.name}';
-  }
-
-  ({DateTime start, DateTime end})? _eventInterval(EventItem event) {
-    final startDate = event.startDate;
-    final startTime = event.startTime;
-    if (startDate == null || startTime == null) return null;
-    final endDate = event.endDate ?? startDate;
-    final start = DateTime(
-      startDate.year,
-      startDate.month,
-      startDate.day,
-      startTime.hour,
-      startTime.minute,
-    );
-    final endTime = event.endTime;
-    final end = endTime != null
-        ? DateTime(
-            endDate.year,
-            endDate.month,
-            endDate.day,
-            endTime.hour,
-            endTime.minute,
-          )
-        : DateUtils.dateOnly(endDate).isAfter(DateUtils.dateOnly(startDate))
-        ? DateUtils.dateOnly(endDate).add(const Duration(days: 1))
-        : start.add(const Duration(hours: 1));
-    return end.isAfter(start) ? (start: start, end: end) : null;
-  }
-
-  bool _intervalsOverlap(
-    ({DateTime start, DateTime end}) candidate,
-    ({DateTime start, DateTime end})? existing,
-  ) {
-    return existing != null &&
-        candidate.start.isBefore(existing.end) &&
-        existing.start.isBefore(candidate.end);
   }
 
   @override
@@ -270,11 +212,10 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
         appBar: AppBar(
           title: Text(loc.eventAddEdit),
           actions: [
-            PopScope(
-              canPop: _allowPop || !_hasUnsavedChanges,
-              onPopInvokedWithResult: (didPop, _) {
-                if (!didPop) _confirmDiscardChanges(loc);
-              },
+            EventEditorPopGuard(
+              hasChanges: _hasUnsavedChanges,
+              allowExit: _allowPop,
+              saving: _isSaving,
               child: TextButton(
                 onPressed: _isSaving ? null : () => _saveEvent(loc),
                 style: TextButton.styleFrom(

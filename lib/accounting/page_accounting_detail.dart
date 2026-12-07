@@ -32,14 +32,12 @@ import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 class PageAccountingDetail extends StatelessWidget {
   final ModelAccountingAccount account;
   final ServiceAccounting service;
-  final bool returnAfterSubmit;
   final VoidCallback? onRecordsChanged;
   final String? linkedEventId;
   const PageAccountingDetail({
     super.key,
     required this.service,
     required this.account,
-    this.returnAfterSubmit = false,
     this.onRecordsChanged,
     this.linkedEventId,
   });
@@ -69,24 +67,15 @@ class PageAccountingDetail extends StatelessWidget {
         Provider<ControllerSpeech>(create: (_) => ControllerSpeech()),
         Provider<ServiceSpeech>(create: (_) => ServiceSpeech()),
       ],
-      child: _PageAccountingDetailView(
-        account,
-        returnAfterSubmit,
-        linkedEventId,
-      ),
+      child: _PageAccountingDetailView(account, linkedEventId),
     );
   }
 }
 
 class _PageAccountingDetailView extends StatefulWidget {
   final ModelAccountingAccount account;
-  final bool returnAfterSubmit;
   final String? linkedEventId;
-  const _PageAccountingDetailView(
-    this.account,
-    this.returnAfterSubmit,
-    this.linkedEventId,
-  );
+  const _PageAccountingDetailView(this.account, this.linkedEventId);
 
   @override
   State<_PageAccountingDetailView> createState() =>
@@ -491,7 +480,6 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
                     Expanded(
                       child: TextField(
                         controller: _speechTextController,
-                        autofocus: widget.returnAfterSubmit,
                         decoration: InputDecoration(
                           border: const OutlineInputBorder(),
                           hintText: loc.accountingSpeechHint,
@@ -561,9 +549,6 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
                         _speechTextController.clear();
                         _newRecordDate.didSave(created: true);
                       });
-                      if (widget.returnAfterSubmit && mounted) {
-                        Navigator.of(context).pop(true);
-                      }
                     },
                     label: Text(
                       loc.recordSubmit,
@@ -614,7 +599,6 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
     }
     if (!mounted) return;
     setState(() => _newRecordDate.didSave(created: true));
-    if (widget.returnAfterSubmit) Navigator.of(context).pop(true);
   }
 
   // 回傳修改後的 AccountingPreview，取消則回傳 null

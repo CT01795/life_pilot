@@ -142,8 +142,20 @@ class ModelCalendar {
   }
 
   // 清除該事件相關月份的快取
-  void updateCachedEvent({required EventItem event}) {
-    invalidateEventRange(startDate: event.startDate, endDate: event.endDate);
+  void updateCompletion(String id, bool completed) {
+    List<EventItem> update(List<EventItem> rows) => [
+      for (final event in rows)
+        event.id == id ? event.copyWith(newIsCompleted: completed) : event,
+    ];
+    _events = update(_events);
+    for (final entry in flatMonthEventsCache.entries.toList()) {
+      if (!entry.value.any((event) => event.id == id)) continue;
+      final parts = entry.key.split('-');
+      cacheMonthEvents(
+        DateTime(int.parse(parts[0]), int.parse(parts[1])),
+        update(entry.value),
+      );
+    }
   }
 
   void invalidateEventRange({required DateTime? startDate, DateTime? endDate}) {

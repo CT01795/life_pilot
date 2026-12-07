@@ -128,4 +128,76 @@ void main() {
     expect(results[2]?.event.account, 'local');
     expect(released, 3);
   });
+
+  testWidgets('detail stays open when the destination or editor is cancelled', (
+    tester,
+  ) async {
+    final loc = lookupAppLocalizations(const Locale('en'));
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              child: const Text('Open detail'),
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (dialog) => AlertDialog(
+                  title: const Text('Original detail'),
+                  actions: [
+                    TextButton(
+                      child: const Text('Copy from detail'),
+                      onPressed: () => copyFromEventDetails(
+                        dialog,
+                        () => runEventCopyFlow(
+                          context: dialog,
+                          account: 'local',
+                          destinations: const [EventCopyDestination.memory],
+                          isCurrent: () => true,
+                          loadSource: () async =>
+                              EventItem(id: 'source', name: 'Trip'),
+                          editorFor: (_, template) => (
+                            builder: (editor) => Scaffold(
+                              body: TextButton(
+                                child: const Text('Save copy'),
+                                onPressed: () =>
+                                    Navigator.pop(editor, template),
+                              ),
+                            ),
+                            dispose: null,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open detail'));
+    await tester.pumpAndSettle();
+    for (var stage = 0; stage < 3; stage++) {
+      await tester.tap(find.text('Copy from detail'));
+      await tester.pumpAndSettle();
+      if (stage > 0) {
+        await tester.tap(find.text(loc.memoryTrace));
+        await tester.pumpAndSettle();
+      }
+      if (stage < 2) {
+        await tester.binding.handlePopRoute();
+      } else {
+        await tester.tap(find.text('Save copy'));
+      }
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Original detail'),
+        stage < 2 ? findsOneWidget : findsNothing,
+      );
+    }
+  });
 }

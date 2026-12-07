@@ -65,7 +65,25 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controllerCalendar,
+    builder: (context, _) => _buildDay(context),
+  );
+
+  Future<void> _complete(EventItem event, bool value) async {
+    if (!mounted || !_isCurrent()) return;
+    try {
+      await controllerCalendar.setCompleted(event, value);
+    } catch (_) {
+      if (mounted && _isCurrent()) {
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(SnackBar(content: Text(widget.loc.eventSaveFailed)));
+      }
+    }
+  }
+
+  Widget _buildDay(BuildContext context) {
     final date = widget.date;
     final loc = widget.loc;
     final tableName = TableNames.calendarEvents;
@@ -124,6 +142,7 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
                   ),
                 ),
               WidgetsCalendarCard(
+                key: ValueKey(event.id),
                 eventViewModel: eventViewModel,
                 onTap: () => Navigator.pop(context),
                 onDelete: event.isHoliday || !isOwnEvent
@@ -165,6 +184,13 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
                   selectedDate: dateOnly,
                   memories: _memories,
                   isCurrent: _isCurrent,
+                  complete:
+                      isOwnEvent &&
+                          !event.isHoliday &&
+                          controllerCalendar.auth?.isAnonymous == false
+                      ? (value) => unawaited(_complete(event, value))
+                      : null,
+                  completing: controllerCalendar.isCompleting(event.id),
                 ),
               ),
             ],

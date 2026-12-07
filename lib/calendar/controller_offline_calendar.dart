@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:life_pilot/calendar/model_calendar.dart';
@@ -16,6 +17,8 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
   final ControllerNotification? notifications;
   final grid = ModelCalendar();
   int _revision = 0;
+  final _completing = <String>{};
+  bool isCompleting(String id) => _completing.contains(id);
   bool loading = false;
   Object? error;
   Locale locale = const Locale('zh');
@@ -144,26 +147,27 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
   }
 
   Future<void> complete(EventItem event, bool completed) async {
-    await records.save(OfflineRecordKind.calendar, {
-      'is_completed': completed,
-    }, id: event.id);
-    final updated = event.copyWith(newIsCompleted: completed);
-    if (!notifierDisposed) {
-      final dayRows = grid.eventsForMonth(month);
-      if (dayRows.any((row) => row.id == event.id)) {
-        grid.cacheMonthEvents(
-          month,
-          ModelCalendar.orderedEvents([
-            for (final row in dayRows)
-              row.id == event.id
-                  ? row.copyWith(newIsCompleted: completed)
-                  : row,
-          ]),
-        );
-        notifyListeners();
+    if (notifierDisposed || !_completing.add(event.id)) return;
+    notifyListeners();
+    try {
+      await records.save(OfflineRecordKind.calendar, {
+        'is_completed': completed,
+      }, id: event.id);
+      final updated = event.copyWith(newIsCompleted: completed);
+      if (!notifierDisposed) {
+        grid.updateCompletion(event.id, completed);
+        // A read already in flight may have captured data before the write.
+        if (loading) {
+          unawaited(goTo(month));
+        } else {
+          notifyListeners();
+        }
       }
+      await _syncReminder(updated, cancelled: completed);
+    } finally {
+      _completing.remove(event.id);
+      if (!notifierDisposed) notifyListeners();
     }
-    await _syncReminder(updated, cancelled: completed);
   }
 
   Future<void> delete(EventItem event) async {

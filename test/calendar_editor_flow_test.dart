@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:life_pilot/calendar/widgets_calendar_editor_flow.dart';
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/event/widgets_event_editor_flow.dart';
 
 void main() {
   testWidgets('cancel keeps the day open; save refreshes and then closes it', (
@@ -20,7 +20,7 @@ void main() {
                   title: const Text('Day'),
                   actions: [
                     TextButton(
-                      onPressed: () => openCalendarEditor(
+                      onPressed: () => openEventEditor(
                         day,
                         builder: (editor) => Scaffold(
                           body: Column(
@@ -37,7 +37,7 @@ void main() {
                           ),
                         ),
                         onSaved: (saved) async => refreshed.add(saved.id),
-                        closeDay: () => Navigator.pop(day),
+                        closeSource: () => Navigator.pop(day),
                       ),
                       child: const Text('Edit'),
                     ),

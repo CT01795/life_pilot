@@ -5,7 +5,7 @@ import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
 import 'package:life_pilot/calendar/page_calendar_add.dart';
 import 'package:life_pilot/calendar/widgets_calendar_events_dialog.dart';
-import 'package:life_pilot/calendar/widgets_calendar_editor_flow.dart';
+import 'package:life_pilot/event/widgets_event_editor_flow.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/app_navigator.dart';
@@ -20,8 +20,9 @@ Future<void> onAddEventPressed({
   required BuildContext context,
   required ControllerCalendar controller,
   required DateTime date,
-}) => openCalendarEditor(
+}) => openEventEditor(
   context,
+  isCurrent: controller.captureCalendarMemoryScope(),
   builder: (_) => PageCalendarAdd(
     controllerCalendar: controller,
     existingEvent: null,
@@ -29,21 +30,22 @@ Future<void> onAddEventPressed({
   ),
   onSaved: (saved) =>
       controller.handleCrossMonthTap(tappedDate: saved.startDate!),
-  closeDay: () => Navigator.pop(context, true),
+  closeSource: () => Navigator.pop(context, true),
 );
 
 Future<void> onEditPressed({
   required BuildContext context,
   required ControllerCalendar controller,
   required EventItem event,
-}) => openCalendarEditor(
+}) => openEventEditor(
   context,
+  isCurrent: controller.captureCalendarMemoryScope(),
   builder: (_) => PageCalendarAdd(
     controllerCalendar: controller,
     existingEvent: event.copyWith(),
   ),
   onSaved: (saved) => controller.onEditEvent(event: event, updatedEvent: saved),
-  closeDay: () => Navigator.pop(context),
+  closeSource: () => Navigator.pop(context),
 );
 
 Future<void> onDeletePressed({
@@ -74,7 +76,9 @@ Future<bool> addCalendarEventToMemory({
   bool Function()? isCurrent,
 }) async {
   // 判斷是否已經存在
-  final isAlreadyAdded = await controller.hasMemoryForEvent(event.id);
+  final isAlreadyAdded = (await controller.calendarMemoryIds({
+    event.id,
+  })).contains(event.id);
   if (!context.mounted || isCurrent?.call() == false) return false;
 
   // 顯示確認對話框
@@ -265,20 +269,14 @@ Future<void> openDayDialog(
 
   /// ✅ ① 如果沒有事件 → 直接跳新增頁
   if (eventsOfDay.isEmpty) {
-    final result = await Navigator.push(
+    await openEventEditor(
       context,
-      MaterialPageRoute(
-        builder: (_) => PageCalendarAdd(
-          controllerCalendar: controller,
-          existingEvent: null,
-          initialDate: date,
-        ),
-      ),
+      isCurrent: controller.captureCalendarMemoryScope(),
+      builder: (_) =>
+          PageCalendarAdd(controllerCalendar: controller, initialDate: date),
+      onSaved: (_) =>
+          controller.loadCalendarEvents(month: controller.currentMonth),
     );
-
-    if (result != null && result.startDate != null && result is EventItem) {
-      await controller.loadCalendarEvents(month: controller.currentMonth);
-    }
 
     return; // 🔥 直接結束，不開 Dialog
   }

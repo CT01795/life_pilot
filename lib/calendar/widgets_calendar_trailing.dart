@@ -77,12 +77,17 @@ Widget widgetsCalendarTrailing({
   required DateTime selectedDate,
   required ControllerCalendarMemorySelection memories,
   required bool Function() isCurrent,
+  ValueChanged<bool>? complete,
+  bool completing = false,
 }) {
   final loc = AppLocalizations.of(context)!;
   final auth = controllerCalendar.auth;
   final owned = controllerCalendar.isOwnEvent(event);
   Widget actions(bool selected, bool saving, ValueChanged<bool>? memory) =>
       CalendarDayActions(
+        complete: complete,
+        completed: event.isCompleted,
+        completing: completing,
         memorySelected: selected,
         savingMemory: saving,
         memory: memory,

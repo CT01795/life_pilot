@@ -14,7 +14,8 @@ import 'package:life_pilot/event/event_copy_flow.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_card.dart';
 import 'package:life_pilot/memory_trace/model_memory_timeline.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_dialog.dart';
-import 'package:life_pilot/memory_trace/widgets_memory_trailing.dart';
+import 'package:life_pilot/memory_trace/page_memory_add.dart';
+import 'package:life_pilot/event/widgets_event_editor_flow.dart';
 import 'package:life_pilot/point_record/controller_point_record_list.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:provider/provider.dart';
@@ -100,16 +101,52 @@ class WidgetsMemoryList extends StatelessWidget {
             onOpenLink: () => controllerEvent.onOpenLink(eventViewModel),
             onOpenMap: () => controllerEvent.onOpenMap(eventViewModel),
             trailing: eventViewModel.canDelete
-                ? widgetsMemoryTrailing(
-                    context: context,
-                    controllerEvent: controllerEvent,
-                    event: eventViewModel.event,
+                ? IconButton(
+                    icon: const Icon(Icons.edit),
+                    tooltip: loc.edit,
+                    onPressed: () => _editMemory(context, eventViewModel),
                   )
                 : null,
             showSubEvents: false,
           ),
         );
       },
+    );
+  }
+
+  Future<void> _editMemory(
+    BuildContext context,
+    EventViewModel model, {
+    bool closeDetails = false,
+  }) {
+    final scope = (
+      auth.currentAccount,
+      auth.preferredStorage,
+      auth.personalDataRevision,
+    );
+    final event = model.event;
+    return openEventEditor(
+      context,
+      builder: (_) => PageMemoryAdd(
+        controllerEvent: controllerEvent,
+        existingEvent: event.copyWith(),
+      ),
+      isCurrent: () =>
+          !auth.notifierDisposed &&
+          (
+                auth.currentAccount,
+                auth.preferredStorage,
+                auth.personalDataRevision,
+              ) ==
+              scope &&
+          model.canDelete &&
+          controllerEvent.canDelete(
+            account: event.account ?? '',
+            isApproved: event.isApproved,
+          ),
+      onSaved: (saved) =>
+          controllerEvent.onEditEvent(event: event, updatedEvent: saved),
+      closeSource: closeDetails ? () => Navigator.of(context).pop() : null,
     );
   }
 
@@ -147,11 +184,7 @@ class WidgetsMemoryList extends StatelessWidget {
           onEdit: canModify()
               ? () {
                   if (!canModify()) return;
-                  onEditPressed(
-                    context: dialog,
-                    controller: controllerEvent,
-                    event: eventViewModel.event,
-                  );
+                  _editMemory(dialog, eventViewModel, closeDetails: true);
                 }
               : null,
           onDelete: canModify()
@@ -165,16 +198,15 @@ class WidgetsMemoryList extends StatelessWidget {
                   );
                 }
               : null,
-          onCopy: () {
-            Navigator.pop(dialog);
-            if (!context.mounted) return;
-            copyEventToAnotherPage(
+          onCopy: () => copyFromEventDetails(
+            dialog,
+            () => copyEventToAnotherPage(
               context: context,
               event: eventViewModel.event,
               sourceTableName: tableName,
               sourceController: controllerEvent,
-            );
-          },
+            ),
+          ),
           onAccounting: () => context
               .read<ControllerAccountingList>()
               .handleAccounting(context: context, eventId: eventViewModel.id),

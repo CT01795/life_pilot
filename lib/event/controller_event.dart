@@ -922,18 +922,6 @@ class ControllerEvent extends SafeChangeNotifier {
     return _serviceWeather.getForecast(locationDisplay: locationDisplay);
   }
 
-  // 取得天氣預報（緩存）
-  Future<List<EventWeather>?> loadWeather(EventViewModel event) async {
-    return await _serviceWeather.loadWeather(
-      event: event,
-      hasLocation: event.hasLocation,
-      locationDisplay: event.locationDisplay,
-      startDate: event.startDate,
-      endDate: event.endDate,
-      tableName: _tableName,
-    );
-  }
-
   Future<void> onOpenLink(EventViewModel event) async {
     if (notifierDisposed) return;
     await tracking.openEventLink(

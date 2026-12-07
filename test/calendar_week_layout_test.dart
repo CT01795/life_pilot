@@ -347,7 +347,10 @@ void main() {
     );
     model.cacheMonthEvents(month, [spanning]);
     expect(model.eventRowsForWeek(month, 0), isNotEmpty);
-    model.updateCachedEvent(event: spanning);
+    model.invalidateEventRange(
+      startDate: spanning.startDate,
+      endDate: spanning.endDate,
+    );
     expect(model.eventRowsForWeek(month, 0), isEmpty);
   });
 

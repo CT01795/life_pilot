@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:life_pilot/event/widgets_event_editor_pop_guard.dart';
 import 'package:life_pilot/event/widgets_event_date_alert.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -53,7 +54,6 @@ class _PageEventAddState extends State<PageEventAdd> {
   bool _isSaving = false;
   bool _hasUnsavedChanges = false;
   bool _allowPop = false;
-  bool _discardDialogVisible = false;
   bool _addToCalendar = false;
 
   bool get _canAddToCalendar =>
@@ -87,22 +87,6 @@ class _PageEventAddState extends State<PageEventAdd> {
   void _markUnsavedChanges() {
     if (!mounted || _hasUnsavedChanges) return;
     setState(() => _hasUnsavedChanges = true);
-  }
-
-  Future<void> _confirmDiscardChanges(AppLocalizations loc) async {
-    if (_discardDialogVisible) return;
-    _discardDialogVisible = true;
-    final shouldDiscard = await showConfirmationDialog(
-      content: loc.unsavedChangesPrompt,
-      confirmText: loc.discardChanges,
-      cancelText: loc.cancel,
-    );
-    _discardDialogVisible = false;
-    if (!shouldDiscard || !mounted) return;
-
-    setState(() => _allowPop = true);
-    await Future<void>.delayed(Duration.zero);
-    if (mounted) Navigator.of(context).pop();
   }
 
   FocusNode getFocusNode(String key, {bool validateRange = false}) {
@@ -232,11 +216,10 @@ class _PageEventAddState extends State<PageEventAdd> {
                 : loc.eventAddEdit,
           ),
           actions: [
-            PopScope(
-              canPop: _allowPop || !_hasUnsavedChanges,
-              onPopInvokedWithResult: (didPop, _) {
-                if (!didPop) _confirmDiscardChanges(loc);
-              },
+            EventEditorPopGuard(
+              hasChanges: _hasUnsavedChanges,
+              allowExit: _allowPop,
+              saving: _isSaving,
               child: TextButton(
                 onPressed: _isSaving ? null : () => _saveEvent(loc),
                 style: TextButton.styleFrom(

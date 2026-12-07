@@ -247,6 +247,7 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
   Future<void> commitRecords(
     List<AccountingPreview> previews, {
     String? inputAccountId,
+    bool reloadDetails = true,
   }) async {
     final generation = _accountGeneration;
     if (previews.isEmpty || !_isCurrent(generation)) return;
@@ -265,7 +266,9 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
     await auth?.refreshSubscriptionResource('accounting_detail');
     if (!_isCurrent(generation)) return;
 
-    await loadToday(inputAccountId: inputAccountId ?? accountId, force: true);
+    if (reloadDetails) {
+      await loadToday(inputAccountId: inputAccountId ?? accountId, force: true);
+    }
   }
 
   // 更新單筆 accounting_detail
