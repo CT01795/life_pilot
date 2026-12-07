@@ -64,6 +64,7 @@ import 'package:life_pilot/record_statistics/controller_ledger_filters.dart';
 import 'package:life_pilot/record_statistics/controller_ledger_pagination.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 import 'package:life_pilot/record_statistics/model_ledger_entry_date.dart';
+import 'package:life_pilot/record_statistics/model_linked_entry_draft.dart';
 import 'package:life_pilot/record_statistics/service_offline_record_statistics.dart';
 import 'package:life_pilot/record_statistics/widgets_record_totals.dart';
 import 'package:life_pilot/utils/const.dart';
@@ -152,7 +153,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   );
   late final _home = ControllerOfflineHome.forRecords(_controller);
   Map<String, dynamic>? _parent;
-  EventItem? _linkedEvent;
+  ModelLinkedEntryDraft? _linkedEvent;
   OfflineRecordKind? _entryOrigin;
   bool _entryReturnHome = false;
   bool _entryChanged = false;
@@ -203,7 +204,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   void _section(
     OfflineRecordKind kind, [
     Map<String, dynamic>? parent,
-    EventItem? linkedEvent,
+    ModelLinkedEntryDraft? linkedEvent,
   ]) {
     if (!widget.profile.allowsResource(kind.resource)) return;
     final previous =
@@ -633,7 +634,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       return;
     }
     if (mounted && _atHome) {
-      _openPage(PageType.home);
+      unawaited(_home.refreshAfterCompletion(result));
       showEventCompletionFeedback(context, result);
     }
     try {
@@ -1093,6 +1094,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
           OfflineRecordKind.memories,
           row['id'] as String,
           OfflineRecordKind.accounting,
+          eventName: event.name,
         ),
       );
     },
@@ -1103,6 +1105,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                 OfflineRecordKind.memories,
                 row['id'] as String,
                 OfflineRecordKind.points,
+                eventName: event.name,
               ),
             );
           }
@@ -1224,6 +1227,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     OfflineRecordKind sourceKind,
     String eventId,
     OfflineRecordKind ledger, {
+    required String eventName,
     BuildContext? sourceDialog,
   }) async {
     bool current() =>
@@ -1236,10 +1240,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     _openingLinkedLedger = true;
     final loc = AppLocalizations.of(context)!;
     try {
-      final (detail, linked) = await (
-        _controller.readDetail(sourceKind, eventId),
-        _controller.linkedLedger(ledger, eventId),
-      ).wait;
+      final linked = await _controller.linkedLedger(ledger, eventId);
       if (!current()) return;
       var account = linked;
       if (account == null) {
@@ -1267,12 +1268,15 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
           !widget.profile.allowsResource(ledger.child!.resource)) {
         return;
       }
-      final event = EventItem.fromJson(json: detail);
       if (sourceDialog != null) {
         if (ModalRoute.of(sourceDialog)?.isCurrent != true) return;
         Navigator.of(sourceDialog).pop();
       }
-      _section(ledger.child!, account, event);
+      _section(
+        ledger.child!,
+        account,
+        ModelLinkedEntryDraft(id: eventId, name: eventName),
+      );
     } catch (_) {
       if (current()) {
         ScaffoldMessenger.of(
@@ -1307,6 +1311,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                 OfflineRecordKind.memories,
                 id,
                 kind,
+                eventName: event.name,
                 sourceDialog: dialog,
               ),
             );
@@ -1667,6 +1672,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                     OfflineRecordKind.calendar,
                     event.id,
                     OfflineRecordKind.accounting,
+                    eventName: event.name,
                     sourceDialog: dialog,
                   ),
                   onPoints: _pointsAllowed
@@ -1674,6 +1680,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                           OfflineRecordKind.calendar,
                           event.id,
                           OfflineRecordKind.points,
+                          eventName: event.name,
                           sourceDialog: dialog,
                         )
                       : null,

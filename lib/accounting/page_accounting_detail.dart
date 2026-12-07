@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
+import 'package:life_pilot/record_statistics/model_linked_entry_draft.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_list_viewport.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_detail_app_bar.dart';
@@ -33,13 +34,14 @@ class PageAccountingDetail extends StatelessWidget {
   final ModelAccountingAccount account;
   final ServiceAccounting service;
   final VoidCallback? onRecordsChanged;
-  final String? linkedEventId;
+  final ModelLinkedEntryDraft? linkedEvent;
+  String? get linkedEventId => linkedEvent?.id;
   const PageAccountingDetail({
     super.key,
     required this.service,
     required this.account,
     this.onRecordsChanged,
-    this.linkedEventId,
+    this.linkedEvent,
   });
 
   @override
@@ -67,15 +69,15 @@ class PageAccountingDetail extends StatelessWidget {
         Provider<ControllerSpeech>(create: (_) => ControllerSpeech()),
         Provider<ServiceSpeech>(create: (_) => ServiceSpeech()),
       ],
-      child: _PageAccountingDetailView(account, linkedEventId),
+      child: _PageAccountingDetailView(account, linkedEvent),
     );
   }
 }
 
 class _PageAccountingDetailView extends StatefulWidget {
   final ModelAccountingAccount account;
-  final String? linkedEventId;
-  const _PageAccountingDetailView(this.account, this.linkedEventId);
+  final ModelLinkedEntryDraft? linkedEvent;
+  const _PageAccountingDetailView(this.account, this.linkedEvent);
 
   @override
   State<_PageAccountingDetailView> createState() =>
@@ -516,7 +518,7 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
                         return;
                       }
                       for (final preview in previews) {
-                        preview.eventId = widget.linkedEventId;
+                        preview.eventId = widget.linkedEvent?.id;
                         preview.date = _newRecordDate.value;
                         preview.primaryCategory =
                             latest?.primaryCategory ??
@@ -571,14 +573,14 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
   ) async {
     final latest = controller.explorerLatest;
     final draft = AccountingPreview(
-      description: '',
+      description: widget.linkedEvent?.name ?? '',
       value: latest?.value ?? -1,
       currency:
           latest?.currency ??
           controller.currentCurrency ??
           widget.account.currency,
       exchangeRate: controller.currentExchangeRate,
-      eventId: widget.linkedEventId,
+      eventId: widget.linkedEvent?.id,
       date: _newRecordDate.value,
       primaryCategory:
           latest?.primaryCategory ?? RecordCategories.uncategorized,

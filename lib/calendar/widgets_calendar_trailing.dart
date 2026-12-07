@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:life_pilot/calendar/controller_calendar.dart';
-import 'package:life_pilot/calendar/controller_calendar_ui.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/calendar/controller_calendar_memory_selection.dart';
@@ -70,77 +68,57 @@ class CalendarDayActions extends StatelessWidget {
   }
 }
 
-Widget widgetsCalendarTrailing({
-  required BuildContext context,
-  required ControllerCalendar controllerCalendar,
-  required EventItem event,
-  required DateTime selectedDate,
-  required ControllerCalendarMemorySelection memories,
-  required bool Function() isCurrent,
-  ValueChanged<bool>? complete,
-  bool completing = false,
-}) {
-  final loc = AppLocalizations.of(context)!;
-  final auth = controllerCalendar.auth;
-  final owned = controllerCalendar.isOwnEvent(event);
-  Widget actions(bool selected, bool saving, ValueChanged<bool>? memory) =>
-      CalendarDayActions(
-        complete: complete,
-        completed: event.isCompleted,
-        completing: completing,
-        memorySelected: selected,
-        savingMemory: saving,
-        memory: memory,
-        alarm: !event.isHoliday && owned
-            ? () => onAlarmPressed(
-                context: context,
-                controller: controllerCalendar,
-                event: event,
-              )
-            : null,
-        hasAlarm: event.reminderOptions.isNotEmpty,
-        edit: owned
-            ? () => onEditPressed(
-                context: context,
-                controller: controllerCalendar,
-                event: event,
-              )
-            : null,
-      );
-  if (auth == null || auth.isAnonymous || event.isHoliday) {
-    return actions(false, false, null);
-  }
-  return ListenableBuilder(
+class CalendarDayActionBinding extends StatelessWidget {
+  const CalendarDayActionBinding({
+    super.key,
+    required this.event,
+    required this.memories,
+    required this.completing,
+    required this.isCurrent,
+    this.complete,
+    this.saveMemory,
+    this.alarm,
+    this.edit,
+  });
+
+  final EventItem event;
+  final ControllerCalendarMemorySelection memories;
+  final bool completing;
+  final bool Function() isCurrent;
+  final ValueChanged<bool>? complete;
+  final Future<bool> Function()? saveMemory;
+  final VoidCallback? alarm, edit;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
     listenable: memories,
-    builder: (_, _) => actions(
-      memories.added(event.id),
-      memories.busy(event.id),
-      (value) async {
-        if (!isCurrent()) return;
-        if (!value) {
-          memories.uncheck(event.id);
-          return;
-        }
-        try {
-          await memories.add(
-            event.id,
-            () => addCalendarEventToMemory(
-              context: context,
-              controller: controllerCalendar,
-              event: event,
-              loc: loc,
-              selectedDate: selectedDate,
-              isCurrent: isCurrent,
-            ),
-          );
-        } catch (_) {
-          if (context.mounted) {
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(SnackBar(content: Text(loc.eventSaveFailed)));
-          }
-        }
-      },
+    builder: (_, _) => CalendarDayActions(
+      completed: event.isCompleted,
+      completing: completing,
+      complete: complete,
+      memorySelected: memories.added(event.id),
+      savingMemory: memories.busy(event.id),
+      memory: saveMemory == null
+          ? null
+          : (checked) async {
+              if (!isCurrent()) return;
+              try {
+                await memories.setSelected(event.id, checked, saveMemory!);
+              } catch (_) {
+                if (context.mounted && isCurrent()) {
+                  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        AppLocalizations.of(context)!.eventSaveFailed,
+                      ),
+                    ),
+                  );
+                }
+              }
+            },
+      hasAlarm: event.reminderOptions.isNotEmpty,
+      alarm: alarm,
+      edit: edit,
     ),
   );
 }

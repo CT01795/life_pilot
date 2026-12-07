@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:life_pilot/local_storage/controller_offline_records.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_offline_home_summary.dart';
+import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
+import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 
 enum OfflineHomeSection { schedule, accounting, points }
@@ -43,12 +45,18 @@ class ControllerOfflineHome extends SafeChangeNotifier {
           pointsToday: 0,
         );
       }
-      return records.refreshHomeLedger(
-        _empty,
-        section == OfflineHomeSection.points
-            ? OfflineRecordKind.points
-            : OfflineRecordKind.accounting,
+      final points = section == OfflineHomeSection.points;
+      final ledger = await records.readHomeLedger(
+        points ? OfflineRecordKind.points : OfflineRecordKind.accounting,
         now,
+      );
+      return (
+        events: const <CalendarEvent>[],
+        accounting: points ? null : ledger.account,
+        points: points ? ledger.account : null,
+        currency: ledger.currency,
+        accountingToday: points ? 0 : ledger.total,
+        pointsToday: points ? ledger.total.toInt() : 0,
       );
     },
   );
@@ -86,6 +94,16 @@ class ControllerOfflineHome extends SafeChangeNotifier {
   }
 
   Future<void> refresh(OfflineHomeSection section) => _refresh(section, _now());
+
+  Future<void> refreshAfterCompletion(ModelEventCompletionResult result) async {
+    final now = _now();
+    await Future.wait([
+      _refresh(OfflineHomeSection.schedule, now),
+      if (result.incomeSaved || result.expenseSaved)
+        _refresh(OfflineHomeSection.accounting, now),
+      if (result.pointsSaved) _refresh(OfflineHomeSection.points, now),
+    ]);
+  }
 
   Future<void> _refresh(OfflineHomeSection section, DateTime now) async {
     if (notifierDisposed || !_canRead() || !sections.contains(section)) return;

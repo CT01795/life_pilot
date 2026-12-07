@@ -35,7 +35,26 @@ enum OfflineRecordKind {
       title,
       ?date,
       if (isEvent) 'is_completed',
-      if (this == memories) ...['end_date', 'city'],
+      if (this == memories) ...[
+        'end_date',
+        'start_time',
+        'end_time',
+        'city',
+        'country',
+        'location',
+        'account',
+        'type',
+        'unit',
+        'master_url',
+        'map_lat',
+        'map_lng',
+        'is_free',
+        'is_outdoor',
+        'price_min',
+        'price_max',
+        'age_min',
+        'age_max',
+      ],
       if (isLedger) ...['is_valid', 'category'],
       if (this == accounting) 'main_currency',
       if (isEntry) ...[
@@ -49,6 +68,17 @@ enum OfflineRecordKind {
     ];
     return {
       'id': id,
+      if (this == memories) ...{
+        if (data['description'] case final String text)
+          'description': String.fromCharCodes(text.runes.take(240)),
+        if (data['thumbnail_base64'] case final String thumbnail
+            when thumbnail.isNotEmpty && thumbnail.length <= 65536)
+          'master_graph_url': thumbnail
+        else if (data['master_graph_url'] case final String url
+            when url.length <= 2048 &&
+                (url.startsWith('https://') || url.startsWith('http://')))
+          'master_graph_url': url,
+      },
       for (final field in fields)
         if (data[field] is String || data[field] is num || data[field] is bool)
           field: data[field],

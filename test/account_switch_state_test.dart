@@ -21,7 +21,8 @@ import 'package:life_pilot/calendar/model_calendar.dart';
 import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/event/model_event.dart';
 import 'package:life_pilot/event/model_event_item.dart';
-import 'package:life_pilot/event/model_memory_initial_window.dart';
+import 'package:life_pilot/event/model_memory_browser_page.dart';
+import 'package:life_pilot/event/model_event_search_index.dart';
 import 'package:life_pilot/event/service_event.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
@@ -169,18 +170,21 @@ class _DelayedEventService extends ServiceEvent {
   final response = Completer<List<EventItem>?>();
 
   @override
-  Future<ModelMemoryInitialWindow> getMemoryWindow({
-    required DateTime from,
-    required DateTime to,
+  Future<MemoryBrowserPage> browseMemories({
+    required String owner,
+    required DataStorageLocation storage,
+    required EventSearchLabels labels,
+    required String keywords,
+    DateTime? from,
+    DateTime? to,
+    String? city,
     required int limit,
-    int offset = 0,
-    bool expandFallback = false,
-  }) async => ModelMemoryInitialWindow(
-    events: await response.future ?? const [],
-    hasPageMore: false,
+    required int offset,
+  }) async => (
+    events: await response.future ?? const <EventItem>[],
+    cities: const <String, int>{},
+    total: 0,
     hasMore: false,
-    windowStart: from,
-    windowEnd: to,
   );
 
   @override

@@ -1360,6 +1360,53 @@ class LocalDataStore {
     );
   }
 
+  /// Write a derived thumbnail without altering the original, ordering or sync status.
+  Future<void> backfillMemoryThumbnail({
+    required String owner,
+    required String id,
+    required String expectedImage,
+    required String thumbnail,
+    OfflineProfile? profile,
+    void Function()? assertCurrent,
+  }) async {
+    const resource = TableNames.memoryTrace;
+    final database = await _db;
+    var changed = false;
+    await database.transaction((txn) async {
+      assertCurrent?.call();
+      if (profile != null) {
+        profile.requireResource(resource);
+        await _assertOfflineWrite(txn, owner, profile, assertCurrent);
+      }
+      final key = _recordKey(owner, resource, id);
+      final record = _records.record(key);
+      final snapshot = await record.get(txn);
+      final row = snapshot?['data'];
+      if (row is! Map ||
+          row['master_graph_url'] != expectedImage ||
+          parseStringValue(row['thumbnail_base64']).isNotEmpty) {
+        return;
+      }
+      assertCurrent?.call();
+      final data = {
+        ...Map<String, Object?>.from(row),
+        'thumbnail_base64': thumbnail,
+      };
+      await record.put(txn, {...snapshot!, 'data': data});
+      await RepositoryLocalOfflineRecordIndex.put(
+        txn,
+        key: key,
+        owner: owner.toLowerCase(),
+        resource: resource,
+        id: id,
+        data: data,
+        updatedAt: parseStringValue(snapshot['updated_at']),
+      );
+      changed = true;
+    });
+    if (changed) _invalidateResource(owner, resource);
+  }
+
   Future<OfflineMemoryPage> readMemoryBrowserPage({
     required String owner,
     required ModelOfflineMemorySearch search,
@@ -1893,88 +1940,6 @@ class LocalDataStore {
   }
 
   /// A single date-index snapshot drives both the memory rows and continuation.
-  Future<
-    ({
-      List<Map<String, dynamic>> rows,
-      DateTime start,
-      DateTime end,
-      DateTime? nextDate,
-    })
-  >
-  memoryWindow({
-    required String owner,
-    required DateTime start,
-    required DateTime end,
-    bool older = false,
-  }) async {
-    const resource = 'memory_trace';
-    final database = await _db;
-    final index = await _eventDateIndex(database, owner, resource);
-    DateTime day(DateTime date) => DateTime(date.year, date.month, date.day);
-    var from = day(start);
-    var through = day(end);
-    final entries = index['entries']! as List;
-    int firstOnOrAfter(DateTime boundary) =>
-        _firstEventOnOrAfter(entries, boundary);
-
-    DateTime? dateBefore(int position) => position == 0
-        ? null
-        : day(
-            DateTime.parse(
-              (entries[position - 1] as Map)['date'] as String,
-            ).toLocal(),
-          );
-    int endExclusive(DateTime date) =>
-        firstOnOrAfter(DateTime(date.year, date.month, date.day + 1));
-    final undated = older
-        ? const <String>[]
-        : [
-            for (final id in index['undated_ids']! as List)
-              parseStringValue(id),
-          ];
-    var startIndex = firstOnOrAfter(from);
-    var endIndex = endExclusive(through);
-    if (older) {
-      final anchor = dateBefore(startIndex);
-      if (anchor == null) {
-        return (
-          rows: const <Map<String, dynamic>>[],
-          start: from,
-          end: through,
-          nextDate: null,
-        );
-      }
-      through = anchor;
-      from = DateTime(anchor.year, anchor.month, anchor.day - 29);
-      startIndex = firstOnOrAfter(from);
-      endIndex = endExclusive(through);
-    } else if (undated.isEmpty && startIndex == endIndex) {
-      final anchor = dateBefore(startIndex);
-      if (anchor != null) {
-        from = through = anchor;
-        startIndex = firstOnOrAfter(from);
-        endIndex = endExclusive(through);
-      }
-    }
-    final rows = await _readEventIndexRows(
-      database,
-      owner,
-      resource,
-      entries,
-      fromIndex: startIndex,
-      endIndex: endIndex,
-      undated: undated,
-    );
-    return (
-      rows: rows,
-      start: from,
-      end: through,
-      nextDate: dateBefore(startIndex),
-    );
-  }
-
-  /// Returns ledger totals from a persistent local index. Existing installs
-  /// build missing keys with one detail scan; subsequent writes update them.
   Future<Map<(String, String?), num>> ledgerTotals({
     required String owner,
     required String resource,

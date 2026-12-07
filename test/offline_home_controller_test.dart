@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/local_storage/controller_offline_home.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_offline_home_summary.dart';
+import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
 
 const accounting = OfflineHomeSection.accounting;
 const points = OfflineHomeSection.points;
@@ -19,6 +20,44 @@ OfflineHomeSummary summary(int amount) => (
 );
 
 void main() {
+  test(
+    'completion refreshes schedule and only the changed ledger sections',
+    () async {
+      final access = ValueNotifier(true);
+      final reads = <OfflineHomeSection>[];
+      final home = ControllerOfflineHome(
+        accessChanges: access,
+        canRead: () => access.value,
+        sections: const [schedule, accounting, points],
+        readSection: (section, _) async {
+          reads.add(section);
+          return summary(1);
+        },
+      );
+      addTearDown(access.dispose);
+      addTearDown(home.dispose);
+      await home.refreshAfterCompletion(
+        const ModelEventCompletionResult(
+          memorySaved: true,
+          incomeSaved: false,
+          expenseSaved: false,
+          pointsSaved: false,
+        ),
+      );
+      expect(reads, [schedule]);
+      reads.clear();
+      await home.refreshAfterCompletion(
+        const ModelEventCompletionResult(
+          memorySaved: false,
+          incomeSaved: false,
+          expenseSaved: true,
+          pointsSaved: true,
+        ),
+      );
+      expect(reads, [schedule, accounting, points]);
+    },
+  );
+
   test(
     'refresh failure preserves only previously read data; retry is scoped',
     () async {

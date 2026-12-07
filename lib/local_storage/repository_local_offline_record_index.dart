@@ -279,7 +279,7 @@ abstract final class RepositoryLocalOfflineRecordIndex {
     final ready = _ready.record('$owner::$resource');
     final kind = OfflineRecordKind.byResource[resource]!;
     final version = kind == OfflineRecordKind.memories
-        ? 3
+        ? 5
         : kind.isEntry
         ? 4
         : kind.isLedger

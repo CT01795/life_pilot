@@ -18,9 +18,21 @@ class ControllerCalendarMemorySelection extends SafeChangeNotifier {
   bool added(String id) => _added.contains(id) && !_unchecked.contains(id);
   bool busy(String id) => _loading || _saving.contains(id);
 
+  Future<void> setSelected(
+    String id,
+    bool selected,
+    Future<bool> Function() save,
+  ) async {
+    if (selected) {
+      await _add(id, save);
+    } else {
+      _uncheck(id);
+    }
+  }
+
   /// Allow an explicit replacement in this dialog without deleting the saved
   /// memory. A newly opened dialog will read the persisted status again.
-  void uncheck(String id) {
+  void _uncheck(String id) {
     if (notifierDisposed || busy(id) || !added(id)) return;
     _unchecked.add(id);
     notifyListeners();
@@ -58,7 +70,7 @@ class ControllerCalendarMemorySelection extends SafeChangeNotifier {
     }
   }
 
-  Future<void> add(String id, Future<bool> Function() save) async {
+  Future<void> _add(String id, Future<bool> Function() save) async {
     if (notifierDisposed || added(id) || busy(id)) return;
     _saving.add(id);
     notifyListeners();

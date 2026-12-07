@@ -73,7 +73,6 @@ class WidgetsMemoryList extends StatelessWidget {
             onTap: () => _showEventDialog(
               context: context,
               eventViewModel: eventViewModel,
-              tableName: controllerEvent.fromTableName,
             ),
             onDelete: eventViewModel.canDelete
                 ? () async {
@@ -85,20 +84,19 @@ class WidgetsMemoryList extends StatelessWidget {
                     );
                   }
                 : null,
-            onAccounting: () => context
-                .read<ControllerAccountingList>()
-                .handleAccounting(context: context, eventId: eventViewModel.id),
+            onAccounting: () =>
+                context.read<ControllerAccountingList>().handleAccounting(
+                  context: context,
+                  eventId: eventViewModel.id,
+                  eventName: event.name,
+                ),
             onPoints: () =>
                 context.read<ControllerPointRecordList>().handlePointRecord(
                   context: context,
                   eventId: eventViewModel.id,
+                  eventName: event.name,
                 ),
-            onCopy: () => copyEventToAnotherPage(
-              context: context,
-              event: eventViewModel.event,
-              sourceTableName: controllerEvent.fromTableName,
-              sourceController: controllerEvent,
-            ),
+            onCopy: () => _copyMemory(context, event, summary: true),
             onOpenLink: () => controllerEvent.onOpenLink(eventViewModel),
             onOpenMap: () => controllerEvent.onOpenMap(eventViewModel),
             trailing: eventViewModel.canDelete
@@ -119,27 +117,39 @@ class WidgetsMemoryList extends StatelessWidget {
     BuildContext context,
     EventViewModel model, {
     bool closeDetails = false,
-  }) {
+  }) async {
     final scope = (
       auth.currentAccount,
       auth.preferredStorage,
       auth.personalDataRevision,
     );
-    final event = model.event;
-    return openEventEditor(
+    bool current() =>
+        context.mounted &&
+        !auth.notifierDisposed &&
+        (
+              auth.currentAccount,
+              auth.preferredStorage,
+              auth.personalDataRevision,
+            ) ==
+            scope;
+    final EventItem event;
+    try {
+      event = closeDetails
+          ? model.event
+          : await controllerEvent.readMemoryDetail(model.id);
+    } catch (_) {
+      if (current()) _detailReadFailed(context);
+      return;
+    }
+    if (!current()) return;
+    await openEventEditor(
       context,
       builder: (_) => PageMemoryAdd(
         controllerEvent: controllerEvent,
         existingEvent: event.copyWith(),
       ),
       isCurrent: () =>
-          !auth.notifierDisposed &&
-          (
-                auth.currentAccount,
-                auth.preferredStorage,
-                auth.personalDataRevision,
-              ) ==
-              scope &&
+          current() &&
           model.canDelete &&
           controllerEvent.canDelete(
             account: event.account ?? '',
@@ -151,70 +161,125 @@ class WidgetsMemoryList extends StatelessWidget {
     );
   }
 
+  Future<EventItem?> _copyMemory(
+    BuildContext context,
+    EventItem event, {
+    bool summary = false,
+  }) async {
+    final scope = (
+      auth.currentAccount,
+      auth.preferredStorage,
+      auth.personalDataRevision,
+    );
+    try {
+      return await copyEventToAnotherPage(
+        context: context,
+        event: event,
+        sourceTableName: controllerEvent.fromTableName,
+        sourceController: controllerEvent,
+        loadSource: summary
+            ? () => controllerEvent.readMemoryDetail(event.id)
+            : null,
+      );
+    } catch (_) {
+      if (context.mounted &&
+          (
+                auth.currentAccount,
+                auth.preferredStorage,
+                auth.personalDataRevision,
+              ) ==
+              scope) {
+        _detailReadFailed(context);
+      }
+      return null;
+    }
+  }
+
+  void _detailReadFailed(BuildContext context) {
+    final loc = AppLocalizations.of(context)!;
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(SnackBar(content: Text(loc.dashboardLoadFailed)));
+  }
+
   void _showEventDialog({
     required BuildContext context,
     required EventViewModel eventViewModel,
-    required String tableName,
   }) {
     final scope = (
       auth.currentAccount,
       auth.preferredStorage,
       auth.personalDataRevision,
     );
-    bool canModify() =>
-        eventViewModel.canDelete &&
+    bool current() =>
+        !auth.notifierDisposed &&
         scope ==
             (
               auth.currentAccount,
               auth.preferredStorage,
               auth.personalDataRevision,
-            ) &&
-        controllerEvent.canDelete(
-          account: eventViewModel.event.account ?? '',
-          isApproved: eventViewModel.event.isApproved,
-        );
+            );
     showDialog(
       context: context,
       barrierDismissible: true,
       barrierColor: const Color.fromARGB(200, 128, 128, 128),
       builder: (dialog) => ListenableBuilder(
         listenable: auth,
-        builder: (_, _) => WidgetsMemoryDialog(
-          controllerEvent: controllerEvent,
-          eventViewModel: eventViewModel,
-          onEdit: canModify()
-              ? () {
-                  if (!canModify()) return;
-                  _editMemory(dialog, eventViewModel, closeDetails: true);
-                }
-              : null,
-          onDelete: canModify()
-              ? () {
-                  if (!canModify()) return;
-                  onDeletePressed(
-                    context: dialog,
-                    controller: controllerEvent,
-                    event: eventViewModel.event,
+        builder: (_, _) => !current()
+            ? const SizedBox.shrink()
+            : WidgetsMemoryDetailLoader<EventItem>(
+                read: () => controllerEvent.readMemoryDetail(eventViewModel.id),
+                builder: (event) {
+                  final eventViewModel = controllerEvent.buildViewModel(
+                    event: event,
                     loc: AppLocalizations.of(dialog)!,
                   );
-                }
-              : null,
-          onCopy: () => copyFromEventDetails(
-            dialog,
-            () => copyEventToAnotherPage(
-              context: context,
-              event: eventViewModel.event,
-              sourceTableName: tableName,
-              sourceController: controllerEvent,
-            ),
-          ),
-          onAccounting: () => context
-              .read<ControllerAccountingList>()
-              .handleAccounting(context: context, eventId: eventViewModel.id),
-          onPoints: () => context
-              .read<ControllerPointRecordList>()
-              .handlePointRecord(context: context, eventId: eventViewModel.id),
-        ),
+                  bool canModify() => current() && eventViewModel.canDelete;
+                  return WidgetsMemoryDialog(
+                    controllerEvent: controllerEvent,
+                    eventViewModel: eventViewModel,
+                    onEdit: canModify()
+                        ? () {
+                            if (!canModify()) return;
+                            _editMemory(
+                              dialog,
+                              eventViewModel,
+                              closeDetails: true,
+                            );
+                          }
+                        : null,
+                    onDelete: canModify()
+                        ? () {
+                            if (!canModify()) return;
+                            onDeletePressed(
+                              context: dialog,
+                              controller: controllerEvent,
+                              event: eventViewModel.event,
+                              loc: AppLocalizations.of(dialog)!,
+                            );
+                          }
+                        : null,
+                    onCopy: () => copyFromEventDetails(
+                      dialog,
+                      () => _copyMemory(context, event),
+                    ),
+                    onAccounting: () => context
+                        .read<ControllerAccountingList>()
+                        .handleAccounting(
+                          context: context,
+                          eventId: eventViewModel.id,
+                          eventName: event.name,
+                        ),
+                    onPoints: () => context
+                        .read<ControllerPointRecordList>()
+                        .handlePointRecord(
+                          context: context,
+                          eventId: eventViewModel.id,
+                          eventName: event.name,
+                        ),
+                  );
+                },
+              ),
       ),
     );
   }

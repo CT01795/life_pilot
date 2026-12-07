@@ -1,3 +1,4 @@
+import 'package:life_pilot/record_statistics/model_linked_entry_draft.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/accounting/widgets_linked_ledger_picker.dart';
 import 'package:provider/provider.dart';
@@ -11,6 +12,7 @@ extension PointRecordAccountNavigation on ControllerPointRecordList {
   Future<void> handlePointRecord({
     required BuildContext context,
     required String eventId,
+    String eventName = '',
   }) async {
     final accountService = context.read<ServicePointRecord>();
     final scope = (
@@ -68,7 +70,7 @@ extension PointRecordAccountNavigation on ControllerPointRecordList {
         builder: (_) => PagePointRecordDetail(
           service: accountService,
           account: account,
-          linkedEventId: eventId,
+          linkedEvent: ModelLinkedEntryDraft(id: eventId, name: eventName),
         ),
       ),
     );

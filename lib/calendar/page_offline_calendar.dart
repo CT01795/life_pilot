@@ -154,57 +154,47 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
                       : () => unawaited(widget.onPoints!(event, dialog)),
                   trailing: event.isHoliday
                       ? null
-                      : ListenableBuilder(
-                          listenable: memories,
-                          builder: (_, _) => CalendarDayActions(
-                            completed: event.isCompleted,
-                            completing: _controller.isCompleting(event.id),
-                            complete: (value) async {
-                              try {
-                                await _controller.complete(event, value);
-                              } catch (_) {
-                                if (mounted && dialog.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(loc.eventSaveFailed),
-                                    ),
-                                  );
-                                }
+                      : CalendarDayActionBinding(
+                          event: event,
+                          memories: memories,
+                          isCurrent: () =>
+                              mounted &&
+                              dialog.mounted &&
+                              identical(
+                                widget.records.access.active,
+                                widget.records.profile,
+                              ),
+                          completing: _controller.isCompleting(event.id),
+                          complete: (value) async {
+                            try {
+                              await _controller.complete(event, value);
+                            } catch (_) {
+                              if (mounted && dialog.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text(loc.eventSaveFailed)),
+                                );
                               }
-                            },
-                            memorySelected: memories.added(event.id),
-                            savingMemory: memories.busy(event.id),
-                            memory: (checked) {
-                              if (!checked) {
-                                memories.uncheck(event.id);
-                                return;
-                              }
-                              unawaited(
-                                memories.add(
-                                  event.id,
-                                  () => _copyToMemory(dialog, loc, event, day),
+                            }
+                          },
+                          saveMemory: () =>
+                              _copyToMemory(dialog, loc, event, day),
+                          alarm: () => editCalendarReminderSettings(
+                            context: dialog,
+                            event: event,
+                            save: (settings) =>
+                                _controller.saveReminderSettings(
+                                  event: event,
+                                  settings: settings,
                                 ),
-                              );
+                            onSaved: () async {
+                              Navigator.pop(dialog);
+                              if (mounted) {
+                                await _controller.goTo(_controller.month);
+                              }
                             },
-                            hasAlarm: event.reminderOptions.isNotEmpty,
-                            alarm: () => editCalendarReminderSettings(
-                              context: dialog,
-                              event: event,
-                              save: (settings) =>
-                                  _controller.saveReminderSettings(
-                                    event: event,
-                                    settings: settings,
-                                  ),
-                              onSaved: () async {
-                                Navigator.pop(dialog);
-                                if (mounted) {
-                                  await _controller.goTo(_controller.month);
-                                }
-                              },
-                            ),
-                            edit: () => unawaited(
-                              _edit(day, event: event, dialog: dialog),
-                            ),
+                          ),
+                          edit: () => unawaited(
+                            _edit(day, event: event, dialog: dialog),
                           ),
                         ),
                   onDelete: event.isHoliday

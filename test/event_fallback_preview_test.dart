@@ -26,14 +26,22 @@ void main() {
         final rows = empty ? [] : [row];
         return http.Response(
           jsonEncode(
-            request.url.path.endsWith('/get_my_memory_window')
+            request.url.path.endsWith('/get_my_memory_browser_detail')
+                ? {
+                    ...row,
+                    'description': 'Full detail',
+                    'sub_events': [
+                      {'name': 'Child'},
+                    ],
+                  }
+                : request.url.path.endsWith(
+                    '/get_my_memory_browser_thumbnail_page',
+                  )
                 ? {
                     'events': rows,
-                    'window_start': '2026-01-01',
-                    'window_end': '2026-01-31',
                     'has_more': !empty,
-                    'has_page_more': false,
-                    'next_date': empty ? null : '2025-12-31',
+                    'city_counts': empty ? {} : {'Taipei': 2},
+                    'total': empty ? 0 : 2,
                   }
                 : rows,
           ),
@@ -47,40 +55,56 @@ void main() {
   });
   tearDown(() => client.dispose());
 
-  test(
-    'memory window includes older rows and next date in one request',
-    () async {
-      final page = await ServiceEvent().getMemoryWindow(
-        from: DateTime(2026, 10),
-        to: DateTime(2026, 11),
-        limit: 20,
-        offset: 5,
-        expandFallback: true,
-      );
-      expect(page.events.single.id, 'old');
-      expect(page.hasMore, isTrue);
-      expect(page.nextDate, DateTime(2025, 12, 31));
-      expect(requests.single.url.path, endsWith('/rpc/get_my_memory_window'));
-      expect(jsonDecode(requests.single.body), {
-        'p_from': '2026-10-01',
-        'p_to': '2026-11-01',
-        'p_limit': 20,
-        'p_offset': 5,
-        'p_expand_fallback': true,
-      });
-    },
-  );
+  test('memory list reads summaries and detail only when requested', () async {
+    final service = ServiceEvent();
+    final page = await service.browseMemories(
+      owner: 'owner@example.com',
+      storage: DataStorageLocation.cloud,
+      labels: (free: 'Free', pay: 'Pay', indoor: 'Indoor', outdoor: 'Outdoor'),
+      keywords: '',
+      from: DateTime(2026, 10),
+      to: DateTime(2026, 11),
+      limit: 20,
+      offset: 5,
+    );
+    expect(page.events.single.id, 'old');
+    expect(page.hasMore, isTrue);
+    expect(page.total, 2);
+    expect(page.cities, {'Taipei': 2});
+    expect(page.events.single.subEvents, isEmpty);
+    expect(
+      requests.single.url.path,
+      endsWith('/rpc/get_my_memory_browser_thumbnail_page'),
+    );
+    expect(jsonDecode(requests.single.body)['p_offset'], 5);
+    final detail = await service.readMemoryDetail(
+      owner: 'owner@example.com',
+      storage: DataStorageLocation.cloud,
+      id: 'old',
+    );
+    expect(
+      requests.last.url.path,
+      endsWith('/rpc/get_my_memory_browser_detail'),
+    );
+    expect(detail.description, 'Full detail');
+    expect(detail.subEvents.single.name, 'Child');
+  });
 
-  test('empty memory window has no fake row or follow-up request', () async {
+  test('empty memory list has no fake row or follow-up request', () async {
     empty = true;
-    final page = await ServiceEvent().getMemoryWindow(
+    final page = await ServiceEvent().browseMemories(
+      owner: 'owner@example.com',
+      storage: DataStorageLocation.cloud,
+      labels: (free: 'Free', pay: 'Pay', indoor: 'Indoor', outdoor: 'Outdoor'),
+      keywords: '',
+      offset: 0,
       from: DateTime(2026, 10),
       to: DateTime(2026, 11),
       limit: 20,
     );
     expect(page.events, isEmpty);
     expect(page.hasMore, isFalse);
-    expect(page.nextDate, isNull);
+    expect(page.total, 0);
     expect(requests, hasLength(1));
   });
 
