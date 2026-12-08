@@ -7,6 +7,30 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
 
 void main() {
+  testWidgets('online reference actions delegate map and link separately', (
+    tester,
+  ) async {
+    final opened = <String>[];
+    final loc = lookupAppLocalizations(const Locale('en'));
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: WidgetsEventReferenceActions(
+            onAddress: () => opened.add('map'),
+            onLink: () => opened.add('link'),
+          ),
+        ),
+      ),
+    );
+    expect(find.text(loc.offlineCopyAddress), findsNothing);
+    await tester.tap(find.text(loc.openMap));
+    await tester.tap(find.text(loc.openEventLink));
+    expect(opened, ['map', 'link']);
+  });
+
   testWidgets(
     'offline references only send the displayed text to the clipboard',
     (tester) async {

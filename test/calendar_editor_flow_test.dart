@@ -1,9 +1,50 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:life_pilot/calendar/widgets_calendar.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/widgets_event_editor_flow.dart';
+import 'package:life_pilot/l10n/app_localizations.dart';
 
 void main() {
+  testWidgets(
+    'calendar toolbar exposes the add action as enabled or disabled',
+    (tester) async {
+      final loc = lookupAppLocalizations(const Locale('en'));
+      final allowed = ValueNotifier(false);
+      addTearDown(allowed.dispose);
+      var opened = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: ValueListenableBuilder(
+              valueListenable: allowed,
+              builder: (_, canAdd, _) => CalendarAppBar(
+                monthLabel: 'December',
+                monthColor: Colors.black,
+                onPrevious: () {},
+                onNext: () {},
+                onToday: () {},
+                onMonthTap: () {},
+                onSharing: null,
+                onAdd: canAdd ? () => opened++ : null,
+              ),
+            ),
+          ),
+        ),
+      );
+      final button = find.widgetWithIcon(IconButton, Icons.add);
+      expect(tester.widget<IconButton>(button).tooltip, loc.addSchedule);
+      expect(tester.widget<IconButton>(button).onPressed, isNull);
+      allowed.value = true;
+      await tester.pump();
+      await tester.tap(button);
+      expect(opened, 1);
+    },
+  );
+
   testWidgets('cancel keeps the day open; save refreshes and then closes it', (
     tester,
   ) async {

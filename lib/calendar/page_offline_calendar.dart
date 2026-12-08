@@ -83,8 +83,7 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
             identical(widget.records.access.active, widget.records.profile),
         builder: (_) => PageCalendarAdd.offline(
           offlineAccount: _controller.account,
-          loadOfflineEventsOfDay: (day) =>
-              widget.records.readCalendarWindow(day, day),
+          loadOfflineEventsOfDay: _controller.readEventsForConflict,
           saveOffline: _controller.save,
           existingEvent: event,
           initialDate: day,
@@ -205,12 +204,6 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
                                     event: event,
                                     settings: settings,
                                   ),
-                              onSaved: () async {
-                                Navigator.pop(dialog);
-                                if (mounted) {
-                                  await _controller.goTo(_controller.month);
-                                }
-                              },
                             ),
                             edit: () => unawaited(
                               _edit(day, event: event, dialog: dialog),
@@ -307,11 +300,12 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
             onPrevious: () => _step(-1),
             onNext: () => _step(1),
             onToday: () => unawaited(_goTo(DateTime.now())),
-            onAdd: () {
-              if (!_controller.loading && _controller.error == null) {
-                unawaited(_edit(calendarCreationDate(month, DateTime.now())));
-              }
-            },
+            // Saving checks the selected date independently of the month read.
+            onAdd: _controller.canAdd
+                ? () => unawaited(
+                    _edit(calendarCreationDate(month, DateTime.now())),
+                  )
+                : null,
             onSharing: null,
             onMonthTap: () => showMonthYearPicker(
               context: context,

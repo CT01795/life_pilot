@@ -253,114 +253,19 @@ class TodayScheduleCard extends StatelessWidget {
                                 ),
                               ),
                             ),
-                      title: Tooltip(
-                        message: !offline && e.masterUrl?.isNotEmpty == true
-                            ? loc.clickHereToSeeMore
-                            : '',
-                        child: InkWell(
-                          onTap:
-                              (tracking == null ||
-                                  e.masterUrl == null ||
-                                  e.masterUrl!.isEmpty)
-                              ? null
-                              : () async {
-                                  if (!await tracking.openEventLink(
-                                        eventId: e.id,
-                                        eventName: e.name,
-                                        url: e.masterUrl,
-                                      ) &&
-                                      context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          loc.externalLinkOpenFailed,
-                                        ),
-                                      ),
-                                    );
-                                  }
-                                },
-                          child: Text(
-                            e.isShared
-                                ? '${_scheduleListTitle(loc, e, now)} · ${loc.calendarSharedReadOnly}'
-                                : _scheduleListTitle(loc, e, now),
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color:
-                                  (offline ||
-                                      e.masterUrl == null ||
-                                      e.masterUrl!.isEmpty)
-                                  ? colorScheme.onSurface
-                                  : colorScheme.primary,
-                            ),
-                          ),
-                        ),
+                      title: Text(
+                        e.isShared
+                            ? '${_scheduleListTitle(loc, e, now)} · ${loc.calendarSharedReadOnly}'
+                            : _scheduleListTitle(loc, e, now),
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      subtitle: Tooltip(
-                        message:
-                            (!offline &&
-                                ((e.city != null && e.city!.isNotEmpty) ||
-                                    (e.location != null &&
-                                        e.location!.isNotEmpty)))
-                            ? loc.openMap
-                            : '',
-                        child: InkWell(
-                          onTap:
-                              tracking != null &&
-                                  ((e.city != null && e.city!.isNotEmpty) ||
-                                      (e.location != null &&
-                                          e.location!.isNotEmpty))
-                              ? () async {
-                                  if (!await tracking.openEventMap(
-                                        eventId: e.id,
-                                        eventName: e.name,
-                                        city: e.city,
-                                        location: e.location,
-                                      ) &&
-                                      context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          loc.externalLinkOpenFailed,
-                                        ),
-                                      ),
-                                    );
-                                  }
-                                }
-                              : null,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if ((e.city != null && e.city!.isNotEmpty) ||
-                                  (e.location != null &&
-                                      e.location!.isNotEmpty))
-                                const Icon(Icons.location_on),
-                              Gaps.w8,
-                              Flexible(
-                                child: Text(
-                                  '${e.city ?? ''} ${e.location ?? ''}',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                      subtitle: _ScheduleReferences(
+                        event: e,
+                        tracking: tracking,
                       ),
                     ),
                   ),
-                  if (offline)
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(start: 52),
-                      child: WidgetsOfflineEventReference.schedule(
-                        city: e.city,
-                        location: e.location,
-                        url: e.masterUrl,
-                      ),
-                    ),
                 ],
               Align(
                 alignment: Alignment.centerRight,
@@ -418,6 +323,83 @@ String _scheduleStatusLabel(
   if (!endsAt.isAfter(now)) return loc.scheduleAwaitingReview;
   if (!startsAt.isAfter(now)) return loc.scheduleAlreadyStarted;
   return loc.upcomingSchedule;
+}
+
+class _ScheduleReferences extends StatelessWidget {
+  const _ScheduleReferences({required this.event, required this.tracking});
+
+  final CalendarEvent event;
+  final EventTrackingService? tracking;
+
+  Future<void> _open(
+    BuildContext context,
+    Future<bool> Function() action,
+  ) async {
+    if (!await action() && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.externalLinkOpenFailed),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final service = tracking;
+    final address = eventReferenceAddress(event.city, event.location);
+    final link = event.masterUrl?.trim() ?? '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (address.isNotEmpty)
+          Row(
+            children: [
+              const Icon(Icons.location_on),
+              Gaps.w8,
+              Flexible(
+                child: Text(
+                  address,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        if (service == null)
+          WidgetsOfflineEventReference.schedule(
+            city: event.city,
+            location: event.location,
+            url: event.masterUrl,
+          )
+        else
+          WidgetsEventReferenceActions(
+            onAddress: address.isEmpty
+                ? null
+                : () => _open(
+                    context,
+                    () => service.openEventMap(
+                      eventId: event.id,
+                      eventName: event.name,
+                      city: event.city,
+                      location: event.location,
+                    ),
+                  ),
+            onLink: link.isEmpty
+                ? null
+                : () => _open(
+                    context,
+                    () => service.openEventLink(
+                      eventId: event.id,
+                      eventName: event.name,
+                      url: link,
+                    ),
+                  ),
+          ),
+      ],
+    );
+  }
 }
 
 String _scheduleListTitle(

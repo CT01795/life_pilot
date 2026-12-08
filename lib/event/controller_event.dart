@@ -232,9 +232,6 @@ class ControllerEvent extends SafeChangeNotifier {
   Object? get memoryLoadMoreError => _memoryLoadMoreError;
   bool get isLoadingMoreEvents => _isLoadingMoreEvents;
   bool get hasMoreEvents => _hasMoreEvents;
-  bool get usesCloudPagination =>
-      _isRecommendedContent ||
-      (!auth.storesNewDataLocally && _tableName == TableNames.memoryTrace);
   bool get hasActiveSearchFilters {
     final filter = _modelEvent.searchFilter;
     return filter.keywords.isNotEmpty ||
@@ -314,7 +311,7 @@ class ControllerEvent extends SafeChangeNotifier {
     _invalidateViewModel(event.id);
     if (!_disposed) notifyListeners();
     if (_tableName == TableNames.memoryTrace) {
-      await loadEvents(isGetPublicEvents: false, force: true);
+      await loadEvents(force: true);
     }
   }
 
@@ -436,7 +433,7 @@ class ControllerEvent extends SafeChangeNotifier {
     if (updatedEvent == null || _disposed) return;
     if (_tableName == TableNames.memoryTrace) {
       _invalidateViewModel(event.id);
-      await loadEvents(isGetPublicEvents: false, force: true);
+      await loadEvents(force: true);
       return;
     }
     _modelEvent.updateEvent(updatedEvent);
@@ -447,7 +444,7 @@ class ControllerEvent extends SafeChangeNotifier {
     }
     if (!_disposed) notifyListeners();
     if (_eventLoads.isRunning || _isLoadingMoreEvents || isLoadingMoreMemory) {
-      await loadEvents(isGetPublicEvents: false, force: true);
+      await loadEvents(force: true);
     }
   }
 
@@ -639,7 +636,7 @@ class ControllerEvent extends SafeChangeNotifier {
   }
 
   Future<void> _initializePage(int generation, bool autoRefresh) async {
-    await loadEvents(isGetPublicEvents: false);
+    await loadEvents();
     if (!_isCurrentDataScope(generation)) return;
     await checkPublicEventsUpdatedToday();
     if (!_isCurrentDataScope(generation)) return;
@@ -681,7 +678,7 @@ class ControllerEvent extends SafeChangeNotifier {
     _nextCloudOffset = 0;
     _memoryCityCounts = const {};
     _memoryMatchCount = 0;
-    unawaited(loadEvents(isGetPublicEvents: false, force: true));
+    unawaited(loadEvents(force: true));
   }
 
   Future<MemoryBrowserPage> _readMemoryBrowser({
@@ -712,9 +709,14 @@ class ControllerEvent extends SafeChangeNotifier {
     );
   }
 
-  Future<void> loadEvents({
-    required bool isGetPublicEvents,
-    bool force = false,
+  Future<void> loadEvents({bool force = false}) => _requestEvents(force: force);
+
+  Future<void> refreshMemory() =>
+      _requestEvents(force: true, keepMemoryCity: true);
+
+  Future<void> _requestEvents({
+    required bool force,
+    bool keepMemoryCity = false,
   }) {
     if (_disposed) return Future<void>.value();
     _handleAuthChange();
@@ -722,11 +724,11 @@ class ControllerEvent extends SafeChangeNotifier {
     final generation = _dataScopeGeneration;
     return _eventLoads.run(() async {
       if (!_isCurrentDataScope(generation)) return;
-      await _loadEvents(isGetPublicEvents: isGetPublicEvents);
+      await _loadEvents(keepMemoryCity: keepMemoryCity);
     }, force: force);
   }
 
-  Future<void> _loadEvents({required bool isGetPublicEvents}) async {
+  Future<void> _loadEvents({required bool keepMemoryCity}) async {
     if (_disposed) return;
     final generation = _dataScopeGeneration;
     final revision = ++_eventLoadRevision;
@@ -750,7 +752,9 @@ class ControllerEvent extends SafeChangeNotifier {
           limit: retainedCount.clamp(1, 50),
         );
         if (!_isCurrentEventLoad(generation, revision)) return;
-        if (_memoryCity != null && !page.cities.containsKey(_memoryCity)) {
+        if (!keepMemoryCity &&
+            _memoryCity != null &&
+            !page.cities.containsKey(_memoryCity)) {
           _memoryCity = null;
           page = await _readMemoryBrowser(offset: 0);
           if (!_isCurrentEventLoad(generation, revision)) return;
@@ -780,12 +784,12 @@ class ControllerEvent extends SafeChangeNotifier {
           tableName: _tableName,
           inputUser: auth.currentAccount,
           storageLocation: auth.preferredStorage,
-          limit: usesCloudPagination ? _cloudPageSize + 1 : null,
+          limit: _isRecommendedContent ? _cloudPageSize + 1 : null,
           shouldContinue: () => _isCurrentEventLoad(generation, revision),
         );
         if (!_isCurrentEventLoad(generation, revision)) return;
         loadedEvents = list ?? [];
-        if (usesCloudPagination) {
+        if (_isRecommendedContent) {
           loadedEvents = _acceptCloudPage(loadedEvents);
         } else {
           _hasMoreEvents = false;
@@ -819,49 +823,6 @@ class ControllerEvent extends SafeChangeNotifier {
       if (_isCurrentEventLoad(generation, revision)) {
         _isLoadingEvents = false;
         notifyListeners();
-      }
-    }
-
-    if (!_isCurrentEventLoad(generation, revision) ||
-        _loadEventsError != null) {
-      return;
-    }
-
-    if (isGetPublicEvents &&
-        !_disposed &&
-        auth.isSysAdmin &&
-        _tableName == TableNames.recommendEvents) {
-      _beginPublicEventServiceOperation();
-      try {
-        await _serviceEventPublic.fetchAndSaveAllEvents();
-        if (!_isCurrentEventLoad(generation, revision)) return;
-
-        final newList = await _serviceEvent.getEvents(
-          tableName: _tableName,
-          inputUser: auth.currentAccount,
-          storageLocation: auth.preferredStorage,
-          limit: usesCloudPagination ? _cloudPageSize + 1 : null,
-          shouldContinue: () => _isCurrentEventLoad(generation, revision),
-        );
-        if (!_isCurrentEventLoad(generation, revision)) return;
-        var refreshedEvents = newList ?? [];
-        if (usesCloudPagination) {
-          refreshedEvents = _acceptCloudPage(refreshedEvents);
-        }
-        _modelEvent.setEvents(refreshedEvents);
-        _hasLoadedEventsSuccessfully = true;
-        _sortRecommendedContent();
-        _invalidateViewModelCache();
-        if (!_disposed) notifyListeners();
-      } catch (error, stackTrace) {
-        if (!_isCurrentEventLoad(generation, revision)) return;
-        logger.e(
-          'public event refresh failed after loading existing events',
-          error: error,
-          stackTrace: stackTrace,
-        );
-      } finally {
-        _endPublicEventServiceOperation();
       }
     }
   }
@@ -910,7 +871,6 @@ class ControllerEvent extends SafeChangeNotifier {
     _handleAuthChange();
     if (_isLoadingEvents ||
         !_isRecommendedContent ||
-        !usesCloudPagination ||
         _isLoadingMoreEvents ||
         !_hasMoreEvents) {
       return;
@@ -1072,7 +1032,7 @@ class ControllerEvent extends SafeChangeNotifier {
         _hasCheckedPublicEventsUpdate = true;
         return false;
       }
-      await loadEvents(isGetPublicEvents: false, force: true);
+      await loadEvents(force: true);
       if (!_isCurrentDataScope(generation)) return false;
       if (_loadEventsError case final Object error) throw error;
       final status = await _serviceEventPublic.getRefreshStatus();

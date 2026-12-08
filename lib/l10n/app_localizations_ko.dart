@@ -2747,6 +2747,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get openMap => '내비게이션';
 
   @override
+  String get openEventLink => '링크 열기';
+
+  @override
   String get selectCity => '도시 선택';
 
   @override

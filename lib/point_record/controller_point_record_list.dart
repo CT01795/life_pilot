@@ -4,6 +4,7 @@ import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/record_statistics/controller_ledger_pagination.dart';
 import 'package:life_pilot/record_statistics/model_ledger_account_footer.dart';
 import 'package:life_pilot/accounting/repository_ledger_account_identity.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
@@ -146,11 +147,24 @@ class ControllerPointRecordList extends SafeChangeNotifier {
     }
   }
 
-  Future<void> loadAccounts({String? inputCategory, bool force = false}) {
+  (String, String)? _publishedQuery;
+
+  Future<void> loadAccounts({
+    String? inputCategory,
+    bool force = false,
+    String? deletedAccountId,
+  }) {
     if (notifierDisposed) return Future.value();
     final requestedCategory = inputCategory ?? category;
     final requestedSearchQuery = searchQuery;
     final key = (requestedCategory, requestedSearchQuery);
+    final keepWindow =
+        _publishedQuery == key &&
+        (deletedAccountId != null || loadError != null);
+    final keepRows = keepWindow ? accounts.length : 0;
+    if (keepWindow && deletedAccountId != null) {
+      accounts = accounts.where((row) => row.id != deletedAccountId).toList();
+    }
     if (_loadKey != key) {
       _loads = RefreshRequestCoordinator();
       _loadKey = key;
@@ -174,6 +188,7 @@ class ControllerPointRecordList extends SafeChangeNotifier {
         requestedSearchQuery,
         generation,
         request,
+        keepRows,
       );
       if (_isCurrent(generation) && request == _listRequest) notifyListeners();
       return future;
@@ -186,22 +201,31 @@ class ControllerPointRecordList extends SafeChangeNotifier {
     String requestedSearchQuery,
     int generation,
     int request,
+    int keepRows,
   ) async {
     try {
       // Bound only the read, not create/delete operations. Timeout releases
       // the shared request; its late response cannot publish or block retry.
-      final loaded = await service
-          .fetchAccounts(
-            user: user,
-            category: requestedCategory,
-            searchQuery: requestedSearchQuery,
-            offset: 0,
-            limit: accountPageSize + 1,
-          )
-          .timeout(requestTimeout);
-      if (!_isCurrent(generation) || request != _listRequest) return;
-      hasMore = loaded.length > accountPageSize;
-      accounts = loaded.take(accountPageSize).toList(growable: false);
+      bool current() => _isCurrent(generation) && request == _listRequest;
+      final loaded =
+          await readLedgerAccountRefreshWindow<ModelPointRecordAccount>(
+            pageSize: accountPageSize,
+            keepRows: keepRows,
+            isCurrent: current,
+            read: (offset, limit) => service
+                .fetchAccounts(
+                  user: user,
+                  category: requestedCategory,
+                  searchQuery: requestedSearchQuery,
+                  offset: offset,
+                  limit: limit,
+                )
+                .timeout(requestTimeout),
+          );
+      if (loaded == null || !current()) return;
+      hasMore = loaded.nextOffset != null;
+      accounts = loaded.rows.toList(growable: false);
+      _publishedQuery = (requestedCategory, requestedSearchQuery);
     } catch (error) {
       if (_isCurrent(generation) && request == _listRequest) loadError = error;
     } finally {
@@ -347,11 +371,19 @@ class ControllerPointRecordList extends SafeChangeNotifier {
     if (notifierDisposed) return;
     final generation = _accountGeneration;
     await service.deleteAccount(accountId: accountId);
-    if (_isCurrent(generation)) await loadAccounts(force: true);
+    if (_isCurrent(generation)) {
+      await loadAccounts(force: true, deletedAccountId: accountId);
+    }
   }
 
   Future<void> loadMoreAccounts() async {
-    if (notifierDisposed || isLoading || isLoadingMore || !hasMore) return;
+    if (notifierDisposed ||
+        isLoading ||
+        isLoadingMore ||
+        loadError != null ||
+        !hasMore) {
+      return;
+    }
     final generation = _accountGeneration;
     final request = _listRequest;
     final selectedCategory = category;

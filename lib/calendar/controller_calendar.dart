@@ -651,19 +651,32 @@ class ControllerCalendar extends SafeChangeNotifier {
     required EventItem event,
     required CalendarReminderSettings settings,
   }) async {
+    const failed = CalendarReminderSaveResult(settingsSaved: false);
+    final session = auth;
+    final account = session?.currentAccount;
+    if (session == null ||
+        account == null ||
+        account.isEmpty ||
+        session.isAnonymous ||
+        !isOwnEvent(event) ||
+        event.isHoliday ||
+        _tableName != TableNames.calendarEvents ||
+        notifierDisposed) {
+      return failed;
+    }
+    final isCurrent = captureCalendarMemoryScope();
     final updatedEvent = event.copyWith(
       newReminderOptions: settings.reminders,
       newRepeatOptions: settings.repeat,
     );
 
-    final generation = _dataGeneration;
-    final scope = _currentDataScopeKey(auth);
-    final bool deviceUpdated;
     try {
-      deviceUpdated = await saveEventWithNotification(
-        oldEvent: event,
-        newEvent: updatedEvent,
-        isNew: false,
+      await _serviceEvent.setCalendarReminders(
+        account: account,
+        id: event.id,
+        settings: settings,
+        storage: session.preferredStorage,
+        isCurrent: isCurrent,
       );
     } catch (error, stackTrace) {
       logger.e(
@@ -671,18 +684,43 @@ class ControllerCalendar extends SafeChangeNotifier {
         error: error,
         stackTrace: stackTrace,
       );
-      return const CalendarReminderSaveResult(settingsSaved: false);
+      return failed;
     }
-    if (_isCurrentDataScope(generation, scope)) {
-      try {
-        await reloadEvents(month: updatedEvent.startDate ?? currentMonth);
-        if (_isCurrentDataScope(generation, scope) &&
-            updatedEvent.repeatOptions.key.startsWith('every')) {
-          await _checkAndGenerateNextEvents();
+    var deviceUpdated = false;
+    if (isCurrent()) {
+      _invalidateMonthReads(
+        ModelCalendar.affectedMonthKeys(
+          startDate: event.startDate,
+          endDate: event.endDate,
+        ),
+      );
+      _modelCalendar.updateReminderSettings(event.id, settings);
+      notifyListeners();
+      if (isCurrent()) {
+        try {
+          deviceUpdated = await _refreshNotification(
+            oldEvent: event,
+            newEvent: updatedEvent,
+          );
+        } catch (error, stackTrace) {
+          logger.w(
+            'Device reminder update failed',
+            error: error,
+            stackTrace: stackTrace,
+          );
         }
+      }
+    }
+    final start = updatedEvent.startDate;
+    if (isCurrent() &&
+        settings.repeat != CalendarRepeatRule.once &&
+        start != null &&
+        DateTimeCompare.isSameDay(DateTime.now(), start)) {
+      try {
+        await _checkAndGenerateNextEvents();
       } catch (error, stackTrace) {
         logger.w(
-          'Reload after saving reminder settings failed',
+          'Check recurring reminders failed',
           error: error,
           stackTrace: stackTrace,
         );

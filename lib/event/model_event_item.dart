@@ -443,7 +443,6 @@ class EventViewModel {
   final String id;
   final String name;
   final String? masterGraphUrl;
-  final bool showDate;
   final String dateRange;
   List<String> tags;
   final bool hasLocation;
@@ -453,7 +452,6 @@ class EventViewModel {
   final String businessHours;
   final List<EventViewModel> subEvents;
   final bool canDelete;
-  final bool showSubEvents;
   final DateTime? startDate;
   final DateTime? endDate;
   final num? ageMin;
@@ -479,7 +477,6 @@ class EventViewModel {
     required this.id,
     required this.name,
     this.masterGraphUrl,
-    required this.showDate,
     required this.startDate,
     required this.endDate,
     required this.dateRange,
@@ -491,7 +488,6 @@ class EventViewModel {
     this.businessHours = '',
     this.subEvents = const [],
     this.canDelete = false,
-    this.showSubEvents = true,
     this.ageMin,
     this.ageMax,
     this.isFree,
@@ -574,7 +570,6 @@ class EventViewModel {
       id: event.id,
       name: event.name,
       masterGraphUrl: event.masterGraphUrl,
-      showDate: tableName != TableNames.recommendPlaces,
       startDate: event.startDate,
       endDate: event.endDate,
       dateRange: tableName != TableNames.recommendPlaces
@@ -602,7 +597,6 @@ class EventViewModel {
             )
           : const [],
       canDelete: canDelete,
-      showSubEvents: showSubEvents,
       ageMin: event.ageMin,
       ageMax: event.ageMax,
       isFree: event.isFree,

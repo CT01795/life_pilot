@@ -11,6 +11,8 @@ import 'package:life_pilot/local_storage/controller_offline_records.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/utils/logger.dart';
+import 'package:life_pilot/utils/date_time.dart';
+import 'package:life_pilot/utils/enum.dart';
 
 class ControllerOfflineCalendar extends SafeChangeNotifier {
   ControllerOfflineCalendar(this.records, {this.notifications});
@@ -26,6 +28,10 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
 
   DateTime get month => grid.currentMonth;
   String get account => records.profile.account;
+  bool get canAdd => identical(records.access.active, records.profile);
+
+  Future<List<EventItem>> readEventsForConflict(DateTime day) =>
+      records.readCalendarWindow(day, day);
 
   Future<void> checkTodayReminders(String closeText) async {
     final notification = notifications;
@@ -161,12 +167,16 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     required EventItem event,
     required CalendarReminderSettings settings,
   }) async {
+    bool isCurrent() => !notifierDisposed && canAdd;
+    if (!isCurrent() || event.isHoliday) {
+      return const CalendarReminderSaveResult(settingsSaved: false);
+    }
     final updated = event.copyWith(
       newReminderOptions: settings.reminders,
       newRepeatOptions: settings.repeat,
     );
     try {
-      await records.saveCalendarEvent(updated, isNew: false);
+      await records.saveCalendarReminders(event.id, settings);
     } catch (error, stackTrace) {
       logger.e(
         'Save local reminder settings failed',
@@ -175,10 +185,39 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
       );
       return const CalendarReminderSaveResult(settingsSaved: false);
     }
-    final deviceUpdated = await _syncReminder(
-      updated,
-      cancelled: updated.isCompleted,
-    );
+    var deviceUpdated = false;
+    if (isCurrent()) {
+      final replaceVisibleRead = loading;
+      _revision++;
+      if (replaceVisibleRead) {
+        loading = false;
+        _visibleRead = null;
+      }
+      grid.updateReminderSettings(event.id, settings);
+      notifyListeners();
+      if (isCurrent()) {
+        try {
+          deviceUpdated = await _syncReminder(
+            updated,
+            cancelled: updated.isCompleted,
+          );
+        } catch (error, stackTrace) {
+          logger.w(
+            'Local device reminder update failed',
+            error: error,
+            stackTrace: stackTrace,
+          );
+        }
+      }
+      final start = updated.startDate;
+      if (isCurrent() &&
+          (replaceVisibleRead ||
+              (settings.repeat != CalendarRepeatRule.once &&
+                  start != null &&
+                  DateTimeCompare.isSameDay(DateTime.now(), start)))) {
+        unawaited(goTo(month));
+      }
+    }
     return CalendarReminderSaveResult(
       settingsSaved: true,
       deviceUpdated: deviceUpdated,

@@ -5,6 +5,7 @@ import 'package:life_pilot/event/event_date_range.dart';
 import 'package:life_pilot/event/event_save_exception.dart';
 import 'package:life_pilot/event/event_delete_exception.dart';
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
 import 'package:life_pilot/event/model_memory_browser_page.dart';
 import 'package:life_pilot/event/service_memory_thumbnail.dart';
 import 'package:life_pilot/event/model_event_search_index.dart';
@@ -692,6 +693,36 @@ class ServiceEvent {
     final rows = await supabase
         .from(TableNames.calendarEvents)
         .update({'is_completed': completed})
+        .eq(Fields.id, id)
+        .eq(Fields.account, account)
+        .select(Fields.id);
+    if (rows.isEmpty) {
+      throw const EventSaveException(EventSaveError.permissionDenied);
+    }
+  }
+
+  Future<void> setCalendarReminders({
+    required String account,
+    required String id,
+    required CalendarReminderSettings settings,
+    required DataStorageLocation storage,
+    required bool Function() isCurrent,
+  }) async {
+    if (!isCurrent()) throw StateError('Calendar account changed');
+    if (storage == DataStorageLocation.local) {
+      await LocalDataStore.instance.updateCalendarReminders(
+        owner: account,
+        id: id,
+        settings: settings,
+        assertCurrent: () {
+          if (!isCurrent()) throw StateError('Calendar account changed');
+        },
+      );
+      return;
+    }
+    final rows = await supabase
+        .from(TableNames.calendarEvents)
+        .update(calendarReminderFields(settings))
         .eq(Fields.id, id)
         .eq(Fields.account, account)
         .select(Fields.id);

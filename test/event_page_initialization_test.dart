@@ -101,9 +101,9 @@ void main() {
     final original = EventItem(id: 'event', name: 'old');
     final updated = EventItem(id: 'event', name: 'new');
     events.rows = [original];
-    await controller.loadEvents(isGetPublicEvents: false);
+    await controller.loadEvents();
     final stale = events.pending = Completer<List<EventItem>>();
-    final oldRead = controller.loadEvents(isGetPublicEvents: false);
+    final oldRead = controller.loadEvents();
     final edit = controller.onEditEvent(event: original, updatedEvent: updated);
     expect(controller.findEventById('event')?.name, 'new');
     final latest = events.pending = Completer<List<EventItem>>();
@@ -122,7 +122,7 @@ void main() {
     () async {
       await controller.checkPublicEventsUpdatedToday();
       final old = events.pending = Completer<List<EventItem>>();
-      final first = controller.loadEvents(isGetPublicEvents: false);
+      final first = controller.loadEvents();
       final refresh = controller.refreshPublicEvents();
       await Future<void>.delayed(Duration.zero);
       expect(events.calls, hasLength(1));
@@ -145,7 +145,7 @@ void main() {
     'loading another page preserves existing card presentation models',
     () async {
       events.rows = List.generate(51, (i) => EventItem(id: '$i', name: '$i'));
-      await controller.loadEvents(isGetPublicEvents: false);
+      await controller.loadEvents();
       final original = controller.findEventById('0')!;
       final first = controller.buildViewModel(event: original, loc: loc);
       await controller.loadMoreRecommendedEvents();
@@ -187,10 +187,10 @@ void main() {
   test('full reload still invalidates cached in-place event content', () async {
     final event = EventItem(id: 'e', name: 'before');
     events.rows = [event];
-    await controller.loadEvents(isGetPublicEvents: false);
+    await controller.loadEvents();
     final first = controller.buildViewModel(event: event, loc: loc);
     event.name = 'after';
-    await controller.loadEvents(isGetPublicEvents: false);
+    await controller.loadEvents();
     final updated = controller.buildViewModel(event: event, loc: loc);
     expect(identical(updated, first), isFalse);
     expect(updated.name, 'after');
@@ -210,7 +210,7 @@ void main() {
     'initial load and continuations consume each lookahead only once',
     () async {
       events.rows = List.generate(101, (i) => EventItem(id: '$i', name: '$i'));
-      await controller.loadEvents(isGetPublicEvents: false);
+      await controller.loadEvents();
       expect(controller.getFilteredEvents(loc).length, 50);
       expect(controller.hasMoreEvents, isTrue);
       await controller.loadMoreRecommendedEvents();
@@ -230,7 +230,7 @@ void main() {
       ...List.generate(50, (_) => EventItem(id: '0', name: 'duplicate')),
       EventItem(id: 'last', name: 'last'),
     ];
-    await controller.loadEvents(isGetPublicEvents: false);
+    await controller.loadEvents();
     await controller.loadMoreRecommendedEvents();
     expect(controller.getFilteredEvents(loc).length, 50);
     expect(controller.hasMoreEvents, isTrue);

@@ -101,8 +101,9 @@ void main() {
   });
 
   test('table change refreshes date visibility', () {
-    expect(build().showDate, isTrue);
-    expect(build(table: TableNames.recommendPlaces).showDate, isFalse);
+    event.startDate = DateTime(2026, 12, 8);
+    expect(build().dateRange, isNotEmpty);
+    expect(build(table: TableNames.recommendPlaces).dateRange, isEmpty);
   });
 
   test('changed delete permission cannot reuse a stale enabled action', () {

@@ -5,11 +5,9 @@ import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/memory_trace/page_memory_add.dart';
-import 'package:life_pilot/memory_trace/widgets_memory_filters.dart';
+import 'package:life_pilot/memory_trace/widgets_memory_results.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_list.dart';
-import 'package:life_pilot/memory_trace/widgets_memory_scroll_scope.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_toolbar.dart';
-import 'package:life_pilot/event/widgets_event_map.dart' show WidgetsEventMap;
 import 'package:life_pilot/utils/service/export/service_export_excel.dart';
 import 'package:life_pilot/utils/service/export/service_export_platform.dart';
 import 'package:provider/provider.dart';
@@ -17,6 +15,7 @@ import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 
 import 'package:life_pilot/utils/app_navigator.dart';
+import 'package:life_pilot/utils/widgets/widgets_export_feedback.dart';
 import 'package:life_pilot/utils/widgets/widgets_search_panel.dart';
 
 class MemoryGenericEventPage extends StatefulWidget {
@@ -59,8 +58,7 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
       exportService: context.read<ServiceExportPlatform>(),
       excelService: context.read<ServiceExportExcel>(),
       tableName: widget.controllerEvent.fromTableName,
-      refreshAfterImport: () =>
-          _controller.loadEvents(isGetPublicEvents: false, force: true),
+      refreshAfterImport: () => _controller.loadEvents(force: true),
     );
 
     // ✅ 只在第一次建立時執行
@@ -112,7 +110,7 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
 
     if (newEvent != null) {
       await widget.auth.refreshSubscriptionUsage();
-      await _controller.loadEvents(isGetPublicEvents: false, force: true);
+      await _controller.loadEvents(force: true);
     }
   }
 
@@ -166,8 +164,14 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
         onAdd: () => _onAddPressed(context),
         canAdd: !loadState.$1,
         onSearch: _appBarHandler.toggleSearchPanel,
+        onRefresh: _controller.refreshMemory,
+        isRefreshing: loadState.$1,
+        exportState: _appBarHandler.exportState,
         onExport: () async {
-          AppNavigator.showSnackBar(await _appBarHandler.exportEvents(loc));
+          final result = await _appBarHandler.exportEvents(loc);
+          if (mounted) {
+            AppNavigator.showSnackBar(fileExportMessage(loc, result));
+          }
         },
         onUpload: widget.auth.isSysAdmin
             ? () async {
@@ -181,12 +185,6 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
       ),
       body: Column(
         children: [
-          MemoryRefreshFeedback(
-            loading: loadState.$3 && loadState.$1,
-            failed: loadState.$3 && loadState.$2,
-            onRetry: () =>
-                _controller.loadEvents(isGetPublicEvents: false, force: true),
-          ),
           const SubscriptionUsageBanner(resource: 'memory_trace'),
           AnimatedBuilder(
             animation: _appBarHandler,
@@ -196,99 +194,59 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
             ),
           ),
           Expanded(
-            // ✅ 讓 ListView 可以使用剩餘高度
-            child: MemoryResultsLoad(
-              loading: !_hasLoaded || (loadState.$1 && !loadState.$3),
-              failed: loadState.$2 && !loadState.$3,
-              onRetry: () =>
-                  _controller.loadEvents(isGetPublicEvents: false, force: true),
-              child:
-                  Selector<
-                    ControllerEvent,
+            child:
+                Selector<
+                  ControllerEvent,
+                  (
+                    List<EventItem>,
+                    Map<String, int>,
+                    int,
+                    String?,
+                    bool,
+                    (String, DateTime?, DateTime?),
+                  )
+                >(
+                  selector: (_, c) => (
+                    c.memoryBrowserEvents,
+                    c.memoryCityCounts,
+                    c.memoryMatchCount,
+                    c.memoryCity,
+                    c.hasMoreMemory,
                     (
-                      List<EventItem>,
-                      Map<String, int>,
-                      int,
-                      String?,
-                      bool,
-                      (String, DateTime?, DateTime?),
-                    )
-                  >(
-                    selector: (_, c) => (
-                      c.memoryBrowserEvents,
-                      c.memoryCityCounts,
-                      c.memoryMatchCount,
-                      c.memoryCity,
-                      c.hasMoreMemory,
-                      (
-                        c.modelEvent.searchFilter.keywords,
-                        c.modelEvent.searchFilter.startDate,
-                        c.modelEvent.searchFilter.endDate,
-                      ),
+                      c.modelEvent.searchFilter.keywords,
+                      c.modelEvent.searchFilter.startDate,
+                      c.modelEvent.searchFilter.endDate,
                     ),
-                    builder: (_, result, _) {
-                      final (
-                        visibleEvents,
-                        cityCounts,
-                        total,
-                        selected,
-                        hasMore,
-                        filter,
-                      ) = result;
-                      return Column(
-                        children: [
-                          MemoryCityFilters(
-                            counts: cityCounts,
-                            total: total,
-                            selected: selected,
-                            onSelected: _showCityList,
-                          ),
-                          Expanded(
-                            child: WidgetsMemoryScrollScope(
-                              filter: (accountScope, filter, selected),
-                              child: AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 180),
-                                switchInCurve: Curves.easeOut,
-                                switchOutCurve: Curves.easeOut,
-                                child: visibleEvents.isEmpty && !hasMore
-                                    ? KeyedSubtree(
-                                        key: const ValueKey('empty'),
-                                        child: MemoryEmptyState(
-                                          text: loc.memoryTraceZero,
-                                          onClear:
-                                              (selected != null ||
-                                                  _controller
-                                                      .hasActiveSearchFilters)
-                                              ? _controller.clearSearchFilters
-                                              : null,
-                                        ),
-                                      )
-                                    : _showMap
-                                    ? KeyedSubtree(
-                                        key: const ValueKey('map'),
-                                        child: WidgetsEventMap(
-                                          counts: cityCounts,
-                                          onCitySelected: _showCityList,
-                                        ),
-                                      )
-                                    : KeyedSubtree(
-                                        key: const ValueKey('list'),
-                                        child: WidgetsMemoryList(
-                                          filteredEvents: visibleEvents,
-                                          auth: widget.auth,
-                                          controllerEvent: _controller,
-                                          scrollController:
-                                              _controller.scrollController,
-                                        ),
-                                      ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      );
-                    },
                   ),
-            ),
+                  builder: (_, result, _) {
+                    final (events, counts, total, city, hasMore, filter) =
+                        result;
+                    return WidgetsMemoryResults(
+                      key: ValueKey(accountScope),
+                      counts: counts,
+                      total: total,
+                      selectedCity: city,
+                      onSelectedCity: _showCityList,
+                      scrollScope: (accountScope, filter, city),
+                      hasSnapshot: loadState.$3,
+                      loading: !_hasLoaded || loadState.$1,
+                      failed: loadState.$2,
+                      onRetry: _controller.refreshMemory,
+                      empty: events.isEmpty && !hasMore,
+                      showMap: _showMap,
+                      onClear:
+                          city != null || _controller.hasActiveSearchFilters
+                          ? _controller.clearSearchFilters
+                          : null,
+                      list: WidgetsMemoryList(
+                        filteredEvents: events,
+                        auth: widget.auth,
+                        controllerEvent: _controller,
+                        scrollController: _controller.scrollController,
+                      ),
+                    );
+                  },
+                ),
           ),
         ],
       ),

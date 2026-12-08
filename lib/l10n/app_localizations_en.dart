@@ -2747,6 +2747,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get openMap => 'Navigation';
 
   @override
+  String get openEventLink => 'Open link';
+
+  @override
   String get selectCity => 'Select city';
 
   @override

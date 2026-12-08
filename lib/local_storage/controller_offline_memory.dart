@@ -36,6 +36,7 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
   Object? loadMoreError;
   _MemoryScope? _publishedScope;
   int get refreshRevision => _refreshRevision;
+  bool get hasSnapshot => _publishedScope != null;
   List<EventItem> events = const [];
   Map<String, int> cityCounts = const {};
   int totalMatches = 0;
@@ -113,6 +114,7 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
   }
 
   Future<void> reload() => _read(append: false);
+  Future<void> refresh() => _read(append: false, keepCity: true);
   Future<void> loadMore() => _read(append: true);
 
   bool get _active => identical(records.access.active, records.profile);
@@ -136,7 +138,7 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _read({required bool append}) async {
+  Future<void> _read({required bool append, bool keepCity = false}) async {
     final labels = _labels;
     if (labels == null ||
         notifierDisposed ||
@@ -188,7 +190,9 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
       var pageRows = page.rows;
       var resolvedCity = scope.city;
       if (!append) {
-        if (scope.city != null && !page.cityCounts.containsKey(scope.city)) {
+        if (!keepCity &&
+            scope.city != null &&
+            !page.cityCounts.containsKey(scope.city)) {
           pageRows = (await records.readMemoryPage(
             lookup,
             offset: 0,

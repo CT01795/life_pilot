@@ -68,7 +68,6 @@ EventViewModel view(String id) => EventViewModel(
   event: EventItem(id: id, name: id),
   id: id,
   name: id,
-  showDate: false,
   startDate: null,
   endDate: null,
   dateRange: '',

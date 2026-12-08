@@ -1,4 +1,5 @@
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
 import 'package:life_pilot/utils/date_time.dart';
 import 'package:life_pilot/utils/extension.dart';
 import 'package:life_pilot/calendar/model_calendar_week_layout.dart';
@@ -137,10 +138,21 @@ class ModelCalendar {
   }
 
   // 清除該事件相關月份的快取
-  void updateCompletion(String id, bool completed) {
+  void updateCompletion(String id, bool completed) =>
+      _updateEvent(id, (event) => event.copyWith(newIsCompleted: completed));
+
+  void updateReminderSettings(String id, CalendarReminderSettings settings) =>
+      _updateEvent(
+        id,
+        (event) => event.copyWith(
+          newReminderOptions: settings.reminders,
+          newRepeatOptions: settings.repeat,
+        ),
+      );
+
+  void _updateEvent(String id, EventItem Function(EventItem) change) {
     List<EventItem> update(List<EventItem> rows) => [
-      for (final event in rows)
-        event.id == id ? event.copyWith(newIsCompleted: completed) : event,
+      for (final event in rows) event.id == id ? change(event) : event,
     ];
     _events = update(_events);
     for (final entry in flatMonthEventsCache.entries.toList()) {

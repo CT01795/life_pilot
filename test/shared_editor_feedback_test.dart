@@ -77,7 +77,6 @@ void main() {
     testWidgets(
       'reminder feedback distinguishes a committed write (saved=$saved)',
       (tester) async {
-        var afterSave = 0;
         await tester.pumpWidget(
           _app(
             (context) => TextButton(
@@ -86,9 +85,6 @@ void main() {
                 event: EventItem(id: 'entry', name: 'Trip'),
                 save: (_) async =>
                     CalendarReminderSaveResult(settingsSaved: saved),
-                onSaved: () async {
-                  afterSave++;
-                },
               ),
               child: const Text('Reminders'),
             ),
@@ -106,7 +102,7 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(afterSave, saved ? 1 : 0);
+        expect(find.text('Reminders'), findsOneWidget);
       },
     );
   }

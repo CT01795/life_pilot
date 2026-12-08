@@ -1701,6 +1701,8 @@
   "@mapCoordinateBackfillResult": {"placeholders": {"saved": {"type": "int"},"remaining": {"type": "int"},"coverage": {"type": "String"}}},
   "openMap": "내비게이션",
   "@openMap": {"description": "Label for openMap"},
+  "openEventLink": "링크 열기",
+  "@openEventLink": {"description": "Opens the event's external link."},
   "selectCity": "도시 선택",
   "@selectCity": {"description": "Label for selectCity"},
   "switchToMap": "지도로 전환",

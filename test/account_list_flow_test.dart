@@ -78,6 +78,11 @@ class _Accounting extends ServiceAccounting {
   final _Requests requests;
   int creates = 0;
   @override
+  Future<void> deleteAccount({required String accountId}) async {
+    requests.allRows!.remove(accountId);
+  }
+
+  @override
   Future<LedgerExplorerPage<ModelAccountingDetail>> fetchExplorerPage({
     required String accountId,
     required String type,
@@ -149,6 +154,11 @@ class _Accounting extends ServiceAccounting {
 class _Points extends ServicePointRecord {
   _Points(this.requests);
   final _Requests requests;
+  @override
+  Future<void> deleteAccount({required String accountId}) async {
+    requests.allRows!.remove(accountId);
+  }
+
   @override
   Future<LedgerExplorerPage<ModelPointRecordDetail>> fetchExplorerPage({
     required String accountId,
@@ -223,6 +233,7 @@ class _Harness {
     : controller = c,
       load = c.loadAccounts,
       loadMore = c.loadMoreAccounts,
+      delete = ((id) => c.deleteAccount(accountId: id)),
       select = c.setCategory,
       search = c.applySearchQuery,
       ids = (() => c.accounts.map((a) => a.id).toList()),
@@ -233,6 +244,7 @@ class _Harness {
     : controller = c,
       load = c.loadAccounts,
       loadMore = c.loadMoreAccounts,
+      delete = ((id) => c.deleteAccount(accountId: id)),
       select = c.setCategory,
       search = c.applySearchQuery,
       ids = (() => c.accounts.map((a) => a.id).toList()),
@@ -242,6 +254,7 @@ class _Harness {
   final SafeChangeNotifier controller;
   final Future<void> Function({String? inputCategory, bool force}) load;
   final Future<void> Function() loadMore;
+  final Future<void> Function(String) delete;
   final Future<void> Function(String) select;
   final Future<void> Function(String) search;
   final List<String> Function() ids;
@@ -330,6 +343,23 @@ void main() {
         expect(h.hasMore(), isFalse);
         expect(h.ids().toSet(), hasLength(45));
       });
+
+      test(
+        'delete keeps the expanded window and rebases the next page',
+        () async {
+          requests.allRows = List.generate(45, (index) => 'account-$index');
+          await h.search('account');
+          await h.loadMore();
+          expect(h.ids(), hasLength(40));
+          await h.delete('account-3');
+          expect(h.ids(), requests.allRows!.take(40));
+          expect(requests.searches.last, 'account');
+          expect(h.hasMore(), isTrue);
+          await h.loadMore();
+          expect(h.ids(), requests.allRows);
+          expect(h.hasMore(), isFalse);
+        },
+      );
 
       for (final lateFailure in [false, true]) {
         testWidgets(

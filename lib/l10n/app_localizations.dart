@@ -5169,6 +5169,9 @@ abstract class AppLocalizations {
   /// **'Navigation'**
   String get openMap;
 
+  /// Opens the event's external link.
+  String get openEventLink;
+
   /// Label for selectCity
   ///
   /// In en, this message translates to:

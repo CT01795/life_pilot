@@ -1697,6 +1697,8 @@
   "@mapCoordinateBackfillResult": {"placeholders": {"saved": {"type": "int"},"remaining": {"type": "int"},"coverage": {"type": "String"}}},
   "openMap": "ナビゲーション",
   "@openMap": {"description": "Label for openMap"},
+  "openEventLink": "リンクを開く",
+  "@openEventLink": {"description": "Opens the event's external link."},
   "selectCity": "都市を選択",
   "@selectCity": {"description": "Label for selectCity"},
   "switchToMap": "地図に切り替え",

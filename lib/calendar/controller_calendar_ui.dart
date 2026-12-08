@@ -111,7 +111,6 @@ Future<void> editCalendarReminderSettings({
   required EventItem event,
   required Future<CalendarReminderSaveResult> Function(CalendarReminderSettings)
   save,
-  required Future<void> Function() onSaved,
   RouteViewScope? scope,
 }) async {
   if (scope?.isCurrent() == false) return;
@@ -132,7 +131,6 @@ Future<void> editCalendarReminderSettings({
       ? loc.cancelAlarm
       : '${loc.setAlarm} ${settings.reminders.map((r) => r.label(loc)).join(", ")}';
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
-  if (result.settingsSaved) await onSaved();
 }
 
 Future<CalendarReminderSettings?> _showAlarmSettingsDialog(

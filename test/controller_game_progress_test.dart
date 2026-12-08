@@ -57,6 +57,39 @@ ControllerGameProgress _controller(_Service service) => ControllerGameProgress(
 );
 
 void main() {
+  test('first read and load-more errors have independent retries', () async {
+    final service = _Service()
+      ..fail = true
+      ..more = true
+      ..page = [_row('newest', _today)];
+    final controller = _controller(service);
+    addTearDown(controller.dispose);
+    Future<bool?> first() =>
+        controller.load(gameType: 'language', gameName: 'Speaking');
+    expect(await first(), isFalse);
+    expect(controller.loadError, isNotNull);
+    expect(controller.loadMoreError, isNull);
+    expect(await controller.loadMore(), isNull);
+
+    service.fail = false;
+    expect(await first(), isTrue);
+    expect(controller.loadError, isNull);
+    service.fail = true;
+    expect(await controller.loadMore(), isFalse);
+    final failedRange = service.ranges.last;
+    expect(controller.loadMoreError, isNotNull);
+    expect(controller.loadError, isNull);
+    expect(controller.records.single.id, 'newest');
+
+    service.fail = false;
+    service.more = false;
+    service.older = [_row('older', failedRange.$2)];
+    expect(await controller.loadMore(), isTrue);
+    expect(service.ranges.last, failedRange);
+    expect(controller.records.map((row) => row.id), ['newest', 'older']);
+    expect(controller.loadMoreError, isNull);
+  });
+
   test(
     'record snapshot is stable, read-only and isolated from service list',
     () async {

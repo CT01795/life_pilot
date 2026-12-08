@@ -17,7 +17,6 @@ import 'package:life_pilot/utils/weather_localization.dart';
 
 class WidgetsCalendarCard extends StatelessWidget {
   final EventViewModel eventViewModel;
-  final VoidCallback? onTap;
   final VoidCallback? onDelete;
   final VoidCallback? onAccounting;
   final VoidCallback? onPoints;
@@ -25,13 +24,11 @@ class WidgetsCalendarCard extends StatelessWidget {
   final VoidCallback? onOpenMap;
   final VoidCallback? onOpenLink;
   final Widget? trailing;
-  final bool showSubEvents;
   final bool offline;
 
   const WidgetsCalendarCard({
     super.key,
     required this.eventViewModel,
-    this.onTap,
     this.onDelete,
     this.onAccounting,
     this.onPoints,
@@ -39,7 +36,6 @@ class WidgetsCalendarCard extends StatelessWidget {
     required this.onOpenMap,
     required this.onOpenLink,
     this.trailing,
-    this.showSubEvents = true,
     this.offline = false,
   });
 
@@ -47,7 +43,6 @@ class WidgetsCalendarCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return _WidgetsCalendarCardBody(
       eventViewModel: eventViewModel,
-      onTap: onTap,
       onDelete: onDelete,
       onAccounting: onAccounting,
       onPoints: onPoints,
@@ -55,7 +50,6 @@ class WidgetsCalendarCard extends StatelessWidget {
       onOpenMap: onOpenMap,
       onOpenLink: onOpenLink,
       trailing: trailing,
-      showSubEvents: showSubEvents,
       offline: offline,
     );
   }
@@ -109,7 +103,6 @@ class WidgetsCalendarCard extends StatelessWidget {
 
 class _WidgetsCalendarCardBody extends StatelessWidget {
   final EventViewModel eventViewModel;
-  final VoidCallback? onTap;
   final VoidCallback? onDelete;
   final VoidCallback? onAccounting;
   final VoidCallback? onPoints;
@@ -117,12 +110,10 @@ class _WidgetsCalendarCardBody extends StatelessWidget {
   final VoidCallback? onOpenMap;
   final VoidCallback? onOpenLink;
   final Widget? trailing;
-  final bool showSubEvents;
   final bool offline;
 
   const _WidgetsCalendarCardBody({
     required this.eventViewModel,
-    this.onTap,
     this.onDelete,
     this.onAccounting,
     this.onPoints,
@@ -130,7 +121,6 @@ class _WidgetsCalendarCardBody extends StatelessWidget {
     required this.onOpenMap,
     required this.onOpenLink,
     this.trailing,
-    this.showSubEvents = true,
     required this.offline,
   });
 
@@ -313,7 +303,7 @@ class _WidgetsCalendarCardBody extends StatelessWidget {
           if (offline) WidgetsOfflineEventReference(event: eventViewModel),
           if (eventViewModel.description.isNotEmpty)
             Text(eventViewModel.description),
-          if (showSubEvents && eventViewModel.subEvents.isNotEmpty)
+          if (eventViewModel.subEvents.isNotEmpty)
             Column(
               children: [
                 for (final sub in eventViewModel.subEvents)
@@ -344,48 +334,45 @@ class _WidgetsCalendarCardBody extends StatelessWidget {
       ),
     );
 
-    return GestureDetector(
-      onTap: eventViewModel.subEvents.isNotEmpty ? onTap : null,
-      child: Stack(
-        children: [
-          container,
-          PositionedDirectional(
-            end: Gaps.w16.width,
-            bottom: Gaps.h8.height,
-            child: Wrap(
-              spacing: eventCardActionSpacing,
-              children: [
-                if (onCopy != null)
-                  EventCardActionButton(
-                    icon: Icons.copy_all_outlined,
-                    tooltip: loc.copyContent,
-                    onPressed: onCopy,
-                  ),
-                if (onAccounting != null)
-                  EventCardActionButton(
-                    icon: Icons.currency_exchange,
-                    tooltip: loc.accountRecords,
-                    onPressed: onAccounting,
-                  ),
-                if (onPoints != null)
-                  EventCardActionButton(
-                    icon: Icons.stars_rounded,
-                    tooltip: loc.pointsRecord,
-                    onPressed: onPoints,
-                  ),
-                // 🗑 Delete（只有 canDelete）
-                if (eventViewModel.canDelete && onDelete != null)
-                  EventCardActionButton(
-                    icon: Icons.delete,
-                    color: Theme.of(context).colorScheme.error,
-                    tooltip: loc.delete,
-                    onPressed: onDelete,
-                  ),
-              ],
-            ),
+    return Stack(
+      children: [
+        container,
+        PositionedDirectional(
+          end: Gaps.w16.width,
+          bottom: Gaps.h8.height,
+          child: Wrap(
+            spacing: eventCardActionSpacing,
+            children: [
+              if (onCopy != null)
+                EventCardActionButton(
+                  icon: Icons.copy_all_outlined,
+                  tooltip: loc.copyContent,
+                  onPressed: onCopy,
+                ),
+              if (onAccounting != null)
+                EventCardActionButton(
+                  icon: Icons.currency_exchange,
+                  tooltip: loc.accountRecords,
+                  onPressed: onAccounting,
+                ),
+              if (onPoints != null)
+                EventCardActionButton(
+                  icon: Icons.stars_rounded,
+                  tooltip: loc.pointsRecord,
+                  onPressed: onPoints,
+                ),
+              // 🗑 Delete（只有 canDelete）
+              if (eventViewModel.canDelete && onDelete != null)
+                EventCardActionButton(
+                  icon: Icons.delete,
+                  color: Theme.of(context).colorScheme.error,
+                  tooltip: loc.delete,
+                  onPressed: onDelete,
+                ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

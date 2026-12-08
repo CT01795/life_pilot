@@ -6,6 +6,49 @@ import 'package:life_pilot/record_statistics/controller_ledger_pagination.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 
 void main() {
+  test('deleted account stays hidden if the refresh fails', () async {
+    final access = ValueNotifier(true);
+    final pager = ControllerLedgerPagination<int>(
+      canRead: () => access.value,
+      accessChanges: access,
+    );
+    addTearDown(() {
+      pager.dispose();
+      access.dispose();
+    });
+    const scope = 'accounts/filter';
+    final rows = [1, 2, 3, 4, 5];
+    final offsets = <int>[];
+    Future<LedgerExplorerPage<int>> read(int offset) async {
+      offsets.add(offset);
+      return LedgerExplorerPage(
+        rows: rows.skip(offset).take(2).toList(),
+        nextOffset: rows.length > offset + 2 ? offset + 2 : null,
+      );
+    }
+
+    await pager.start(read, scope: scope);
+    await pager.loadMore();
+    final viewport = pager.viewportRevision;
+    rows.remove(1);
+    await pager.start(
+      (offset) async {
+        offsets.add(offset);
+        throw StateError('refresh failed');
+      },
+      scope: scope,
+      wasDeleted: (row) => row == 1,
+    );
+    expect(pager.page?.rows, [2, 3, 4]);
+    expect(pager.viewportRevision, same(viewport));
+    await pager.loadMore();
+    expect(offsets, [0, 2, 0]);
+    await pager.start(read, scope: scope);
+    expect(pager.page?.rows, rows);
+    expect(pager.page?.nextOffset, isNull);
+    expect(offsets, [0, 2, 0, 0, 2]);
+  });
+
   test(
     'same-scope refresh keeps rows, viewport and totals until all pages are ready',
     () async {

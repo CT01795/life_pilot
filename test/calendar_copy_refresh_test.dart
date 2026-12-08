@@ -115,6 +115,7 @@ void main() {
         name: 'Original event',
         account: auth.currentAccount,
         startDate: month,
+        subEvents: [EventItem(id: 'detail', name: 'Calendar sub-event')],
       );
       final model = ModelCalendar()..currentMonth = month;
       model.cacheMonthEvents(month, [event]);
@@ -148,6 +149,10 @@ void main() {
       await tester.tap(find.text('Open day'));
       await tester.pumpAndSettle();
       final day = find.byType(CalendarDayDialogFrame);
+      expect(day, findsOneWidget);
+      expect(find.textContaining('Calendar sub-event'), findsOneWidget);
+      await tester.tap(find.text('Original event'));
+      await tester.pumpAndSettle();
       expect(day, findsOneWidget);
       final context = tester.element(day);
       final loc = AppLocalizations.of(context)!;
