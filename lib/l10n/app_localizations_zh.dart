@@ -2747,6 +2747,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get openMap => '導航';
 
   @override
+  String get openEventLink => '開啟連結';
+
+  @override
   String get selectCity => '選擇城市';
 
   @override

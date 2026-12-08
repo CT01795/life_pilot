@@ -9,6 +9,7 @@ import 'package:life_pilot/local_storage/repository_local_offline_record_index.d
 import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/enum.dart';
+import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
 
 enum DataStorageLocation { cloud, local }
 
@@ -781,12 +782,39 @@ class LocalDataStore {
     required String id,
     required bool completed,
     required void Function() assertCurrent,
+  }) => _updateCalendarFields(
+    owner: owner,
+    id: id,
+    fields: {'is_completed': completed},
+    assertCurrent: assertCurrent,
+  );
+
+  Future<void> updateCalendarReminders({
+    required String owner,
+    required String id,
+    required CalendarReminderSettings settings,
+    required void Function() assertCurrent,
+    OfflineProfile? offlineProfile,
+  }) => _updateCalendarFields(
+    owner: owner,
+    id: id,
+    fields: calendarReminderFields(settings),
+    assertCurrent: assertCurrent,
+    offlineProfile: offlineProfile,
+  );
+
+  Future<void> _updateCalendarFields({
+    required String owner,
+    required String id,
+    required Map<String, Object?> fields,
+    required void Function() assertCurrent,
+    OfflineProfile? offlineProfile,
   }) async {
     const resource = TableNames.calendarEvents;
     final database = await _db;
     await database.transaction((transaction) async {
       assertCurrent();
-      _assertDeleteAllowed(owner);
+      if (offlineProfile == null) _assertDeleteAllowed(owner);
       final previous = await _records
           .record(_recordKey(owner, resource, id))
           .get(transaction);
@@ -797,10 +825,11 @@ class LocalDataStore {
         owner: owner,
         resource: resource,
         id: id,
-        data: {...Map<String, Object?>.from(data), 'is_completed': completed},
+        data: {...Map<String, Object?>.from(data), ...fields},
         syncState: LocalSyncState.modifiedLocally,
         originalCloudId: previous?['original_cloud_id'] as String?,
         assertActive: assertCurrent,
+        offlineProfile: offlineProfile,
         expectedExisting: true,
       );
     });

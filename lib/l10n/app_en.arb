@@ -1697,6 +1697,8 @@
   "@mapCoordinateBackfillResult": {"placeholders": {"saved": {"type": "int"},"remaining": {"type": "int"},"coverage": {"type": "String"}}},
   "openMap": "Navigation",
   "@openMap": {"description": "Label for openMap"},
+  "openEventLink": "Open link",
+  "@openEventLink": {"description": "Opens the event's external link."},
   "selectCity": "Select city",
   "@selectCity": {"description": "Label for selectCity"},
   "switchToMap": "Switch to map",

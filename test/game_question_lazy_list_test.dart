@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/game/page_game_my_questions.dart';
+import 'package:life_pilot/game/model_question_bank.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/social/page_game_social_questions.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';

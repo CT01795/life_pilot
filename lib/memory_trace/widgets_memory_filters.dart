@@ -42,10 +42,13 @@ class _MemoryCityFiltersState extends State<MemoryCityFilters> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.counts.isEmpty) return const SizedBox.shrink();
+    final selected = widget.selected;
+    if (widget.counts.isEmpty && selected == null) {
+      return const SizedBox.shrink();
+    }
     final loc = AppLocalizations.of(context)!;
     final number = NumberFormat.decimalPattern(loc.localeName);
-    final cities = widget.counts.keys.toList()
+    final cities = {...widget.counts.keys, ?selected}.toList()
       ..sort((a, b) {
         if (a == b) return 0;
         if (a == widget.selected) return -1;
@@ -70,7 +73,7 @@ class _MemoryCityFiltersState extends State<MemoryCityFilters> {
                   ? const Icon(Icons.place_rounded, size: 16)
                   : null,
               label: Text(
-                '${city ?? loc.allCities} (${number.format(city == null ? widget.total : widget.counts[city])})',
+                '${city ?? loc.allCities} (${number.format(city == null ? widget.total : widget.counts[city] ?? 0)})',
               ),
               showCheckmark: false,
               selectedColor: const Color(0xFFF0DFF4),

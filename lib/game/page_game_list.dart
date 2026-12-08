@@ -5,6 +5,7 @@ import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/game/mario_translation/controller_game_mario_translation.dart';
 import 'package:life_pilot/game/translation/service_offline_translation_speech.dart';
+import 'package:life_pilot/utils/widgets/widgets_load_error.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
@@ -150,11 +151,7 @@ class _PageGameListState extends State<PageGameList> {
       gameType: category,
       gameName: gameName,
     );
-    if (!mounted || result == null) return;
-    if (result == false) {
-      AppNavigator.showErrorBar(AppLocalizations.of(context)!.unknownError);
-      return;
-    }
+    if (!mounted || result != true) return;
     final levels = controllerGameList.gamesByCategory[category]?[gameName];
     if (levels == null || levels.isEmpty) return;
     setState(() {
@@ -165,10 +162,7 @@ class _PageGameListState extends State<PageGameList> {
   }
 
   Future<void> _loadMoreProgress() async {
-    final result = await _progressController.loadMore();
-    if (mounted && result == false) {
-      AppNavigator.showErrorBar(AppLocalizations.of(context)!.unknownError);
-    }
+    await _progressController.loadMore();
   }
 
   @override
@@ -1080,6 +1074,8 @@ class _PageGameListState extends State<PageGameList> {
                     ),
             ),
             const Divider(),
+            if (_progressController.loadError != null)
+              WidgetsLoadError(onRetry: _loadUserProgress),
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 180),
               child: _isLoadingProgress
@@ -1087,6 +1083,9 @@ class _PageGameListState extends State<PageGameList> {
                       key: ValueKey('loading'),
                       child: CircularProgressIndicator(),
                     )
+                  : userProgress.isEmpty &&
+                        _progressController.loadError != null
+                  ? const SizedBox.shrink(key: ValueKey('failed'))
                   : userProgress.isEmpty &&
                         !_hasMoreProgress &&
                         !_isLoadingMoreProgress
@@ -1108,7 +1107,8 @@ class _PageGameListState extends State<PageGameList> {
                             hasMore: _hasMoreProgress,
                             loading: _isLoadingMoreProgress,
                             count: userProgress.length,
-                            error: _progressController.loadError,
+                            error: _progressController.loadMoreError,
+                            enabled: _progressController.loadError == null,
                             scope: (selectedCategory, selectedGameName),
                             onLoadMore: _loadMoreProgress,
                           );

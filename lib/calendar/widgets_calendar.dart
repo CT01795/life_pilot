@@ -19,7 +19,7 @@ class CalendarAppBar extends StatelessWidget {
   final VoidCallback onPrevious;
   final VoidCallback onNext;
   final VoidCallback onToday;
-  final VoidCallback onAdd;
+  final VoidCallback? onAdd;
   final VoidCallback? onSharing;
   final VoidCallback onMonthTap;
 
@@ -55,14 +55,18 @@ class CalendarAppBar extends StatelessWidget {
     final double controlSize = isSmallScreen ? 48 : 64;
     final double iconSize = isSmallScreen ? 32 : 42;
 
-    Widget iconButton(IconData icon, VoidCallback onTap, String tooltip) {
+    Widget iconButton(IconData icon, VoidCallback? onTap, String tooltip) {
       return SizedBox(
         width: controlSize,
         height: controlSize,
         child: IconButton(
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(minWidth: 0, minHeight: 0),
-          icon: Icon(icon, size: iconSize, color: monthColor),
+          icon: Icon(
+            icon,
+            size: iconSize,
+            color: onTap == null ? null : monthColor,
+          ),
           tooltip: tooltip,
           onPressed: onTap,
         ),

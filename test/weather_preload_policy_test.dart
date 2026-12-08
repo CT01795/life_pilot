@@ -54,7 +54,6 @@ EventViewModel view(
   event: EventItem(id: id, name: id),
   id: id,
   name: id,
-  showDate: true,
   startDate: start,
   endDate: end,
   dateRange: '',

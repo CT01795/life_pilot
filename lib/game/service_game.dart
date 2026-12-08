@@ -7,11 +7,7 @@ import 'package:life_pilot/game/game_question_source_rules.dart';
 import 'package:life_pilot/game/game_question_row_rules.dart';
 import 'package:life_pilot/game/model_question_bank.dart';
 
-export 'package:life_pilot/game/model_question_bank.dart';
-
 import 'package:life_pilot/game/question_bank_availability.dart';
-
-export 'package:life_pilot/game/question_bank_availability.dart';
 
 import 'package:life_pilot/game/grammar/model_game_grammar.dart';
 import 'package:life_pilot/game/mario_translation/model_game_mario_translation.dart';

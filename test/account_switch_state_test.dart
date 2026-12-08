@@ -427,7 +427,7 @@ void main() {
       );
       final loc = lookupAppLocalizations(const Locale('zh'));
 
-      final request = controller.loadEvents(isGetPublicEvents: false);
+      final request = controller.loadEvents();
       auth.switchAccount('new@example.com');
 
       expect(controller.getFilteredEvents(loc), isEmpty);

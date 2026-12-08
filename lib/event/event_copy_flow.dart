@@ -216,7 +216,7 @@ Future<EventItem?> copyEventToAnotherPage({
   } else if (destination.tableName == sourceTableName &&
       sourceController != null &&
       !sourceController.notifierDisposed) {
-    await sourceController.loadEvents(isGetPublicEvents: false, force: true);
+    await sourceController.loadEvents(force: true);
   }
   if (isCurrent()) await auth.refreshSubscriptionUsage();
   return isCurrent() ? created : null;

@@ -3,6 +3,7 @@ import 'package:life_pilot/event/controller_appbar_actions.dart';
 import 'package:life_pilot/utils/app_navigator.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
+import 'package:life_pilot/utils/widgets/widgets_export_feedback.dart';
 
 class AppBarMenuAction {
   final IconData icon;
@@ -19,45 +20,33 @@ class AppBarMenuAction {
 }
 
 AppBar widgetsWhiteAppBar({
-  required String title,
-  Widget? titleWidget,
+  required Widget titleWidget,
   required ControllerAppBarActions handler,
   required AppLocalizations loc,
   Future<void> Function()? onRefresh,
-  String? refreshTooltip,
   bool isRefreshing = false,
-  bool enableSearchAndExport = false,
   required bool enableUpload,
   bool showMap = false,
   VoidCallback? onToggleMap,
   List<AppBarMenuAction> extraMenuActions = const [],
 }) {
   return AppBar(
-    titleSpacing: titleWidget == null ? NavigationToolbar.kMiddleSpacing : 4,
-    title:
-        titleWidget ??
-        Text(
-          title,
-          style: const TextStyle(
-            color: Colors.black,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+    titleSpacing: 4,
+    title: titleWidget,
     backgroundColor: Colors.white,
     foregroundColor: Colors.black,
     elevation: 0,
     actions: buildEventToolbarActions(
       loc: loc,
       onRefresh: onRefresh,
-      refreshTooltip: refreshTooltip,
       isRefreshing: isRefreshing,
-      onSearch: enableSearchAndExport ? handler.toggleSearchPanel : null,
-      onExport: enableSearchAndExport
-          ? () async {
-              AppNavigator.showSnackBar(await handler.exportEvents(loc));
-            }
-          : null,
-      onUpload: enableSearchAndExport && enableUpload
+      onSearch: handler.toggleSearchPanel,
+      onExport: () async {
+        AppNavigator.showSnackBar(
+          fileExportMessage(loc, await handler.exportEvents(loc)),
+        );
+      },
+      onUpload: enableUpload
           ? () async {
               AppNavigator.showSnackBar(await handler.uploadEvents(loc));
             }
@@ -74,12 +63,11 @@ List<Widget> buildEventToolbarActions({
   VoidCallback? onAdd,
   bool addEnabled = true,
   Future<void> Function()? onRefresh,
-  String? refreshTooltip,
   bool isRefreshing = false,
   VoidCallback? onSearch,
   VoidCallback? onExport,
+  bool isExporting = false,
   VoidCallback? onUpload,
-  String? exportLabel,
   bool showMap = false,
   VoidCallback? onToggleMap,
   List<AppBarMenuAction> extraMenuActions = const [],
@@ -101,7 +89,7 @@ List<Widget> buildEventToolbarActions({
     menuActions.add(
       AppBarMenuAction(
         icon: Icons.refresh,
-        label: refreshTooltip ?? loc.eventRefresh,
+        label: loc.eventRefresh,
         isLoading: isRefreshing,
         onPressed: isRefreshing ? null : () => onRefresh(),
       ),
@@ -121,8 +109,9 @@ List<Widget> buildEventToolbarActions({
     menuActions.add(
       AppBarMenuAction(
         icon: Icons.download,
-        label: exportLabel ?? loc.exportExcel,
-        onPressed: onExport,
+        label: isExporting ? loc.exportInProgress : loc.exportExcel,
+        onPressed: isExporting ? null : onExport,
+        isLoading: isExporting,
       ),
     );
   }

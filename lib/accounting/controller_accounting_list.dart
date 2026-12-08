@@ -4,6 +4,7 @@ import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/record_statistics/controller_ledger_pagination.dart';
 import 'package:life_pilot/record_statistics/model_ledger_account_footer.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
@@ -134,11 +135,24 @@ class ControllerAccountingList extends SafeChangeNotifier {
     }
   }
 
-  Future<void> loadAccounts({String? inputCategory, bool force = false}) {
+  (String, String)? _publishedQuery;
+
+  Future<void> loadAccounts({
+    String? inputCategory,
+    bool force = false,
+    String? deletedAccountId,
+  }) {
     if (notifierDisposed) return Future.value();
     final requestedCategory = inputCategory ?? category;
     final requestedSearchQuery = searchQuery;
     final key = (requestedCategory, requestedSearchQuery);
+    final keepWindow =
+        _publishedQuery == key &&
+        (deletedAccountId != null || loadError != null);
+    final keepRows = keepWindow ? accounts.length : 0;
+    if (keepWindow && deletedAccountId != null) {
+      accounts = accounts.where((row) => row.id != deletedAccountId).toList();
+    }
     if (_loadKey != key) {
       _loads = RefreshRequestCoordinator();
       _loadKey = key;
@@ -162,6 +176,7 @@ class ControllerAccountingList extends SafeChangeNotifier {
         requestedSearchQuery,
         generation,
         request,
+        keepRows,
       );
       if (_isCurrent(generation) && request == _listRequest) notifyListeners();
       return future;
@@ -174,22 +189,31 @@ class ControllerAccountingList extends SafeChangeNotifier {
     String requestedSearchQuery,
     int generation,
     int request,
+    int keepRows,
   ) async {
     try {
       // Bound only the read, not create/delete operations. Timeout releases
       // the shared request; its late response cannot publish or block retry.
-      final loaded = await _service
-          .fetchAccounts(
-            user: user,
-            category: requestedCategory,
-            searchQuery: requestedSearchQuery,
-            offset: 0,
-            limit: accountPageSize + 1,
-          )
-          .timeout(requestTimeout);
-      if (!_isCurrent(generation) || request != _listRequest) return;
-      hasMore = loaded.length > accountPageSize;
-      accounts = loaded.take(accountPageSize).toList(growable: false);
+      bool current() => _isCurrent(generation) && request == _listRequest;
+      final loaded =
+          await readLedgerAccountRefreshWindow<ModelAccountingAccount>(
+            pageSize: accountPageSize,
+            keepRows: keepRows,
+            isCurrent: current,
+            read: (offset, limit) => _service
+                .fetchAccounts(
+                  user: user,
+                  category: requestedCategory,
+                  searchQuery: requestedSearchQuery,
+                  offset: offset,
+                  limit: limit,
+                )
+                .timeout(requestTimeout),
+          );
+      if (loaded == null || !current()) return;
+      hasMore = loaded.nextOffset != null;
+      accounts = loaded.rows.toList(growable: false);
+      _publishedQuery = (requestedCategory, requestedSearchQuery);
       _hasLoadedAccounts = true;
     } catch (error) {
       if (_isCurrent(generation) && request == _listRequest) {
@@ -275,7 +299,13 @@ class ControllerAccountingList extends SafeChangeNotifier {
   }
 
   Future<void> loadMoreAccounts() async {
-    if (notifierDisposed || isLoading || isLoadingMore || !hasMore) return;
+    if (notifierDisposed ||
+        isLoading ||
+        isLoadingMore ||
+        loadError != null ||
+        !hasMore) {
+      return;
+    }
     final generation = _accountGeneration;
     final request = _listRequest;
     final selectedCategory = category;
@@ -440,7 +470,9 @@ class ControllerAccountingList extends SafeChangeNotifier {
     if (notifierDisposed) return;
     final generation = _accountGeneration;
     await _service.deleteAccount(accountId: accountId);
-    if (_isCurrent(generation)) await loadAccounts(force: true);
+    if (_isCurrent(generation)) {
+      await loadAccounts(force: true, deletedAccountId: accountId);
+    }
   }
 
   Future<void> updateAccountImage(String accountId, XFile pickedFile) async {

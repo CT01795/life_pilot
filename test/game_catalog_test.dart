@@ -23,6 +23,7 @@ class _Service extends ServiceGame {
   int loads = 0;
   int historyLoads = 0;
   bool fail = false;
+  bool progressFails = false;
   List<ModelGameItem> games = [];
   Completer<List<ModelGameItem>>? pending;
   final forcedReads = <bool>[];
@@ -37,6 +38,7 @@ class _Service extends ServiceGame {
     required bool includeLatestFallback,
   }) async {
     historyLoads++;
+    if (progressFails) throw StateError('progress unavailable');
     return const GameProgressWindow(
       rows: [],
       highestPassedLevel: 0,
@@ -80,6 +82,31 @@ Widget _app(_Service service, _Auth auth) =>
     );
 
 void main() {
+  testWidgets(
+    'progress failure shows retry and not the successful empty state',
+    (tester) async {
+      final service = _Service()
+        ..games = [_game('Language', 'Translation', 1)]
+        ..progressFails = true;
+      final auth = _Auth();
+      addTearDown(auth.dispose);
+      final loc = lookupAppLocalizations(const Locale('en'));
+      await tester.pumpWidget(_app(service, auth));
+      await tester.pumpAndSettle();
+      expect(find.text(loc.gameNoRecords), findsNothing);
+      final retry = find.widgetWithText(OutlinedButton, loc.retry);
+      expect(retry, findsOneWidget);
+      service.progressFails = false;
+      await tester.ensureVisible(retry);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(service.historyLoads, 2);
+      expect(service.loads, 1);
+      expect(retry, findsNothing);
+      expect(find.text(loc.gameNoRecords), findsOneWidget);
+    },
+  );
+
   test('catalog refresh supersedes an active read and coalesces', () async {
     final service = _Service();
     final old = service.pending = Completer<List<ModelGameItem>>();

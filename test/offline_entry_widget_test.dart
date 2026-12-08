@@ -165,6 +165,10 @@ void main() {
             'account': account,
             'start_date': day.toIso8601String(),
             'end_date': day.toIso8601String(),
+            if (id == 'first')
+              'sub_events': [
+                {'id': 'sub', 'name': 'Local sub-event'},
+              ],
           },
         );
       }
@@ -210,6 +214,12 @@ void main() {
     await tester.pumpAndSettle();
     final dayDialog = find.byType(CalendarDayDialogFrame);
     expect(dayDialog, findsOneWidget);
+    expect(find.textContaining('Local sub-event'), findsOneWidget);
+    await tester.tap(
+      find.descendant(of: dayDialog, matching: find.text('first')),
+    );
+    await tester.pumpAndSettle();
+    expect(dayDialog, findsOneWidget);
     await tester.tap(find.byTooltip(loc.copyContent).first);
     await tester.pumpAndSettle();
     expect(copyAttempts, 1);
@@ -240,6 +250,16 @@ void main() {
     expect(dayDialog, findsOneWidget);
     expect(find.byType(CalendarDayActions), findsOneWidget);
 
+    scaffoldMessengerKey.currentState!.clearSnackBars();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(loc.setAlarm).first);
+    await tester.pumpAndSettle();
+    expect(find.text(loc.repeatOptions), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, loc.confirm));
+    await tester.pumpAndSettle();
+    expect(dayDialog, findsOneWidget);
+    expect(find.text(loc.alarmSettingsSavedDeviceNotUpdated), findsOneWidget);
+    expect(tester.widget<Checkbox>(completionAt(0)).value, isTrue);
     await tester.tap(find.byTooltip(loc.setAlarm).first);
     await tester.pumpAndSettle();
     expect(find.text(loc.repeatOptions), findsOneWidget);

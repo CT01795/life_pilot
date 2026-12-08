@@ -13,7 +13,6 @@ class CalendarDayCard extends StatelessWidget {
     this.offline = false,
     this.ownerColor = Colors.lightBlue,
     this.sharedBy,
-    this.onTap,
     this.onDelete,
     this.onAccounting,
     this.onPoints,
@@ -27,7 +26,7 @@ class CalendarDayCard extends StatelessWidget {
   final bool canDelete, offline;
   final Color ownerColor;
   final String? sharedBy;
-  final VoidCallback? onTap, onDelete, onAccounting, onPoints, onCopy;
+  final VoidCallback? onDelete, onAccounting, onPoints, onCopy;
   final ValueChanged<EventViewModel>? onOpenMap, onOpenLink;
   final Widget? trailing;
 
@@ -73,7 +72,6 @@ class CalendarDayCard extends StatelessWidget {
           WidgetsCalendarCard(
             eventViewModel: view,
             offline: offline,
-            onTap: onTap,
             onDelete: onDelete,
             onAccounting: onAccounting,
             onPoints: onPoints,

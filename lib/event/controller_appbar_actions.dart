@@ -11,6 +11,8 @@ import 'package:life_pilot/utils/logger.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/utils/service/export/service_export_excel.dart';
 import 'package:life_pilot/utils/service/export/service_export_platform.dart';
+import 'package:life_pilot/utils/service/export/controller_file_export.dart';
+import 'package:life_pilot/utils/service/export/model_file_export.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:charset/charset.dart';
 import 'package:excel/excel.dart';
@@ -34,7 +36,7 @@ class ControllerAppBarActions extends SafeChangeNotifier {
     required this._refreshAfterImport,
   });
 
-  bool _isExporting = false;
+  final exportState = ControllerFileExport();
 
   bool _isUploading = false;
 
@@ -132,49 +134,35 @@ class ControllerAppBarActions extends SafeChangeNotifier {
   }
 
   // ✅ 匯出事件為 Excel
-  Future<String> exportEvents(AppLocalizations loc) async {
-    if (_isExporting) return loc.exportInProgress;
-    _setState(exporting: true);
-    try {
-      final account = auth.currentAccount;
-      final revision = auth.personalDataRevision;
-      final storage = auth.preferredStorage;
-      final events = await _serviceEvent.loadExcelExport(
-        tableName: _tableName,
-        account: account,
-        storage: storage,
-      );
-      if (_disposed ||
-          auth.currentAccount != account ||
-          auth.personalDataRevision != revision ||
-          auth.preferredStorage != storage) {
-        return loc.exportFailed;
-      }
-      if (events.isEmpty) {
-        return loc.noEventsToExport;
-      }
-      final bytes = _excelService.buildExcelBytes(events, loc);
-      final filename = 'events_${DateTime.now().millisecondsSinceEpoch}.xlsx';
-      final filePath = await _exportService.exportFile(filename, bytes);
-      // 5️⃣ 根據結果回傳 enum 給 UI 層
-      return '${loc.exportSuccess}: $filePath';
-    } catch (e, s) {
-      logger.e('❌ exportEvents error: $e', stackTrace: s);
-      return '${loc.exportFailed}: $e';
-    } finally {
-      _setState(exporting: false);
-    }
-  }
+  Future<FileExportResult> exportEvents(AppLocalizations loc) =>
+      exportState.run(() async {
+        final account = auth.currentAccount;
+        final revision = auth.personalDataRevision;
+        final storage = auth.preferredStorage;
+        final events = await _serviceEvent.loadExcelExport(
+          tableName: _tableName,
+          account: account,
+          storage: storage,
+        );
+        if (_disposed ||
+            auth.currentAccount != account ||
+            auth.personalDataRevision != revision ||
+            auth.preferredStorage != storage) {
+          throw StateError('Export account changed');
+        }
+        if (events.isEmpty) {
+          return null;
+        }
+        final bytes = _excelService.buildExcelBytes(events, loc);
+        final filename = 'events_${DateTime.now().millisecondsSinceEpoch}.xlsx';
+        return _exportService.exportFile(filename, bytes);
+      });
 
   // --- 狀態管理 ---
-  void _setState({bool? exporting, bool? uploading}) {
+  void _setState({bool? uploading}) {
     if (_disposed) return;
     bool changed = false;
 
-    if (exporting != null && exporting != _isExporting) {
-      _isExporting = exporting;
-      changed = true;
-    }
     if (uploading != null && uploading != _isUploading) {
       _isUploading = uploading;
       changed = true;
@@ -189,6 +177,7 @@ class ControllerAppBarActions extends SafeChangeNotifier {
   void dispose() {
     _disposed = true;
     _debounce?.cancel();
+    exportState.dispose();
     super.dispose();
   }
 }

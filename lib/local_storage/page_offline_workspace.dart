@@ -28,6 +28,7 @@ import 'package:life_pilot/game/service_offline_game.dart';
 import 'package:life_pilot/game/widgets_offline_game_lease.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/controller_offline_records.dart';
+import 'package:life_pilot/local_storage/controller_offline_export.dart';
 import 'package:life_pilot/local_storage/controller_offline_home.dart';
 import 'package:life_pilot/local_storage/controller_offline_memory.dart';
 import 'package:life_pilot/local_storage/model_offline_ledger_entry.dart';
@@ -37,9 +38,7 @@ import 'package:life_pilot/memory_trace/widgets_memory_dialog.dart';
 import 'package:life_pilot/event/widgets_event_editor_flow.dart';
 import 'package:life_pilot/event/widgets_event_deletion.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_list.dart';
-import 'package:life_pilot/memory_trace/widgets_memory_scroll_scope.dart';
-import 'package:life_pilot/memory_trace/widgets_memory_filters.dart';
-import 'package:life_pilot/event/widgets_event_map.dart' show WidgetsEventMap;
+import 'package:life_pilot/memory_trace/widgets_memory_results.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_toolbar.dart';
 import 'package:life_pilot/memory_trace/page_memory_add.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_offline_home_summary.dart';
@@ -82,7 +81,7 @@ import 'package:life_pilot/utils/widgets/widgets_account_search_field.dart';
 import 'package:life_pilot/utils/widgets/widgets_record_explorer.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/utils/service/export/service_export_platform.dart';
-import 'package:life_pilot/utils/service/service_personal_data.dart';
+import 'package:life_pilot/utils/widgets/widgets_export_feedback.dart';
 import 'package:provider/provider.dart';
 
 typedef _LinkedOfflineEntry = ({
@@ -183,9 +182,12 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   bool _pickingQuickEntryAccount = false;
   bool _openingMemory = false;
   bool _openingLinkedLedger = false;
-  bool _exportingDevice = false;
+  late final _deviceExport = ControllerOfflineExport(_controller);
 
-  void _loadLedger({LedgerExplorerPage<Map<String, dynamic>>? restored}) {
+  void _loadLedger({
+    LedgerExplorerPage<Map<String, dynamic>>? restored,
+    String? deletedAccountId,
+  }) {
     final kind = _kind;
     final parentId = _parent?['id'] as String?;
     final loc = AppLocalizations.of(context)!;
@@ -219,6 +221,9 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         ),
         scope: scope,
         restored: restored,
+        wasDeleted: deletedAccountId == null
+            ? null
+            : (row) => row['id'] == deletedAccountId,
       ),
     );
   }
@@ -291,14 +296,14 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     }
   }
 
-  void _reloadFirstPage() {
+  void _reloadFirstPage({String? deletedAccountId}) {
     if (_kind == OfflineRecordKind.memories) {
       _memory.reload();
       return;
     }
     setState(() {
       _filters.applyKeyword(_ledgerSearch.text);
-      _loadLedger();
+      _loadLedger(deletedAccountId: deletedAccountId);
     });
   }
 
@@ -345,6 +350,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     _filters.cancelPending();
     _ledgerSearch.dispose();
     _memory.dispose();
+    _deviceExport.dispose();
     _ledgerPages.dispose();
     _home.dispose();
     _homePreviews.clear();
@@ -783,44 +789,16 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   }
 
   Future<void> _exportDevice({bool memoriesOnly = false}) async {
-    if (_exportingDevice) return;
     final loc = AppLocalizations.of(context)!;
-    final exporter = context.read<ServiceExportPlatform>();
-    _exportingDevice = true;
-    try {
-      final rows = memoriesOnly
-          ? await _controller.readMemoryExport()
-          : await _controller.readDeviceExport();
-      if (memoriesOnly && rows.isEmpty) {
-        if (mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(loc.noEventsToExport)));
-        }
-        return;
-      }
-      await ServicePersonalData().exportDevice(
-        email: widget.profile.account,
-        rows: rows,
-        confirmAccess: () => widget.access.confirmActive(widget.profile),
-        exporter: exporter,
-        loc: loc,
-        memoriesOnly: memoriesOnly,
-      );
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(loc.exportSuccess)));
-      }
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(loc.exportFailed)));
-      }
-    } finally {
-      _exportingDevice = false;
-    }
+    final result = await _deviceExport.export(
+      exporter: context.read<ServiceExportPlatform>(),
+      loc: loc,
+      memoriesOnly: memoriesOnly,
+    );
+    if (!mounted || !identical(widget.access.active, widget.profile)) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(fileExportMessage(loc, result))));
   }
 
   Future<void> _openGames() async {
@@ -1050,7 +1028,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
           _entryChanged = true;
           widget._linkedEntry?.onChanged();
         }
-        _reloadFirstPage();
+        _reloadFirstPage(deletedAccountId: kind.isLedger ? id : null);
       }
       return true;
     } catch (_) {
@@ -1434,61 +1412,47 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               onStart: _memory.updateStart,
               onEnd: _memory.updateEnd,
             ),
-          MemoryCityFilters(
-            counts: _memory.cityCounts,
-            total: _memory.totalMatches,
-            selected: _memory.selectedCity,
-            onSelected: _showMemoryCity,
-          ),
-          MemoryRefreshFeedback(
-            loading: _memory.events.isNotEmpty && _memory.loading,
-            failed: _memory.events.isNotEmpty && _memory.error != null,
-            onRetry: _memory.reload,
-          ),
           Expanded(
-            child: WidgetsMemoryScrollScope(
-              filter: (
+            child: WidgetsMemoryResults(
+              key: ValueKey(widget.profile),
+              counts: _memory.cityCounts,
+              total: _memory.totalMatches,
+              selectedCity: _memory.selectedCity,
+              onSelectedCity: _showMemoryCity,
+              scrollScope: (
                 widget.profile,
                 filter.keywords,
                 filter.startDate,
                 filter.endDate,
                 _memory.selectedCity,
               ),
-              child: MemoryResultsLoad(
-                loading: _memory.loading && _memory.events.isEmpty,
-                failed: _memory.error != null && _memory.events.isEmpty,
-                onRetry: _memory.reload,
-                child: _memory.events.isEmpty
-                    ? MemoryEmptyState(
-                        text: loc.memoryTraceZero,
-                        onClear: _memory.hasFilters ? _memory.clear : null,
-                      )
-                    : _memoryShowMap
-                    ? WidgetsEventMap(
-                        counts: _memory.cityCounts,
-                        onCitySelected: _showMemoryCity,
-                      )
-                    : WidgetsMemoryTimelineList(
-                        key: const PageStorageKey('offline-memory-timeline'),
-                        events: _memory.events,
-                        footer: WidgetsLoadMore(
-                          owner: _memory,
-                          hasMore: _memory.hasMore,
-                          enabled: !_memory.loading && _memory.error == null,
-                          loading: _memory.loadingMore,
-                          error: _memory.loadMoreError,
-                          scope: (
-                            filter.keywords,
-                            filter.startDate,
-                            filter.endDate,
-                            _memory.selectedCity,
-                            _memory.refreshRevision,
-                          ),
-                          count: _memory.events.length,
-                          onLoadMore: _memory.loadMore,
-                        ),
-                        cardBuilder: (_, event) => _memoryCard(loc, event),
-                      ),
+              hasSnapshot: _memory.hasSnapshot,
+              loading: _memory.loading,
+              failed: _memory.error != null,
+              onRetry: _memory.refresh,
+              empty: _memory.events.isEmpty && !_memory.hasMore,
+              showMap: _memoryShowMap,
+              onClear: _memory.hasFilters ? _memory.clear : null,
+              list: WidgetsMemoryTimelineList(
+                key: const PageStorageKey('offline-memory-timeline'),
+                events: _memory.events,
+                footer: WidgetsLoadMore(
+                  owner: _memory,
+                  hasMore: _memory.hasMore,
+                  enabled: !_memory.loading && _memory.error == null,
+                  loading: _memory.loadingMore,
+                  error: _memory.loadMoreError,
+                  scope: (
+                    filter.keywords,
+                    filter.startDate,
+                    filter.endDate,
+                    _memory.selectedCity,
+                    _memory.refreshRevision,
+                  ),
+                  count: _memory.events.length,
+                  onLoadMore: _memory.loadMore,
+                ),
+                cardBuilder: (_, event) => _memoryCard(loc, event),
               ),
             ),
           ),
@@ -1652,10 +1616,13 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                           onAdd: () => _edit(),
                           canAdd: !_memory.loading,
                           onSearch: _memory.toggleSearch,
+                          onRefresh: _memory.refresh,
+                          isRefreshing: _memory.loading,
                           showMap: _memoryShowMap,
                           onToggleMap: () =>
                               setState(() => _memoryShowMap = !_memoryShowMap),
                           onExport: () => _exportDevice(memoriesOnly: true),
+                          exportState: _deviceExport,
                         ),
                       ),
                     )

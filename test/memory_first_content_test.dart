@@ -158,13 +158,10 @@ void main() {
   testWidgets(
     'a retained memory opens during refresh and closes on account change',
     (tester) async {
-      final first = controller.loadEvents(isGetPublicEvents: false);
+      final first = controller.loadEvents();
       service.browserReads.last.result.complete(page(['Preview memory']));
       await first;
-      final refresh = controller.loadEvents(
-        isGetPublicEvents: false,
-        force: true,
-      );
+      final refresh = controller.loadEvents(force: true);
       expect(controller.isLoadingEvents, isTrue);
       await tester.pumpWidget(
         ChangeNotifierProvider.value(
@@ -202,10 +199,10 @@ void main() {
   test(
     'account change discards old results without blocking the new browse',
     () async {
-      final old = controller.loadEvents(isGetPublicEvents: false);
+      final old = controller.loadEvents();
       auth.owner = 'two@example.com';
       auth.notifyListeners();
-      final fresh = controller.loadEvents(isGetPublicEvents: false);
+      final fresh = controller.loadEvents();
       expect(service.browserReads.last.owner, 'two@example.com');
       service.browserReads.last.result.complete(page(['new']));
       await fresh;
@@ -218,7 +215,7 @@ void main() {
   test(
     'failed continuation is retryable and refresh keeps loaded range',
     () async {
-      final first = controller.loadEvents(isGetPublicEvents: false);
+      final first = controller.loadEvents();
       service.browserReads.last.result.complete(
         page(List.generate(12, (i) => 'first-$i'), more: true),
       );
@@ -235,10 +232,7 @@ void main() {
       expect(service.browserReads.last.offset, 12);
       service.browserReads.last.result.complete(page(['last']));
       await retry;
-      final refresh = controller.loadEvents(
-        isGetPublicEvents: false,
-        force: true,
-      );
+      final refresh = controller.loadEvents(force: true);
       expect(service.browserReads.last.offset, 0);
       expect(service.browserReads.last.limit, 13);
       expect(controller.memoryBrowserEvents, hasLength(13));
@@ -250,8 +244,30 @@ void main() {
     },
   );
 
+  test(
+    'manual refresh preserves a city even when its last row is gone',
+    () async {
+      controller.selectMemoryCity('台中');
+      final first = controller.loadEvents();
+      service.browserReads.last.result.complete((
+        events: [EventItem(id: 'one', name: 'one', startDate: now)],
+        cities: {'台中': 1},
+        total: 1,
+        hasMore: false,
+      ));
+      await first;
+      final refresh = controller.refreshMemory();
+      expect(service.browserReads.last.city, '台中');
+      service.browserReads.last.result.complete(page([]));
+      await refresh;
+      expect(controller.memoryCity, '台中');
+      expect(controller.memoryBrowserEvents, isEmpty);
+      expect(service.browserReads, hasLength(2));
+    },
+  );
+
   test('duplicate load more does not issue a second request', () async {
-    final first = controller.loadEvents(isGetPublicEvents: false);
+    final first = controller.loadEvents();
     service.browserReads.last.result.complete(page(['first'], more: true));
     await first;
     final append = controller.loadMoreMemoryEvents();
@@ -289,7 +305,7 @@ void main() {
         total: count ? 17 : 0,
         hasMore: more,
       );
-      final first = controller.loadEvents(isGetPublicEvents: false);
+      final first = controller.loadEvents();
       service.browserReads.single.result.complete(
         browserPage('first', more: true),
       );
@@ -299,7 +315,7 @@ void main() {
       final obsolete = controller.loadMoreMemoryEvents();
       expect(service.browserReads.last.offset, 1);
       controller.selectMemoryCity('台中');
-      final reset = controller.loadEvents(isGetPublicEvents: false);
+      final reset = controller.loadEvents();
       expect(service.browserReads.last.city, '台中');
       expect(service.browserReads.last.offset, 0);
       service.browserReads.last.result.complete(

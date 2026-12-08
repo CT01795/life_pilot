@@ -5,6 +5,7 @@ import 'package:life_pilot/accounting/model_ledger_account_category.dart';
 import 'package:life_pilot/auth/controller_offline_access.dart';
 import 'package:life_pilot/auth/model_offline_profile.dart';
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
 import 'package:life_pilot/event/event_date_range.dart';
 import 'package:life_pilot/event/event_save_exception.dart';
 import 'package:life_pilot/event/service_event_transfer.dart';
@@ -698,6 +699,20 @@ final class ControllerOfflineRecords {
     return [
       for (final row in rows) EventItem.fromJson(json: row),
     ].where((event) => event.startDate != null).toList(growable: false);
+  }
+
+  Future<void> saveCalendarReminders(
+    String id,
+    CalendarReminderSettings settings,
+  ) async {
+    await access.confirmActive(profile);
+    await _store.updateCalendarReminders(
+      owner: profile.account,
+      id: id,
+      settings: settings,
+      assertCurrent: _ensureCurrent,
+      offlineProfile: profile,
+    );
   }
 
   Future<void> saveCalendarEvent(EventItem event, {required bool isNew}) async {

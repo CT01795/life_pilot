@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/game/controller_game_my_questions.dart';
+import 'package:life_pilot/game/model_question_bank.dart';
 import 'package:life_pilot/game/service_game.dart';
 
 void main() {

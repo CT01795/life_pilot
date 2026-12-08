@@ -1697,6 +1697,8 @@
   "@mapCoordinateBackfillResult": {"placeholders": {"saved": {"type": "int"},"remaining": {"type": "int"},"coverage": {"type": "String"}}},
   "openMap": "導航",
   "@openMap": {"description": "Label for openMap"},
+  "openEventLink": "開啟連結",
+  "@openEventLink": {"description": "Opens the event's external link."},
   "selectCity": "選擇城市",
   "@selectCity": {"description": "Label for selectCity"},
   "switchToMap": "切換為地圖",

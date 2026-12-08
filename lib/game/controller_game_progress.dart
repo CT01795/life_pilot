@@ -25,6 +25,7 @@ class ControllerGameProgress extends SafeChangeNotifier {
   bool _loadingMore = false;
   bool _hasMore = false;
   Object? _loadError;
+  Object? _loadMoreError;
   ModelGameProgressSummary _summary = const ModelGameProgressSummary(
     attempts: 0,
     passed: 0,
@@ -38,6 +39,7 @@ class ControllerGameProgress extends SafeChangeNotifier {
   bool get isLoadingMore => _loadingMore;
   bool get hasMore => _hasMore;
   Object? get loadError => _loadError;
+  Object? get loadMoreError => _loadMoreError;
 
   bool _isCurrent(int generation) =>
       !notifierDisposed && generation == _generation;
@@ -66,6 +68,7 @@ class ControllerGameProgress extends SafeChangeNotifier {
     _loading = true;
     _loadingMore = false;
     _loadError = null;
+    _loadMoreError = null;
     _service.invalidateLocalProgress();
     notifyListeners();
     try {
@@ -117,6 +120,7 @@ class ControllerGameProgress extends SafeChangeNotifier {
     if (notifierDisposed ||
         _loading ||
         _loadingMore ||
+        _loadError != null ||
         !_hasMore ||
         _startDate == null) {
       return null;
@@ -126,7 +130,7 @@ class ControllerGameProgress extends SafeChangeNotifier {
     final gameName = _gameName!;
     final before = _startDate!;
     _loadingMore = true;
-    _loadError = null;
+    _loadMoreError = null;
     notifyListeners();
     try {
       if (!_isCurrent(generation)) return null;
@@ -163,7 +167,7 @@ class ControllerGameProgress extends SafeChangeNotifier {
       return true;
     } catch (error, stackTrace) {
       if (!_isCurrent(generation)) return null;
-      _loadError = error;
+      _loadMoreError = error;
       logger.e(
         'Load more game progress failed',
         error: error,

@@ -7,12 +7,14 @@ import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/controller_notification.dart';
 import 'package:life_pilot/utils/service/service_notification/service_notification_platform.dart';
 import 'package:life_pilot/calendar/model_calendar.dart';
+import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
 import 'package:life_pilot/calendar/model_calendar_month_query.dart';
 import 'package:life_pilot/calendar/service_calendar_month.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/service_event.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/utils/const.dart';
+import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/provider_locale.dart';
 import 'package:life_pilot/utils/service/service_weather.dart';
 
@@ -34,6 +36,19 @@ class _Service extends ServiceEvent {
   String? owner;
   final reminderReads = <String, Completer<List<String>>>{};
   final reminderCandidates = <String, Set<String>?>{};
+  CalendarReminderSettings? reminderWrite;
+
+  @override
+  Future<void> setCalendarReminders({
+    required String account,
+    required String id,
+    required CalendarReminderSettings settings,
+    required DataStorageLocation storage,
+    required bool Function() isCurrent,
+  }) async {
+    expect(isCurrent(), isTrue);
+    reminderWrite = settings;
+  }
 
   @override
   Future<List<EventItem>?> getEvents({
@@ -88,6 +103,7 @@ class _Notifications implements ControllerNotification {
   Completer<void>? pending;
   Set<String>? reminderIds;
   final completed = <bool>[];
+  bool failDeviceUpdate = false;
   @override
   Future<bool> syncEventReminder({
     required EventItem event,
@@ -96,6 +112,7 @@ class _Notifications implements ControllerNotification {
     bool cancelOnly = false,
   }) async {
     completed.add(event.isCompleted);
+    if (failDeviceUpdate) throw StateError('Scheduling failed');
     return true;
   }
 
@@ -116,13 +133,17 @@ class _Notifications implements ControllerNotification {
 
 class _MonthLoader extends ServiceCalendarMonth {
   final pending = Completer<List<EventItem>>();
+  int calls = 0;
 
   @override
   Future<List<EventItem>> loadMonth(
     ModelCalendarMonthQuery query, {
     bool Function()? shouldContinue,
     void Function(List<EventItem>)? onEventsReady,
-  }) => pending.future;
+  }) {
+    calls++;
+    return pending.future;
+  }
 }
 
 void main() {
@@ -167,6 +188,32 @@ void main() {
     locale.dispose();
     auth.dispose();
   });
+
+  test(
+    'saving empty reminders patches cached days without rereading a month',
+    () async {
+      notifications.failDeviceUpdate = true;
+      model.currentMonth = DateTime(2026, 10);
+      model.cacheMonthEvents(model.currentMonth, [event]);
+      model.updateCompletion(event.id, true);
+      const settings = (
+        repeat: CalendarRepeatRule.once,
+        reminders: <CalendarReminderOption>[],
+      );
+      final result = await controller.saveReminderSettings(
+        event: event,
+        settings: settings,
+      );
+      expect(result.settingsSaved, isTrue);
+      expect(result.deviceUpdated, isFalse);
+      expect(service.reminderWrite, settings);
+      expect(calendarReminderFields(settings)[EventFields.reminderOptions], []);
+      final day = controller.getEventsOfDay(event.startDate!);
+      expect(day.single.reminderOptions, isEmpty);
+      expect(day.single.isCompleted, isTrue);
+      expect(loader.calls, 0);
+    },
+  );
 
   test(
     'changed account starts a new reminder read and ignores old IDs',

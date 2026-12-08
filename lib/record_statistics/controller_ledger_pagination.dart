@@ -6,6 +6,23 @@ import 'package:life_pilot/utils/safe_change_notifier.dart';
 typedef LedgerPageReader<T> =
     Future<LedgerExplorerPage<T>> Function(int offset);
 
+Future<LedgerExplorerPage<T>?> readLedgerAccountRefreshWindow<T>({
+  required Future<List<T>> Function(int offset, int limit) read,
+  required int pageSize,
+  required int keepRows,
+  required bool Function() isCurrent,
+}) => readLedgerRefreshWindow(
+  keepRows: keepRows,
+  isCurrent: isCurrent,
+  reader: (offset) async {
+    final rows = await read(offset, pageSize + 1);
+    return LedgerExplorerPage<T>(
+      rows: rows.take(pageSize).toList(growable: false),
+      nextOffset: rows.length > pageSize ? offset + pageSize : null,
+    );
+  },
+);
+
 /// Rebuild a visible window without publishing a partial refresh.
 /// Full-filter totals always come from the first page.
 Future<LedgerExplorerPage<T>?> readLedgerRefreshWindow<T>({
@@ -124,6 +141,7 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
     LedgerPageReader<T> reader, {
     Object? scope,
     LedgerExplorerPage<T>? restored,
+    bool Function(T)? wasDeleted,
   }) async {
     if (notifierDisposed || !canRead()) return;
     final retained = scope != null && scope == _scope ? page : null;
@@ -133,7 +151,17 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
       notifyListeners();
       return;
     }
-    page = retained;
+    page = retained == null || wasDeleted == null
+        ? retained
+        : LedgerExplorerPage<T>(
+            rows: List.unmodifiable(
+              retained.rows.where((row) => !wasDeleted(row)),
+            ),
+            nextOffset: retained.nextOffset,
+            totals: retained.totals,
+            accountTotal: retained.accountTotal,
+            latest: retained.latest,
+          );
     final ticket = _revision;
     loading = true;
     notifyListeners();
@@ -161,7 +189,11 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
     final reader = _reader;
     final before = page;
     final offset = before?.nextOffset;
-    if (reader == null || before == null || offset == null || loading) {
+    if (reader == null ||
+        before == null ||
+        offset == null ||
+        loading ||
+        error != null) {
       return Future.value();
     }
     final ticket = _revision;

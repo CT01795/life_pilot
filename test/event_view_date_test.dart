@@ -13,7 +13,6 @@ EventViewModel _view({DateTime? start, String text = ''}) => EventViewModel(
   event: EventItem(id: 'event', name: 'Event'),
   id: 'event',
   name: 'Event',
-  showDate: true,
   startDate: start,
   endDate: null,
   dateRange: text,

@@ -127,7 +127,6 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
           sharedBy: !isOwnEvent && !event.isHoliday
               ? event.account ?? ''
               : null,
-          onTap: () => Navigator.pop(context),
           onDelete: event.isHoliday || !isOwnEvent
               ? null
               : () async {
@@ -188,13 +187,6 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
                       event: event,
                       settings: settings,
                     ),
-                    onSaved: () async {
-                      if (context.mounted &&
-                          _isCurrent() &&
-                          ModalRoute.of(context)?.isCurrent == true) {
-                        Navigator.pop(context);
-                      }
-                    },
                   )
                 : null,
             edit: isOwnEvent

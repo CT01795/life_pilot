@@ -127,7 +127,7 @@ void main() {
         auth.dispose();
       });
       Future<void> seed() async {
-        final initial = c.loadEvents(isGetPublicEvents: false);
+        final initial = c.loadEvents();
         service.reads.last.done.complete(rows('seed'));
         await initial;
       }
@@ -135,11 +135,8 @@ void main() {
       test(
         'forced reload during an active read queues one fresh read',
         () async {
-          final initial = c.loadEvents(isGetPublicEvents: false);
-          final forced = List.generate(
-            4,
-            (_) => c.loadEvents(isGetPublicEvents: false, force: true),
-          );
+          final initial = c.loadEvents();
+          final forced = List.generate(4, (_) => c.loadEvents(force: true));
           expect(service.reads, hasLength(1));
 
           service.reads.first.done.complete(rows('stale'));
@@ -159,12 +156,12 @@ void main() {
       );
 
       test('queued refresh cannot reload after changing account', () async {
-        final initial = c.loadEvents(isGetPublicEvents: false);
-        final queued = c.loadEvents(isGetPublicEvents: false, force: true);
+        final initial = c.loadEvents();
+        final queued = c.loadEvents(force: true);
         final old = service.reads.single;
         auth.account = 'new@example.com';
         auth.notifyListeners();
-        final fresh = c.loadEvents(isGetPublicEvents: false);
+        final fresh = c.loadEvents();
         expect(service.reads, hasLength(2));
         service.reads.last.done.complete(rows('fresh'));
         await fresh;
@@ -184,7 +181,7 @@ void main() {
               await seed();
               final old = more();
               final oldRead = service.reads.last;
-              final fresh = c.loadEvents(isGetPublicEvents: false);
+              final fresh = c.loadEvents();
               final freshRead = service.reads.last;
               expect(oldRead.active!(), isFalse);
               expect(freshRead.active!(), isTrue);
@@ -227,7 +224,7 @@ void main() {
       test(
         'full loading blocks a duplicate first-page paging request',
         () async {
-          final initial = c.loadEvents(isGetPublicEvents: false);
+          final initial = c.loadEvents();
           await more();
           expect(service.reads.length, 1);
           service.reads.single.done.complete(rows('initial'));
@@ -270,7 +267,7 @@ void main() {
                 }
                 auth.notifyListeners();
               });
-              await (paging ? more() : c.loadEvents(isGetPublicEvents: false));
+              await (paging ? more() : c.loadEvents());
               expect(service.reads.length, count);
               expect(c.getFilteredEvents(loc), isEmpty);
             },
@@ -279,7 +276,7 @@ void main() {
       }
       test('disposed controller never starts reads', () async {
         c.dispose();
-        await c.loadEvents(isGetPublicEvents: false);
+        await c.loadEvents();
         await more();
         expect(service.reads, isEmpty);
       });
