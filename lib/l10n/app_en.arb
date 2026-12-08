@@ -1319,6 +1319,8 @@
   "@calendarSendShare": {"description": "Fixed footer action to send the selected calendar events"},
   "calendarInviteHint": "Enter account emails, separated by commas or new lines",
   "@calendarInviteHint": {"description": "Label for calendarInviteHint"},
+  "calendarDayEmpty": "No events on this day.",
+  "@calendarDayEmpty": {"description": "Label for calendarDayEmpty"},
   "calendarNoShareableEvents": "There are no events available to share.",
   "@calendarNoShareableEvents": {"description": "Label for calendarNoShareableEvents"},
   "calendarNoSharedEvents": "No events are currently shared.",

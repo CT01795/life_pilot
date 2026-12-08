@@ -1,4 +1,6 @@
 {
+  "calendarDayEmpty": "이날은 일정이 없습니다.",
+  "@calendarDayEmpty": {"description": "Label for calendarDayEmpty"},
   "offlineModeLabel": "오프라인",
   "@offlineModeLabel": {"description": "Compact label for the offline workspace"},
   "offlineCopyAddress": "주소 복사",

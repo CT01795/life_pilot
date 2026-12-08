@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:image/image.dart' as image;
+import 'package:life_pilot/accounting/model_account_thumbnail.dart';
 import 'package:life_pilot/accounting/model_ledger_account_category.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_card.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
@@ -36,10 +39,12 @@ import 'package:life_pilot/pages/home/widgets/page_selector_dropdown.dart';
 import 'package:life_pilot/record_statistics/controller_record_statistics.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 import 'package:life_pilot/record_statistics/model_record_statistics.dart';
+import 'package:life_pilot/record_statistics/page_record_statistics.dart';
 import 'package:life_pilot/record_statistics/service_offline_record_statistics.dart';
 import 'package:life_pilot/utils/service/session_aware_http_client.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/const.dart';
+import 'package:life_pilot/utils/record_row_utils.dart';
 import 'package:life_pilot/utils/provider_locale.dart';
 import 'package:life_pilot/utils/widgets/widgets_account_search_field.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_detail_app_bar.dart';
@@ -91,6 +96,101 @@ void main() {
     planEnd: end,
     modules: modules,
     isCurrent: () => true,
+  );
+
+  test(
+    'offline ledger thumbnails are durable and cannot replace newer images',
+    () async {
+      await enroll(a, aPin);
+      expect(await access.unlock(a, aPin), isTrue);
+      final profile = access.active!;
+      final records = ControllerOfflineRecords(access, profile, store: store);
+      final original = image.encodePng(image.Image(width: 300, height: 150));
+      final encoded = base64Encode(original);
+      for (final kind in [
+        OfflineRecordKind.accounting,
+        OfflineRecordKind.points,
+      ]) {
+        const id = 'legacy';
+        final ref = stringMapStoreFactory
+            .store('records')
+            .record('$a::${kind.resource}::$id');
+        await store.put(
+          owner: a,
+          resource: kind.resource,
+          id: id,
+          data: {
+            'id': id,
+            'account': 'Legacy',
+            'is_valid': true,
+            'master_graph_url': encoded,
+          },
+        );
+        final before = await ref.get(db);
+        expect(
+          await records.readLedgerImage(kind, id, thumbnail: false),
+          original,
+        );
+        String? thumbnail;
+        for (var i = 0; i < 100 && thumbnail == null; i++) {
+          final row = await store.readOnlyRow(
+            owner: a,
+            resource: kind.resource,
+            id: id,
+          );
+          thumbnail = row?['thumbnail_base64'] as String?;
+          if (thumbnail == null) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
+        }
+        expect(ModelAccountThumbnail.longestEdge(thumbnail), 300);
+        expect(
+          await records.readLedgerImage(kind, id, thumbnail: true),
+          base64Decode(thumbnail!),
+        );
+        final after = await ref.get(db);
+        expect(after?['updated_at'], before?['updated_at']);
+        expect(after?['sync_state'], before?['sync_state']);
+
+        await store.put(
+          owner: a,
+          resource: kind.resource,
+          id: id,
+          data: {
+            'id': id,
+            'account': 'Legacy',
+            'is_valid': true,
+            'master_graph_url': 'replacement',
+            'thumbnail_base64': 'new cover',
+          },
+        );
+        await store.backfillOfflineLedgerThumbnail(
+          profile: profile,
+          resource: kind.resource,
+          id: id,
+          expectedImage: encoded,
+          expectedThumbnail: thumbnail,
+          thumbnail: 'stale cover',
+          assertCurrent: () => access.assertActive(profile),
+        );
+        await store.backfillOfflineLedgerThumbnail(
+          profile: profile,
+          resource: kind.resource,
+          id: id,
+          expectedImage: 'replacement',
+          expectedThumbnail: thumbnail,
+          thumbnail: 'stale cover',
+          assertCurrent: () => access.assertActive(profile),
+        );
+        final row = await store.readOnlyRow(
+          owner: a,
+          resource: kind.resource,
+          id: id,
+        );
+        expect(row?['master_graph_url'], 'replacement');
+        expect(row?['thumbnail_base64'], 'new cover');
+      }
+    },
   );
 
   testWidgets(
@@ -407,6 +507,65 @@ void main() {
       );
     },
   );
+
+  for (final kind in [
+    OfflineRecordKind.accountingEntry,
+    OfflineRecordKind.pointsEntry,
+  ]) {
+    test('${kind.name} uses reserved and date order across pages', () async {
+      await enroll(a, aPin);
+      expect(await access.unlock(a, aPin), isTrue);
+      final records = ControllerOfflineRecords(
+        access,
+        access.active!,
+        store: store,
+      );
+      Future<void> put(String id, String? date, {bool reserved = false}) =>
+          store.put(
+            owner: a,
+            resource: kind.resource,
+            id: id,
+            data: {
+              'id': id,
+              'account_id': 'wallet',
+              'date': ?date,
+              'primary_category': reserved ? reservedRecordCategory : 'normal',
+              'value': reserved ? -5 : 1,
+            },
+          );
+      final dated = List.generate(
+        42,
+        (i) => 'row-${i.toString().padLeft(2, '0')}',
+      );
+      for (final id in dated) {
+        await put(id, '2026-11-01T08:00:00+08:00');
+      }
+      await put('backdated', '2024-01-01');
+      await put('undated', null);
+      await put('reserved', '2020-01-01', reserved: true);
+      final first = await records.readLedgerPage(
+        kind,
+        parentId: 'wallet',
+        filter: const LedgerExplorerFilter(),
+        offset: 0,
+      );
+      final next = await records.readLedgerPage(
+        kind,
+        parentId: 'wallet',
+        filter: const LedgerExplorerFilter(),
+        offset: first.nextOffset!,
+      );
+      expect([...first.rows, ...next.rows].map((row) => row['id']), [
+        'reserved',
+        ...dated.reversed,
+        'backdated',
+        'undated',
+      ]);
+      expect(first.totals, (positive: 44, negative: -5));
+      expect(next.totals, isNull);
+      expect(next.nextOffset, isNull);
+    });
+  }
 
   test(
     'device export pages project fields and preserve sub-event text',
@@ -755,6 +914,50 @@ void main() {
     },
   );
 
+  testWidgets('locking the device closes an open statistics route', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await enroll(a, aPin);
+      expect(await access.unlock(a, aPin), isTrue);
+    });
+    final service = ServiceOfflineRecordStatistics(access, access.active!);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => PageRecordStatistics(
+                    accountId: 'wallet',
+                    accountName: 'Wallet',
+                    kind: RecordStatisticsKind.accounting,
+                    offline: service,
+                  ),
+                ),
+              ),
+              child: const Text('Open chart'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open chart'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byType(PageRecordStatistics), findsOneWidget);
+    access.lock();
+    await tester.pumpAndSettle();
+    expect(
+      find.byType(PageRecordStatistics, skipOffstage: false),
+      findsNothing,
+    );
+    expect(find.text('Open chart'), findsOneWidget);
+  });
+
   test(
     'shared memory editor saves full local rows and validates the owner',
     () async {
@@ -845,7 +1048,11 @@ void main() {
         throwsStateError,
       );
       expect(
-        (await records.readMemoryPage(emptyMemorySearch(), includeCounts: true, offset: 0)).total,
+        (await records.readMemoryPage(
+          emptyMemorySearch(),
+          includeCounts: true,
+          offset: 0,
+        )).total,
         1,
       );
       await records.addCalendarMemory(

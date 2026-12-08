@@ -2132,6 +2132,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get calendarInviteHint => 'メールをカンマまたは改行で区切って入力';
 
   @override
+  String get calendarDayEmpty => 'この日の予定はありません。';
+
+  @override
   String get calendarNoShareableEvents => '共有できる予定はありません。';
 
   @override

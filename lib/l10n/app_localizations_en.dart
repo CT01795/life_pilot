@@ -2132,6 +2132,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get calendarInviteHint => 'Enter account emails, separated by commas or new lines';
 
   @override
+  String get calendarDayEmpty => 'No events on this day.';
+
+  @override
   String get calendarNoShareableEvents => 'There are no events available to share.';
 
   @override

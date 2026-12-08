@@ -30,6 +30,7 @@ class PageMemoryAdd extends StatefulWidget {
   final EventItem? existingEvent;
   final EventItem? templateEvent;
   final DateTime? initialDate;
+  final bool Function()? isCurrent;
 
   const PageMemoryAdd({
     super.key,
@@ -37,6 +38,7 @@ class PageMemoryAdd extends StatefulWidget {
     this.existingEvent,
     this.templateEvent,
     this.initialDate,
+    this.isCurrent,
   }) : offlineOwner = null,
        saveOffline = null;
 
@@ -48,7 +50,8 @@ class PageMemoryAdd extends StatefulWidget {
     this.existingEvent,
     this.templateEvent,
     this.initialDate,
-  }) : controllerEvent = null;
+  }) : controllerEvent = null,
+       isCurrent = null;
 
   @override
   State<PageMemoryAdd> createState() => _PageMemoryAddState();
@@ -97,7 +100,7 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
   }
 
   Future<void> _saveEvent(AppLocalizations loc) async {
-    if (_isSaving) return;
+    if (_isSaving || widget.isCurrent?.call() == false) return;
     if (controllerAdd.hasInvalidDates) {
       await showEventDateAlert(context);
       return;
@@ -114,6 +117,7 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
         await saveOffline(event, isNew: widget.existingEvent == null);
       } else {
         event = await ClusterItem.getLatLngFromAddressItem(event);
+        if (!mounted || widget.isCurrent?.call() == false) return;
         await widget.controllerEvent!.saveEvent(
           oldEvent: widget.existingEvent ?? event,
           newEvent: event,

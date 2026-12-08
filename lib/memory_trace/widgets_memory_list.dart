@@ -73,65 +73,65 @@ class WidgetsMemoryList extends StatelessWidget {
           event: event,
           loc: loc,
         );
-        return Selector<ControllerEvent, bool>(
-          selector: (_, controller) => controller.isLoadingEvents,
-          builder: (_, loading, child) =>
-              IgnorePointer(ignoring: loading, child: child),
-          child: WidgetsMemoryCard(
-            key: ValueKey(eventViewModel.id),
-            controllerEvent: controllerEvent,
-            eventViewModel: eventViewModel,
-            onTap: () => _showEventDialog(
+        final current = _captureScope();
+        VoidCallback scoped(VoidCallback action) => () {
+          if (current()) action();
+        };
+        return WidgetsMemoryCard(
+          key: ValueKey(eventViewModel.id),
+          controllerEvent: controllerEvent,
+          eventViewModel: eventViewModel,
+          onTap: scoped(
+            () => _showEventDialog(
               context: context,
               eventViewModel: eventViewModel,
             ),
-            onDelete: eventViewModel.canDelete
-                ? () async {
-                    await onDeletePressed(
-                      context: context,
-                      controller: controllerEvent,
-                      event: eventViewModel.event,
-                      loc: loc,
-                    );
-                  }
-                : null,
-            onAccounting: () =>
-                context.read<ControllerAccountingList>().handleAccounting(
-                  context: context,
-                  eventId: eventViewModel.id,
-                  eventName: event.name,
-                ),
-            onPoints: () =>
-                context.read<ControllerPointRecordList>().handlePointRecord(
-                  context: context,
-                  eventId: eventViewModel.id,
-                  eventName: event.name,
-                ),
-            onCopy: () => _copyMemory(context, event, summary: true),
-            onOpenLink: () => controllerEvent.onOpenLink(eventViewModel),
-            onOpenMap: () => controllerEvent.onOpenMap(eventViewModel),
-            onEdit: eventViewModel.canDelete
-                ? () => _editMemory(context, eventViewModel)
-                : null,
-            showSubEvents: false,
           ),
+          onDelete: eventViewModel.canDelete
+              ? scoped(() async {
+                  await onDeletePressed(
+                    context: context,
+                    controller: controllerEvent,
+                    event: eventViewModel.event,
+                    loc: loc,
+                    isCurrent: current,
+                    closeSource: false,
+                  );
+                })
+              : null,
+          onAccounting: scoped(
+            () => context.read<ControllerAccountingList>().handleAccounting(
+              context: context,
+              eventId: eventViewModel.id,
+              eventName: event.name,
+            ),
+          ),
+          onPoints: scoped(
+            () => context.read<ControllerPointRecordList>().handlePointRecord(
+              context: context,
+              eventId: eventViewModel.id,
+              eventName: event.name,
+            ),
+          ),
+          onCopy: scoped(() => _copyMemory(context, event, summary: true)),
+          onOpenLink: scoped(() => controllerEvent.onOpenLink(eventViewModel)),
+          onOpenMap: scoped(() => controllerEvent.onOpenMap(eventViewModel)),
+          onEdit: eventViewModel.canDelete
+              ? scoped(() => _editMemory(context, eventViewModel))
+              : null,
+          showSubEvents: false,
         );
       },
     );
   }
 
-  Future<void> _editMemory(
-    BuildContext context,
-    EventViewModel model, {
-    bool closeDetails = false,
-  }) async {
+  bool Function() _captureScope() {
     final scope = (
       auth.currentAccount,
       auth.preferredStorage,
       auth.personalDataRevision,
     );
-    bool current() =>
-        context.mounted &&
+    return () =>
         !auth.notifierDisposed &&
         (
               auth.currentAccount,
@@ -139,11 +139,18 @@ class WidgetsMemoryList extends StatelessWidget {
               auth.personalDataRevision,
             ) ==
             scope;
+  }
+
+  Future<void> _editMemory(
+    BuildContext context,
+    EventViewModel model, {
+    bool closeDetails = false,
+  }) async {
+    final active = _captureScope();
+    bool current() => context.mounted && active();
     final EventItem event;
     try {
-      event = closeDetails
-          ? model.event
-          : await controllerEvent.readMemoryDetail(model.id);
+      event = await controllerEvent.readEditableMemory(model.id);
     } catch (_) {
       if (current()) _detailReadFailed(context);
       return;
@@ -151,9 +158,14 @@ class WidgetsMemoryList extends StatelessWidget {
     if (!current()) return;
     await openEventEditor(
       context,
-      builder: (_) => PageMemoryAdd(
-        controllerEvent: controllerEvent,
-        existingEvent: event.copyWith(),
+      builder: (_) => WidgetsRouteScope(
+        changes: auth,
+        isCurrent: current,
+        child: PageMemoryAdd(
+          controllerEvent: controllerEvent,
+          existingEvent: event.copyWith(),
+          isCurrent: current,
+        ),
       ),
       isCurrent: () =>
           current() &&
@@ -213,19 +225,7 @@ class WidgetsMemoryList extends StatelessWidget {
     required BuildContext context,
     required EventViewModel eventViewModel,
   }) {
-    final scope = (
-      auth.currentAccount,
-      auth.preferredStorage,
-      auth.personalDataRevision,
-    );
-    bool current() =>
-        !auth.notifierDisposed &&
-        scope ==
-            (
-              auth.currentAccount,
-              auth.preferredStorage,
-              auth.personalDataRevision,
-            );
+    final current = _captureScope();
     showDialog(
       context: context,
       barrierDismissible: true,
@@ -258,6 +258,7 @@ class WidgetsMemoryList extends StatelessWidget {
                         controller: controllerEvent,
                         event: eventViewModel.event,
                         loc: AppLocalizations.of(dialog)!,
+                        isCurrent: current,
                       );
                     }
                   : null,

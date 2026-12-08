@@ -9,6 +9,21 @@ EventItem _event(String id, DateTime date) =>
 void main() {
   late ModelCalendar model;
   setUp(() => model = ModelCalendar());
+  test(
+    'a cached filler cell distinguishes an empty date from a missing read',
+    () {
+      final month = DateTime(2026, 10);
+      final filler = DateTime(2026, 9, 30);
+      expect(model.cachedEventsOfDay(filler), isNull);
+      model.cacheMonthEvents(month, []);
+      expect(model.cachedEventsOfDay(filler), isEmpty);
+      expect(model.cachedEventsOfDay(DateTime(2026, 9, 15)), isNull);
+      expect(
+        model.cachedEventsOfDay(filler, acceptsMonth: (_) => false),
+        isNull,
+      );
+    },
+  );
   test('own-month query ignores time of day', () {
     final event = _event('a', DateTime(2026, 10, 21));
     model.cacheMonthEvents(DateTime(2026, 10), [event]);

@@ -467,7 +467,7 @@ class ControllerCalendar extends SafeChangeNotifier {
     }
   }
 
-  Future<void> goToOffsetMonth({required int offset}) async {
+  Future<void> _goToOffsetMonth({required int offset}) async {
     final current = _requestedMonth?.month ?? _modelCalendar.currentMonth;
     await goToMonth(month: DateTime(current.year, current.month + offset));
   }
@@ -940,16 +940,24 @@ class ControllerCalendar extends SafeChangeNotifier {
     );
   }
 
-  Future<void> handleCrossMonthTap({required DateTime tappedDate}) async {
-    if (tappedDate.month != currentMonth.month ||
-        tappedDate.year != currentMonth.year) {
-      // 預載其他月份事件，但不改 displayedMonth
-      await reloadEvents(
-        month: DateTime(tappedDate.year, tappedDate.month),
-        notify: false,
-      );
-      await goToMonth(month: currentMonth, notify: true);
-    }
+  Future<List<EventItem>?> readDayForOpen(DateTime date) async {
+    final isCurrent = captureCalendarMemoryScope();
+    final visibleMonth = currentMonth.toMonthKey();
+    bool active() => isCurrent() && currentMonth.toMonthKey() == visibleMonth;
+    List<EventItem>? known() => _modelCalendar.cachedEventsOfDay(
+      date,
+      acceptsMonth: (month) => !_previewMonths.contains(month.toMonthKey()),
+    );
+    if (!active()) return null;
+    final cached = known();
+    if (cached != null) return cached;
+    final target = DateTimeFormatter.monthOnly(date);
+    await reloadEvents(
+      month: target,
+      notify: target.toMonthKey() == visibleMonth,
+    );
+    if (!active()) return null;
+    return known() ?? (throw StateError('Calendar day not loaded'));
   }
 
   // ------------------------
@@ -998,10 +1006,10 @@ class ControllerCalendar extends SafeChangeNotifier {
   }
 
   // 移動到上一個月份
-  Future<void> previousMonth() async => await goToOffsetMonth(offset: -1);
+  Future<void> previousMonth() => _goToOffsetMonth(offset: -1);
 
   // 移動到下一個月份
-  Future<void> nextMonth() async => await goToOffsetMonth(offset: 1);
+  Future<void> nextMonth() => _goToOffsetMonth(offset: 1);
 
   // ------------------ controller event card ------------------
 

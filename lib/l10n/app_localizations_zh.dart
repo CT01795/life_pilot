@@ -2132,6 +2132,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarInviteHint => '輸入帳號 Email，多個帳號請用逗號或換行分隔';
 
   @override
+  String get calendarDayEmpty => '這一天沒有行程。';
+
+  @override
   String get calendarNoShareableEvents => '目前沒有可分享的事件。';
 
   @override

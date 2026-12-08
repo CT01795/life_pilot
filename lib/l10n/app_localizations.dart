@@ -4041,6 +4041,12 @@ abstract class AppLocalizations {
   /// **'Enter account emails, separated by commas or new lines'**
   String get calendarInviteHint;
 
+  /// No description provided for @calendarDayEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No events on this day.'**
+  String get calendarDayEmpty;
+
   /// Label for calendarNoShareableEvents
   ///
   /// In en, this message translates to:

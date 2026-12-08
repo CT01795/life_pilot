@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/game/service_offline_game.dart';
 import 'package:life_pilot/game/steam_scratch/controller_game_steam_scratch.dart';
+import 'package:life_pilot/game/steam_scratch/model_scratch_session.dart'
+    show GameState;
 import 'package:life_pilot/game/steam_scratch/model_scratch_level_generator.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/widgets/widgets_adaptive_button.dart';

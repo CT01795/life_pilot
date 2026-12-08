@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -56,6 +57,68 @@ Widget _app(StatisticsTestAuth auth, Widget page, String language) =>
     );
 
 void main() {
+  testWidgets(
+    'switching accounts dismisses the old chart beneath a newer prompt',
+    (tester) async {
+      final auth = StatisticsTestAuth();
+      addTearDown(auth.dispose);
+      final navigatorKey = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        ChangeNotifierProvider<ControllerAuth>.value(
+          value: auth,
+          child: MaterialApp(
+            navigatorKey: navigatorKey,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => PageRecordStatistics(
+                        accountId: 'wallet',
+                        accountName: 'Wallet',
+                        kind: RecordStatisticsKind.accounting,
+                        service: _Records(
+                          rows: [
+                            {'date': '2020-01-01', 'value': 100},
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  child: const Text('Open chart'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open chart'));
+      await tester.pumpAndSettle();
+      final chart = find.byType(PageRecordStatistics);
+      expect(chart, findsOneWidget);
+      final context = tester.element(chart);
+      unawaited(
+        navigatorKey.currentState!.push<void>(
+          DialogRoute(
+            context: context,
+            builder: (_) => const AlertDialog(content: Text('Sign-in prompt')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      auth.change(account: 'another@example.com');
+      await tester.pumpAndSettle();
+      expect(
+        find.byType(PageRecordStatistics, skipOffstage: false),
+        findsNothing,
+      );
+      expect(find.text('Sign-in prompt'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   test(
     'empty, invalid and future-only records do not produce a historical chart',
     () {

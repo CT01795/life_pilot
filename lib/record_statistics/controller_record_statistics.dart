@@ -52,6 +52,21 @@ class ControllerRecordStatistics extends SafeChangeNotifier {
     auth?.addListener(_authChanged);
     offline?.access.addListener(_authChanged);
   }
+
+  bool Function() captureViewScope() {
+    final account = _currentAccount;
+    final storage = _currentStorage;
+    final revision = _currentRevision;
+    return () =>
+        !notifierDisposed &&
+        account != null &&
+        account.isNotEmpty &&
+        account == _currentAccount &&
+        storage == _currentStorage &&
+        revision == _currentRevision &&
+        (offline?.profile.validAt(DateTime.now()) ?? true);
+  }
+
   void _authChanged() {
     if (notifierDisposed) return;
     final account = _currentAccount;

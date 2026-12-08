@@ -38,7 +38,7 @@ class CalendarDayDialogFrame extends StatelessWidget {
               clipBehavior: Clip.antiAlias,
               child: ListView.builder(
                 padding: const EdgeInsets.all(8),
-                itemCount: count + 1,
+                itemCount: (count == 0 ? 1 : count) + 1,
                 itemBuilder: (context, index) => index == 0
                     ? Row(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -53,6 +53,14 @@ class CalendarDayDialogFrame extends StatelessWidget {
                             onPressed: onAdd,
                           ),
                         ],
+                      )
+                    : count == 0
+                    ? Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Text(
+                          loc.calendarDayEmpty,
+                          textAlign: TextAlign.center,
+                        ),
                       )
                     : eventBuilder(context, index - 1),
               ),

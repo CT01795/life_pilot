@@ -9,6 +9,7 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/model_event_projection.dart';
 import 'package:life_pilot/event/model_event_regions.dart';
+import 'package:life_pilot/utils/widgets/widgets_search_panel.dart';
 import 'package:life_pilot/event/widgets_event_map.dart' show WidgetsEventMap;
 import 'package:life_pilot/event/widgets_event_empty_state.dart';
 import 'package:life_pilot/utils/app_navigator.dart';
@@ -22,23 +23,11 @@ import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 import '../utils/widgets/widgets_appbar.dart';
 import 'package:life_pilot/event/widgets_event_list.dart';
 
-typedef SearchPanelBuilder =
-    Widget Function({
-      required ControllerEvent controllerEvent,
-      required AppLocalizations loc,
-      required BuildContext context,
-    });
-
-typedef EventHeaderBuilder = Widget Function(BuildContext context);
-
 class GenericEventPage extends StatefulWidget {
   final ControllerEvent controllerEvent;
-  final String title;
   final String emptyText;
   final ControllerAuth auth;
-  final SearchPanelBuilder? searchPanelBuilder;
-  final bool enableCityFilter;
-  final EventHeaderBuilder? headerBuilder;
+  final WidgetBuilder headerBuilder;
   final Widget? contentHeader;
   final bool Function(EventItem event)? eventPredicate;
   final Object? eventPredicateKey;
@@ -47,12 +36,9 @@ class GenericEventPage extends StatefulWidget {
   const GenericEventPage({
     super.key,
     required this.controllerEvent,
-    required this.title,
     required this.emptyText,
     required this.auth,
-    this.searchPanelBuilder,
-    this.enableCityFilter = false,
-    this.headerBuilder,
+    required this.headerBuilder,
     this.contentHeader,
     this.eventPredicate,
     this.eventPredicateKey,
@@ -139,12 +125,11 @@ class _GenericEventPageState extends State<GenericEventPage> {
   }
 
   Widget _buildSearchPanel(AppLocalizations loc, BuildContext context) {
-    if (!widget.controllerEvent.showSearchPanel ||
-        widget.searchPanelBuilder == null) {
+    if (!_controller.showSearchPanel) {
       return const SizedBox.shrink();
     }
 
-    return widget.searchPanelBuilder!(
+    return widgetsSearchPanel(
       controllerEvent: _controller,
       loc: loc,
       context: context,
@@ -205,10 +190,8 @@ class _GenericEventPageState extends State<GenericEventPage> {
 
     return Scaffold(
       appBar: widgetsWhiteAppBar(
-        title: widget.title,
-        titleWidget: widget.headerBuilder == null
-            ? null
-            : widget.headerBuilder!(context),
+        title: '',
+        titleWidget: widget.headerBuilder(context),
         enableSearchAndExport: true,
         enableUpload: widget.auth.isSysAdmin,
         onRefresh: pageState.canRefresh
@@ -325,8 +308,7 @@ class _GenericEventPageState extends State<GenericEventPage> {
                               : regionData.eventsFor(effectiveCity);
                           return Column(
                             children: [
-                              if (widget.enableCityFilter &&
-                                  displayedCities.isNotEmpty)
+                              if (displayedCities.isNotEmpty)
                                 SizedBox(
                                   height: kIsWeb ? 58 : 54,
                                   child: _buildCityScroller(

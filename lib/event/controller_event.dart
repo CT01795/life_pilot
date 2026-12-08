@@ -99,6 +99,21 @@ class ControllerEvent extends SafeChangeNotifier {
     return detail;
   }
 
+  Future<EventItem> readEditableMemory(String id) async {
+    final detail = await readMemoryDetail(id);
+    _requireMemoryOwner(detail);
+    return detail;
+  }
+
+  void _requireMemoryOwner(EventItem event) {
+    if (!canDelete(
+      account: event.account ?? '',
+      isApproved: event.isApproved,
+    )) {
+      throw StateError('Memory unavailable for modification');
+    }
+  }
+
   // Memory rows can include embedded photos. Keep their logical page smaller
   // without changing the date window or the recommended-content page size.
   int get _cloudPageSize =>
@@ -239,6 +254,9 @@ class ControllerEvent extends SafeChangeNotifier {
     _handleAuthChange();
     final generation = _dataScopeGeneration;
     final account = auth.currentAccount ?? '';
+    if (!isNew && _tableName == TableNames.memoryTrace) {
+      _requireMemoryOwner(oldEvent ?? newEvent);
+    }
     await _serviceEvent.saveEvent(
       currentAccount: account,
       event: newEvent,
@@ -268,6 +286,7 @@ class ControllerEvent extends SafeChangeNotifier {
     _handleAuthChange();
     final generation = _dataScopeGeneration;
     final account = auth.currentAccount ?? '';
+    if (_tableName == TableNames.memoryTrace) _requireMemoryOwner(event);
     await _serviceEvent.deleteEvent(
       currentAccount: account,
       event: event,

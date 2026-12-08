@@ -9,7 +9,7 @@ import 'package:life_pilot/calendar/controller_offline_calendar.dart';
 import 'package:life_pilot/calendar/controller_calendar_memory_selection.dart';
 import 'package:life_pilot/calendar/controller_notification.dart';
 import 'package:life_pilot/calendar/controller_calendar_ui.dart'
-    show editCalendarReminderSettings;
+    show editCalendarReminderSettings, loadCalendarDayOrShowRetry;
 import 'package:life_pilot/calendar/page_calendar_add.dart';
 import 'package:life_pilot/event/widgets_event_editor_flow.dart';
 import 'package:life_pilot/calendar/widgets_calendar.dart';
@@ -99,15 +99,26 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
       );
 
   Future<void> _openDay(DateTime day) async {
-    if (!mounted || _controller.loading || _controller.error != null) return;
+    if (!mounted) return;
     final access = widget.records.access;
     final profile = widget.records.profile;
+    final openedMonth = _controller.month;
     bool isCurrent() =>
         mounted &&
         identical(access.active, profile) &&
         profile.validAt(DateTime.now());
     if (!isCurrent()) return;
-    if (_controller.eventsOfDay(day).isEmpty) {
+    bool active() => isCurrent() && _controller.month == openedMonth;
+    final events = await loadCalendarDayOrShowRetry(
+      context: context,
+      isCurrent: active,
+      read: () => _controller.readDayForOpen(day),
+      onRetry: () {
+        if (active()) unawaited(_openDay(day));
+      },
+    );
+    if (!mounted || events == null) return;
+    if (events.isEmpty) {
       await _edit(day);
       return;
     }
@@ -260,14 +271,13 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
   }
 
   Future<void> _deleteEvent(BuildContext dialog, EventItem event) async {
-    final deleted = await runEventDeletion(
+    await runEventDeletion(
       dialog,
       name: event.name,
+      isCurrent: () =>
+          identical(widget.records.access.active, widget.records.profile),
       remove: () => _controller.delete(event),
     );
-    if (!deleted || !mounted) return;
-    if (dialog.mounted) Navigator.pop(dialog);
-    await _controller.goTo(_controller.month);
   }
 
   Future<void> _goTo(DateTime day) {

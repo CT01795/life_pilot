@@ -614,6 +614,14 @@ class ServiceEvent {
       }
       if (storageLocation == DataStorageLocation.local ||
           alreadyStoredLocally) {
+        if (!isNew && tableName == TableNames.memoryTrace) {
+          await LocalDataStore.instance.updateExistingMemory(
+            owner: currentAccount,
+            id: event.id,
+            data: data,
+          );
+          return;
+        }
         await LocalDataStore.instance.put(
           owner: currentAccount,
           resource: tableName,
@@ -638,7 +646,14 @@ class ServiceEvent {
           query = query.eq(Fields.account, data[Fields.account]);
         }
 
-        await query;
+        if (tableName == TableNames.memoryTrace) {
+          final rows = await query
+              .eq(Fields.account, currentAccount)
+              .select(Fields.id);
+          if (rows.isEmpty) throw StateError('Memory unavailable');
+        } else {
+          await query;
+        }
       }
     } on PostgrestException catch (ex, stacktrace) {
       logger.e("saveEvent error", error: ex, stackTrace: stacktrace);
@@ -750,7 +765,7 @@ class ServiceEvent {
       var query = supabase.from(tableName).delete().eq(Fields.id, event.id);
 
       // 非系統管理員只能刪自己的事件
-      if (!_isCurrentUserAdmin) {
+      if (!_isCurrentUserAdmin || tableName == TableNames.memoryTrace) {
         query = query.eq(Fields.account, currentAccount);
       }
 

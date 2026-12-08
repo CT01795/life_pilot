@@ -11,6 +11,7 @@ import 'package:life_pilot/record_statistics/service_record_statistics.dart';
 import 'package:life_pilot/record_statistics/service_offline_record_statistics.dart';
 import 'package:life_pilot/record_statistics/record_statistics_formats.dart';
 import 'package:life_pilot/record_statistics/record_statistics_presentation.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 class PageRecordStatistics extends StatefulWidget {
   final String accountId;
@@ -34,6 +35,7 @@ class PageRecordStatistics extends StatefulWidget {
 
 class _PageRecordStatisticsState extends State<PageRecordStatistics> {
   late final ControllerRecordStatistics controller;
+  late final bool Function() _isCurrent;
   bool cumulative = true;
   RecordStatisticsPresentation? _presentation;
   @override
@@ -48,6 +50,7 @@ class _PageRecordStatisticsState extends State<PageRecordStatistics> {
       history: true,
       service: widget.service,
     );
+    _isCurrent = controller.captureViewScope();
     unawaited(controller.load());
   }
 
@@ -58,7 +61,13 @@ class _PageRecordStatisticsState extends State<PageRecordStatistics> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => WidgetsRouteScope(
+    changes: controller,
+    isCurrent: _isCurrent,
+    child: _buildPage(context),
+  );
+
+  Widget _buildPage(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
     final formats = RecordStatisticsFormats.forLocale(loc.localeName);
     return Scaffold(
@@ -83,17 +92,21 @@ class _PageRecordStatisticsState extends State<PageRecordStatistics> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (shared && error != null)
+                    if (error != null) ...[
                       Text(
-                        code == 'PGRST202'
+                        !shared
+                            ? loc.dashboardLoadFailed
+                            : code == 'PGRST202'
                             ? loc.sharedLedgerStatisticsUnavailable
                             : '${loc.sharedLedgerStatisticsLoadFailed}${code == null ? '' : ' ($code)'}',
                         textAlign: TextAlign.center,
                       ),
-                    TextButton(
-                      onPressed: () => controller.load(),
-                      child: Text(loc.retry),
-                    ),
+                      TextButton(
+                        onPressed: () => controller.load(),
+                        child: Text(loc.retry),
+                      ),
+                    ] else
+                      Text(loc.statisticsNoData),
                   ],
                 ),
               ),

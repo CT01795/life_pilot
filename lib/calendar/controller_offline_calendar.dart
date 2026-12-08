@@ -67,11 +67,36 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     }
   }
 
-  Future<void> goTo(DateTime date) async {
+  Future<void>? _visibleRead;
+
+  Future<void> goTo(DateTime date) {
+    final read = _loadVisibleMonth(date);
+    _visibleRead = read;
+    return read.whenComplete(() {
+      if (identical(_visibleRead, read)) _visibleRead = null;
+    });
+  }
+
+  Future<List<EventItem>> _readMonth(DateTime month) async {
+    final weeks = grid.getWeeks(month);
+    final start = weeks.first.first;
+    final end = weeks.last.last;
+    final (rows, holidays) = await (
+      records.readCalendarWindow(start, end),
+      ServiceCalendar.readDeviceHolidays(
+        records.access.profiles.store,
+        start,
+        DateTime(end.year, end.month, end.day + 1),
+        locale,
+      ).onError((_, _) => <EventItem>[]),
+    ).wait;
+    return ModelCalendarEventOrdering.ordered([...rows, ...holidays]);
+  }
+
+  Future<void> _loadVisibleMonth(DateTime date) async {
     if (notifierDisposed) return;
     final revision = ++_revision;
     final month = DateTime(date.year, date.month);
-    final weeks = grid.getWeeks(month);
     grid.currentMonth = month;
     loading = true;
     error = null;
@@ -83,24 +108,11 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
       for (final event in nextEvents) {
         await _syncReminder(event, cancelled: false);
       }
-      final start = weeks.first.first;
-      final end = weeks.last.last;
-      final (rows, holidays) = await (
-        records.readCalendarWindow(start, end),
-        ServiceCalendar.readDeviceHolidays(
-          records.access.profiles.store,
-          start,
-          DateTime(end.year, end.month, end.day + 1),
-          locale,
-        ).onError((_, _) => <EventItem>[]),
-      ).wait;
+      final rows = await _readMonth(month);
       if (notifierDisposed || revision != _revision) return;
       // Keep only the visible projection; account changes create a new model.
       grid.clearAll();
-      grid.cacheMonthEvents(
-        month,
-        ModelCalendarEventOrdering.ordered([...rows, ...holidays]),
-      );
+      grid.cacheMonthEvents(month, rows);
     } catch (e) {
       if (!notifierDisposed && revision == _revision) error = e;
     } finally {
@@ -113,6 +125,32 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
 
   // A day from a filler week is still part of the visible month's projection.
   List<EventItem> eventsOfDay(DateTime day) => grid.getEventsOfDay(day);
+
+  Future<List<EventItem>?> readDayForOpen(DateTime day) async {
+    bool active() =>
+        !notifierDisposed && identical(records.access.active, records.profile);
+    if (!active()) return null;
+    final selectedMonth = month;
+    final inFlight = _visibleRead;
+    if (inFlight != null) await inFlight;
+    if (!active() || month != selectedMonth) return null;
+    final loaded = grid.cachedEventsOfDay(day);
+    if (loaded != null) return loaded;
+    if (inFlight != null && error != null) throw error!;
+    final target = DateTime(day.year, day.month);
+    if (target == selectedMonth) {
+      await goTo(target);
+      if (!active() || month != selectedMonth) return null;
+      if (error != null) throw error!;
+      return grid.cachedEventsOfDay(day);
+    }
+    final revision = _revision;
+    final rows = await _readMonth(target);
+    if (!active() || revision != _revision) return null;
+    grid.cacheMonthEvents(target, rows);
+    return grid.cachedEventsOfDay(day) ??
+        (throw StateError('Calendar day not loaded'));
+  }
 
   Future<void> save(EventItem event, {required bool isNew}) async {
     await records.saveCalendarEvent(event, isNew: isNew);
@@ -173,6 +211,17 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
 
   Future<void> delete(EventItem event) async {
     await records.delete(OfflineRecordKind.calendar, event.id);
+    if (!notifierDisposed &&
+        identical(records.access.active, records.profile)) {
+      grid.removeEvent(event);
+      if (loading) {
+        // Replace only a read that could still contain the deleted row.
+        unawaited(goTo(month));
+      } else {
+        _revision++;
+        notifyListeners();
+      }
+    }
     await _syncReminder(event, cancelled: true);
   }
 

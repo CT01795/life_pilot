@@ -49,21 +49,14 @@ void main() {
     tester,
   ) async {
     final service = _FakeGameService(groups: const ['grammar']);
-    String? carriedQuestion;
-    String? carriedGroup;
-    int? carriedLevel;
+    final loc = lookupAppLocalizations(const Locale('zh'));
+    _roomForForm(tester);
     await tester.pumpWidget(
       _app(
         PageGameMyQuestions(
           gameName: 'English RPG Adventure',
           initialLevel: 4,
           service: service,
-          createPageBuilder: (question, group, level) {
-            carriedQuestion = question;
-            carriedGroup = group;
-            carriedLevel = level;
-            return const _SuccessfulCreatePage();
-          },
         ),
       ),
     );
@@ -79,12 +72,24 @@ void main() {
 
     await tester.tap(find.text('新增題目'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('完成新增'));
+    final form = tester.widget<PageGameQuestionCreate>(
+      find.byType(PageGameQuestionCreate),
+    );
+    expect(form.initialQuestion, 'We are young');
+    expect(form.initialGroup, 'grammar');
+    expect(form.initialLevel, 4);
+    expect(find.text('We are young'), findsOneWidget);
+    await tester.enterText(
+      find.widgetWithText(TextFormField, loc.correctAnswer),
+      'are',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, loc.answerOptions),
+      'are, is',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, loc.save));
     await tester.pumpAndSettle();
-
-    expect(carriedQuestion, 'We are young');
-    expect(carriedGroup, 'grammar');
-    expect(carriedLevel, 4);
+    expect(service.savedGrammar, (answer: 'are', group: 'grammar', level: 4));
     expect(service.questionPageCalls, greaterThan(callsBeforeAdd));
   });
 
@@ -115,19 +120,10 @@ void main() {
     tester,
   ) async {
     final service = _FakeGameService(categories: const ['friendship']);
-    String? carriedTitle;
-    String? carriedCategory;
+    final loc = lookupAppLocalizations(const Locale('zh'));
+    _roomForForm(tester);
     await tester.pumpWidget(
-      _app(
-        PageGameSocialQuestions(
-          service: service,
-          createPageBuilder: (title, category) {
-            carriedTitle = title;
-            carriedCategory = category;
-            return const _SuccessfulCreatePage();
-          },
-        ),
-      ),
+      _app(PageGameSocialQuestions(service: service, initialLevel: 3)),
     );
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '朋友吵架');
@@ -141,31 +137,39 @@ void main() {
 
     await tester.tap(find.text('新增題目'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('完成新增'));
+    final form = tester.widget<PageGameSocialQuestionCreate>(
+      find.byType(PageGameSocialQuestionCreate),
+    );
+    expect(form.initialTitle, '朋友吵架');
+    expect(form.initialCategory, 'friendship');
+    expect(form.initialLevel, 3);
+    expect(find.text('朋友吵架'), findsOneWidget);
+    await tester.enterText(
+      find.widgetWithText(TextFormField, loc.description),
+      '和朋友討論',
+    );
+    for (var i = 1; i <= 3; i++) {
+      await tester.enterText(
+        find.widgetWithText(TextFormField, '${loc.answerOptions} $i'),
+        '選項 $i',
+      );
+    }
+    await tester.tap(find.widgetWithText(FilledButton, loc.save));
     await tester.pumpAndSettle();
-
-    expect(carriedTitle, '朋友吵架');
-    expect(carriedCategory, 'friendship');
+    expect(service.savedSocial, (
+      title: '朋友吵架',
+      category: 'friendship',
+      level: 3,
+    ));
     expect(service.socialPageCalls, greaterThan(callsBeforeAdd));
   });
+}
 
-  test('create pages retain initial search values', () {
-    const regular = PageGameQuestionCreate(
-      gameName: 'English RPG Adventure',
-      initialLevel: 4,
-      initialQuestion: 'We are young',
-      initialGroup: 'grammar',
-    );
-    const social = PageGameSocialQuestionCreate(
-      initialTitle: '朋友吵架',
-      initialCategory: 'friendship',
-    );
-
-    expect(regular.initialQuestion, 'We are young');
-    expect(regular.initialGroup, 'grammar');
-    expect(social.initialTitle, '朋友吵架');
-    expect(social.initialCategory, 'friendship');
-  });
+void _roomForForm(WidgetTester tester) {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(900, 2100);
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
 }
 
 Widget _app(Widget home) => ChangeNotifierProvider<ControllerAuth>(
@@ -194,6 +198,44 @@ class _FakeGameService extends ServiceGame {
   String? lastCategory;
   int questionPageCalls = 0;
   int socialPageCalls = 0;
+  ({String answer, String group, int level})? savedGrammar;
+  ({String title, String category, int level})? savedSocial;
+
+  @override
+  bool get canManageAdminQuestionBank => false;
+
+  @override
+  Future<List<String>> fetchMyQuestionGroups({
+    required String gameName,
+  }) async => groups;
+
+  @override
+  Future<GameQuestionHint?> fetchAdminQuestionHint({
+    required String gameName,
+    required String group,
+  }) async => null;
+
+  @override
+  Future<void> addGrammarQuestion({
+    required String question,
+    required String answer,
+    required String group,
+    required int level,
+    required List<String> options,
+  }) async {
+    savedGrammar = (answer: answer, group: group, level: level);
+  }
+
+  @override
+  Future<void> addSocialQuestion({
+    required String title,
+    required String scene,
+    required String category,
+    required int level,
+    required List<Map<String, dynamic>> choices,
+  }) async {
+    savedSocial = (title: title, category: category, level: level);
+  }
 
   @override
   Future<MyGameQuestionPage> fetchMyQuestions({
@@ -273,20 +315,6 @@ class _FakeGameService extends ServiceGame {
   }
 
   Future<List<String>> fetchMySocialQuestionCategories() async => categories;
-}
-
-class _SuccessfulCreatePage extends StatelessWidget {
-  const _SuccessfulCreatePage();
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    body: Center(
-      child: FilledButton(
-        onPressed: () => Navigator.pop(context, true),
-        child: const Text('完成新增'),
-      ),
-    ),
-  );
 }
 
 class _FakeControllerAuth extends ControllerAuth {
