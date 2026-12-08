@@ -73,7 +73,6 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
   Object? _scope;
   Object _revision = Object();
   Object _viewportRevision = Object();
-  Object get revision => _revision;
   Object get viewportRevision => _viewportRevision;
   LedgerExplorerPage<T>? page;
   bool loading = false;

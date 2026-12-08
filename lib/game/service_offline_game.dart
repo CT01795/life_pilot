@@ -41,7 +41,6 @@ final class ServiceOfflineGame extends ServiceGame {
   String questionManagementGame(String game) =>
       game.toLowerCase() == 'mario translation' ? _marioBank : game;
   static const _practiceIdPrefix = 'offline-practice:';
-  bool isPractice(ModelGameItem game) => isPracticeId(game.id);
   bool isPracticeId(String id) => id.startsWith(_practiceIdPrefix);
   String puzzleChallengePracticeId(String gameId) =>
       '${_practiceIdPrefix}puzzle-challenge:$gameId';

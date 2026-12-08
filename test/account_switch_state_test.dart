@@ -481,7 +481,7 @@ void main() {
     controller.updateAuth(auth);
 
     expect(controller.events, isEmpty);
-    expect(model.flatMonthEventsCache, isEmpty);
-    expect(model.cachedEvents, isEmpty);
+    expect(model.eventRowsForWeek(DateTime(2026, 9), 0), isEmpty);
+    expect(model.cachedEventsOfDay(DateTime(2026, 9, 2)), isNull);
   });
 }

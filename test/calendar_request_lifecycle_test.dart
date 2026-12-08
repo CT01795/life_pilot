@@ -139,7 +139,7 @@ void main() {
       controller.dispose();
       model.requests.single.complete(rows());
       await request;
-      expect(model.cachedEvents, isEmpty);
+      expect(model.cachedEventsOfDay(model.currentMonth), isNull);
       expect(model.events, isEmpty);
     },
   );
@@ -193,7 +193,7 @@ void main() {
     controller.clearAll(notify: false);
     model.previews.single!(rows());
     expect(model.events, isEmpty);
-    expect(model.cachedEvents, isEmpty);
+    expect(model.cachedEventsOfDay(model.currentMonth), isNull);
     model.requests.single.complete(rows());
     await pending;
   });
@@ -281,7 +281,7 @@ void main() {
       }
       await Future<void>.delayed(Duration.zero);
       expect(model.events.single.id, 'old');
-      expect(model.cachedEvents.containsKey('2026-10'), true);
+      expect(model.hasMonthSnapshot('2026-10'), isTrue);
       expect(controller.visibleMonthLoad, (loading: false, failed: false));
     },
   );
@@ -329,7 +329,7 @@ void main() {
     controller.clearAll(notify: false);
     model.requests.single.complete(rows());
     await request;
-    expect(model.cachedEvents, isEmpty);
+    expect(model.cachedEventsOfDay(model.currentMonth), isNull);
     expect(model.events, isEmpty);
   });
 
@@ -338,7 +338,7 @@ void main() {
     final second = controller.reloadEvents();
     model.requests[0].complete(rows());
     await first;
-    expect(model.cachedEvents, isEmpty);
+    expect(model.cachedEventsOfDay(model.currentMonth), isNull);
     controller.dispose();
     model.requests[1].complete([]);
     await second;

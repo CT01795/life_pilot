@@ -1,7 +1,5 @@
 // -------------------- Game Event --------------------
 import 'package:life_pilot/game/model_game_fruit_appearance.dart';
-export 'package:life_pilot/game/model_game_fruit_appearance.dart'
-    show EnumScratchFruitAppearance;
 
 enum EnumGameEventType { none, warning, fruit, obstacle, treasure, complete }
 

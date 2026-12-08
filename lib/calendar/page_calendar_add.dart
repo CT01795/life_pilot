@@ -24,6 +24,7 @@ class PageCalendarAdd extends StatefulWidget {
   final Future<void> Function(EventItem, {required bool isNew})? saveOffline;
   final EventItem? existingEvent;
   final EventItem? templateEvent;
+  final bool publishCopyOnReturn;
   final DateTime? initialDate;
 
   const PageCalendarAdd({
@@ -32,6 +33,7 @@ class PageCalendarAdd extends StatefulWidget {
     this.existingEvent,
     this.templateEvent,
     this.initialDate,
+    this.publishCopyOnReturn = false,
   }) : offlineAccount = null,
        loadOfflineEventsOfDay = null,
        saveOffline = null;
@@ -46,7 +48,8 @@ class PageCalendarAdd extends StatefulWidget {
     this.existingEvent,
     this.templateEvent,
     this.initialDate,
-  }) : controllerCalendar = null;
+  }) : controllerCalendar = null,
+       publishCopyOnReturn = false;
 
   @override
   State<PageCalendarAdd> createState() => _PageCalendarAddState();
@@ -150,6 +153,7 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
           oldEvent: widget.existingEvent ?? event,
           newEvent: event,
           isNew: widget.existingEvent == null,
+          preserveMonthSnapshots: widget.publishCopyOnReturn,
         );
       }
       AppNavigator.showSnackBar(loc.eventSaved);

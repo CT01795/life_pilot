@@ -5784,11 +5784,11 @@ abstract class AppLocalizations {
   /// **'Pass!'**
   String get gamePassed;
 
-  /// Offer an optional local question challenge after passing a puzzle
+  /// Offer an optional language challenge after passing a puzzle
   ///
   /// In en, this message translates to:
-  /// **'Play an optional challenge using questions on this device?'**
-  String get offlinePuzzleChallengePrompt;
+  /// **'Would you like to play an optional language challenge?'**
+  String get puzzleChallengePrompt;
 
   /// Label for gameProgressSummary
   ///

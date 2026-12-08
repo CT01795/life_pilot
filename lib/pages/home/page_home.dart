@@ -57,16 +57,7 @@ class _PageHomeState extends State<PageHome> {
   }) {
     setState(expand);
     if (load != null) unawaited(load());
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final targetContext = key.currentContext;
-      if (!mounted || targetContext == null) return;
-      Scrollable.ensureVisible(
-        targetContext,
-        duration: const Duration(milliseconds: 320),
-        curve: Curves.easeOutCubic,
-        alignment: 0.08,
-      );
-    });
+    revealDashboardSection(key, isCurrent: () => mounted);
   }
 
   Future<void> _ensureRecommendEvents({bool forceRefresh = false}) async {

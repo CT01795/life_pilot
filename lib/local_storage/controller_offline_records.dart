@@ -25,6 +25,7 @@ import 'package:life_pilot/utils/graph.dart';
 import 'package:life_pilot/utils/service/service_image_thumbnail.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/utils/model_record_entry_defaults.dart';
+import 'package:life_pilot/utils/service/export/repository_local_personal_export_rows.dart';
 import 'package:life_pilot/utils/service/export/repository_personal_export_rows.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_dashboard_schedule_query.dart';
 import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
@@ -40,6 +41,19 @@ final class ControllerOfflineRecords {
   final OfflineProfile profile;
   final LocalDataStore _store;
   final _ledgerThumbnailJobs = <(OfflineRecordKind, String)>{};
+  final _ledgerStatisticsRevisions = <(OfflineRecordKind, String), int>{};
+
+  int ledgerStatisticsRevision(OfflineRecordKind kind, String id) =>
+      _ledgerStatisticsRevisions[(kind, id)] ?? 0;
+
+  void invalidateLedgerStatistics(OfflineRecordKind kind, String id) {
+    _ledgerStatisticsRevisions.update(
+      (kind, id),
+      (v) => v + 1,
+      ifAbsent: () => 1,
+    );
+  }
+
   static const pageSize = 40;
 
   void _ensureCurrent() => access.assertActive(profile);
@@ -79,26 +93,12 @@ final class ControllerOfflineRecords {
 
   Future<List<Map<String, dynamic>>> _readDeviceExport(
     Iterable<String> tables,
-  ) async {
-    final result = <Map<String, dynamic>>[];
-    for (final table in tables) {
-      if (!profile.allowsResource(table)) continue;
-      String? cursor;
-      do {
-        await access.confirmActive(profile);
-        final page = await _store.readOfflineExportPage(
-          profile: profile,
-          resource: table,
-          fields: RepositoryPersonalExportRows.fields,
-          afterId: cursor,
-        );
-        result.addAll(page.rows);
-        cursor = page.nextId;
-      } while (cursor != null);
-    }
-    await access.confirmActive(profile);
-    return result;
-  }
+  ) => RepositoryLocalPersonalExportRows(_store).read(
+    owner: profile.account,
+    resources: tables.where(profile.allowsResource),
+    confirmAccess: () => access.confirmActive(profile),
+    requireResource: profile.requireResource,
+  );
 
   static String _homeAccountKey(OfflineRecordKind kind) => switch (kind) {
     OfflineRecordKind.accounting => 'accounting_account',
@@ -431,13 +431,15 @@ final class ControllerOfflineRecords {
 
   Future<bool> switchAccountingCurrency(String id, String currency) async {
     await access.confirmActive(profile);
-    return _store.switchAccountingCurrency(
+    final changed = await _store.switchAccountingCurrency(
       owner: profile.account,
       id: id,
       currency: currency,
       assertCurrent: _ensureCurrent,
       offlineProfile: profile,
     );
+    if (changed) invalidateLedgerStatistics(OfflineRecordKind.accounting, id);
+    return changed;
   }
 
   Future<void> save(
@@ -509,6 +511,7 @@ final class ControllerOfflineRecords {
       assertActive: _ensureCurrent,
       expectedExisting: id != null,
     );
+    if (kind.isEntry) invalidateLedgerStatistics(kind.parent!, parentId!);
     return recordId;
   }
 
@@ -1010,6 +1013,12 @@ final class ControllerOfflineRecords {
         }, exists: true);
       },
     );
+    if (accountingId != null && (income != null || expense != null)) {
+      invalidateLedgerStatistics(OfflineRecordKind.accounting, accountingId);
+    }
+    if (pointsId != null && points != null) {
+      invalidateLedgerStatistics(OfflineRecordKind.points, pointsId);
+    }
     return ModelEventCompletionResult(
       memorySaved: memorySaved,
       incomeSaved: income != null,
@@ -1100,12 +1109,16 @@ final class ControllerOfflineRecords {
       await save(kind, {'is_valid': false}, id: id);
       return;
     }
+    final accountId = kind.isEntry
+        ? parseOptionalStringValue((await _row(kind, id))?['account_id'])
+        : null;
     await _store.deleteOffline(
       profile: profile,
       resource: kind.resource,
       id: id,
       assertActive: _ensureCurrent,
     );
+    if (accountId != null) invalidateLedgerStatistics(kind.parent!, accountId);
   }
 
   Future<Map<String, dynamic>?> _row(OfflineRecordKind kind, String id) {

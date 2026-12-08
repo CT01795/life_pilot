@@ -65,6 +65,7 @@ class _Model extends ModelCalendar {
 class _Loader extends ServiceCalendarMonth {
   final _Model model;
   _Loader(this.model);
+  Completer<List<EventItem>>? read;
   @override
   Future<List<EventItem>> loadMonth(
     ModelCalendarMonthQuery query, {
@@ -72,13 +73,13 @@ class _Loader extends ServiceCalendarMonth {
     void Function(List<EventItem>)? onEventsReady,
   }) async {
     model.requests.add(query.month);
+    if (read case final pending?) return pending.future;
     return List.of(model.saved);
   }
 }
 
-// Simulate the saved editor result, including the invalidation performed by
-// saveEventWithNotification. The test exercises the real copy navigation and
-// ControllerCalendar.addEvent/reloadEvents without calling Supabase or plugins.
+// Simulate the saved editor result without calling Supabase or plugins; the
+// real copy flow publishes the saved event to the calendar.
 class _SavedEditor extends NavigatorObserver {
   _SavedEditor(this.model, {this.cancel = false});
   final _Model model;
@@ -93,10 +94,7 @@ class _SavedEditor extends NavigatorObserver {
       final copy = page.templateEvent!;
       if (!cancel) {
         model.saved.add(copy);
-        model.invalidateEventRange(
-          startDate: copy.startDate,
-          endDate: copy.endDate,
-        );
+        expect(page.publishCopyOnReturn, isTrue);
       }
       navigator!.pop(cancel ? null : copy);
     });
@@ -215,9 +213,10 @@ void main() {
           model.setMonthFromCache('2026-10');
           model.cacheMonthEvents(DateTime(2026, 9), [shared]);
           model.cacheMonthEvents(DateTime(2026, 11), [shared]);
+          final loader = _Loader(model);
           final calendar = ControllerCalendar(
             modelCalendar: model,
-            monthLoader: _Loader(model),
+            monthLoader: loader,
             serviceEvent: ServiceEvent(),
             auth: auth,
             controllerNotification: _Notifications(),
@@ -266,11 +265,22 @@ void main() {
           );
           await tester.tap(find.text('Copy'));
           await tester.pumpAndSettle();
+          Future<void>? obsoleteRead;
+          if (!cancel && crossMonth) {
+            loader.read = Completer<List<EventItem>>();
+            obsoleteRead = calendar.reloadEvents(month: month, notify: false);
+            await tester.pump();
+          }
           final loc = AppLocalizations.of(
             tester.element(find.byType(ListTile).first),
           )!;
           await tester.tap(find.text(loc.personalEvent));
           await tester.pumpAndSettle();
+          if (obsoleteRead != null) {
+            loader.read!.complete([own, shared]);
+            await obsoleteRead;
+            await tester.pumpAndSettle();
+          }
           if (cancel) {
             expect(returned, isNull);
             expect(model.requests, isEmpty);
@@ -281,7 +291,7 @@ void main() {
             expect(returned, isNotNull);
             expect(returned!.account, auth.currentAccount);
             expect(shared.account, 'owner@example.com');
-            expect(model.requests, [month]);
+            expect(model.requests, crossMonth ? [month] : isEmpty);
             expect(calendar.currentMonth, month);
             expect(
               gridIds(model),
@@ -295,8 +305,16 @@ void main() {
                   .map((event) => event.id),
               containsAll(['shared', returned!.id]),
             );
-            expect(model.cachedEventsOfDay(DateTime(2026, 9, 15)), isNull);
-            expect(model.cachedEventsOfDay(DateTime(2026, 11, 15)), isNull);
+            expect(model.cachedEventsOfDay(DateTime(2026, 9, 15)), isEmpty);
+            expect(model.cachedEventsOfDay(DateTime(2026, 11, 15)), isEmpty);
+            if (crossMonth) {
+              expect(
+                calendar
+                    .getEventsOfDay(DateTime(2026, 9, 30))
+                    .map((event) => event.id),
+                contains(returned!.id),
+              );
+            }
           }
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(const SizedBox.shrink());

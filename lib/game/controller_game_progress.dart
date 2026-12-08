@@ -41,6 +41,20 @@ class ControllerGameProgress extends SafeChangeNotifier {
   Object? get loadError => _loadError;
   Object? get loadMoreError => _loadMoreError;
 
+  int? resolveSelectedLevel(Iterable<int> levels, {int? preferredLevel}) {
+    int? first;
+    int? highestUnlocked;
+    for (final level in levels) {
+      first ??= level;
+      if (level > _unlockedMaxLevel) continue;
+      if (level == preferredLevel) return level;
+      if (highestUnlocked == null || level > highestUnlocked) {
+        highestUnlocked = level;
+      }
+    }
+    return highestUnlocked ?? first;
+  }
+
   bool _isCurrent(int generation) =>
       !notifierDisposed && generation == _generation;
 

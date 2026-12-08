@@ -16,7 +16,7 @@ class AccountImageTile extends StatefulWidget {
   final String name;
   final Uint8List? imageBytes;
   final Future<Uint8List?> Function() loadImage;
-  final VoidCallback? changeImage;
+  final Future<void> Function()? changeImage;
   final Future<Uint8List?> Function()? loadThumbnail;
 
   @override
@@ -26,6 +26,24 @@ class AccountImageTile extends StatefulWidget {
 class _AccountImageTileState extends State<AccountImageTile> {
   Future<Uint8List?>? _original;
   late Future<Uint8List?> _cover = _loadCover();
+  bool _changing = false;
+
+  Future<void> _changeImage() async {
+    final change = widget.changeImage;
+    if (_changing || change == null) return;
+    setState(() => _changing = true);
+    try {
+      await change();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(AppLocalizations.of(context)!.unknownError)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _changing = false);
+    }
+  }
 
   Future<Uint8List?> _loadOriginal() async {
     if (widget.imageBytes case final bytes?) return bytes;
@@ -116,8 +134,13 @@ class _AccountImageTileState extends State<AccountImageTile> {
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     visualDensity: VisualDensity.compact,
                   ),
-                  icon: const Icon(Icons.edit_outlined, size: 16),
-                  onPressed: widget.changeImage,
+                  icon: _changing
+                      ? const SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.edit_outlined, size: 16),
+                  onPressed: _changing ? null : _changeImage,
                 ),
               ),
           ],

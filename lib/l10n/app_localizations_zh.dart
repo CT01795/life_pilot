@@ -3064,7 +3064,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get gamePassed => '過關！';
 
   @override
-  String get offlinePuzzleChallengePrompt => '要使用此裝置的題目，進行額外挑戰嗎？';
+  String get puzzleChallengePrompt => '要進行額外的語言挑戰嗎？';
 
   @override
   String gameProgressSummary(int passed, int total) {

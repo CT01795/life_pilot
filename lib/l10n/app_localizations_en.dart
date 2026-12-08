@@ -3064,7 +3064,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get gamePassed => 'Pass!';
 
   @override
-  String get offlinePuzzleChallengePrompt => 'Play an optional challenge using questions on this device?';
+  String get puzzleChallengePrompt => 'Would you like to play an optional language challenge?';
 
   @override
   String gameProgressSummary(int passed, int total) {

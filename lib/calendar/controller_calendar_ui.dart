@@ -8,12 +8,10 @@ import 'package:life_pilot/calendar/widgets_calendar_events_dialog.dart';
 import 'package:life_pilot/event/widgets_event_editor_flow.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
-import 'package:life_pilot/utils/app_navigator.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/date_time.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/extension.dart';
-import 'package:life_pilot/utils/widgets/widgets_confirmation_dialog.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/event/widgets_event_deletion.dart';
 
@@ -67,43 +65,6 @@ Future<void> onDeletePressed({
     isCurrent: isCurrent,
     remove: () => controller.deleteEvent(event),
   );
-}
-
-Future<bool> addCalendarEventToMemory({
-  required BuildContext context,
-  required ControllerCalendar controller,
-  required EventItem event,
-  required AppLocalizations loc,
-  required DateTime selectedDate,
-  bool Function()? isCurrent,
-}) async {
-  // 判斷是否已經存在
-  final isAlreadyAdded = (await controller.calendarMemoryIds({
-    event.id,
-  })).contains(event.id);
-  if (!context.mounted || isCurrent?.call() == false) return false;
-
-  // 顯示確認對話框
-  final shouldTransfer = await confirmCalendarMemorySave(
-    eventName: event.name,
-    loc: loc,
-    isAlreadyAdded: isAlreadyAdded,
-  );
-  if (!context.mounted || isCurrent?.call() == false) return false;
-
-  if (shouldTransfer) {
-    final transferred = await controller.saveCalendarMemory(
-      isAlreadyAdded,
-      event,
-      selectedDate,
-    );
-    if (transferred != null && context.mounted && isCurrent?.call() != false) {
-      AppNavigator.showSnackBar(loc.memoryAddOk);
-    }
-    return transferred != null;
-  } else {
-    return isAlreadyAdded;
-  }
 }
 
 Future<void> editCalendarReminderSettings({

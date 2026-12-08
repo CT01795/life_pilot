@@ -130,7 +130,7 @@ class _PageGameListState extends State<PageGameList> {
           selectedGameName = firstGame.gameName;
           selectedLevel = firstGame.level;
         });
-        await _loadUserProgress();
+        await _loadUserProgress(selectDefault: true);
       } else {
         setState(() {});
       }
@@ -143,7 +143,7 @@ class _PageGameListState extends State<PageGameList> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _loadUserProgress() async {
+  Future<void> _loadUserProgress({bool selectDefault = false}) async {
     final category = selectedCategory;
     final gameName = selectedGameName;
     if (category == null || gameName == null) return;
@@ -151,18 +151,21 @@ class _PageGameListState extends State<PageGameList> {
       gameType: category,
       gameName: gameName,
     );
-    if (!mounted || result != true) return;
+    if (!mounted ||
+        result != true ||
+        selectedCategory != category ||
+        selectedGameName != gameName) {
+      return;
+    }
     final levels = controllerGameList.gamesByCategory[category]?[gameName];
-    if (levels == null || levels.isEmpty) return;
-    setState(() {
-      selectedLevel = unlockedMaxLevel > levels.last.level
-          ? levels.last.level
-          : unlockedMaxLevel;
-    });
-  }
-
-  Future<void> _loadMoreProgress() async {
-    await _progressController.loadMore();
+    if (levels == null) return;
+    final level = _progressController.resolveSelectedLevel(
+      levels.map((game) => game.level),
+      preferredLevel: selectDefault ? null : selectedLevel,
+    );
+    if (level != null && level != selectedLevel) {
+      setState(() => selectedLevel = level);
+    }
   }
 
   @override
@@ -256,7 +259,7 @@ class _PageGameListState extends State<PageGameList> {
 
   WidgetBuilder? _gamePageBuilder(ModelGameItem game) {
     final offline = widget.offline;
-    final level = offline?.isPractice(game) == true ? -1 : game.level;
+    final level = offline?.isPracticeId(game.id) == true ? -1 : game.level;
     final bank = offline == null ? _effectiveQuestionBank : 'my';
     final id = game.id;
     return switch (game.gameName.toLowerCase()) {
@@ -711,7 +714,7 @@ class _PageGameListState extends State<PageGameList> {
             ? null
             : createdLevels.first.level;
       });
-      await _loadUserProgress();
+      await _loadUserProgress(selectDefault: true);
     }
   }
 
@@ -835,7 +838,7 @@ class _PageGameListState extends State<PageGameList> {
                     selectedGameName = nextGameName;
                     selectedLevel = levels.first.level;
                   });
-                  await _loadUserProgress();
+                  await _loadUserProgress(selectDefault: true);
                 }
               },
               items: controllerGameList.gamesByCategory.keys
@@ -867,7 +870,7 @@ class _PageGameListState extends State<PageGameList> {
                     selectedGameName = value;
                     selectedLevel = levels.first.level;
                   });
-                  await _loadUserProgress();
+                  await _loadUserProgress(selectDefault: true);
                 }
               },
               items: gameMap?.keys
@@ -1110,7 +1113,7 @@ class _PageGameListState extends State<PageGameList> {
                             error: _progressController.loadMoreError,
                             enabled: _progressController.loadError == null,
                             scope: (selectedCategory, selectedGameName),
-                            onLoadMore: _loadMoreProgress,
+                            onLoadMore: _progressController.loadMore,
                           );
                         }
                         final item = userProgress[index];

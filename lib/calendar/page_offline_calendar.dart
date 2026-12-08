@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:life_pilot/calendar/model_calendar_creation_date.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/calendar/widgets_calendar_day_frame.dart';
+import 'package:life_pilot/calendar/widgets_calendar_memory_flow.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/calendar/controller_offline_calendar.dart';
 import 'package:life_pilot/calendar/controller_calendar_memory_selection.dart';
@@ -16,10 +17,10 @@ import 'package:life_pilot/calendar/widgets_calendar.dart';
 import 'package:life_pilot/calendar/widgets_calendar_day_card.dart';
 import 'package:life_pilot/calendar/widgets_calendar_trailing.dart';
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/event/event_copy_flow.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/controller_offline_records.dart';
 import 'package:life_pilot/utils/date_time.dart';
-import 'package:life_pilot/utils/widgets/widgets_confirmation_dialog.dart';
 import 'package:life_pilot/event/widgets_event_deletion.dart';
 import 'package:provider/provider.dart';
 
@@ -32,7 +33,7 @@ class PageOfflineCalendar extends StatefulWidget {
     this.onPoints,
   });
   final ControllerOfflineRecords records;
-  final Future<bool> Function(EventItem)? onCopy;
+  final Future<EventCopyResult?> Function(EventItem)? onCopy;
   final Future<void> Function(EventItem, BuildContext)? onAccounting, onPoints;
 
   @override
@@ -90,9 +91,12 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
         ),
         onSaved: (saved) async {
           if (!mounted) return;
-          await _goTo(
-            event == null ? saved.startDate ?? day : _controller.month,
-          );
+          await _controller.publishSavedEvent(saved, previous: event);
+          if (!mounted || event != null) return;
+          final target = saved.startDate ?? day;
+          if (_pageOf(target) != _pageOf(_controller.month)) {
+            await _goTo(target);
+          }
         },
         closeSource: dialog == null ? null : () => Navigator.pop(dialog),
       );
@@ -125,12 +129,17 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
     final memories = ControllerCalendarMemorySelection(
       widget.records.calendarMemoryIds,
     );
-    void loadMemoryStatus() => unawaited(
-      memories.load({
-        for (final event in _controller.eventsOfDay(day))
-          if (!event.isHoliday) event.id,
-      }),
-    );
+    void loadMemoryStatus() {
+      if (!isCurrent()) return;
+      unawaited(
+        memories.load({
+          for (final event in _controller.eventsOfDay(day))
+            if (!event.isHoliday) event.id,
+        }),
+      );
+    }
+
+    _controller.addListener(loadMemoryStatus);
     loadMemoryStatus();
     try {
       await showDialog<void>(
@@ -157,14 +166,13 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
                     onCopy: event.isHoliday || widget.onCopy == null
                         ? null
                         : () async {
-                            final calendarChanged = await widget.onCopy!(event);
-                            if (calendarChanged && mounted) {
-                              await _controller.goTo(_controller.month);
-                              if (mounted &&
-                                  dialog.mounted &&
-                                  _controller.error == null) {
-                                loadMemoryStatus();
-                              }
+                            final result = await widget.onCopy!(event);
+                            if (mounted &&
+                                result?.destination ==
+                                    EventCopyDestination.calendar) {
+                              await _controller.publishSavedEvent(
+                                result!.event,
+                              );
                             }
                           },
                     onAccounting: event.isHoliday || widget.onAccounting == null
@@ -193,8 +201,24 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
                                 }
                               }
                             },
-                            saveMemory: () =>
-                                _copyToMemory(dialog, loc, event, day),
+                            saveMemory: () => runCalendarMemorySave(
+                              dialog,
+                              eventName: event.name,
+                              loc: loc,
+                              isCurrent: isCurrent,
+                              readExisting: () async =>
+                                  (await widget.records.calendarMemoryIds({
+                                    event.id,
+                                  })).contains(event.id),
+                              save: (replace) async {
+                                await widget.records.addCalendarMemory(
+                                  event.id,
+                                  day,
+                                  replaceExisting: replace,
+                                );
+                                return true;
+                              },
+                            ),
                             alarm: () => editCalendarReminderSettings(
                               context: dialog,
                               event: event,
@@ -220,46 +244,8 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
         ),
       );
     } finally {
+      _controller.removeListener(loadMemoryStatus);
       memories.dispose();
-    }
-  }
-
-  Future<bool> _copyToMemory(
-    BuildContext dialog,
-    AppLocalizations loc,
-    EventItem event,
-    DateTime day,
-  ) async {
-    try {
-      final exists = (await widget.records.calendarMemoryIds({
-        event.id,
-      })).contains(event.id);
-      if (!dialog.mounted) return false;
-      final confirmed = await confirmCalendarMemorySave(
-        eventName: event.name,
-        loc: loc,
-        isAlreadyAdded: exists,
-      );
-      if (!dialog.mounted) return false;
-      if (!confirmed) return exists;
-      await widget.records.addCalendarMemory(
-        event.id,
-        day,
-        replaceExisting: exists,
-      );
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(loc.memoryAddOk)));
-      }
-      return true;
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(loc.eventSaveFailed)));
-      }
-      return false;
     }
   }
 

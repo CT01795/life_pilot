@@ -420,10 +420,10 @@ void main() {
       final service = ServiceOfflineGame(access, access.active!, store: store);
       final games = await service.fetchGames();
       expect(
-        games.where((game) => !service.isPractice(game)).map((g) => g.id),
+        games.where((game) => !service.isPracticeId(game.id)).map((g) => g.id),
         ['social', 'word-1', 'word-2', 'puzzle'],
       );
-      expect(games.any(service.isPractice), isTrue);
+      expect(games.any((game) => service.isPracticeId(game.id)), isTrue);
       expect(games.map((g) => g.gameName), isNot(contains('Speaking')));
     },
   );
@@ -1192,8 +1192,8 @@ void main() {
       await settle();
       await tester.tap(find.text('Complete puzzle'));
       await settle();
-      expect(find.text(loc.offlinePuzzleChallengePrompt), findsOneWidget);
-      await tester.tap(find.text(accept ? loc.gameStart : loc.close));
+      expect(find.text(loc.puzzleChallengePrompt), findsOneWidget);
+      await tester.tap(find.text(accept ? loc.gameStart : loc.back));
       await settle();
       if (accept) {
         final view = find.byType(PageGameTranslation);
@@ -1665,6 +1665,11 @@ void main() {
           'primary_category': 'reserved',
           'value': -10,
         }, parentId: parent);
+        expect(records.ledgerStatisticsRevision(kind, parent), 2);
+        expect(
+          records.ledgerStatisticsRevision(kind, project['id'] as String),
+          0,
+        );
         final draft = await records.ledgerEntryDraft(
           kind.child!,
           accountId: parent,
@@ -1695,6 +1700,7 @@ void main() {
                 ).copyWith(date: editedTime, secondaryCategory: 'Trip'),
               );
         await records.save(kind.child!, fields, id: id, parentId: parent);
+        expect(records.ledgerStatisticsRevision(kind, parent), 3);
         final saved = await records.readDetail(
           kind.child!,
           id,
@@ -1712,6 +1718,12 @@ void main() {
         await expectLater(
           records.save(kind.child!, data, parentId: unavailable),
           throwsStateError,
+        );
+        await records.delete(kind.child!, id);
+        expect(records.ledgerStatisticsRevision(kind, parent), 4);
+        expect(
+          records.ledgerStatisticsRevision(kind, project['id'] as String),
+          0,
         );
         await expectLater(
           records.save(kind.child!, data, parentId: 'missing'),

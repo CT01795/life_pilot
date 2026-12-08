@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/steam_scratch/controller_game_steam_scratch.dart';
 import 'package:life_pilot/game/steam_scratch/model_game_steam_scratch_level.dart';
+import 'package:life_pilot/game/model_game_fruit_appearance.dart';
 import 'package:life_pilot/game/steam_scratch/model_scratch_session.dart';
 
 ModelGameSteamScratchLevel level({

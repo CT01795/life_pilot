@@ -78,6 +78,7 @@ class CalendarDayCard extends StatelessWidget {
             onCopy: onCopy,
             onOpenMap: onOpenMap == null ? null : () => onOpenMap!(view),
             onOpenLink: onOpenLink == null ? null : () => onOpenLink!(view),
+            onOpenSubLink: onOpenLink,
             trailing: trailing,
           ),
         ],

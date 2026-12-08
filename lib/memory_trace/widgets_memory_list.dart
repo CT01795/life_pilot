@@ -24,14 +24,12 @@ import 'package:provider/provider.dart';
 class WidgetsMemoryList extends StatelessWidget {
   final ControllerAuth auth;
   final List<EventItem> filteredEvents;
-  final ScrollController scrollController;
   final ControllerEvent controllerEvent;
 
   const WidgetsMemoryList({
     super.key,
     required this.auth,
     required this.filteredEvents,
-    required this.scrollController,
     required this.controllerEvent,
   });
 
@@ -41,7 +39,7 @@ class WidgetsMemoryList extends StatelessWidget {
     return WidgetsMemoryTimelineList(
       key: PageStorageKey(controllerEvent.fromTableName),
       events: filteredEvents,
-      scrollController: scrollController,
+      scrollController: controllerEvent.scrollController,
       footer: Selector<ControllerEvent, (bool, bool, bool, Object?)>(
         selector: (_, c) => (
           c.hasMoreMemory,
@@ -144,13 +142,14 @@ class WidgetsMemoryList extends StatelessWidget {
   Future<void> _editMemory(
     BuildContext context,
     EventViewModel model, {
+    EventItem? detail,
     bool closeDetails = false,
   }) async {
     final active = _captureScope();
     bool current() => context.mounted && active();
     final EventItem event;
     try {
-      event = await controllerEvent.readEditableMemory(model.id);
+      event = detail ?? await controllerEvent.readEditableMemory(model.id);
     } catch (_) {
       if (current()) _detailReadFailed(context);
       return;
@@ -247,7 +246,12 @@ class WidgetsMemoryList extends StatelessWidget {
               onEdit: canModify()
                   ? () {
                       if (!canModify()) return;
-                      _editMemory(dialog, eventViewModel, closeDetails: true);
+                      _editMemory(
+                        dialog,
+                        eventViewModel,
+                        detail: event,
+                        closeDetails: true,
+                      );
                     }
                   : null,
               onDelete: canModify()

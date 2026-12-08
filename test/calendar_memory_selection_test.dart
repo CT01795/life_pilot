@@ -75,10 +75,43 @@ void main() {
     var notifications = 0;
     controller.addListener(() => notifications++);
     final loading = controller.load({'saved'});
+    final notificationsBeforeClose = notifications;
     controller.dispose();
     read.complete({'saved'});
     await loading;
     expect(controller.added('saved'), isFalse);
-    expect(notifications, 0);
+    expect(notifications, notificationsBeforeClose);
   });
+
+  test(
+    'new day rows are queried incrementally without clearing checks',
+    () async {
+      final reads = <Set<String>>[];
+      final later = Completer<Set<String>>();
+      final controller = ControllerCalendarMemorySelection((ids) async {
+        reads.add(ids);
+        return ids.contains('third') ? later.future : {'first', 'second'};
+      });
+      addTearDown(controller.dispose);
+      await controller.load({'first', 'second'});
+      await controller.setSelected('first', false, () async {
+        fail('unchecking must not write');
+      });
+      final pending = controller.load({'first', 'second', 'third'});
+      await controller.load({'first', 'second', 'third'});
+      expect(reads, [
+        {'first', 'second'},
+        {'third'},
+      ]);
+      expect(controller.busy('second'), isFalse);
+      expect(controller.busy('third'), isTrue);
+      expect(controller.added('first'), isFalse);
+      expect(controller.added('second'), isTrue);
+      later.complete({'third'});
+      await pending;
+      expect(controller.added('first'), isFalse);
+      expect(controller.added('second'), isTrue);
+      expect(controller.added('third'), isTrue);
+    },
+  );
 }

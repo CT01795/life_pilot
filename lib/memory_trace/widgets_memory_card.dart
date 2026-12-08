@@ -8,7 +8,7 @@ import 'package:life_pilot/utils/date_time.dart';
 import 'package:life_pilot/utils/widgets/widgets_weather_icon.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/event/model_event_item.dart';
-import 'package:life_pilot/memory_trace/widgets_memory_sub_card.dart';
+import 'package:life_pilot/event/widgets_sub_event_card.dart';
 import 'package:life_pilot/event/widgets_event_image.dart';
 import 'package:life_pilot/event/widgets_event_utils.dart';
 import 'package:life_pilot/utils/weather_localization.dart';
@@ -24,6 +24,7 @@ class WidgetsMemoryCard extends StatelessWidget {
   final VoidCallback? onPoints;
   final VoidCallback? onCopy;
   final VoidCallback? onOpenLink;
+  final ValueChanged<EventViewModel>? onOpenSubLink;
   final VoidCallback? onOpenMap;
   final bool showSubEvents;
   final bool showFullDescription;
@@ -41,6 +42,7 @@ class WidgetsMemoryCard extends StatelessWidget {
     this.onCopy,
     required this.onOpenMap,
     required this.onOpenLink,
+    this.onOpenSubLink,
     this.showSubEvents = true,
     this.showFullDescription = false,
     this.offline = false,
@@ -59,22 +61,10 @@ class WidgetsMemoryCard extends StatelessWidget {
       onCopy: onCopy,
       onOpenMap: onOpenMap,
       onOpenLink: onOpenLink,
+      onOpenSubLink: onOpenSubLink,
       showSubEvents: showSubEvents,
       showFullDescription: showFullDescription,
       offline: offline,
-    );
-  }
-
-  static Widget link({required String text, required VoidCallback onTap}) {
-    return InkWell(
-      onTap: onTap,
-      child: Text(
-        text,
-        style: const TextStyle(
-          color: Colors.blue,
-          decoration: TextDecoration.underline,
-        ),
-      ),
     );
   }
 
@@ -121,6 +111,7 @@ class _WidgetsMemoryCardBody extends StatefulWidget {
   final VoidCallback? onCopy;
   final VoidCallback? onOpenMap;
   final VoidCallback? onOpenLink;
+  final ValueChanged<EventViewModel>? onOpenSubLink;
   final bool showSubEvents;
   final bool showFullDescription;
   final bool offline;
@@ -136,6 +127,7 @@ class _WidgetsMemoryCardBody extends StatefulWidget {
     this.onCopy,
     required this.onOpenMap,
     required this.onOpenLink,
+    required this.onOpenSubLink,
     this.showSubEvents = true,
     this.showFullDescription = false,
     required this.offline,
@@ -428,11 +420,13 @@ class _WidgetsMemoryCardBodyState extends State<_WidgetsMemoryCardBody> {
             Column(
               children: [
                 for (final sub in widget.eventViewModel.subEvents)
-                  WidgetsMemorySubCard(
+                  WidgetsSubEventCard(
                     key: ValueKey(sub.id),
                     event: sub,
                     offline: widget.offline,
-                    onOpenLink: widget.onOpenLink,
+                    onOpenLink: widget.onOpenSubLink == null
+                        ? null
+                        : () => widget.onOpenSubLink!(sub),
                   ),
               ],
             ),
