@@ -335,14 +335,16 @@ class ControllerEvent extends SafeChangeNotifier {
   }
 
   bool canDelete({required String account, bool isApproved = false}) {
+    if (_tableName == TableNames.memoryTrace) {
+      return auth.currentAccount == account;
+    }
     final isRecommendedContent =
         _tableName == TableNames.recommendEvents ||
         _tableName == TableNames.recommendPlaces;
     if (isRecommendedContent && isApproved && !auth.isSysAdmin) {
       return false;
     }
-    return auth.currentAccount == account ||
-        (auth.isSysAdmin && _tableName != TableNames.memoryTrace);
+    return auth.currentAccount == account || auth.isSysAdmin;
   }
 
   Future<void> likeEvent(EventItem event) =>

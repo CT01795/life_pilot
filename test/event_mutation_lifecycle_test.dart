@@ -5,6 +5,8 @@ import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/event/model_event.dart';
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/event/model_event_search_index.dart';
+import 'package:life_pilot/event/model_memory_browser_page.dart';
 import 'package:life_pilot/event/service_event.dart';
 import 'package:life_pilot/event/service_event_public.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
@@ -39,6 +41,7 @@ class _Auth extends ControllerAuth {
 class _Service extends ServiceEvent {
   final completion = Completer<void>();
   int calls = 0;
+  int memoryReads = 0;
   String? account;
   Future<void> record([String? owner]) {
     calls++;
@@ -66,6 +69,27 @@ class _Service extends ServiceEvent {
     required String eventId,
     required String tableName,
   }) => record();
+
+  @override
+  Future<MemoryBrowserPage> browseMemories({
+    required String owner,
+    required DataStorageLocation storage,
+    required String keywords,
+    required EventSearchLabels labels,
+    DateTime? from,
+    DateTime? to,
+    String? city,
+    required int limit,
+    required int offset,
+  }) async {
+    memoryReads++;
+    return (
+      events: const <EventItem>[],
+      cities: const <String, int>{},
+      total: 0,
+      hasMore: false,
+    );
+  }
 }
 
 void main() {
@@ -93,7 +117,12 @@ void main() {
           service = _Service();
           public = ServiceEventPublic();
           dashboardUpdates = 0;
-          event = EventItem(id: 'same-id', name: 'old', isApproved: false);
+          event = EventItem(
+            id: 'same-id',
+            name: 'old',
+            account: auth.account,
+            isApproved: false,
+          );
           controller = ControllerEvent(
             auth: auth,
             serviceEvent: service,
@@ -129,6 +158,10 @@ void main() {
             expect(service.account, 'first@example.com');
           }
           expect(event.isApproved, operation == 'approve');
+          if (table == TableNames.memoryTrace && operation == 'delete') {
+            expect(service.memoryReads, 1);
+            expect(controller.hasLoadEventsError, isFalse);
+          }
           expect(
             controller.modelEvent.removedEventIds.contains(event.id),
             operation == 'delete',
@@ -168,6 +201,19 @@ void main() {
           expect(dashboardUpdates, 0);
         });
         if (table == TableNames.memoryTrace && operation == 'delete') {
+          test(
+            'a memory owned by another account never reaches storage',
+            () async {
+              await expectLater(
+                controller.deleteEvent(
+                  event.copyWith(newAccount: 'other@example.com'),
+                ),
+                throwsStateError,
+              );
+              expect(service.calls, 0);
+              expect(service.memoryReads, 0);
+            },
+          );
           test(
             'scope change during quota refresh preserves new model',
             () async {
