@@ -107,6 +107,43 @@ void main() {
     );
   }
 
+  testWidgets('the account delete dialog reports rejected writes only', (
+    tester,
+  ) async {
+    var reject = true;
+    var writes = 0;
+    await tester.pumpWidget(
+      _app(
+        (context) => TextButton(
+          onPressed: () => runLedgerAccountDeletion(
+            context,
+            name: 'Personal',
+            isCurrent: () => true,
+            remove: () async {
+              writes++;
+              if (reject) throw StateError('rejected');
+            },
+          ),
+          child: const Text('Delete account'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Delete account'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, loc.delete));
+    await tester.pumpAndSettle();
+    expect(find.text(loc.deleteError), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    reject = false;
+    await tester.tap(find.text('Delete account'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, loc.delete));
+    await tester.pumpAndSettle();
+    expect(find.text(loc.deleteError), findsNothing);
+    expect(writes, 2);
+  });
+
   testWidgets('delete confirmation does not return consent on cancel', (
     tester,
   ) async {

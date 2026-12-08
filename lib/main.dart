@@ -9,7 +9,6 @@ import 'package:life_pilot/auth/service_auth.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/controller_notification.dart';
 import 'package:life_pilot/calendar/model_calendar.dart';
-import 'package:life_pilot/event/model_event.dart';
 import 'package:life_pilot/apps/controller_page_main.dart';
 import 'package:life_pilot/pages/home/controller_dashboard.dart';
 import 'package:life_pilot/pages/home/repository/repository_dashboard.dart';
@@ -51,7 +50,6 @@ void main() async {
         ),
         Provider<ServiceEvent>(create: (_) => ServiceEvent()),
         Provider<ModelCalendar>(create: (_) => ModelCalendar()),
-        Provider<ModelEvent>(create: (_) => ModelEvent()),
         Provider<ServiceExportPlatform>(
           create: (_) => ServiceExportPlatformImpl(),
         ),

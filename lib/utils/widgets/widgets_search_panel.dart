@@ -9,13 +9,14 @@ Widget widgetsSearchPanel({
   required ControllerEvent controllerEvent,
   required AppLocalizations loc,
   required BuildContext context,
+  required bool showDate,
 }) {
   return buildEventSearchPanel(
     context: context,
     loc: loc,
     filter: controllerEvent.modelEvent.searchFilter,
     textController: controllerEvent.searchController,
-    showDate: controllerEvent.showDate(),
+    showDate: showDate,
     onChanged: controllerEvent.updateKeywordsDebounced,
     onSubmitted: controllerEvent.updateKeywords,
     onRemoveTag: controllerEvent.removeKeywordTag,

@@ -10,6 +10,11 @@ import 'package:provider/provider.dart';
 const _account = 'a.very.long.account.name.for.a.narrow.menu@example.test';
 
 class _Auth extends ControllerAuth {
+  DataStorageLocation storage = DataStorageLocation.cloud;
+  @override
+  bool get isLoggedIn => true;
+  @override
+  bool get accountVerificationBlocked => false;
   @override
   String get currentAccount => _account;
   @override
@@ -17,10 +22,43 @@ class _Auth extends ControllerAuth {
   @override
   bool get isVendor => false;
   @override
-  DataStorageLocation get preferredStorage => DataStorageLocation.cloud;
+  DataStorageLocation get preferredStorage => storage;
 }
 
 void main() {
+  testWidgets('signed-in device mode shows the local export option', (
+    tester,
+  ) async {
+    final auth = _Auth()..storage = DataStorageLocation.local;
+    final view = ModelAuthView(auth);
+    addTearDown(() {
+      view.dispose();
+      auth.dispose();
+    });
+    final loc = lookupAppLocalizations(const Locale('en'));
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<ControllerAuth>.value(value: auth),
+          ChangeNotifierProvider<ModelAuthView>.value(value: view),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(appBar: AppBar(actions: const [UserMenuButton()])),
+        ),
+      ),
+    );
+    await tester.tap(find.byTooltip(loc.userMenuButton));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('${loc.exportExcel} · ${loc.dataStorageLocal}'),
+      findsOneWidget,
+    );
+    expect(find.text(loc.accountMenuDataExport), findsNothing);
+  });
+
   for (final offline in [true, false]) {
     testWidgets(
       'narrow user menu wraps while keeping mode-specific actions (offline=$offline)',

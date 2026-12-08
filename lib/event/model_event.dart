@@ -158,11 +158,6 @@ class ModelEvent {
     sortRecommendedContent(isEvent: isEvent, now: current);
   }
 
-  void clearAll() {
-    _events.clear();
-    _invalidateEventData();
-  }
-
   void resetForDataScope() {
     _events.clear();
     selectedEventIds.clear();

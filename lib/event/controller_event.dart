@@ -586,11 +586,6 @@ class ControllerEvent extends SafeChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  // 判斷日期是否要顯示
-  bool showDate() {
-    return _tableName != TableNames.recommendPlaces;
-  }
-
   final _viewModelCache = ModelEventViewCache();
 
   EventViewModel buildViewModel({

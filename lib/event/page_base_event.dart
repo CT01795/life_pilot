@@ -132,6 +132,7 @@ class _GenericEventPageState extends State<GenericEventPage> {
       controllerEvent: _controller,
       loc: loc,
       context: context,
+      showDate: _controller.fromTableName != TableNames.recommendPlaces,
     );
   }
 

@@ -1273,12 +1273,29 @@ class LocalDataStore {
     String? afterId,
   }) async {
     profile.requireResource(resource);
+    final page = await readLocalExportPage(
+      owner: profile.account,
+      resource: resource,
+      fields: fields,
+      afterId: afterId,
+    );
+    profile.requireResource(resource);
+    return page;
+  }
+
+  Future<({List<Map<String, dynamic>> rows, String? nextId})>
+  readLocalExportPage({
+    required String owner,
+    required String resource,
+    required Iterable<String> fields,
+    String? afterId,
+  }) async {
     const batch = 128;
     final snapshots = await _records.find(
       await _db,
       finder: Finder(
         filter: Filter.and([
-          Filter.equals('owner', profile.account),
+          Filter.equals('owner', owner),
           Filter.equals('resource', resource),
           if (afterId != null) Filter.greaterThan('id', afterId),
         ]),
@@ -1306,7 +1323,6 @@ class LocalDataStore {
         },
       });
     }
-    profile.requireResource(resource);
     return (
       rows: rows,
       nextId: snapshots.length > batch ? page.last.value['id'] as String : null,

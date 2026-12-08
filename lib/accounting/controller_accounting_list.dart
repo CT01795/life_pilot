@@ -18,6 +18,7 @@ class ControllerAccountingList extends SafeChangeNotifier {
   static const accountPageSize = 20;
   final ServiceAccounting _service;
   final Duration requestTimeout;
+  final RepositoryLedgerAccountIdentity _identityRepository;
   ControllerAuth? auth;
   ModelPersonalDataScope? _dataScopeKey;
   int _accountGeneration = 0;
@@ -34,7 +35,10 @@ class ControllerAccountingList extends SafeChangeNotifier {
     required this._service,
     required this.auth,
     this.requestTimeout = const Duration(seconds: 30),
-  }) : _dataScopeKey = _scopeKey(auth) {
+    RepositoryLedgerAccountIdentity? identityRepository,
+  }) : _identityRepository =
+           identityRepository ?? RepositoryLedgerAccountIdentity(),
+       _dataScopeKey = _scopeKey(auth) {
     auth?.addListener(_onAuthChanged);
   }
 
@@ -140,6 +144,7 @@ class ControllerAccountingList extends SafeChangeNotifier {
   Future<void> loadAccounts({
     String? inputCategory,
     bool force = false,
+    bool preserveWindow = false,
     String? deletedAccountId,
   }) {
     if (notifierDisposed) return Future.value();
@@ -148,7 +153,7 @@ class ControllerAccountingList extends SafeChangeNotifier {
     final key = (requestedCategory, requestedSearchQuery);
     final keepWindow =
         _publishedQuery == key &&
-        (deletedAccountId != null || loadError != null);
+        (preserveWindow || deletedAccountId != null || loadError != null);
     final keepRows = keepWindow ? accounts.length : 0;
     if (keepWindow && deletedAccountId != null) {
       accounts = accounts.where((row) => row.id != deletedAccountId).toList();
@@ -455,7 +460,7 @@ class ControllerAccountingList extends SafeChangeNotifier {
     if (getAccountById(accountId) == null) {
       throw StateError('Ledger account unavailable');
     }
-    await RepositoryLedgerAccountIdentity().update(
+    await _identityRepository.update(
       scope: scope,
       points: false,
       accountId: accountId,
@@ -463,7 +468,9 @@ class ControllerAccountingList extends SafeChangeNotifier {
       category: category,
       assertCurrent: assertCurrent,
     );
-    if (_isCurrent(generation)) await loadAccounts(force: true);
+    if (_isCurrent(generation)) {
+      await loadAccounts(force: true, preserveWindow: true);
+    }
   }
 
   Future<void> deleteAccount({required String accountId}) async {

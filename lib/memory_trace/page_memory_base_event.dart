@@ -128,6 +128,7 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
       controllerEvent: _controller,
       loc: loc,
       context: context,
+      showDate: true,
     );
   }
 

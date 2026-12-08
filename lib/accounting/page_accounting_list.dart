@@ -302,13 +302,12 @@ class _AccountCard extends StatelessWidget {
               color: Colors.redAccent,
               onPressed: () async {
                 final scope = auth.dataScope;
-                final confirm = await confirmLedgerAccountDeletion(
+                await runLedgerAccountDeletion(
                   context,
-                  account.accountName,
+                  name: account.accountName,
+                  isCurrent: () => auth.dataScope == scope,
+                  remove: () => controller.deleteAccount(accountId: account.id),
                 );
-                if (confirm && context.mounted && auth.dataScope == scope) {
-                  await controller.deleteAccount(accountId: account.id);
-                }
               },
             ),
           ],
