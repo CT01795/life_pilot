@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:life_pilot/record_statistics/model_ledger_account_footer.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 
@@ -62,6 +63,16 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
   bool loadingMore = false;
   Object? error;
   Object? appendError;
+  bool _requestedMore = false;
+
+  LedgerAccountFooter get accountFooter => LedgerAccountFooter.fromPage(
+    hasRows: page?.rows.isNotEmpty == true,
+    readingFirstPage: loading || error != null,
+    hasMore: page?.nextOffset != null,
+    requestedMore: _requestedMore,
+    readingMore: loadingMore,
+    appendFailed: appendError != null,
+  );
 
   bool _current(Object ticket) =>
       !notifierDisposed && canRead() && identical(ticket, _revision);
@@ -106,6 +117,7 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
     page = null;
     loading = loadingMore = false;
     error = appendError = null;
+    _requestedMore = false;
   }
 
   Future<void> start(
@@ -154,6 +166,7 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
     }
     final ticket = _revision;
     loadingMore = true;
+    _requestedMore = true;
     appendError = null;
     Future<void> read() async {
       try {

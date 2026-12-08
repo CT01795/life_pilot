@@ -4,6 +4,7 @@ import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/record_statistics/model_ledger_account_footer.dart';
 import 'package:life_pilot/accounting/repository_ledger_account_identity.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/utils/refresh_request_coordinator.dart';
@@ -89,7 +90,16 @@ class ControllerPointRecordList extends SafeChangeNotifier {
   bool isLoading = false;
   bool isLoadingMore = false;
   bool hasMore = false;
-  bool hasRequestedMore = false;
+  bool _requestedMore = false;
+
+  LedgerAccountFooter get accountFooter => LedgerAccountFooter.fromPage(
+    hasRows: accounts.isNotEmpty,
+    readingFirstPage: isLoading || loadError != null,
+    hasMore: hasMore,
+    requestedMore: _requestedMore,
+    readingMore: isLoadingMore,
+    appendFailed: loadMoreError != null,
+  );
   Object? loadError;
   Object? loadMoreError;
 
@@ -154,7 +164,7 @@ class ControllerPointRecordList extends SafeChangeNotifier {
       }
       final request = ++_listRequest;
       isLoading = true;
-      hasRequestedMore = false;
+      _requestedMore = false;
       isLoadingMore = false;
       loadMoreError = null;
       loadError = null;
@@ -220,7 +230,7 @@ class ControllerPointRecordList extends SafeChangeNotifier {
     isLoading = false;
     accounts = [];
     hasMore = false;
-    hasRequestedMore = false;
+    _requestedMore = false;
     isLoadingMore = false;
     loadMoreError = null;
     loadError = null;
@@ -348,7 +358,7 @@ class ControllerPointRecordList extends SafeChangeNotifier {
     final selectedSearchQuery = searchQuery;
     final user = auth?.currentAccount ?? '';
     isLoadingMore = true;
-    hasRequestedMore = true;
+    _requestedMore = true;
     loadMoreError = null;
     notifyListeners();
     try {

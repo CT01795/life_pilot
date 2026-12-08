@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/event/controller_event.dart';
@@ -8,9 +10,16 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/model_memory_browser_page.dart';
 import 'package:life_pilot/event/model_event_search_index.dart';
 import 'package:life_pilot/event/service_event.dart';
+import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
+import 'package:life_pilot/memory_trace/widgets_memory_dialog.dart';
+import 'package:life_pilot/memory_trace/page_memory_base_event.dart';
+import 'package:life_pilot/memory_trace/widgets_memory_list.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/service/service_weather.dart';
+import 'package:life_pilot/utils/service/export/service_export_excel.dart';
+import 'package:life_pilot/utils/service/export/service_export_platform.dart';
+import 'package:provider/provider.dart';
 
 class _Auth extends ControllerAuth {
   String owner = 'one@example.com';
@@ -26,7 +35,25 @@ class _Auth extends ControllerAuth {
   bool get storesNewDataLocally => local;
 }
 
+class _Export implements ServiceExportPlatform {
+  @override
+  Future<String> exportFile(String filename, Uint8List bytes) =>
+      throw StateError('No export expected');
+}
+
 class _Service extends ServiceEvent {
+  int detailReads = 0;
+
+  @override
+  Future<EventItem> readMemoryDetail({
+    required String owner,
+    required DataStorageLocation storage,
+    required String id,
+  }) async {
+    detailReads++;
+    return EventItem(id: id, name: 'Full memory', account: owner);
+  }
+
   final browserReads =
       <
         ({
@@ -90,6 +117,87 @@ void main() {
     if (!controller.notifierDisposed) controller.dispose();
     auth.dispose();
   });
+
+  testWidgets('search stays editable when the first memory page fails', (
+    tester,
+  ) async {
+    controller.modelEvent.setSearchPanelVisible(true);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<ControllerAuth>.value(value: auth),
+          ChangeNotifierProvider<ControllerEvent>.value(value: controller),
+          Provider<ServiceExportPlatform>.value(value: _Export()),
+          Provider<ServiceExportExcel>.value(value: ServiceExportExcel()),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: MemoryGenericEventPage(controllerEvent: controller, auth: auth),
+        ),
+      ),
+    );
+    await tester.pump();
+    service.browserReads.last.result.completeError(
+      StateError('First page unavailable'),
+    );
+    await tester.pumpAndSettle();
+    final loc = lookupAppLocalizations(const Locale('en'));
+    expect(find.text(loc.dashboardLoadFailed), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'museum');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pump();
+    expect(controller.modelEvent.searchFilter.keywords, 'museum');
+    expect(service.browserReads, hasLength(2));
+    service.browserReads.last.result.complete(page(['Museum result']));
+    await tester.pumpAndSettle();
+    expect(find.text('Museum result'), findsOneWidget);
+  });
+
+  testWidgets(
+    'a retained memory opens during refresh and closes on account change',
+    (tester) async {
+      final first = controller.loadEvents(isGetPublicEvents: false);
+      service.browserReads.last.result.complete(page(['Preview memory']));
+      await first;
+      final refresh = controller.loadEvents(
+        isGetPublicEvents: false,
+        force: true,
+      );
+      expect(controller.isLoadingEvents, isTrue);
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: controller,
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: WidgetsMemoryList(
+                auth: auth,
+                filteredEvents: controller.memoryBrowserEvents,
+                scrollController: controller.scrollController,
+                controllerEvent: controller,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Preview memory'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(service.detailReads, 1);
+      expect(find.byType(WidgetsMemoryDialog), findsOneWidget);
+      auth.owner = 'two@example.com';
+      auth.notifyListeners();
+      service.browserReads.last.result.complete(page(['Old response']));
+      await refresh;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.byType(WidgetsMemoryDialog), findsNothing);
+      expect(controller.memoryBrowserEvents, isEmpty);
+    },
+  );
 
   test(
     'account change discards old results without blocking the new browse',

@@ -2132,6 +2132,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get calendarInviteHint => '이메일을 쉼표 또는 줄바꿈으로 구분해 입력하세요';
 
   @override
+  String get calendarDayEmpty => '이날은 일정이 없습니다.';
+
+  @override
   String get calendarNoShareableEvents => '공유할 수 있는 일정이 없습니다.';
 
   @override

@@ -17,6 +17,7 @@ import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_body.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/today_life_overview_card.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/today_schedule_card.dart';
+import 'package:life_pilot/utils/app_navigator.dart';
 import 'package:provider/provider.dart';
 import 'package:sembast/sembast_memory.dart' hide Finder;
 
@@ -112,7 +113,30 @@ void main() {
     expect(find.text(loc.offlinePin), findsNothing);
   });
 
-  testWidgets('offline day stays open while completing consecutive events', (
+  testWidgets('an empty day keeps its add action visible', (tester) async {
+    var added = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('zh'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: CalendarDayDialogFrame(
+            date: DateTime(2026, 12, 8),
+            count: 0,
+            eventBuilder: (_, _) => throw StateError('No events to build'),
+            onAdd: () => added = true,
+            onClose: () {},
+          ),
+        ),
+      ),
+    );
+    expect(find.text(loc.calendarDayEmpty), findsOneWidget);
+    await tester.tap(find.byTooltip(loc.add));
+    expect(added, isTrue);
+  });
+
+  testWidgets('offline day stays open while completing and deleting events', (
     tester,
   ) async {
     final access = ControllerOfflineAccess(RepositoryOfflineProfiles(store));
@@ -147,6 +171,8 @@ void main() {
     });
     await tester.pumpWidget(
       MaterialApp(
+        navigatorKey: navigatorKey,
+        scaffoldMessengerKey: scaffoldMessengerKey,
         locale: const Locale('zh'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -206,6 +232,13 @@ void main() {
       expect(dayDialog, findsOneWidget);
       expect(tester.widget<Checkbox>(completionAt(i)).value, isTrue);
     }
+
+    await tester.tap(find.byTooltip(loc.delete).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, loc.delete));
+    await tester.pumpAndSettle();
+    expect(dayDialog, findsOneWidget);
+    expect(find.byType(CalendarDayActions), findsOneWidget);
 
     await tester.tap(find.byTooltip(loc.setAlarm).first);
     await tester.pumpAndSettle();

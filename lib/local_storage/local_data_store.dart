@@ -743,6 +743,19 @@ class LocalDataStore {
     originalCloudId: originalCloudId,
   );
 
+  Future<void> updateExistingMemory({
+    required String owner,
+    required String id,
+    required Map<String, Object?> data,
+  }) => _put(
+    owner: owner,
+    resource: TableNames.memoryTrace,
+    id: id,
+    data: data,
+    syncState: LocalSyncState.modifiedLocally,
+    expectedExisting: true,
+  );
+
   Future<void> putNewLedgerAccount({
     required String owner,
     required String resource,
@@ -1118,7 +1131,11 @@ class LocalDataStore {
       'sync_state': syncState.name,
       'original_cloud_id':
           originalCloudId ??
-          (offlineProfile == null ? null : previous?['original_cloud_id']),
+          (offlineProfile != null ||
+                  (resource == TableNames.memoryTrace &&
+                      expectedExisting == true)
+              ? (previous?['original_cloud_id'])
+              : null),
       'updated_at': updatedAt,
     });
     await RepositoryLocalOfflineRecordIndex.put(
@@ -1477,6 +1494,45 @@ class LocalDataStore {
     if (changed) _invalidateResource(owner, resource);
   }
 
+  /// Save a device-only derivative if neither the original nor the cover changed.
+  Future<void> backfillOfflineLedgerThumbnail({
+    required OfflineProfile profile,
+    required String resource,
+    required String id,
+    required String expectedImage,
+    required Object? expectedThumbnail,
+    required String thumbnail,
+    required void Function() assertCurrent,
+  }) async {
+    if (!_isLedgerAccountResource(resource)) {
+      throw ArgumentError.value(resource, 'resource');
+    }
+    profile.requireResource(resource);
+    final database = await _db;
+    await database.transaction((txn) async {
+      await _assertOfflineWrite(txn, profile.account, profile, assertCurrent);
+      final record = _records.record(_recordKey(profile.account, resource, id));
+      final snapshot = await record.get(txn);
+      final row = snapshot?['data'];
+      if (row is! Map ||
+          !ModelLedgerAccountCategory.isActive(row) ||
+          row['master_graph_url'] != expectedImage ||
+          row['thumbnail_base64'] != expectedThumbnail) {
+        return;
+      }
+      assertCurrent();
+      // The account-list index doesn't contain images. Keep its revision,
+      // record timestamp and transfer metadata unchanged.
+      await record.put(txn, {
+        ...snapshot!,
+        'data': {
+          ...Map<String, Object?>.from(row),
+          'thumbnail_base64': thumbnail,
+        },
+      });
+    });
+  }
+
   Future<OfflineMemoryPage> readMemoryBrowserPage({
     required String owner,
     required ModelOfflineMemorySearch search,
@@ -1584,6 +1640,11 @@ class LocalDataStore {
       }
       assertActive?.call();
       final existed = previous != null;
+      if (offlineProfile != null &&
+          resource == TableNames.memoryTrace &&
+          !existed) {
+        throw StateError('Memory unavailable');
+      }
       await record.delete(transaction);
       await RepositoryLocalOfflineRecordIndex.delete(
         transaction,

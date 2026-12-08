@@ -13,7 +13,6 @@ import 'package:life_pilot/event/widgets_vendor_submission_hub.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/service/service_weather.dart';
-import 'package:life_pilot/utils/widgets/widgets_search_panel.dart';
 import 'package:life_pilot/utils/logger.dart';
 import 'package:life_pilot/vendor/service_vendor_account.dart';
 import 'package:provider/provider.dart';
@@ -141,10 +140,7 @@ class _RecommendedContentPageState extends State<RecommendedContentPage> {
       child: GenericEventPage(
         auth: auth,
         controllerEvent: _controllerEvent,
-        title: '',
         emptyText: widget.kind.emptyText(loc),
-        enableCityFilter: true,
-        searchPanelBuilder: widgetsSearchPanel,
         headerBuilder: (context) =>
             _buildSubmissionHub(context, isVendor: isVendor),
         contentHeader: Align(

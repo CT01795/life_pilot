@@ -4,8 +4,6 @@ import 'package:life_pilot/game/steam_scratch_maze/model_game_steam_scratch_maze
 import 'package:life_pilot/game/steam_scratch_maze/model_scratch_maze_session.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/utils/value_parser.dart';
-export 'package:life_pilot/game/steam_scratch_maze/model_scratch_maze_session.dart'
-    show GameState;
 
 // -------------------- Command 定義 --------------------
 abstract class Command {

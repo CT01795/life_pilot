@@ -31,7 +31,7 @@ class ModelCalendar {
     _events = list;
   }
 
-  List<EventItem> eventsForMonth(DateTime month) {
+  List<EventItem> _eventsForMonth(DateTime month) {
     return flatMonthEventsCache[month.toMonthKey()] ?? const <EventItem>[];
   }
 
@@ -39,7 +39,7 @@ class ModelCalendar {
     final weeks = getWeeks(month);
     if (weekIndex < 0 || weekIndex >= weeks.length) return const [];
     final key = month.toMonthKey();
-    final source = eventsForMonth(month);
+    final source = _eventsForMonth(month);
     var layout = _weekLayouts[key];
     if (layout == null || !identical(layout.source, source)) {
       layout = _weekLayouts[key] = ModelCalendarWeekLayout(source);
@@ -88,7 +88,14 @@ class ModelCalendar {
   }
 
   // 查詢特定日期的事件
-  List<EventItem> getEventsOfDay(DateTime date) {
+  List<EventItem> getEventsOfDay(DateTime date) =>
+      cachedEventsOfDay(date) ?? const [];
+
+  /// Null is not loaded; an empty list is a loaded day with no events.
+  List<EventItem>? cachedEventsOfDay(
+    DateTime date, {
+    bool Function(DateTime)? acceptsMonth,
+  }) {
     // Prefer the date's own month, then the existing next/previous fallback
     // order. Each event snapshot must be paired with its own calendar grid.
     for (final month in [
@@ -96,6 +103,7 @@ class ModelCalendar {
       DateTime(date.year, date.month + 1),
       DateTime(date.year, date.month - 1),
     ]) {
+      if (acceptsMonth?.call(month) == false) continue;
       final grouped = cachedEvents[month.toMonthKey()];
       if (grouped == null || grouped.isEmpty) continue;
       final events = ModelCalendarDayLookup.find(
@@ -105,7 +113,7 @@ class ModelCalendar {
       );
       if (events != null) return events;
     }
-    return [];
+    return null;
   }
 
   void removeEvent(EventItem event) {

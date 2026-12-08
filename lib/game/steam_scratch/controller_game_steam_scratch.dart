@@ -4,8 +4,6 @@ import 'package:life_pilot/game/steam_scratch/model_game_steam_scratch_level.dar
 import 'package:life_pilot/game/steam_scratch/model_scratch_session.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/utils/value_parser.dart';
-export 'package:life_pilot/game/steam_scratch/model_scratch_session.dart'
-    show Direction, GameState;
 
 // -------------------- Command 定義 --------------------
 abstract class Command {

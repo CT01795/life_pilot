@@ -58,18 +58,15 @@ Future<void> onDeletePressed({
   required ControllerCalendar controller,
   required EventItem event,
   required AppLocalizations loc,
+  bool Function()? isCurrent,
 }) async {
-  final deleted = await runEventDeletion(
+  await runEventDeletion(
     context,
     name: event.name,
     strings: loc,
+    isCurrent: isCurrent,
     remove: () => controller.deleteEvent(event),
   );
-  if (!deleted || !context.mounted) return;
-
-  if (Navigator.of(context).canPop()) {
-    Navigator.of(context).pop(true);
-  }
 }
 
 Future<bool> addCalendarEventToMemory({
@@ -260,6 +257,28 @@ Future<CalendarReminderSettings?> _showAlarmSettingsDialog(
   return result;
 }
 
+Future<List<EventItem>?> loadCalendarDayOrShowRetry({
+  required BuildContext context,
+  required bool Function() isCurrent,
+  required Future<List<EventItem>?> Function() read,
+  required VoidCallback onRetry,
+}) async {
+  try {
+    final events = await read();
+    return context.mounted && isCurrent() ? events : null;
+  } catch (_) {
+    if (!context.mounted || !isCurrent()) return null;
+    final loc = AppLocalizations.of(context)!;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(loc.dashboardLoadFailed),
+        action: SnackBarAction(label: loc.retry, onPressed: onRetry),
+      ),
+    );
+    return null;
+  }
+}
+
 Future<void> openDayDialog(
   BuildContext context,
   ControllerCalendar controller,
@@ -269,15 +288,32 @@ Future<void> openDayDialog(
   final loc = AppLocalizations.of(context)!;
   final dateOnly = DateTimeFormatter.dateOnly(date);
 
-  // ✅ 若點到的是不同月份，就先載入那個月份的資料
-  await controller.handleCrossMonthTap(tappedDate: date);
-  if (!context.mounted) return;
-  final eventsOfDay = controller.getEventsOfDay(dateOnly);
+  final isCurrent = controller.captureCalendarMemoryScope();
+  final visible = DateTimeFormatter.monthOnly(controller.currentMonth);
+  bool active() =>
+      isCurrent() &&
+      DateTimeFormatter.monthOnly(controller.currentMonth) == visible;
+  final eventsOfDay = await loadCalendarDayOrShowRetry(
+    context: context,
+    isCurrent: active,
+    read: () => controller.readDayForOpen(dateOnly),
+    onRetry: () {
+      if (context.mounted && active()) {
+        unawaited(
+          openDayDialog(
+            context,
+            controller,
+            date,
+            onMonthChanged: onMonthChanged,
+          ),
+        );
+      }
+    },
+  );
+  if (!context.mounted || eventsOfDay == null) return;
 
   /// ✅ ① 如果沒有事件 → 直接跳新增頁
   if (eventsOfDay.isEmpty) {
-    final status = controller.visibleMonthLoad;
-    if (!context.mounted || status.loading || status.failed) return;
     await onAddEventPressed(
       context: context,
       controller: controller,
@@ -290,7 +326,7 @@ Future<void> openDayDialog(
 
   /// ✅ ② 有事件 → 才 showDialog
   unawaited(controller.preloadWeatherForDay(eventsOfDay));
-  final shouldReload = await showDialog<bool>(
+  await showDialog<void>(
     context: context,
     builder: (_) => CalendarEventsDialog(
       controllerCalendar: controller,
@@ -299,8 +335,4 @@ Future<void> openDayDialog(
       onMonthChanged: onMonthChanged,
     ),
   );
-
-  if (shouldReload == true) {
-    await controller.reloadEvents(month: controller.currentMonth);
-  }
 }

@@ -21,7 +21,6 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:provider/provider.dart';
-import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
 import 'package:life_pilot/utils/widgets/widgets_account_search_field.dart';
 
 class PageAccountingList extends StatefulWidget {
@@ -89,12 +88,6 @@ class _PageAccountingListState extends State<PageAccountingList> {
             controller.searchQuery.isEmpty;
         final sharedOffset = showShares ? 1 : 0;
         final contentCount = accounts.length + sharedOffset;
-        final showFooter =
-            accounts.isNotEmpty &&
-            (controller.hasMore ||
-                controller.isLoadingMore ||
-                controller.loadMoreError != null ||
-                controller.hasRequestedMore);
         return WidgetsLedgerAccountOverview(
           search: WidgetsAccountSearchField(
             controller: _accountSearchController,
@@ -105,19 +98,10 @@ class _PageAccountingListState extends State<PageAccountingList> {
           loading: controller.isLoading,
           failed: controller.loadError != null,
           onRetry: () => controller.loadAccounts(),
-          itemCount: contentCount + (showFooter ? 1 : 0),
+          itemCount: contentCount,
+          footer: controller.accountFooter,
+          onLoadMore: controller.loadMoreAccounts,
           itemBuilder: (context, index) {
-            if (showFooter && index == contentCount) {
-              return WidgetsLoadMore(
-                owner: controller,
-                hasMore: controller.hasMore,
-                count: accounts.length,
-                scope: controller.category,
-                loading: controller.isLoadingMore,
-                error: controller.loadMoreError,
-                onLoadMore: controller.loadMoreAccounts,
-              );
-            }
             if (showShares && index == 0) {
               return SharedLedgerOverview(
                 key: ValueKey(owner),

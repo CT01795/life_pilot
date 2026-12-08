@@ -9,16 +9,24 @@ import 'package:life_pilot/calendar/model_calendar.dart';
 import 'package:life_pilot/calendar/model_calendar_month_query.dart';
 import 'package:life_pilot/calendar/service_calendar_month.dart';
 import 'package:life_pilot/calendar/page_calendar_add.dart';
+import 'package:life_pilot/calendar/widgets_calendar_day_frame.dart';
+import 'package:life_pilot/calendar/controller_calendar_ui.dart';
 import 'package:life_pilot/event/event_copy_flow.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/service_event.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/provider_locale.dart';
 import 'package:life_pilot/utils/service/service_weather.dart';
 import 'package:provider/provider.dart';
 
 class _Auth extends ControllerAuth {
+  DataStorageLocation storage = DataStorageLocation.cloud;
+
+  @override
+  DataStorageLocation get preferredStorage => storage;
+
   @override
   String? get currentAccount => 'viewer@example.com';
 
@@ -29,6 +37,24 @@ class _Auth extends ControllerAuth {
 class _Notifications implements ControllerNotification {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _ScopedCalendar extends ControllerCalendar {
+  _ScopedCalendar({
+    required super.auth,
+    required super.modelCalendar,
+    required super.localeProvider,
+  }) : super(
+         serviceEvent: ServiceEvent(),
+         controllerNotification: _Notifications(),
+         serviceWeather: ServiceWeather(),
+         tableName: TableNames.calendarEvents,
+         toTableName: TableNames.memoryTrace,
+         closeText: 'Close',
+       );
+
+  @override
+  Future<Set<String>> calendarMemoryIds(Set<String> ids) async => {};
 }
 
 class _Model extends ModelCalendar {
@@ -78,12 +104,89 @@ class _SavedEditor extends NavigatorObserver {
 }
 
 void main() {
+  testWidgets(
+    'changing storage closes the day and reminder, not a newer route',
+    (tester) async {
+      final month = DateTime(2026, 10);
+      final auth = _Auth();
+      final locale = ProviderLocale(locale: const Locale('en'));
+      final event = EventItem(
+        id: 'event',
+        name: 'Original event',
+        account: auth.currentAccount,
+        startDate: month,
+      );
+      final model = ModelCalendar()..currentMonth = month;
+      model.cacheMonthEvents(month, [event]);
+      final calendar = _ScopedCalendar(
+        auth: auth,
+        modelCalendar: model,
+        localeProvider: locale,
+      );
+      addTearDown(() {
+        calendar.dispose();
+        auth.dispose();
+        locale.dispose();
+      });
+      await tester.pumpWidget(
+        ChangeNotifierProvider<ControllerCalendar>.value(
+          value: calendar,
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => openDayDialog(context, calendar, month),
+                  child: const Text('Open day'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open day'));
+      await tester.pumpAndSettle();
+      final day = find.byType(CalendarDayDialogFrame);
+      expect(day, findsOneWidget);
+      final context = tester.element(day);
+      final loc = AppLocalizations.of(context)!;
+      await tester.tap(find.byTooltip(loc.setAlarm));
+      await tester.pumpAndSettle();
+      expect(find.text(loc.repeatOptions), findsOneWidget);
+      unawaited(
+        Navigator.of(context).push<void>(
+          DialogRoute(
+            context: context,
+            builder: (_) => const AlertDialog(content: Text('Sign-in prompt')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      auth.storage = DataStorageLocation.local;
+      auth.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(
+        find.byType(CalendarDayDialogFrame, skipOffstage: false),
+        findsNothing,
+      );
+      expect(find.text(loc.repeatOptions, skipOffstage: false), findsNothing);
+      expect(find.text('Sign-in prompt'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   for (final crossMonth in [false, true]) {
     for (final cancel in [false, true]) {
       testWidgets(
         '${cancel ? 'cancel' : 'copy'} shared event preserves ${crossMonth ? 'cross-month' : 'current'} grid',
         (tester) async {
           final month = DateTime(2026, 10);
+          Set<String> gridIds(ModelCalendar grid) => {
+            for (var index = 0; index < grid.getWeeks(month).length; index++)
+              for (final row in grid.eventRowsForWeek(month, index))
+                row.event.id,
+          };
           final auth = _Auth();
           final locale = ProviderLocale(locale: const Locale('en'));
           final shared = EventItem(
@@ -166,12 +269,9 @@ void main() {
           if (cancel) {
             expect(returned, isNull);
             expect(model.requests, isEmpty);
-            expect(model.eventsForMonth(month).map((event) => event.id), [
-              'own',
-              'shared',
-            ]);
-            expect(model.eventsForMonth(DateTime(2026, 9)), isNotEmpty);
-            expect(model.eventsForMonth(DateTime(2026, 11)), isNotEmpty);
+            expect(gridIds(model), {'own', 'shared'});
+            expect(model.cachedEventsOfDay(DateTime(2026, 9, 15)), isNotNull);
+            expect(model.cachedEventsOfDay(DateTime(2026, 11, 15)), isNotNull);
           } else {
             expect(returned, isNotNull);
             expect(returned!.account, auth.currentAccount);
@@ -179,7 +279,7 @@ void main() {
             expect(model.requests, [month]);
             expect(calendar.currentMonth, month);
             expect(
-              model.eventsForMonth(month).map((event) => event.id),
+              gridIds(model),
               containsAll(['own', 'shared', returned!.id]),
             );
             expect(
@@ -190,8 +290,8 @@ void main() {
                   .map((event) => event.id),
               containsAll(['shared', returned!.id]),
             );
-            expect(model.eventsForMonth(DateTime(2026, 9)), isEmpty);
-            expect(model.eventsForMonth(DateTime(2026, 11)), isEmpty);
+            expect(model.cachedEventsOfDay(DateTime(2026, 9, 15)), isNull);
+            expect(model.cachedEventsOfDay(DateTime(2026, 11, 15)), isNull);
           }
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(const SizedBox.shrink());

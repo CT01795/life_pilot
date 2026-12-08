@@ -40,6 +40,8 @@ Future<void> onDeletePressed({
   required ControllerEvent controller,
   required EventItem event,
   required AppLocalizations loc,
+  bool Function()? isCurrent,
+  bool closeSource = true,
 }) async {
   if (!controller.canDelete(
     account: event.account ?? '',
@@ -55,6 +57,7 @@ Future<void> onDeletePressed({
     context,
     name: event.name,
     strings: loc,
+    isCurrent: isCurrent,
     remove: () => controller.deleteEvent(event),
     explainError: (error) => error is! EventDeleteException
         ? null
@@ -64,7 +67,7 @@ Future<void> onDeletePressed({
               loc.previouslyPublishedContentDeleteAdminOnly,
           },
   );
-  if (!deleted || !context.mounted) return;
+  if (!closeSource || !deleted || !context.mounted) return;
 
   if (Navigator.of(context).canPop()) {
     Navigator.of(context).pop(true);

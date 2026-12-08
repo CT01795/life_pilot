@@ -1,4 +1,5 @@
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/record_statistics/model_ledger_account_footer.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 import 'package:life_pilot/record_statistics/controller_ledger_pagination.dart';
 import 'package:life_pilot/accounting/model_accounting_detail.dart';
@@ -16,7 +17,6 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
   int _accountGeneration = 0;
   int _requestId = 0;
   RefreshRequestCoordinator _loads = RefreshRequestCoordinator();
-  String? _loadAccountId;
   final String accountId;
   final void Function()? onRecordsChanged;
 
@@ -42,6 +42,16 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
   LedgerExplorerTotals? explorerTotals;
   ModelAccountingDetail? explorerLatest;
   Object? explorerError;
+  Object? appendError;
+  bool _requestedMore = false;
+  LedgerAccountFooter get pageFooter => LedgerAccountFooter.fromPage(
+    hasRows: todayRecords.isNotEmpty,
+    readingFirstPage: isLoading || explorerError != null,
+    hasMore: hasMore,
+    requestedMore: _requestedMore,
+    readingMore: isLoadingMore,
+    appendFailed: appendError != null,
+  );
   int recordsRevision = 0;
 
   Future<void> explore(LedgerExplorerFilter filter) async {
@@ -98,7 +108,6 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
     _accountGeneration++;
     _requestId++;
     _loads = RefreshRequestCoordinator();
-    _loadAccountId = null;
     todayRecords = [];
     total = null;
     isLoading = false;
@@ -108,36 +117,34 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
     explorerTotals = null;
     explorerError = null;
     recordsRevision++;
+    appendError = null;
+    _requestedMore = false;
     explorerLatest = null;
     if (notify) notifyListeners();
   }
 
   /*取得明細資料*/
-  Future<void> loadToday({String? inputAccountId, bool force = false}) {
+  Future<void> loadToday({bool force = false}) {
     final generation = _accountGeneration;
     if (!_isCurrent(generation)) return Future<void>.value();
-    final targetAccountId = inputAccountId ?? accountId;
-    if (_loadAccountId != targetAccountId) {
-      _loads = RefreshRequestCoordinator();
-      _loadAccountId = targetAccountId;
-    }
     final loads = _loads;
     if (force && loads.isRunning) _requestId++;
     return loads.run(() async {
       if (!_isCurrent(generation) || !identical(_loads, loads)) return;
-      await _loadToday(generation, inputAccountId: inputAccountId);
+      await _loadToday(generation);
     }, force: force);
   }
 
   /*取得明細資料*/
-  Future<void> _loadToday(int generation, {String? inputAccountId}) async {
+  Future<void> _loadToday(int generation) async {
     final request = ++_requestId;
     final filter = _explorerFilter;
-    final target = inputAccountId ?? accountId;
-    final retainRows = target == accountId ? todayRecords.length : 0;
+    final retainRows = todayRecords.length;
     isLoadingMore = false;
     isLoading = true;
     explorerError = null;
+    appendError = null;
+    _requestedMore = false;
     notifyListeners();
     try {
       if (!_isCurrent(generation, request)) return;
@@ -145,7 +152,7 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
         keepRows: retainRows,
         isCurrent: () => _isCurrent(generation, request),
         reader: (offset) => _service.fetchExplorerPage(
-          accountId: target,
+          accountId: accountId,
           type: currentType,
           filter: filter,
           offset: offset,
@@ -172,7 +179,7 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
   }
 
   /*取得更多明細資料*/
-  Future<void> loadMore({String? inputAccountId}) async {
+  Future<void> loadMore() async {
     final startOffset = _explorerOffset;
     if (notifierDisposed ||
         isLoading ||
@@ -186,13 +193,15 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
     final request = _requestId;
     final filter = _explorerFilter;
     isLoadingMore = true;
+    appendError = null;
+    _requestedMore = true;
     notifyListeners();
     try {
       final seen = todayRecords.map((record) => record.id).toSet();
       var offset = startOffset;
       while (_isCurrent(generation, request)) {
         final page = await _service.fetchExplorerPage(
-          accountId: inputAccountId ?? accountId,
+          accountId: accountId,
           type: currentType,
           filter: filter,
           offset: offset,
@@ -213,8 +222,8 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
         }
         offset = next;
       }
-    } catch (_) {
-      if (_isCurrent(generation, request)) rethrow;
+    } catch (failure) {
+      if (_isCurrent(generation, request)) appendError = failure;
     } finally {
       if (_isCurrent(generation, request)) {
         isLoadingMore = false;
@@ -258,9 +267,9 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
     return () => _isCurrent(generation);
   }
 
-  Future<void> _refreshAfterSave({String? inputAccountId}) async {
+  Future<void> _refreshAfterSave() async {
     try {
-      await loadToday(inputAccountId: inputAccountId, force: true);
+      await loadToday(force: true);
     } catch (_) {
       // The write already succeeded; the list exposes a read-only retry.
     }
@@ -269,13 +278,12 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
   /*寫入多筆明細資料*/
   Future<void> commitRecords(
     List<AccountingPreview> previews, {
-    String? inputAccountId,
     bool reloadDetails = true,
   }) async {
     final generation = _accountGeneration;
     if (previews.isEmpty || !_isCurrent(generation)) return;
     await _service.insertRecordsBatch(
-      accountId: inputAccountId ?? accountId,
+      accountId: accountId,
       type: currentType,
       records: previews,
       currency: previews.first.currency,
@@ -283,14 +291,12 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
 
     if (!_isCurrent(generation)) return;
     recordsRevision++;
-    if (inputAccountId == null || inputAccountId == accountId) {
-      onRecordsChanged?.call();
-    }
+    onRecordsChanged?.call();
     await auth?.refreshSubscriptionResource('accounting_detail');
     if (!_isCurrent(generation)) return;
 
     if (reloadDetails) {
-      await _refreshAfterSave(inputAccountId: inputAccountId ?? accountId);
+      await _refreshAfterSave();
     }
   }
 

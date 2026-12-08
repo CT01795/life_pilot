@@ -63,6 +63,8 @@ import 'package:life_pilot/point_record/widgets_point_record_record_dialog.dart'
 import 'package:life_pilot/record_statistics/model_record_statistics.dart';
 import 'package:life_pilot/record_statistics/controller_ledger_filters.dart';
 import 'package:life_pilot/record_statistics/controller_ledger_pagination.dart';
+import 'package:life_pilot/record_statistics/model_ledger_account_footer.dart';
+import 'package:life_pilot/record_statistics/widgets_ledger_page_footer.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 import 'package:life_pilot/record_statistics/model_ledger_entry_date.dart';
 import 'package:life_pilot/record_statistics/model_linked_entry_draft.dart';
@@ -915,19 +917,24 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
           mounted &&
           (detailDialog?.mounted ?? true) &&
           _kind == OfflineRecordKind.memories &&
-          identical(widget.access.active, widget.profile);
+          identical(widget.access.active, widget.profile) &&
+          widget.profile.validAt(DateTime.now());
       final detail = id == null || existing != null
           ? null
           : await _controller.readDetail(OfflineRecordKind.memories, id);
       if (!current()) return;
       await openEventEditor(
         detailDialog ?? context,
-        builder: (_) => PageMemoryAdd.offline(
-          offlineOwner: widget.profile.account,
-          saveOffline: _controller.saveMemory,
-          existingEvent:
-              existing ??
-              (detail == null ? null : EventItem.fromJson(json: detail)),
+        builder: (_) => WidgetsRouteScope(
+          changes: widget.access,
+          isCurrent: current,
+          child: PageMemoryAdd.offline(
+            offlineOwner: widget.profile.account,
+            saveOffline: _controller.saveMemory,
+            existingEvent:
+                existing ??
+                (detail == null ? null : EventItem.fromJson(json: detail)),
+          ),
         ),
         isCurrent: current,
         closeSource: detailDialog == null
@@ -1447,43 +1454,42 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                 filter.endDate,
                 _memory.selectedCity,
               ),
-              child: _memory.loading && _memory.events.isEmpty
-                  ? const Center(child: CircularProgressIndicator())
-                  : _memory.events.isEmpty
-                  ? _memory.error != null
-                        ? Center(
-                            child: MemoryLoadError(onRetry: _memory.reload),
-                          )
-                        : MemoryEmptyState(
-                            text: loc.memoryTraceZero,
-                            onClear: _memory.hasFilters ? _memory.clear : null,
-                          )
-                  : _memoryShowMap
-                  ? WidgetsEventMap(
-                      counts: _memory.cityCounts,
-                      onCitySelected: _showMemoryCity,
-                    )
-                  : WidgetsMemoryTimelineList(
-                      key: const PageStorageKey('offline-memory-timeline'),
-                      events: _memory.events,
-                      footer: WidgetsLoadMore(
-                        owner: _memory,
-                        hasMore: _memory.hasMore,
-                        enabled: !_memory.loading && _memory.error == null,
-                        loading: _memory.loadingMore,
-                        error: _memory.loadMoreError,
-                        scope: (
-                          filter.keywords,
-                          filter.startDate,
-                          filter.endDate,
-                          _memory.selectedCity,
-                          _memory.refreshRevision,
+              child: MemoryResultsLoad(
+                loading: _memory.loading && _memory.events.isEmpty,
+                failed: _memory.error != null && _memory.events.isEmpty,
+                onRetry: _memory.reload,
+                child: _memory.events.isEmpty
+                    ? MemoryEmptyState(
+                        text: loc.memoryTraceZero,
+                        onClear: _memory.hasFilters ? _memory.clear : null,
+                      )
+                    : _memoryShowMap
+                    ? WidgetsEventMap(
+                        counts: _memory.cityCounts,
+                        onCitySelected: _showMemoryCity,
+                      )
+                    : WidgetsMemoryTimelineList(
+                        key: const PageStorageKey('offline-memory-timeline'),
+                        events: _memory.events,
+                        footer: WidgetsLoadMore(
+                          owner: _memory,
+                          hasMore: _memory.hasMore,
+                          enabled: !_memory.loading && _memory.error == null,
+                          loading: _memory.loadingMore,
+                          error: _memory.loadMoreError,
+                          scope: (
+                            filter.keywords,
+                            filter.startDate,
+                            filter.endDate,
+                            _memory.selectedCity,
+                            _memory.refreshRevision,
+                          ),
+                          count: _memory.events.length,
+                          onLoadMore: _memory.loadMore,
                         ),
-                        count: _memory.events.length,
-                        onLoadMore: _memory.loadMore,
+                        cardBuilder: (_, event) => _memoryCard(loc, event),
                       ),
-                      cardBuilder: (_, event) => _memoryCard(loc, event),
-                    ),
+              ),
             ),
           ),
         ],
@@ -1715,18 +1721,9 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                     final waiting = _ledgerPages.loading;
                     final failed = _ledgerPages.error != null;
                     final rows = page?.rows ?? const <Map<String, dynamic>>[];
-                    final footer = WidgetsLoadMore(
-                      owner: _ledgerPages,
-                      scope: _ledgerPages.revision,
-                      count: rows.length,
-                      hasMore: page?.nextOffset != null,
-                      loading: _ledgerPages.loadingMore,
-                      error: _ledgerPages.appendError,
-                      onLoadMore: _ledgerPages.loadMore,
-                    );
+                    final footer = _ledgerPages.accountFooter;
                     final viewportKey = ValueKey(_ledgerPages.viewportRevision);
                     if (_kind.isLedger) {
-                      final showFooter = rows.isNotEmpty && !waiting && !failed;
                       return WidgetsLedgerAccountOverview(
                         search: WidgetsAccountSearchField(
                           controller: _ledgerSearch,
@@ -1738,10 +1735,11 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                         failed: failed,
                         onRetry: _reloadFirstPage,
                         viewportKey: viewportKey,
-                        itemCount: rows.length + (showFooter ? 1 : 0),
-                        itemBuilder: (_, index) => index == rows.length
-                            ? footer
-                            : _ledgerAccountCard(loc, rows[index]),
+                        itemCount: rows.length,
+                        footer: footer,
+                        onLoadMore: _ledgerPages.loadMore,
+                        itemBuilder: (_, index) =>
+                            _ledgerAccountCard(loc, rows[index]),
                       );
                     }
                     final ledgerFormatter = NumberFormat(
@@ -1776,7 +1774,11 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                         ),
                       for (final row in rows)
                         _ledgerEntryTile(row, ledgerFormatter),
-                      if (!waiting && !failed && rows.isNotEmpty) footer,
+                      if (footer != LedgerAccountFooter.hidden)
+                        WidgetsLedgerPageFooter(
+                          state: footer,
+                          onLoadMore: _ledgerPages.loadMore,
+                        ),
                     ];
                     return WidgetsLedgerListViewport.rows(
                       key: viewportKey,

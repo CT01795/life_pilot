@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show compute, Uint8List;
 import 'package:life_pilot/accounting/repository_account_image.dart';
+import 'package:life_pilot/accounting/model_account_thumbnail.dart';
 import 'package:life_pilot/accounting/model_ledger_account_category.dart';
 import 'package:life_pilot/auth/controller_offline_access.dart';
 import 'package:life_pilot/auth/model_offline_profile.dart';
@@ -20,6 +21,7 @@ import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
 import 'package:life_pilot/local_storage/repository_local_record_history.dart';
 import 'package:life_pilot/utils/record_categories.dart';
 import 'package:life_pilot/utils/graph.dart';
+import 'package:life_pilot/utils/service/service_image_thumbnail.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/utils/model_record_entry_defaults.dart';
 import 'package:life_pilot/utils/service/export/repository_personal_export_rows.dart';
@@ -36,6 +38,7 @@ final class ControllerOfflineRecords {
   final ControllerOfflineAccess access;
   final OfflineProfile profile;
   final LocalDataStore _store;
+  final _ledgerThumbnailJobs = <(OfflineRecordKind, String)>{};
   static const pageSize = 40;
 
   void _ensureCurrent() => access.assertActive(profile);
@@ -578,7 +581,52 @@ final class ControllerOfflineRecords {
     final encoded = value.startsWith('data:') ? value.split(',').last : value;
     final bytes = await compute(decodeBase64InIsolate, encoded);
     await access.confirmActive(profile);
+    final previous = row['thumbnail_base64'];
+    if (!thumbnail &&
+        bytes != null &&
+        (ModelAccountThumbnail.longestEdge(
+                  previous is String ? previous : null,
+                ) ??
+                0) <
+            ModelAccountThumbnail.edge) {
+      unawaited(_backfillLedgerThumbnail(kind, id, value, previous, bytes));
+    }
     return bytes;
+  }
+
+  Future<void> _backfillLedgerThumbnail(
+    OfflineRecordKind kind,
+    String id,
+    String original,
+    Object? previous,
+    Uint8List bytes,
+  ) async {
+    final job = (kind, id);
+    if (!_ledgerThumbnailJobs.add(job)) return;
+    try {
+      final thumbnail = await encodeImageThumbnail(bytes);
+      if (thumbnail == null ||
+          (ModelAccountThumbnail.longestEdge(thumbnail) ?? 0) <=
+              (ModelAccountThumbnail.longestEdge(
+                    previous is String ? previous : null,
+                  ) ??
+                  0)) {
+        return;
+      }
+      await _store.backfillOfflineLedgerThumbnail(
+        profile: profile,
+        resource: kind.resource,
+        id: id,
+        expectedImage: original,
+        expectedThumbnail: previous,
+        thumbnail: thumbnail,
+        assertCurrent: _ensureCurrent,
+      );
+    } catch (_) {
+      // A missing thumbnail must not prevent opening the original.
+    } finally {
+      _ledgerThumbnailJobs.remove(job);
+    }
   }
 
   Future<void> saveLedgerImage(

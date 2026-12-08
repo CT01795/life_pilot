@@ -12,26 +12,17 @@ import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 import 'package:provider/provider.dart';
 
-typedef GameQuestionCreatePageBuilder =
-    Widget Function(
-      String initialQuestion,
-      String? initialGroup,
-      int initialLevel,
-    );
-
 class PageGameMyQuestions extends StatefulWidget {
   const PageGameMyQuestions({
     super.key,
     required this.gameName,
     required this.initialLevel,
     this.service,
-    this.createPageBuilder,
   });
 
   final String gameName;
   final int initialLevel;
   final ServiceGame? service;
-  final GameQuestionCreatePageBuilder? createPageBuilder;
 
   @override
   State<PageGameMyQuestions> createState() => _PageGameMyQuestionsState();
@@ -158,19 +149,13 @@ class _PageGameMyQuestionsState extends State<PageGameMyQuestions> {
   }
 
   Future<void> _add() async {
-    final createPage =
-        widget.createPageBuilder?.call(
-          _appliedKeyword,
-          _selectedGroup,
-          widget.initialLevel,
-        ) ??
-        PageGameQuestionCreate(
-          gameName: widget.gameName,
-          initialLevel: widget.initialLevel,
-          initialQuestion: _appliedKeyword,
-          service: widget.service,
-          initialGroup: _selectedGroup,
-        );
+    final createPage = PageGameQuestionCreate(
+      gameName: widget.gameName,
+      initialLevel: widget.initialLevel,
+      initialQuestion: _appliedKeyword,
+      service: widget.service,
+      initialGroup: _selectedGroup,
+    );
     final added = await Navigator.push<bool>(
       context,
       MaterialPageRoute(

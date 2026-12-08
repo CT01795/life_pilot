@@ -264,7 +264,7 @@ void main() {
       loader.pending.complete([event, kept]);
       await old;
       expect(model.events, [kept]);
-      expect(model.eventsForMonth(month), [kept]);
+      expect(model.getEventsOfDay(month), [kept]);
     },
   );
 

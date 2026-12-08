@@ -161,6 +161,28 @@ class MemoryLoadError extends StatelessWidget {
   }
 }
 
+/// Only the results are replaced; the search controls remain interactive.
+class MemoryResultsLoad extends StatelessWidget {
+  const MemoryResultsLoad({
+    super.key,
+    required this.loading,
+    required this.failed,
+    required this.onRetry,
+    required this.child,
+  });
+
+  final bool loading, failed;
+  final VoidCallback onRetry;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => loading
+      ? const Center(child: CircularProgressIndicator())
+      : failed
+      ? Center(child: MemoryLoadError(onRetry: onRetry))
+      : child;
+}
+
 /// Status for a refresh while keeping the existing timeline mounted.
 class MemoryRefreshFeedback extends StatelessWidget {
   const MemoryRefreshFeedback({

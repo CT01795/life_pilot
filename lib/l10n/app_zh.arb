@@ -1,4 +1,6 @@
 {
+  "calendarDayEmpty": "這一天沒有行程。",
+  "@calendarDayEmpty": {"description": "Label for calendarDayEmpty"},
   "offlineModeLabel": "離線",
   "@offlineModeLabel": {"description": "Compact label for the offline workspace"},
   "offlineCopyAddress": "複製地址",

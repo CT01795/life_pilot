@@ -12,6 +12,7 @@ import 'package:life_pilot/point_record/model_point_record_detail.dart';
 import 'package:life_pilot/point_record/model_point_record_preview.dart';
 import 'package:life_pilot/point_record/service_point_record.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
+import 'package:life_pilot/record_statistics/model_ledger_account_footer.dart';
 
 class _Auth extends ControllerAuth {
   String account = 'a@example.com';
@@ -514,12 +515,13 @@ void main() {
         ),
       );
       await first;
+      expect(controller.pageFooter, LedgerAccountFooter.more);
       final failed = controller.loadMore();
-      final error = expectLater(failed, throwsStateError);
       service.requests.last.completeError(
         StateError('temporarily unavailable'),
       );
-      await error;
+      await failed;
+      expect(controller.pageFooter, LedgerAccountFooter.retry);
       expect(controller.explorerTotals, (positive: 10, negative: 0));
       expect(controller.todayRecords.single.id, 'first');
       final retry = controller.loadMore();
@@ -530,6 +532,7 @@ void main() {
         ),
       );
       await retry;
+      expect(controller.pageFooter, LedgerAccountFooter.exhausted);
       expect(service.offsets, [0, 40, 40]);
       expect(controller.todayRecords.map((row) => row.id), ['first', 'second']);
       expect(controller.explorerTotals, (positive: 10, negative: 0));

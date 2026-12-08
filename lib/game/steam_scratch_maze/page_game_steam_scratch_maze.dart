@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/game/service_offline_game.dart';
 import 'package:life_pilot/game/steam_scratch_maze/controller_game_steam_scratch_maze.dart';
+import 'package:life_pilot/game/steam_scratch_maze/model_scratch_maze_session.dart'
+    show GameState;
 import 'package:life_pilot/game/steam_scratch_maze/model_scratch_maze_generator.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/widgets/widgets_adaptive_button.dart';

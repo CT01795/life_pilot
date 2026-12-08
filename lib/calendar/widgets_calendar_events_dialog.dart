@@ -16,6 +16,7 @@ import 'package:life_pilot/calendar/widgets_calendar_day_card.dart';
 import 'package:life_pilot/calendar/widgets_calendar_trailing.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/date_time.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:provider/provider.dart';
 
 class CalendarEventsDialog extends StatefulWidget {
@@ -39,6 +40,7 @@ class CalendarEventsDialog extends StatefulWidget {
 class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
   ControllerCalendar get controllerCalendar => widget.controllerCalendar;
   late final bool Function() _isCurrent;
+  RouteViewScope? _routeScope;
   late final _memories = ControllerCalendarMemorySelection(
     controllerCalendar.calendarMemoryIds,
   );
@@ -48,6 +50,7 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
     super.initState();
     _isCurrent = controllerCalendar.captureCalendarMemoryScope();
     final auth = controllerCalendar.auth;
+    if (auth != null) _routeScope = (changes: auth, isCurrent: _isCurrent);
     if (auth == null || auth.isAnonymous) return;
     final events = controllerCalendar.getEventsOfDay(
       DateTimeFormatter.dateOnly(widget.date),
@@ -67,10 +70,20 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: controllerCalendar,
-    builder: (context, _) => _buildDay(context),
-  );
+  Widget build(BuildContext context) {
+    final day = ListenableBuilder(
+      listenable: controllerCalendar,
+      builder: (context, _) => _buildDay(context),
+    );
+    final scope = _routeScope;
+    return scope == null
+        ? day
+        : WidgetsRouteScope(
+            changes: scope.changes,
+            isCurrent: scope.isCurrent,
+            child: day,
+          );
+  }
 
   Future<void> _complete(EventItem event, bool value) async {
     if (!mounted || !_isCurrent()) return;
@@ -102,7 +115,7 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
         onMonthChanged: widget.onMonthChanged,
         closeDay: true,
       ),
-      onClose: () => Navigator.pop(context, false),
+      onClose: () => Navigator.pop(context),
       eventBuilder: (context, index) {
         final event = updatedEventsOfDay[index];
         final isOwnEvent = controllerCalendar.isOwnEvent(event);
@@ -123,6 +136,7 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
                     controller: controllerCalendar,
                     event: event,
                     loc: loc,
+                    isCurrent: _isCurrent,
                   );
                 },
           onAccounting: isOwnEvent
@@ -169,6 +183,7 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
                 ? () => editCalendarReminderSettings(
                     context: context,
                     event: event,
+                    scope: _routeScope,
                     save: (settings) => controllerCalendar.saveReminderSettings(
                       event: event,
                       settings: settings,

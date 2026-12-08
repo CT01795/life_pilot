@@ -70,6 +70,69 @@ void main() {
   });
 
   test(
+    'opening a known filler date never reads the neighbouring month',
+    () async {
+      final month = DateTime(2026, 10);
+      final filler = DateTime(2026, 9, 30);
+      controller.currentMonth = month;
+      model.cacheMonthEvents(month, []);
+      expect(await controller.readDayForOpen(filler), isEmpty);
+      expect(model.requests, isEmpty);
+      expect(controller.currentMonth, month);
+    },
+  );
+
+  test(
+    'a missing day read can fail, then retry without moving the calendar',
+    () async {
+      final month = DateTime(2026, 10);
+      final day = DateTime(2026, 9, 30);
+      controller.currentMonth = month;
+      final failure = controller.readDayForOpen(day);
+      final checked = expectLater(failure, throwsStateError);
+      model.requests.single.completeError(StateError('not loaded'));
+      await checked;
+      expect(model.cachedEventsOfDay(day), isNull);
+      final retry = controller.readDayForOpen(day);
+      model.requests.last.complete([]);
+      expect(await retry, isEmpty);
+      expect(model.months, [DateTime(2026, 9), DateTime(2026, 9)]);
+      expect(controller.currentMonth, month);
+    },
+  );
+
+  test(
+    'a new event selects its month, but an edit keeps it selected',
+    () async {
+      final original = DateTime(2026, 10);
+      final destination = DateTime(2026, 11);
+      final rescheduled = DateTime(2027, 1);
+      final event = EventItem(id: 'new', name: 'New', startDate: destination);
+      controller.currentMonth = original;
+      final creation = controller.addEvent(event, stayOnCurrentMonth: false);
+      expect(model.months.first, destination);
+      model.requests.first.complete([event]);
+      await creation;
+      expect(controller.currentMonth, destination);
+      for (final request in model.requests.skip(1)) {
+        request.complete([]);
+      }
+      await Future<void>.delayed(Duration.zero);
+
+      final moved = EventItem(id: 'new', name: 'New', startDate: rescheduled);
+      final beforeEdit = model.months.length;
+      final edit = controller.onEditEvent(event: event, updatedEvent: moved);
+      expect(model.months.skip(beforeEdit), [destination]);
+      model.requests.last.complete([]);
+      await edit;
+      expect(controller.currentMonth, destination);
+      expect(model.months.skip(beforeEdit), [destination, rescheduled]);
+      model.requests.last.complete([moved]);
+      await Future<void>.delayed(Duration.zero);
+    },
+  );
+
+  test(
     'disposed calendar does not populate caches from a late request',
     () async {
       final request = controller.reloadEvents();
@@ -91,7 +154,7 @@ void main() {
       controller.addListener(() => updates++);
       model.previews.single!(rows());
       expect(model.events.single.id, 'old');
-      expect(model.eventsForMonth(month).single.id, 'old');
+      expect(model.eventRowsForWeek(month, 0).single.event.id, 'old');
       expect(model.getEventsOfDay(DateTime(2026, 10, 1)).single.id, 'old');
       expect(updates, 1);
       model.requests.single.complete([
@@ -103,7 +166,7 @@ void main() {
         ),
       ]);
       await pending;
-      expect(model.eventsForMonth(month).length, 2);
+      expect(model.eventRowsForWeek(month, 0), hasLength(2));
     },
   );
 
