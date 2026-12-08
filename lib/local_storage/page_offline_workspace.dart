@@ -40,8 +40,7 @@ import 'package:life_pilot/memory_trace/widgets_memory_list.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_scroll_scope.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_filters.dart';
 import 'package:life_pilot/event/widgets_event_map.dart' show WidgetsEventMap;
-import 'package:life_pilot/utils/widgets/widgets_appbar.dart'
-    show buildEventToolbarActions;
+import 'package:life_pilot/memory_trace/widgets_memory_toolbar.dart';
 import 'package:life_pilot/memory_trace/page_memory_add.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_offline_home_summary.dart';
 import 'package:life_pilot/pages/home/model/accounting/income_expense_item.dart';
@@ -1637,6 +1636,24 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
             )
           : MainPageBar(
               offlineAccount: widget.profile.account,
+              bottom: !_atHome && _kind == OfflineRecordKind.memories
+                  ? PreferredSize(
+                      preferredSize: const Size.fromHeight(kToolbarHeight),
+                      child: ListenableBuilder(
+                        listenable: _memory,
+                        builder: (context, _) => WidgetsMemoryToolbar(
+                          nested: true,
+                          onAdd: () => _edit(),
+                          canAdd: !_memory.loading,
+                          onSearch: _memory.toggleSearch,
+                          showMap: _memoryShowMap,
+                          onToggleMap: () =>
+                              setState(() => _memoryShowMap = !_memoryShowMap),
+                          onExport: () => _exportDevice(memoriesOnly: true),
+                        ),
+                      ),
+                    )
+                  : null,
               pageSelector: PageSelectorControl(
                 pages: _menu.where(_allowsPage).toList(growable: false),
                 selectedPage: _atHome
@@ -1659,28 +1676,6 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
           if (_atHome)
             Expanded(child: _buildHome())
           else ...[
-            if (_kind == OfflineRecordKind.memories)
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      loc.memoryTrace,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  ...buildEventToolbarActions(
-                    loc: loc,
-                    onAdd: () => _edit(),
-                    onSearch: _memory.toggleSearch,
-                    showMap: _memoryShowMap,
-                    onToggleMap: () =>
-                        setState(() => _memoryShowMap = !_memoryShowMap),
-                    onExport: () => _exportDevice(memoriesOnly: true),
-                    exportLabel: '${loc.exportExcel} · ${loc.memoryTrace}',
-                  ),
-                ],
-              ),
             if (_kind == OfflineRecordKind.calendar)
               Expanded(
                 child: PageOfflineCalendar(

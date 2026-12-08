@@ -9,7 +9,6 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/model_event_projection.dart';
 import 'package:life_pilot/event/model_event_regions.dart';
-import 'package:life_pilot/event/page_event_add.dart';
 import 'package:life_pilot/event/widgets_event_map.dart' show WidgetsEventMap;
 import 'package:life_pilot/event/widgets_event_empty_state.dart';
 import 'package:life_pilot/utils/app_navigator.dart';
@@ -21,12 +20,7 @@ import 'package:provider/provider.dart';
 import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 
 import '../utils/widgets/widgets_appbar.dart';
-
-typedef EventListBuilder =
-    Widget Function({
-      required List<EventItem> filteredEvents,
-      required ScrollController scrollController,
-    });
+import 'package:life_pilot/event/widgets_event_list.dart';
 
 typedef SearchPanelBuilder =
     Widget Function({
@@ -42,14 +36,12 @@ class GenericEventPage extends StatefulWidget {
   final String title;
   final String emptyText;
   final ControllerAuth auth;
-  final EventListBuilder listBuilder;
   final SearchPanelBuilder? searchPanelBuilder;
   final bool enableCityFilter;
   final EventHeaderBuilder? headerBuilder;
   final Widget? contentHeader;
   final bool Function(EventItem event)? eventPredicate;
   final Object? eventPredicateKey;
-  final bool showAddAction;
   final bool autoRefreshPublicEvents;
 
   const GenericEventPage({
@@ -58,14 +50,12 @@ class GenericEventPage extends StatefulWidget {
     required this.title,
     required this.emptyText,
     required this.auth,
-    required this.listBuilder,
     this.searchPanelBuilder,
     this.enableCityFilter = false,
     this.headerBuilder,
     this.contentHeader,
     this.eventPredicate,
     this.eventPredicateKey,
-    this.showAddAction = true,
     this.autoRefreshPublicEvents = false,
   });
 
@@ -130,19 +120,6 @@ class _GenericEventPageState extends State<GenericEventPage> {
     await _controller.initializePage(
       autoRefreshPublicEvents: widget.autoRefreshPublicEvents,
     );
-  }
-
-  Future<void> _onAddPressed(BuildContext context) async {
-    final newEvent = await Navigator.of(context).push<EventItem?>(
-      MaterialPageRoute(
-        builder: (_) => PageEventAdd(controllerEvent: _controller),
-      ),
-    );
-
-    if (newEvent != null) {
-      await widget.auth.refreshSubscriptionUsage();
-      await _controller.loadEvents(isGetPublicEvents: false, force: true);
-    }
   }
 
   void _showCityList(String? city) {
@@ -277,7 +254,6 @@ class _GenericEventPageState extends State<GenericEventPage> {
             ),
         ],
         handler: _appBarHandler,
-        onAdd: widget.showAddAction ? () => _onAddPressed(context) : null,
         loc: loc,
       ),
       body:
@@ -397,10 +373,12 @@ class _GenericEventPageState extends State<GenericEventPage> {
                                               _selectedCity,
                                               widget.eventPredicateKey,
                                             ),
-                                            child: widget.listBuilder(
+                                            child: WidgetsEventList(
                                               filteredEvents: visibleEvents,
                                               scrollController:
                                                   _controller.scrollController,
+                                              controllerEvent: _controller,
+                                              auth: widget.auth,
                                             ),
                                           ),
                                         ),

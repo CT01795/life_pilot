@@ -353,7 +353,8 @@ class _PagePointRecordDetailViewState
           formatter: numberFormatter,
           onDelete: () => _deleteRecord(controller, record.id),
           onEdit: () async {
-            final updated = await _showEditDetailDialog(
+            final isCurrent = controller.captureWriteScope();
+            await _showEditDetailDialog(
               context,
               PointRecordPreview(
                 id: record.id,
@@ -363,10 +364,11 @@ class _PagePointRecordDetailViewState
                 primaryCategory: record.primaryCategory,
                 secondaryCategory: record.secondaryCategory,
               ),
+              onSave: (updated) async {
+                if (!isCurrent()) throw StateError('Record scope changed');
+                await controller.updatePointRecordDetail(updated);
+              },
             );
-            if (updated != null) {
-              await controller.updatePointRecordDetail(updated);
-            }
           },
         );
       },
@@ -543,20 +545,17 @@ class _PagePointRecordDetailViewState
           latest?.primaryCategory ?? RecordCategories.uncategorized,
       secondaryCategory: latest?.secondaryCategory,
     );
-    final record = await _showEditDetailDialog(context, draft, isNew: true);
-    if (record == null) return;
-    try {
-      await controller.commitRecords([record]);
-    } catch (error) {
-      if (!context.mounted) return;
-      final loc = AppLocalizations.of(context)!;
-      final message = subscriptionErrorMessage(loc, error);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message.isEmpty ? loc.unknownError : message)),
-      );
-      return;
-    }
-    if (!mounted) return;
+    final isCurrent = controller.captureWriteScope();
+    final record = await _showEditDetailDialog(
+      context,
+      draft,
+      isNew: true,
+      onSave: (record) async {
+        if (!isCurrent()) throw StateError('Record scope changed');
+        await controller.commitRecords([record]);
+      },
+    );
+    if (record == null || !mounted || !isCurrent()) return;
     setState(() => _newRecordDate.didSave(created: true));
   }
 
@@ -564,5 +563,6 @@ class _PagePointRecordDetailViewState
     BuildContext context,
     PointRecordPreview record, {
     bool isNew = false,
-  }) => showPointRecordDialog(context, record, isNew: isNew);
+    Future<void> Function(PointRecordPreview)? onSave,
+  }) => showPointRecordDialog(context, record, isNew: isNew, onSave: onSave);
 }

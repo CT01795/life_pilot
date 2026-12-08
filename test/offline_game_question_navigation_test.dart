@@ -143,6 +143,36 @@ void main() {
       expect(create.gameName, game);
       expect(create.initialLevel, 2);
       expect(create.service!.isOfflineQuestionManagement, isTrue);
+
+      final navigator = Navigator.of(
+        tester.element(find.byType(PageGameQuestionCreate)),
+      );
+      final gameRoute = navigator.push<void>(
+        MaterialPageRoute(
+          builder: (_) => WidgetsOfflineGameLease(
+            service: ServiceOfflineGame(access, access.active!),
+            child: const Scaffold(body: Text('Protected game')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Protected game'), findsOneWidget);
+      navigator.push<void>(
+        DialogRoute(
+          context: navigator.context,
+          builder: (_) => const AlertDialog(content: Text('Sign in')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      access.lock();
+      await tester.pumpAndSettle();
+      await gameRoute;
+      expect(
+        find.byType(PageGameQuestionCreate, skipOffstage: false),
+        findsNothing,
+      );
+      expect(find.text('Protected game', skipOffstage: false), findsNothing);
+      expect(find.text('Sign in'), findsOneWidget);
     },
   );
 }

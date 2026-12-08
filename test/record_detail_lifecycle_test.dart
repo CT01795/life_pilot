@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/accounting/controller_accounting_detail.dart';
 import 'package:life_pilot/accounting/model_accounting_detail.dart';
+import 'package:life_pilot/accounting/model_accounting_preview.dart';
 import 'package:life_pilot/accounting/service_accounting.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/point_record/controller_point_record_detail.dart';
 import 'package:life_pilot/point_record/model_point_record_detail.dart';
+import 'package:life_pilot/point_record/model_point_record_preview.dart';
 import 'package:life_pilot/point_record/service_point_record.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 
@@ -31,6 +33,19 @@ class _Accounting extends ServiceAccounting {
   final requests = <Completer<LedgerExplorerPage<ModelAccountingDetail>>>[];
   final offsets = <int>[];
   final deleted = <String>[];
+  int saves = 0;
+  Object? saveError;
+
+  @override
+  Future<void> insertRecordsBatch({
+    required String accountId,
+    required String type,
+    required List<AccountingPreview> records,
+    required String? currency,
+  }) async {
+    if (saveError case final error?) throw error;
+    saves++;
+  }
 
   @override
   Future<void> deleteAccountingDetail({required String detailId}) async {
@@ -55,6 +70,21 @@ class _Points extends ServicePointRecord {
   final requests = <Completer<LedgerExplorerPage<ModelPointRecordDetail>>>[];
   final offsets = <int>[];
   final deleted = <String>[];
+  int saves = 0;
+  Object? saveError;
+
+  @override
+  Future<void> updatePointRecordDetail({
+    required String detailId,
+    required int newValue,
+    required String newDescription,
+    required DateTime newDate,
+    required String newPrimaryCategory,
+    String? newSecondaryCategory,
+  }) async {
+    if (saveError case final error?) throw error;
+    saves++;
+  }
 
   @override
   Future<void> deletePointRecordDetail({required String detailId}) async {
@@ -106,6 +136,94 @@ ModelPointRecordDetail _pointRow(String id, DateTime date) =>
     );
 
 void main() {
+  test('accounting insert and subsequent refresh fail independently', () async {
+    final service = _Accounting();
+    final controller = ControllerAccountingDetail(
+      service: service,
+      auth: null,
+      accountId: 'account',
+    );
+    addTearDown(controller.dispose);
+    final draft = AccountingPreview(
+      description: 'saved',
+      value: -2,
+      currency: 'TWD',
+      exchangeRate: null,
+    );
+    final failure = StateError('offline');
+    service.saveError = failure;
+    await expectLater(
+      controller.commitRecords([draft]),
+      throwsA(same(failure)),
+    );
+    expect(service.requests, isEmpty);
+
+    service.saveError = null;
+    final saving = controller.commitRecords([draft]);
+    await Future<void>.delayed(Duration.zero);
+    service.requests.single.completeError(failure);
+    await saving;
+    expect(controller.explorerError, same(failure));
+
+    final retry = controller.loadToday(force: true);
+    await Future<void>.delayed(Duration.zero);
+    service.requests.last.complete(
+      LedgerExplorerPage(
+        rows: [_accountingRow('saved', DateTime.now())],
+        accountTotal: 2,
+        nextOffset: null,
+      ),
+    );
+    await retry;
+    expect(service.saves, 1);
+    expect(controller.explorerError, isNull);
+    expect(controller.todayRecords.single.id, 'saved');
+  });
+
+  test('point edit and subsequent refresh fail independently', () async {
+    final service = _Points();
+    final controller = ControllerPointRecordDetail(
+      service: service,
+      auth: null,
+      accountId: 'account',
+    );
+    addTearDown(controller.dispose);
+    final draft = PointRecordPreview(
+      id: 'updated',
+      description: 'edited',
+      value: 2,
+      date: DateTime.now(),
+    );
+    final failure = StateError('offline');
+    service.saveError = failure;
+    await expectLater(
+      controller.updatePointRecordDetail(draft),
+      throwsA(same(failure)),
+    );
+    expect(service.requests, isEmpty);
+
+    service.saveError = null;
+    final saving = controller.updatePointRecordDetail(draft);
+    await Future<void>.delayed(Duration.zero);
+    service.requests.single.completeError(failure);
+    await saving;
+    expect(controller.explorerError, same(failure));
+
+    final retry = controller.loadToday(force: true);
+    await Future<void>.delayed(Duration.zero);
+    service.requests.last.complete(
+      LedgerExplorerPage(
+        rows: [_pointRow('updated', DateTime.now())],
+        accountTotal: 2,
+        nextOffset: null,
+      ),
+    );
+    await retry;
+    expect(service.saves, 1);
+    expect(controller.explorerError, isNull);
+    expect(controller.todayRecords.single.id, 'updated');
+  });
+
   test(
     'accounting delete while loading replaces the stale detail page',
     () async {

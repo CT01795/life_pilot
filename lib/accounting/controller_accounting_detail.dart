@@ -19,14 +19,12 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
   String? _loadAccountId;
   final String accountId;
   final void Function()? onRecordsChanged;
-  num? currentExchangeRate;
 
   ControllerAccountingDetail({
     required this._service,
     required this.auth,
     required this.accountId,
     this.onRecordsChanged,
-    this.currentExchangeRate,
   }) : _accountKey = _scopeKey(auth) {
     auth?.addListener(_onAuthChanged);
   }
@@ -255,6 +253,19 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
         .toList();
   }
 
+  bool Function() captureWriteScope() {
+    final generation = _accountGeneration;
+    return () => _isCurrent(generation);
+  }
+
+  Future<void> _refreshAfterSave({String? inputAccountId}) async {
+    try {
+      await loadToday(inputAccountId: inputAccountId, force: true);
+    } catch (_) {
+      // The write already succeeded; the list exposes a read-only retry.
+    }
+  }
+
   /*寫入多筆明細資料*/
   Future<void> commitRecords(
     List<AccountingPreview> previews, {
@@ -279,7 +290,7 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
     if (!_isCurrent(generation)) return;
 
     if (reloadDetails) {
-      await loadToday(inputAccountId: inputAccountId ?? accountId, force: true);
+      await _refreshAfterSave(inputAccountId: inputAccountId ?? accountId);
     }
   }
 
@@ -304,7 +315,7 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
     if (!_isCurrent(generation)) return;
     recordsRevision++;
     onRecordsChanged?.call();
-    await loadToday(force: true);
+    await _refreshAfterSave();
   }
 
   /*刪除單筆 accounting_detail*/

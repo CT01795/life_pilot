@@ -360,7 +360,8 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
           currency: record.currency,
           onDelete: () => _deleteRecord(controller, record.id),
           onEdit: () async {
-            final updated = await _showEditDetailDialog(
+            final isCurrent = controller.captureWriteScope();
+            await _showEditDetailDialog(
               context,
               AccountingPreview(
                 id: record.id,
@@ -372,11 +373,11 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
                 primaryCategory: record.primaryCategory,
                 secondaryCategory: record.secondaryCategory,
               ),
+              onSave: (updated) async {
+                if (!isCurrent()) throw StateError('Record scope changed');
+                await controller.updateAccountingDetail(updated);
+              },
             );
-            if (updated != null) {
-              await controller.updateAccountingDetail(updated);
-              //setState(() {});
-            }
           },
         );
       },
@@ -484,7 +485,7 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
                           latest?.currency ??
                               controller.currentCurrency ??
                               widget.account.currency,
-                          controller.currentExchangeRate,
+                          null,
                         );
                       } on FormatException {
                         ScaffoldMessenger.of(context).showSnackBar(
@@ -554,27 +555,24 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
           latest?.currency ??
           controller.currentCurrency ??
           widget.account.currency,
-      exchangeRate: controller.currentExchangeRate,
+      exchangeRate: null,
       eventId: widget.linkedEvent?.id,
       date: _newRecordDate.value,
       primaryCategory:
           latest?.primaryCategory ?? RecordCategories.uncategorized,
       secondaryCategory: latest?.secondaryCategory,
     );
-    final record = await _showEditDetailDialog(context, draft, isNew: true);
-    if (record == null) return;
-    try {
-      await controller.commitRecords([record]);
-    } catch (error) {
-      if (!context.mounted) return;
-      final loc = AppLocalizations.of(context)!;
-      final message = subscriptionErrorMessage(loc, error);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message.isEmpty ? loc.unknownError : message)),
-      );
-      return;
-    }
-    if (!mounted) return;
+    final isCurrent = controller.captureWriteScope();
+    final record = await _showEditDetailDialog(
+      context,
+      draft,
+      isNew: true,
+      onSave: (record) async {
+        if (!isCurrent()) throw StateError('Record scope changed');
+        await controller.commitRecords([record]);
+      },
+    );
+    if (record == null || !mounted || !isCurrent()) return;
     setState(() => _newRecordDate.didSave(created: true));
   }
 
@@ -583,10 +581,12 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
     BuildContext context,
     AccountingPreview record, {
     bool isNew = false,
+    Future<void> Function(AccountingPreview)? onSave,
   }) => showAccountingRecordDialog(
     context,
     record,
     isNew: isNew,
     defaultCurrency: widget.account.currency,
+    onSave: onSave,
   );
 }

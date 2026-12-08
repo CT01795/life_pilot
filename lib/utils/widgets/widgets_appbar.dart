@@ -23,7 +23,6 @@ AppBar widgetsWhiteAppBar({
   Widget? titleWidget,
   required ControllerAppBarActions handler,
   required AppLocalizations loc,
-  VoidCallback? onAdd,
   Future<void> Function()? onRefresh,
   String? refreshTooltip,
   bool isRefreshing = false,
@@ -49,7 +48,6 @@ AppBar widgetsWhiteAppBar({
     elevation: 0,
     actions: buildEventToolbarActions(
       loc: loc,
-      onAdd: onAdd,
       onRefresh: onRefresh,
       refreshTooltip: refreshTooltip,
       isRefreshing: isRefreshing,
@@ -74,6 +72,7 @@ AppBar widgetsWhiteAppBar({
 List<Widget> buildEventToolbarActions({
   required AppLocalizations loc,
   VoidCallback? onAdd,
+  bool addEnabled = true,
   Future<void> Function()? onRefresh,
   String? refreshTooltip,
   bool isRefreshing = false,
@@ -142,7 +141,7 @@ List<Widget> buildEventToolbarActions({
       IconButton(
         icon: const Icon(Icons.add),
         tooltip: loc.eventAdd,
-        onPressed: onAdd,
+        onPressed: addEnabled ? onAdd : null,
       ),
     );
   }
