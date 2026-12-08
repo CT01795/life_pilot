@@ -60,9 +60,7 @@ void main() {
         controller.toggleEventSelection('a', false);
         expect(notifications, 2);
       });
-      testWidgets('search button batches notifications and preserves filters', (
-        tester,
-      ) async {
+      test('search button notifies immediately and preserves filters', () {
         final actions = ControllerAppBarActions(
           auth: auth,
           serviceEvent: ServiceEvent(),
@@ -76,11 +74,14 @@ void main() {
         actions.addListener(() => updates++);
         model.updateSearchKeywords('kept');
         actions.toggleSearchPanel();
+        expect(updates, 1);
+        expect(controller.showSearchPanel, isTrue);
         actions.toggleSearchPanel();
+        expect(updates, 2);
+        expect(controller.showSearchPanel, isFalse);
         actions.toggleSearchPanel();
         expect(controller.showSearchPanel, isTrue);
-        await tester.pump(const Duration(milliseconds: 180));
-        expect(updates, 1);
+        expect(updates, 3);
         actions.dispose();
         actions.toggleSearchPanel();
         expect(controller.showSearchPanel, isTrue);

@@ -7,9 +7,11 @@ import 'package:life_pilot/auth/controller_offline_access.dart';
 import 'package:life_pilot/auth/repository_offline_profiles.dart';
 import 'package:life_pilot/auth/widgets_account_verification_gate.dart';
 import 'package:life_pilot/auth/widgets_offline_access.dart';
+import 'package:life_pilot/calendar/controller_offline_calendar.dart';
 import 'package:life_pilot/calendar/page_offline_calendar.dart';
 import 'package:life_pilot/calendar/widgets_calendar_day_frame.dart';
 import 'package:life_pilot/calendar/widgets_calendar_trailing.dart';
+import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/local_storage/controller_offline_records.dart';
@@ -136,6 +138,56 @@ void main() {
     expect(added, isTrue);
   });
 
+  test(
+    'offline month revisits retain rows until refresh and clear on lock',
+    () async {
+      final access = ControllerOfflineAccess(RepositoryOfflineProfiles(store));
+      addTearDown(access.dispose);
+      await store.setPreferredLocation(account, DataStorageLocation.local);
+      await access.profiles.enroll(
+        account: account,
+        userId: 'offline-calendar-user',
+        pin: '12345678',
+        planEnd: null,
+        isCurrent: () => true,
+      );
+      expect(await access.unlock(account, '12345678'), isTrue);
+      final controller = ControllerOfflineCalendar(
+        ControllerOfflineRecords(access, access.active!, store: store),
+      );
+      addTearDown(controller.dispose);
+      final originalDay = DateTime(2026, 9, 15);
+      final movedDay = DateTime(2026, 10, 15);
+      final event = EventItem(
+        id: 'appointment',
+        name: 'Appointment',
+        account: account,
+        startDate: originalDay,
+      );
+      await controller.save(event, isNew: true);
+      await controller.goTo(originalDay);
+      await controller.goTo(movedDay);
+      final revisit = controller.goTo(originalDay);
+      expect(controller.eventsOfDay(originalDay).single.id, event.id);
+      await revisit;
+
+      final moved = event.copyWith(newStartDate: movedDay);
+      await controller.save(moved, isNew: false);
+      await controller.publishSavedEvent(moved, previous: event);
+      expect(controller.eventsOfDay(originalDay), isEmpty);
+      expect(controller.eventsOfDay(movedDay).single.id, event.id);
+
+      await controller.goTo(DateTime(2026, 11));
+      await controller.goTo(DateTime(2026, 12));
+      expect(controller.grid.hasMonthSnapshot('2026-10'), isFalse);
+      final late = controller.goTo(movedDay);
+      access.lock();
+      expect(controller.eventsOfDay(movedDay), isEmpty);
+      await late;
+      expect(controller.grid.hasMonthSnapshot('2026-10'), isFalse);
+    },
+  );
+
   testWidgets('offline day stays open while completing and deleting events', (
     tester,
   ) async {
@@ -189,7 +241,7 @@ void main() {
             ),
             onCopy: (_) async {
               copyAttempts++;
-              return false;
+              return null;
             },
             onAccounting: (_, dayContext) async {
               await showDialog<void>(

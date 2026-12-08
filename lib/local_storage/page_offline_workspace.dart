@@ -62,8 +62,7 @@ import 'package:life_pilot/point_record/widgets_point_record_record_dialog.dart'
 import 'package:life_pilot/record_statistics/model_record_statistics.dart';
 import 'package:life_pilot/record_statistics/controller_ledger_filters.dart';
 import 'package:life_pilot/record_statistics/controller_ledger_pagination.dart';
-import 'package:life_pilot/record_statistics/model_ledger_account_footer.dart';
-import 'package:life_pilot/record_statistics/widgets_ledger_page_footer.dart';
+import 'package:life_pilot/record_statistics/widgets_ledger_record_sliver.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 import 'package:life_pilot/record_statistics/model_ledger_entry_date.dart';
 import 'package:life_pilot/record_statistics/model_linked_entry_draft.dart';
@@ -476,18 +475,17 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
 
   void _showHomeLedger(OfflineRecordKind kind) {
     setState(() => _expandedHomeLedgers.add(kind));
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final target = _homeLedgerKeys[kind]!.currentContext;
-      if (!mounted || target == null) return;
-      unawaited(
-        Scrollable.ensureVisible(
-          target,
-          duration: const Duration(milliseconds: 320),
-          curve: Curves.easeOutCubic,
-        ),
-      );
-    });
+    revealDashboardSection(
+      _homeLedgerKeys[kind]!,
+      isCurrent: _hasCurrentHomeView,
+    );
   }
+
+  bool _hasCurrentHomeView() =>
+      mounted &&
+      _atHome &&
+      identical(widget.access.active, widget.profile) &&
+      widget.profile.validAt(DateTime.now());
 
   static OfflineHomeSection _homeLedgerSection(OfflineRecordKind kind) =>
       kind == OfflineRecordKind.points
@@ -605,17 +603,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
 
   void _showHomeSchedule() {
     setState(() => _homeScheduleExpanded = true);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final target = _homeScheduleKey.currentContext;
-      if (!mounted || target == null) return;
-      unawaited(
-        Scrollable.ensureVisible(
-          target,
-          duration: const Duration(milliseconds: 320),
-          curve: Curves.easeOutCubic,
-        ),
-      );
-    });
+    revealDashboardSection(_homeScheduleKey, isCurrent: _hasCurrentHomeView);
   }
 
   Future<void> _completeHomeEvent(
@@ -1289,8 +1277,10 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       final selected = ledger == OfflineRecordKind.points
           ? _home.summary?.points
           : _home.summary?.accounting;
-      if (changedAccount != null && selected?['id'] == changedAccount['id']) {
-        _reloadHomeLedger(ledger);
+      final changedId = parseOptionalStringValue(changedAccount?['id']);
+      if (changedId != null && current()) {
+        _controller.invalidateLedgerStatistics(ledger, changedId);
+        if (selected?['id'] == changedId) _reloadHomeLedger(ledger);
       }
     } catch (_) {
       if (current()) {
@@ -1476,8 +1466,9 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
 
   Widget _ledgerTotals(OfflineRecordKind kind, Map<String, dynamic> row) {
     final points = kind == OfflineRecordKind.points;
+    final id = row['id'] as String;
     return WidgetsRecordTotals(
-      accountId: row['id'] as String,
+      accountId: id,
       accountName: parseStringValue(row['account']),
       kind: points
           ? RecordStatisticsKind.points
@@ -1486,7 +1477,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
           ? null
           : parseOptionalStringValue(row['main_currency']) ??
                 currencyList.first,
-      revision: _ledgerPages.revision,
+      revision: _controller.ledgerStatisticsRevision(kind, id),
       offline: _statistics,
     );
   }
@@ -1558,26 +1549,20 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   }
 
   Future<void> _changeLedgerImage(OfflineRecordKind kind, String id) async {
-    final loc = AppLocalizations.of(context)!;
-    try {
-      final picked = await pickLedgerAccountImage();
-      if (picked == null || !mounted || _kind != kind) return;
-      await _controller.saveLedgerImage(kind, id, await picked.readAsBytes());
-      if (mounted && _kind == kind) {
-        setState(
-          () => _imageRevisions.update(
-            (kind, id),
-            (v) => v + 1,
-            ifAbsent: () => 1,
-          ),
-        );
-      }
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(loc.unknownError)));
-      }
+    bool current() =>
+        mounted &&
+        _kind == kind &&
+        identical(widget.access.active, widget.profile);
+    final picked = await pickLedgerAccountImage();
+    if (picked == null || !current()) return;
+    final bytes = await picked.readAsBytes();
+    if (!current()) return;
+    await _controller.saveLedgerImage(kind, id, bytes);
+    if (current()) {
+      setState(
+        () =>
+            _imageRevisions.update((kind, id), (v) => v + 1, ifAbsent: () => 1),
+      );
     }
   }
 
@@ -1667,12 +1652,8 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               Expanded(
                 child: PageOfflineCalendar(
                   records: _controller,
-                  onCopy: (event) async =>
-                      (await _copyLocalEvent(
-                        OfflineRecordKind.calendar,
-                        event.id,
-                      ))?.destination ==
-                      EventCopyDestination.calendar,
+                  onCopy: (event) =>
+                      _copyLocalEvent(OfflineRecordKind.calendar, event.id),
                   onAccounting: (event, dialog) => _openLinkedLedger(
                     OfflineRecordKind.calendar,
                     event.id,
@@ -1727,7 +1708,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                       _kind.needsCurrency ? '#,##0.####' : '#,##0',
                       loc.localeName,
                     );
-                    final children = <Widget>[
+                    final header = <Widget>[
                       if (_kind.isEntry && _parent != null)
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1753,18 +1734,19 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                           emptyLabel: loc.noData,
                           onRetry: _reloadFirstPage,
                         ),
-                      for (final row in rows)
-                        _ledgerEntryTile(row, ledgerFormatter),
-                      if (footer != LedgerAccountFooter.hidden)
-                        WidgetsLedgerPageFooter(
-                          state: footer,
+                    ];
+                    return WidgetsLedgerListViewport(
+                      key: viewportKey,
+                      slivers: [
+                        SliverToBoxAdapter(child: Column(children: header)),
+                        buildLedgerRecordSliver(
+                          recordCount: rows.length,
+                          recordBuilder: (_, index) =>
+                              _ledgerEntryTile(rows[index], ledgerFormatter),
+                          footer: footer,
                           onLoadMore: _ledgerPages.loadMore,
                         ),
-                    ];
-                    return WidgetsLedgerListViewport.rows(
-                      key: viewportKey,
-                      itemCount: children.length,
-                      itemBuilder: (_, index) => children[index],
+                      ],
                     );
                   },
                 ),

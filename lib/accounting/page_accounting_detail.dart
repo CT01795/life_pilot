@@ -1,7 +1,6 @@
 import 'dart:async';
 
-import 'package:life_pilot/record_statistics/model_ledger_account_footer.dart';
-import 'package:life_pilot/record_statistics/widgets_ledger_page_footer.dart';
+import 'package:life_pilot/record_statistics/widgets_ledger_record_sliver.dart';
 import 'package:life_pilot/record_statistics/model_linked_entry_draft.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_list_viewport.dart';
@@ -330,19 +329,11 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
     ControllerAccountingDetail controller,
     List<ModelAccountingDetail> visibleRecords,
   ) {
-    final footer = controller.pageFooter;
-    return SliverList.builder(
-      addAutomaticKeepAlives: false,
-      itemCount:
-          visibleRecords.length +
-          (footer == LedgerAccountFooter.hidden ? 0 : 1),
-      itemBuilder: (context, index) {
-        if (index == visibleRecords.length) {
-          return WidgetsLedgerPageFooter(
-            state: footer,
-            onLoadMore: controller.loadMore,
-          );
-        }
+    return buildLedgerRecordSliver(
+      recordCount: visibleRecords.length,
+      footer: controller.pageFooter,
+      onLoadMore: controller.loadMore,
+      recordBuilder: (context, index) {
         final record = visibleRecords[index];
         return WidgetsLedgerRecordTile(
           key: ValueKey(record.id),

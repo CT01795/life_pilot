@@ -1,29 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/event/model_search_filter.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/widgets/widgets_date_button.dart';
-
-Widget widgetsSearchPanel({
-  required ControllerEvent controllerEvent,
-  required AppLocalizations loc,
-  required BuildContext context,
-  required bool showDate,
-}) {
-  return buildEventSearchPanel(
-    context: context,
-    loc: loc,
-    filter: controllerEvent.modelEvent.searchFilter,
-    textController: controllerEvent.searchController,
-    showDate: showDate,
-    onChanged: controllerEvent.updateKeywordsDebounced,
-    onSubmitted: controllerEvent.updateKeywords,
-    onRemoveTag: controllerEvent.removeKeywordTag,
-    onStart: controllerEvent.updateStartDate,
-    onEnd: controllerEvent.updateEndDate,
-  );
-}
 
 Widget buildEventSearchPanel({
   required BuildContext context,

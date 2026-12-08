@@ -5,35 +5,31 @@ import 'package:life_pilot/utils/extension.dart';
 import 'package:life_pilot/calendar/model_calendar_week_layout.dart';
 import 'package:life_pilot/calendar/model_calendar_day_grouping.dart';
 import 'package:life_pilot/calendar/model_calendar_day_lookup.dart';
+import 'package:life_pilot/calendar/model_calendar_event_ordering.dart';
 
 class ModelCalendar {
   List<EventItem> _events = [];
   List<EventItem> get events => _events;
 
-  bool _disposed = false;
   // ⭐ 新增：每個月的 flat events cache（避免重複展平）
-  final Map<String, List<EventItem>> flatMonthEventsCache = {};
+  final Map<String, List<EventItem>> _flatMonthEventsCache = {};
   final Map<String, ModelCalendarWeekLayout> _weekLayouts = {};
 
   // 月曆快取
   DateTime currentMonth = DateTimeFormatter.dateOnly(DateTime.now());
   // 存放每個月份的「週列表」，避免每次呼叫 getCalendarDays() 都重新計算整個月的日期矩陣。
-  final Map<String, List<List<DateTime>>> weeksCache = {};
+  final Map<String, List<List<DateTime>>> _weeksCache = {};
   // [事件快取結構]：{年月字串 : Map<週索引, Map<日索引, List<Event>>>}
-  final Map<String, Map<int, Map<int, List<EventItem>>>> cachedEvents = {};
+  final Map<String, Map<int, Map<int, List<EventItem>>>> _cachedEvents = {};
 
-  bool get isDisposed => _disposed;
-
-  void dispose() {
-    _disposed = true;
-  }
+  bool hasMonthSnapshot(String key) => _cachedEvents.containsKey(key);
 
   void setEvents(List<EventItem> list) {
     _events = list;
   }
 
   List<EventItem> _eventsForMonth(DateTime month) {
-    return flatMonthEventsCache[month.toMonthKey()] ?? const <EventItem>[];
+    return _flatMonthEventsCache[month.toMonthKey()] ?? const <EventItem>[];
   }
 
   List<EventWithRow> eventRowsForWeek(DateTime month, int weekIndex) {
@@ -52,7 +48,7 @@ class ModelCalendar {
   // 取得完整月曆格子（含上月與下月填充週）
   List<List<DateTime>> getWeeks(DateTime month) {
     final key = month.toMonthKey();
-    return weeksCache.putIfAbsent(key, () {
+    return _weeksCache.putIfAbsent(key, () {
       final first = DateTime(month.year, month.month, 1).toLocal();
       final last = DateTime(month.year, month.month + 1, 0).toLocal();
 
@@ -82,10 +78,39 @@ class ModelCalendar {
     _weekLayouts.remove(key);
     final weeks = getWeeks(month);
     final tmp = ModelCalendarDayGrouping.group(weeks: weeks, events: inEvents);
-    cachedEvents[key] = tmp;
-    flatMonthEventsCache[key] = {
+    _cachedEvents[key] = tmp;
+    _flatMonthEventsCache[key] = {
       for (var e in inEvents) e.id: e,
     }.values.toList();
+  }
+
+  /// Includes adjacent grids only when they actually display an affected date.
+  Set<String> publishCopiedEvent(EventItem event) {
+    final startDate = event.startDate;
+    if (startDate == null) return {};
+    final start = DateTimeFormatter.dateOnly(startDate);
+    final end = DateTimeFormatter.dateOnly(event.endDate ?? startDate);
+    final affected = <String>{};
+    for (final key in affectedMonthKeys(startDate: start, endDate: end)) {
+      final parts = key.split('-');
+      final month = DateTime(int.parse(parts[0]), int.parse(parts[1]));
+      final weeks = getWeeks(month);
+      if (weeks.last.last.isBefore(start) || weeks.first.first.isAfter(end)) {
+        continue;
+      }
+      affected.add(key);
+      final rows = _flatMonthEventsCache[key];
+      if (rows == null) continue;
+      cacheMonthEvents(
+        month,
+        ModelCalendarEventOrdering.ordered([
+          ...rows.where((row) => row.id != event.id),
+          event,
+        ]),
+      );
+      if (key == currentMonth.toMonthKey()) setMonthFromCache(key);
+    }
+    return affected;
   }
 
   // 查詢特定日期的事件
@@ -105,7 +130,7 @@ class ModelCalendar {
       DateTime(date.year, date.month - 1),
     ]) {
       if (acceptsMonth?.call(month) == false) continue;
-      final grouped = cachedEvents[month.toMonthKey()];
+      final grouped = _cachedEvents[month.toMonthKey()];
       if (grouped == null || grouped.isEmpty) continue;
       final events = ModelCalendarDayLookup.find(
         date: date,
@@ -120,16 +145,16 @@ class ModelCalendar {
   void removeEvent(EventItem event) {
     _events.removeWhere((e) => e.id == event.id);
     // Keep unrelated rows visible while an obsolete month read is discarded.
-    final affected = flatMonthEventsCache.entries
+    final affected = _flatMonthEventsCache.entries
         .where((entry) => entry.value.any((row) => row.id == event.id))
         .toList(growable: false);
     for (final entry in affected) {
       final rows = entry.value.where((row) => row.id != event.id).toList();
-      flatMonthEventsCache[entry.key] = rows;
+      _flatMonthEventsCache[entry.key] = rows;
       _weekLayouts.remove(entry.key);
-      final weeks = weeksCache[entry.key];
+      final weeks = _weeksCache[entry.key];
       if (weeks != null) {
-        cachedEvents[entry.key] = ModelCalendarDayGrouping.group(
+        _cachedEvents[entry.key] = ModelCalendarDayGrouping.group(
           weeks: weeks,
           events: rows,
         );
@@ -155,7 +180,7 @@ class ModelCalendar {
       for (final event in rows) event.id == id ? change(event) : event,
     ];
     _events = update(_events);
-    for (final entry in flatMonthEventsCache.entries.toList()) {
+    for (final entry in _flatMonthEventsCache.entries.toList()) {
       if (!entry.value.any((event) => event.id == id)) continue;
       final parts = entry.key.split('-');
       cacheMonthEvents(
@@ -170,10 +195,14 @@ class ModelCalendar {
       startDate: startDate,
       endDate: endDate,
     )) {
-      cachedEvents.remove(key);
-      flatMonthEventsCache.remove(key);
-      _weekLayouts.remove(key);
+      evictMonthSnapshot(key);
     }
+  }
+
+  void evictMonthSnapshot(String key) {
+    _cachedEvents.remove(key);
+    _flatMonthEventsCache.remove(key);
+    _weekLayouts.remove(key);
   }
 
   static Iterable<String> affectedMonthKeys({
@@ -200,13 +229,13 @@ class ModelCalendar {
 
   void clearAll() {
     _events.clear();
-    cachedEvents.clear();
-    flatMonthEventsCache.clear();
+    _cachedEvents.clear();
+    _flatMonthEventsCache.clear();
     _weekLayouts.clear();
-    weeksCache.clear();
+    _weeksCache.clear();
   }
 
   void setMonthFromCache(String key) {
-    _events = flatMonthEventsCache[key] ?? [];
+    _events = _flatMonthEventsCache[key] ?? [];
   }
 }

@@ -13,22 +13,71 @@ import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/utils/logger.dart';
 import 'package:life_pilot/utils/date_time.dart';
 import 'package:life_pilot/utils/enum.dart';
+import 'package:life_pilot/utils/extension.dart';
 
 class ControllerOfflineCalendar extends SafeChangeNotifier {
-  ControllerOfflineCalendar(this.records, {this.notifications});
+  ControllerOfflineCalendar(this.records, {this.notifications}) {
+    records.access.addListener(_onAccessChanged);
+  }
   final ControllerOfflineRecords records;
   final ControllerNotification? notifications;
   final grid = ModelCalendar();
   int _revision = 0;
+  final _monthMutationRevisions = <String, int>{};
+  final _recentMonths = <String>{};
+  static const _maxMonthSnapshots = 3;
   final _completing = <String>{};
   bool isCompleting(String id) => _completing.contains(id);
   bool loading = false;
   Object? error;
-  Locale locale = const Locale('zh');
+  Locale _locale = const Locale('zh');
+
+  Locale get locale => _locale;
+  set locale(Locale value) {
+    if (_locale == value) return;
+    _locale = value;
+    _clearSnapshots();
+  }
 
   DateTime get month => grid.currentMonth;
   String get account => records.profile.account;
-  bool get canAdd => identical(records.access.active, records.profile);
+  bool get canAdd =>
+      identical(records.access.active, records.profile) &&
+      records.profile.validAt(DateTime.now());
+
+  void _onAccessChanged() {
+    if (canAdd) return;
+    _clearSnapshots();
+    notifyListeners();
+  }
+
+  void _clearSnapshots() {
+    _revision++;
+    _visibleRead = null;
+    loading = false;
+    error = null;
+    _recentMonths.clear();
+    _monthMutationRevisions.clear();
+    grid.clearAll();
+  }
+
+  void _touchMonth(String key) {
+    _recentMonths
+      ..remove(key)
+      ..add(key);
+  }
+
+  void _cacheMonth(DateTime month, List<EventItem> rows) {
+    grid.cacheMonthEvents(month, rows);
+    _touchMonth(month.toMonthKey());
+    if (_recentMonths.length > _maxMonthSnapshots) {
+      final evicted = _recentMonths.firstWhere(
+        (key) => key != this.month.toMonthKey(),
+      );
+      _recentMonths.remove(evicted);
+      grid.evictMonthSnapshot(evicted);
+    }
+  }
 
   Future<List<EventItem>> readEventsForConflict(DateTime day) =>
       records.readCalendarWindow(day, day);
@@ -100,10 +149,12 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
   }
 
   Future<void> _loadVisibleMonth(DateTime date) async {
-    if (notifierDisposed) return;
+    if (notifierDisposed || !canAdd) return;
     final revision = ++_revision;
     final month = DateTime(date.year, date.month);
     grid.currentMonth = month;
+    final key = month.toMonthKey();
+    if (grid.hasMonthSnapshot(key)) _touchMonth(key);
     loading = true;
     error = null;
     notifyListeners();
@@ -112,15 +163,16 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
         DateTime.now(),
       );
       for (final event in nextEvents) {
+        if (notifierDisposed || !canAdd) return;
+        _noteMonthMutation(grid.publishCopiedEvent(event));
         await _syncReminder(event, cancelled: false);
       }
+      if (notifierDisposed || !canAdd || revision != _revision) return;
       final rows = await _readMonth(month);
-      if (notifierDisposed || revision != _revision) return;
-      // Keep only the visible projection; account changes create a new model.
-      grid.clearAll();
-      grid.cacheMonthEvents(month, rows);
+      if (notifierDisposed || !canAdd || revision != _revision) return;
+      _cacheMonth(month, rows);
     } catch (e) {
-      if (!notifierDisposed && revision == _revision) error = e;
+      if (!notifierDisposed && canAdd && revision == _revision) error = e;
     } finally {
       if (!notifierDisposed && revision == _revision) {
         loading = false;
@@ -133,9 +185,10 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
   List<EventItem> eventsOfDay(DateTime day) => grid.getEventsOfDay(day);
 
   Future<List<EventItem>?> readDayForOpen(DateTime day) async {
-    bool active() =>
-        !notifierDisposed && identical(records.access.active, records.profile);
+    bool active() => !notifierDisposed && canAdd;
     if (!active()) return null;
+    final cached = grid.cachedEventsOfDay(day);
+    if (cached != null) return cached;
     final selectedMonth = month;
     final inFlight = _visibleRead;
     if (inFlight != null) await inFlight;
@@ -151,9 +204,15 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
       return grid.cachedEventsOfDay(day);
     }
     final revision = _revision;
+    final targetKey = target.toMonthKey();
+    final mutationRevision = _monthMutationRevisions[targetKey];
     final rows = await _readMonth(target);
-    if (!active() || revision != _revision) return null;
-    grid.cacheMonthEvents(target, rows);
+    if (!active() ||
+        revision != _revision ||
+        mutationRevision != _monthMutationRevisions[targetKey]) {
+      return null;
+    }
+    _cacheMonth(target, rows);
     return grid.cachedEventsOfDay(day) ??
         (throw StateError('Calendar day not loaded'));
   }
@@ -161,6 +220,39 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
   Future<void> save(EventItem event, {required bool isNew}) async {
     await records.saveCalendarEvent(event, isNew: isNew);
     await _syncReminder(event, cancelled: event.isCompleted);
+  }
+
+  Future<void> publishSavedEvent(EventItem event, {EventItem? previous}) async {
+    if (notifierDisposed || !canAdd) return;
+    if (previous != null) grid.removeEvent(previous);
+    final affected = {
+      if (previous != null) ..._monthKeys(previous),
+      ...grid.publishCopiedEvent(event),
+    };
+    if (affected.isEmpty) return;
+    _noteMonthMutation(affected);
+    final key = month.toMonthKey();
+    if (affected.contains(key) && (loading || !grid.hasMonthSnapshot(key))) {
+      await goTo(month);
+    } else {
+      notifyListeners();
+    }
+  }
+
+  Iterable<String> _monthKeys(EventItem event) =>
+      ModelCalendar.affectedMonthKeys(
+        startDate: event.startDate,
+        endDate: event.endDate,
+      );
+
+  void _noteMonthMutation(Iterable<String> keys) {
+    for (final key in keys) {
+      _monthMutationRevisions.update(
+        key,
+        (value) => value + 1,
+        ifAbsent: () => 1,
+      );
+    }
   }
 
   Future<CalendarReminderSaveResult> saveReminderSettings({
@@ -187,6 +279,7 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     }
     var deviceUpdated = false;
     if (isCurrent()) {
+      _noteMonthMutation(_monthKeys(event));
       final replaceVisibleRead = loading;
       _revision++;
       if (replaceVisibleRead) {
@@ -232,10 +325,11 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
         'is_completed': completed,
       }, id: event.id);
       final updated = event.copyWith(newIsCompleted: completed);
-      if (!notifierDisposed) {
+      if (!notifierDisposed && canAdd) {
         grid.updateCompletion(event.id, completed);
+        _noteMonthMutation(_monthKeys(event));
         // A read already in flight may have captured data before the write.
-        if (loading) {
+        if (loading && _monthKeys(event).contains(month.toMonthKey())) {
           unawaited(goTo(month));
         } else {
           notifyListeners();
@@ -250,14 +344,13 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
 
   Future<void> delete(EventItem event) async {
     await records.delete(OfflineRecordKind.calendar, event.id);
-    if (!notifierDisposed &&
-        identical(records.access.active, records.profile)) {
+    if (!notifierDisposed && canAdd) {
       grid.removeEvent(event);
-      if (loading) {
+      _noteMonthMutation(_monthKeys(event));
+      if (loading && _monthKeys(event).contains(month.toMonthKey())) {
         // Replace only a read that could still contain the deleted row.
         unawaited(goTo(month));
       } else {
-        _revision++;
         notifyListeners();
       }
     }
@@ -275,8 +368,8 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
 
   @override
   void dispose() {
-    _revision++;
-    grid.dispose();
+    records.access.removeListener(_onAccessChanged);
+    _clearSnapshots();
     super.dispose();
   }
 }

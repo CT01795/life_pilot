@@ -124,11 +124,17 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
       return const SizedBox.shrink();
     }
 
-    return widgetsSearchPanel(
-      controllerEvent: _controller,
+    return buildEventSearchPanel(
       loc: loc,
       context: context,
       showDate: true,
+      filter: _controller.modelEvent.searchFilter,
+      textController: _controller.searchController,
+      onChanged: _controller.updateKeywordsDebounced,
+      onSubmitted: _controller.updateKeywords,
+      onRemoveTag: _controller.removeKeywordTag,
+      onStart: _controller.updateStartDate,
+      onEnd: _controller.updateEndDate,
     );
   }
 
@@ -243,7 +249,6 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
                         filteredEvents: events,
                         auth: widget.auth,
                         controllerEvent: _controller,
-                        scrollController: _controller.scrollController,
                       ),
                     );
                   },

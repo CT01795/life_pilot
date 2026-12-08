@@ -180,7 +180,6 @@ class ControllerCalendar extends SafeChangeNotifier {
 
   bool _isCurrentDataScope(int generation, String scope) =>
       !notifierDisposed &&
-      !_modelCalendar.isDisposed &&
       generation == _dataGeneration &&
       scope == _currentDataScopeKey(auth);
 
@@ -194,7 +193,7 @@ class ControllerCalendar extends SafeChangeNotifier {
   // 核心事件載入與刷新
   // ------------------------
   Future<void> reloadEvents({bool notify = true, DateTime? month}) async {
-    if (notifierDisposed || _modelCalendar.isDisposed) return;
+    if (notifierDisposed) return;
     final requestGeneration = _dataGeneration;
     final requestScope = _currentDataScopeKey(auth);
     final targetMonth = DateTimeFormatter.monthOnly(month ?? currentMonth);
@@ -211,7 +210,7 @@ class ControllerCalendar extends SafeChangeNotifier {
         _isCurrentDataScope(requestGeneration, requestScope) &&
         _reloadTokensByMonth[monthKey] == myToken;
     final showProgress = notify && currentMonth.toMonthKey() == monthKey;
-    final hadSnapshot = _modelCalendar.cachedEvents.containsKey(monthKey);
+    final hadSnapshot = _modelCalendar.hasMonthSnapshot(monthKey);
     if (showProgress) {
       _monthFeedback = (
         key: monthKey,
@@ -419,7 +418,7 @@ class ControllerCalendar extends SafeChangeNotifier {
     final scope = _currentDataScopeKey(auth);
     final key = targetMonth.toMonthKey();
     currentMonth = targetMonth;
-    if (_modelCalendar.cachedEvents.containsKey(key) &&
+    if (_modelCalendar.hasMonthSnapshot(key) &&
         !_previewMonths.contains(key) &&
         !visibleMonthLoad.failed) {
       // ✅ 同步更新 events
@@ -567,6 +566,20 @@ class ControllerCalendar extends SafeChangeNotifier {
     );
   }
 
+  Future<void> publishCopiedEvent(EventItem event) async {
+    final affected = _modelCalendar.publishCopiedEvent(event);
+    final month = DateTimeFormatter.monthOnly(currentMonth);
+    final key = month.toMonthKey();
+    _invalidateMonthReads(affected);
+    if (!affected.contains(key)) return;
+    if (!_modelCalendar.hasMonthSnapshot(key) || _previewMonths.contains(key)) {
+      notifyListeners();
+      await retryVisibleMonth();
+    } else {
+      notifyListeners();
+    }
+  }
+
   Future<void> onEditEvent({
     required EventItem event,
     required EventItem? updatedEvent,
@@ -623,6 +636,7 @@ class ControllerCalendar extends SafeChangeNotifier {
     EventItem? oldEvent,
     required EventItem newEvent,
     bool isNew = true,
+    bool preserveMonthSnapshots = false,
   }) async {
     await _serviceEvent.saveEvent(
       currentAccount: auth!.currentAccount ?? '',
@@ -636,10 +650,12 @@ class ControllerCalendar extends SafeChangeNotifier {
         endDate: oldEvent.endDate,
       );
     }
-    invalidateEventCache(
-      startDate: newEvent.startDate,
-      endDate: newEvent.endDate,
-    );
+    if (!isNew || !preserveMonthSnapshots) {
+      invalidateEventCache(
+        startDate: newEvent.startDate,
+        endDate: newEvent.endDate,
+      );
+    }
     if (isNew) {
       return _controllerNotification.syncEventReminder(event: newEvent);
     }

@@ -8,7 +8,7 @@ import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/date_time.dart';
 import 'package:life_pilot/utils/widgets/widgets_weather_icon.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
-import 'package:life_pilot/calendar/widgets_calendar_sub_card.dart';
+import 'package:life_pilot/event/widgets_sub_event_card.dart';
 import 'package:life_pilot/event/widgets_event_utils.dart';
 import 'package:life_pilot/event/widgets_event_image.dart';
 import 'package:life_pilot/utils/model_event_weather.dart';
@@ -23,6 +23,7 @@ class WidgetsCalendarCard extends StatelessWidget {
   final VoidCallback? onCopy;
   final VoidCallback? onOpenMap;
   final VoidCallback? onOpenLink;
+  final ValueChanged<EventViewModel>? onOpenSubLink;
   final Widget? trailing;
   final bool offline;
 
@@ -35,6 +36,7 @@ class WidgetsCalendarCard extends StatelessWidget {
     this.onCopy,
     required this.onOpenMap,
     required this.onOpenLink,
+    this.onOpenSubLink,
     this.trailing,
     this.offline = false,
   });
@@ -49,6 +51,7 @@ class WidgetsCalendarCard extends StatelessWidget {
       onCopy: onCopy,
       onOpenMap: onOpenMap,
       onOpenLink: onOpenLink,
+      onOpenSubLink: onOpenSubLink,
       trailing: trailing,
       offline: offline,
     );
@@ -109,6 +112,7 @@ class _WidgetsCalendarCardBody extends StatelessWidget {
   final VoidCallback? onCopy;
   final VoidCallback? onOpenMap;
   final VoidCallback? onOpenLink;
+  final ValueChanged<EventViewModel>? onOpenSubLink;
   final Widget? trailing;
   final bool offline;
 
@@ -120,6 +124,7 @@ class _WidgetsCalendarCardBody extends StatelessWidget {
     this.onCopy,
     required this.onOpenMap,
     required this.onOpenLink,
+    required this.onOpenSubLink,
     this.trailing,
     required this.offline,
   });
@@ -307,11 +312,13 @@ class _WidgetsCalendarCardBody extends StatelessWidget {
             Column(
               children: [
                 for (final sub in eventViewModel.subEvents)
-                  WidgetsCalendarSubCard(
+                  WidgetsSubEventCard(
                     key: ValueKey(sub.id),
                     event: sub,
                     offline: offline,
-                    onOpenLink: offline ? null : onOpenLink,
+                    onOpenLink: onOpenSubLink == null
+                        ? null
+                        : () => onOpenSubLink!(sub),
                   ),
               ],
             ),

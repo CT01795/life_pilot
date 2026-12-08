@@ -10,13 +10,11 @@ class ControllerCalendarMemorySelection extends SafeChangeNotifier {
   final _added = <String>{};
   final _unchecked = <String>{};
   final _saving = <String>{};
-  final _lastSaved = <String, int>{};
-  int _saveRevision = 0;
-  int _revision = 0;
-  bool _loading = false;
+  final _loaded = <String>{};
+  final _reading = <String>{};
 
   bool added(String id) => _added.contains(id) && !_unchecked.contains(id);
-  bool busy(String id) => _loading || _saving.contains(id);
+  bool busy(String id) => _reading.contains(id) || _saving.contains(id);
 
   Future<void> setSelected(
     String id,
@@ -40,20 +38,16 @@ class ControllerCalendarMemorySelection extends SafeChangeNotifier {
 
   Future<void> load(Set<String> ids) async {
     if (notifierDisposed) return;
-    final revision = ++_revision;
-    final writesAtStart = _saveRevision;
-    _loading = true;
+    final missing = ids.difference(_loaded).difference(_reading);
+    if (missing.isEmpty) return;
+    _reading.addAll(missing);
+    notifyListeners();
     try {
-      final found = await _read(ids);
-      if (notifierDisposed || revision != _revision) return;
-      _added
-        ..clear()
-        ..addAll(found)
-        ..addAll([
-          for (final entry in _lastSaved.entries)
-            if (entry.value > writesAtStart && ids.contains(entry.key))
-              entry.key,
-        ]);
+      final found = await _read(missing);
+      if (notifierDisposed) return;
+      // An absence in a stale lookup cannot undo a successful write.
+      _added.addAll(found.intersection(missing));
+      _loaded.addAll(missing);
     } catch (error, stackTrace) {
       // A failed batch is not proof of absence. The write flow rechecks
       // the individual memory before asking for confirmation.
@@ -63,8 +57,8 @@ class ControllerCalendarMemorySelection extends SafeChangeNotifier {
         stackTrace: stackTrace,
       );
     } finally {
-      if (!notifierDisposed && revision == _revision) {
-        _loading = false;
+      if (!notifierDisposed) {
+        _reading.removeAll(missing);
         notifyListeners();
       }
     }
@@ -76,7 +70,7 @@ class ControllerCalendarMemorySelection extends SafeChangeNotifier {
     notifyListeners();
     try {
       if (await save() && !notifierDisposed) {
-        _lastSaved[id] = ++_saveRevision;
+        _loaded.add(id);
         _added.add(id);
         _unchecked.remove(id);
       }

@@ -128,11 +128,17 @@ class _GenericEventPageState extends State<GenericEventPage> {
       return const SizedBox.shrink();
     }
 
-    return widgetsSearchPanel(
-      controllerEvent: _controller,
+    return buildEventSearchPanel(
       loc: loc,
       context: context,
       showDate: _controller.fromTableName != TableNames.recommendPlaces,
+      filter: _controller.modelEvent.searchFilter,
+      textController: _controller.searchController,
+      onChanged: _controller.updateKeywordsDebounced,
+      onSubmitted: _controller.updateKeywords,
+      onRemoveTag: _controller.removeKeywordTag,
+      onStart: _controller.updateStartDate,
+      onEnd: _controller.updateEndDate,
     );
   }
 

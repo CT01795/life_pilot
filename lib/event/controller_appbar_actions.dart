@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -40,22 +39,11 @@ class ControllerAppBarActions extends SafeChangeNotifier {
 
   bool _isUploading = false;
 
-  Timer? _debounce;
-
-  /// ✅ Debounce 用，減少頻繁通知（例如快速開關搜尋面板）
-  void _notifyDebounced() {
-    if (_disposed) return;
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 180), () {
-      if (!_disposed) notifyListeners();
-    });
-  }
-
   // ✅ 切換搜尋面板顯示/隱藏
   void toggleSearchPanel() {
     if (_disposed) return;
     _modelEvent.setSearchPanelVisible(!_modelEvent.showSearchPanel);
-    _notifyDebounced();
+    notifyListeners();
   }
 
   // ✅ 使用Excel 上傳事件
@@ -176,7 +164,6 @@ class ControllerAppBarActions extends SafeChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _debounce?.cancel();
     exportState.dispose();
     super.dispose();
   }

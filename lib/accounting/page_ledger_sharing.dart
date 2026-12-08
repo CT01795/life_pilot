@@ -1271,23 +1271,10 @@ Future<bool> _replaceSharedLedgerImage(
     imageQuality: 75,
   );
   if (picked == null || !context.mounted) return false;
-  try {
-    await ServiceLedgerSharing().updateSharedImage(
-      shareId,
-      await picked.readAsBytes(),
-    );
-    return context.mounted;
-  } catch (error) {
-    if (context.mounted) {
-      final loc = AppLocalizations.of(context)!;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(loc.adminSubscriptionSaveFailed(error.toString())),
-        ),
-      );
-    }
-    return false;
-  }
+  final bytes = await picked.readAsBytes();
+  if (!context.mounted) return false;
+  await ServiceLedgerSharing().updateSharedImage(shareId, bytes);
+  return context.mounted;
 }
 
 Future<bool> _confirmLedgerAction(

@@ -178,6 +178,7 @@ Future<EventItem?> copyEventToAnotherPage({
           builder: (_) => PageCalendarAdd(
             controllerCalendar: calendar,
             templateEvent: template,
+            publishCopyOnReturn: true,
           ),
           dispose: null,
         );
@@ -211,7 +212,7 @@ Future<EventItem?> copyEventToAnotherPage({
   if (destination == EventCopyDestination.calendar) {
     final calendar = context.read<ControllerCalendar>();
     if (!calendar.notifierDisposed) {
-      await calendar.addEvent(created);
+      await calendar.publishCopiedEvent(created);
     }
   } else if (destination.tableName == sourceTableName &&
       sourceController != null &&

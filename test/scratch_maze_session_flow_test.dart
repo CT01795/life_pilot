@@ -5,6 +5,7 @@ import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/widgets_game_fruit_icon.dart';
 import 'package:life_pilot/game/steam_scratch_maze/controller_game_steam_scratch_maze.dart';
 import 'package:life_pilot/game/steam_scratch_maze/model_game_steam_scratch_maze_level.dart';
+import 'package:life_pilot/game/model_game_fruit_appearance.dart';
 import 'package:life_pilot/game/steam_scratch_maze/model_scratch_maze_session.dart';
 
 ModelGameSteamScratchMazeLevel level({

@@ -363,10 +363,10 @@ void main() {
     expect(model.eventRowsForWeek(month, 0), isEmpty);
   });
 
-  test('replacing a legacy month snapshot is detected without stale rows', () {
+  test('replacing a month snapshot rebuilds the public week layout', () {
     final model = ModelCalendar()..cacheMonthEvents(month, [event('one')]);
     model.eventRowsForWeek(month, 0);
-    model.flatMonthEventsCache['2026-10'] = [event('replacement')];
+    model.cacheMonthEvents(month, [event('replacement')]);
     expect(model.eventRowsForWeek(month, 0).single.event.id, 'replacement');
   });
 }

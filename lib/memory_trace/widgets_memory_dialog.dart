@@ -39,6 +39,7 @@ class WidgetsMemoryDialog extends StatelessWidget {
       onOpenLink: controllerEvent == null
           ? null
           : () => controllerEvent!.onOpenLink(eventViewModel),
+      onOpenSubLink: controllerEvent?.onOpenLink,
       onOpenMap: controllerEvent == null
           ? null
           : () => controllerEvent!.onOpenMap(eventViewModel),

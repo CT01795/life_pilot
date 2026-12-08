@@ -60,9 +60,11 @@ void main() {
     model.cacheMonthEvents(DateTime(2026, 10), []);
     expect(model.getEventsOfDay(DateTime(2026, 10, 1)), isEmpty);
   });
-  test('empty cache placeholder still permits neighbour fallback', () {
+  test('evicting the own-month snapshot permits neighbour fallback', () {
     final event = _event('a', DateTime(2026, 10, 1));
-    model.cachedEvents['2026-10'] = {};
+    model.cacheMonthEvents(DateTime(2026, 10), []);
+    model.evictMonthSnapshot('2026-10');
+    expect(model.hasMonthSnapshot('2026-10'), isFalse);
     model.cacheMonthEvents(DateTime(2026, 9), [event]);
     expect(model.getEventsOfDay(DateTime(2026, 10, 1)), [event]);
   });

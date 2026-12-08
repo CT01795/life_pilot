@@ -5,7 +5,6 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/l10n/app_localizations_en.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_card.dart';
-import 'package:life_pilot/memory_trace/widgets_memory_sub_card.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/model_event_weather.dart';
 
@@ -26,7 +25,7 @@ class _CountingLocale extends AppLocalizationsEn {
   }
 }
 
-EventItem _memory(int count) => EventItem(
+EventItem _memory(int count, {bool withLinks = false}) => EventItem(
   id: 'parent',
   name: 'Parent',
   startDate: DateTime(2026, 10, 1),
@@ -37,6 +36,7 @@ EventItem _memory(int count) => EventItem(
       name: 'Child $i',
       isFree: true,
       startDate: DateTime(2026, 10, 1),
+      masterUrl: withLinks ? 'https://example.test/child/$i' : null,
     ),
   ),
 );
@@ -99,13 +99,44 @@ void main() {
     );
     await tester.pumpWidget(screen(showSubEvents: false));
     await tester.pumpAndSettle();
-    expect(find.byType(WidgetsMemorySubCard), findsNothing);
+    expect(find.textContaining('Child '), findsNothing);
     await tester.tap(find.text('Parent'));
     expect(taps, 1);
     await tester.pumpWidget(screen(showSubEvents: true));
     await tester.pumpAndSettle();
-    expect(find.byType(WidgetsMemorySubCard), findsNWidgets(8));
+    expect(find.textContaining('Child '), findsNWidgets(8));
     expect(find.byType(TextButton), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('child links in a memory do not open the parent link', (
+    tester,
+  ) async {
+    final opened = <String?>[];
+    final model = EventViewModel.buildEventViewModel(
+      event: _memory(1, withLinks: true),
+      parentLocation: '',
+      canDelete: false,
+      loc: AppLocalizationsEn(),
+      tableName: TableNames.memoryTrace,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: WidgetsMemoryCard(
+            controllerEvent: null,
+            eventViewModel: model,
+            onOpenMap: null,
+            onOpenLink: () => fail('The parent link must not open'),
+            onOpenSubLink: (sub) => opened.add(sub.masterUrl),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text(AppLocalizationsEn().openEventLink));
+    expect(opened, ['https://example.test/child/0']);
   });
 }

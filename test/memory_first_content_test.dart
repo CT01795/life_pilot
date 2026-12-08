@@ -14,6 +14,7 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_dialog.dart';
 import 'package:life_pilot/memory_trace/page_memory_base_event.dart';
+import 'package:life_pilot/memory_trace/page_memory_add.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_list.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/service/service_weather.dart';
@@ -164,8 +165,11 @@ void main() {
       final refresh = controller.loadEvents(force: true);
       expect(controller.isLoadingEvents, isTrue);
       await tester.pumpWidget(
-        ChangeNotifierProvider.value(
-          value: controller,
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<ControllerEvent>.value(value: controller),
+            ChangeNotifierProvider<ControllerAuth>.value(value: auth),
+          ],
           child: MaterialApp(
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
@@ -173,7 +177,6 @@ void main() {
               body: WidgetsMemoryList(
                 auth: auth,
                 filteredEvents: controller.memoryBrowserEvents,
-                scrollController: controller.scrollController,
                 controllerEvent: controller,
               ),
             ),
@@ -184,6 +187,21 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(service.detailReads, 1);
+      expect(find.byType(WidgetsMemoryDialog), findsOneWidget);
+      final edit = find.descendant(
+        of: find.byType(WidgetsMemoryDialog),
+        matching: find.byTooltip(
+          lookupAppLocalizations(const Locale('en')).edit,
+        ),
+      );
+      await tester.tap(edit);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.byType(PageMemoryAdd), findsOneWidget);
+      expect(service.detailReads, 1);
+      await tester.pageBack();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       expect(find.byType(WidgetsMemoryDialog), findsOneWidget);
       auth.owner = 'two@example.com';
       auth.notifyListeners();

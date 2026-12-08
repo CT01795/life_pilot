@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/controller_calendar_ui.dart' as calendar_ui;
+import 'package:life_pilot/calendar/widgets_calendar_memory_flow.dart';
 import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/event/controller_event_ui.dart' as event_ui;
 import 'package:life_pilot/event/model_event_item.dart';
@@ -57,12 +58,15 @@ void main() {
             event: event,
             loc: loc,
           );
-          transfer = (context) => calendar_ui.addCalendarEventToMemory(
-            context: context,
-            controller: controller,
-            event: event,
+          transfer = (context) => runCalendarMemorySave(
+            context,
+            eventName: event.name,
             loc: loc,
-            selectedDate: DateTime(2026, 10, 29),
+            isCurrent: () => visible,
+            readExisting: () async => (await controller.calendarMemoryIds({
+              event.id,
+            })).contains(event.id),
+            save: (_) async => fail('must not save from a dismissed dialog'),
           );
         } else {
           final controller = _Events();

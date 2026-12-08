@@ -1,4 +1,5 @@
 import 'package:life_pilot/game/service_offline_game.dart';
+import 'package:life_pilot/game/service_game.dart';
 
 enum PuzzleChallenge {
   grammar('English RPG Adventure'),
@@ -28,13 +29,27 @@ class ControllerPuzzleChallenge {
         challenge == PuzzleChallenge.speaking) {
       return false;
     }
+    final available = await _hasQuestions(offline, challenge, bank: 'my');
+    return available && offline.isUnlocked;
+  }
+
+  static Future<bool> canOfferOnline({
+    required ServiceGame service,
+    required PuzzleChallenge challenge,
+  }) => _hasQuestions(service, challenge, bank: 'admin');
+
+  static Future<bool> _hasQuestions(
+    ServiceGame source,
+    PuzzleChallenge challenge, {
+    required String bank,
+  }) async {
     try {
-      final bank = await offline.getQuestionBankAvailability(
+      final availability = await source.getQuestionBankAvailability(
         gameName: challenge.gameName,
         level: questionLevel,
-        questionBank: 'my',
+        questionBank: bank,
       );
-      return offline.isUnlocked && bank.canPlay;
+      return availability.canPlay;
     } catch (_) {
       // A failed optional check cannot block leaving a completed level.
       return false;

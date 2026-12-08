@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:life_pilot/calendar/widgets_calendar_day_frame.dart';
+import 'package:life_pilot/calendar/widgets_calendar_memory_flow.dart';
 import 'package:life_pilot/accounting/accounting_account_navigation.dart';
 import 'package:life_pilot/point_record/point_record_account_navigation.dart';
 import 'package:life_pilot/accounting/controller_accounting_list.dart';
@@ -51,7 +52,12 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
     _isCurrent = controllerCalendar.captureCalendarMemoryScope();
     final auth = controllerCalendar.auth;
     if (auth != null) _routeScope = (changes: auth, isCurrent: _isCurrent);
-    if (auth == null || auth.isAnonymous) return;
+    controllerCalendar.addListener(_loadMemoryStatuses);
+    _loadMemoryStatuses();
+  }
+
+  void _loadMemoryStatuses() {
+    if (!_isCurrent() || controllerCalendar.auth?.isAnonymous != false) return;
     final events = controllerCalendar.getEventsOfDay(
       DateTimeFormatter.dateOnly(widget.date),
     );
@@ -65,6 +71,7 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
 
   @override
   void dispose() {
+    controllerCalendar.removeListener(_loadMemoryStatuses);
     _memories.dispose();
     super.dispose();
   }
@@ -169,13 +176,22 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
             saveMemory:
                 !event.isHoliday &&
                     controllerCalendar.auth?.isAnonymous == false
-                ? () => addCalendarEventToMemory(
-                    context: context,
-                    controller: controllerCalendar,
-                    event: event,
+                ? () => runCalendarMemorySave(
+                    context,
+                    eventName: event.name,
                     loc: loc,
-                    selectedDate: dateOnly,
                     isCurrent: _isCurrent,
+                    readExisting: () async =>
+                        (await controllerCalendar.calendarMemoryIds({
+                          event.id,
+                        })).contains(event.id),
+                    save: (replace) async =>
+                        await controllerCalendar.saveCalendarMemory(
+                          replace,
+                          event,
+                          dateOnly,
+                        ) !=
+                        null,
                   )
                 : null,
             alarm: isOwnEvent && !event.isHoliday
