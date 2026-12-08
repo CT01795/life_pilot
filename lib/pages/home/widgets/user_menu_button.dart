@@ -9,58 +9,73 @@ import 'package:life_pilot/pages/home/widgets/dialogs/legal_document_dialog.dart
 import 'package:life_pilot/feedback/controller_feedback.dart';
 import 'package:life_pilot/feedback/page_feedback.dart';
 import 'package:life_pilot/feedback/service_feedback.dart';
+import 'package:life_pilot/pages/home/controller_personal_export.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/subscription/page_subscription_plans.dart';
 import 'package:life_pilot/utils/app_navigator.dart';
 import 'package:life_pilot/utils/const.dart';
+import 'package:life_pilot/utils/model_personal_data_scope.dart';
+import 'package:life_pilot/utils/service/export/controller_file_export.dart';
 import 'package:life_pilot/utils/service/export/service_export_platform.dart';
-import 'package:life_pilot/utils/service/service_personal_data.dart';
+import 'package:life_pilot/utils/widgets/widgets_export_feedback.dart';
 import 'package:provider/provider.dart';
 
-class UserMenuButton extends StatelessWidget {
+class UserMenuButton extends StatefulWidget {
   const UserMenuButton({
     super.key,
     this.offlineLock,
     this.offlineExport,
+    this.offlineExportState,
     this.offlineAccount,
   });
 
   final VoidCallback? offlineLock;
   final VoidCallback? offlineExport;
+  final ControllerFileExport? offlineExportState;
   final String? offlineAccount;
+
+  @override
+  State<UserMenuButton> createState() => _UserMenuButtonState();
+}
+
+class _UserMenuButtonState extends State<UserMenuButton> {
+  late final _export = ControllerPersonalExport();
+
+  @override
+  void dispose() {
+    _export.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
-    if (offlineLock != null) {
+    if (widget.offlineLock != null) {
       return _popup(
         context,
+        exportState: widget.offlineExportState,
         onSelected: (value) {
           switch (value) {
-            case 'export':
-              offlineExport?.call();
+            case 'dataExport':
+              widget.offlineExport?.call();
             case 'privacyPolicy':
               _openLegalDocument(context, assetPath: 'web/privacy.html');
             case 'termsOfService':
               _openLegalDocument(context, assetPath: 'web/terms.html');
             case 'lock':
-              offlineLock?.call();
+              widget.offlineLock?.call();
           }
         },
         itemBuilder: (_) => [
           _accountHeader(
-            account: offlineAccount,
+            account: widget.offlineAccount,
             description:
                 '${loc.offlineWorkspaceHint}\n${loc.offlineReconnectHint}',
           ),
           const PopupMenuDivider(),
-          if (offlineExport != null)
-            _entry(
-              'export',
-              Icons.file_download_outlined,
-              '${loc.exportExcel} · ${loc.dataStorageLocal}',
-            ),
+          if (widget.offlineExport != null)
+            _exportEntry(loc, local: true, state: widget.offlineExportState),
           _entry(
             'privacyPolicy',
             Icons.privacy_tip_outlined,
@@ -77,6 +92,8 @@ class UserMenuButton extends StatelessWidget {
       );
     }
     final auth = context.watch<ModelAuthView>();
+    final controller = context.read<ControllerAuth>();
+    final exportScope = ControllerPersonalExport.scopeOf(controller);
     final isSysAdmin = context.select<ControllerAuth, bool>(
       (controller) => controller.isSysAdmin,
     );
@@ -92,6 +109,7 @@ class UserMenuButton extends StatelessWidget {
 
     return _popup(
       context,
+      exportState: _export,
       onSelected: (value) async {
         switch (value) {
           case "feedback":
@@ -138,8 +156,8 @@ class UserMenuButton extends StatelessWidget {
               ),
             );
             break;
-          case "requestDataExport":
-            _requestDataExport(context, auth.account!, loc);
+          case 'dataExport':
+            await _requestDataExport(context, controller, exportScope, loc);
             break;
           case "logout":
             final confirmed = await showDialog<bool>(
@@ -191,12 +209,8 @@ class UserMenuButton extends StatelessWidget {
           ),
         if (!isVendor) ...[
           _entry('dataStorage', Icons.storage_outlined, loc.dataStorageTitle),
-          if (isCloudStorage)
-            _entry(
-              'requestDataExport',
-              Icons.file_download_outlined,
-              loc.accountMenuDataExport,
-            ),
+          if (ControllerPersonalExport.canExport(controller, exportScope))
+            _exportEntry(loc, local: !isCloudStorage, state: _export),
         ],
         _entry('feedback', Icons.feedback_outlined, loc.feedback),
         _entry('privacyPolicy', Icons.privacy_tip_outlined, loc.privacyPolicy),
@@ -215,9 +229,10 @@ class UserMenuButton extends StatelessWidget {
     BuildContext context, {
     required PopupMenuItemSelected<String> onSelected,
     required PopupMenuItemBuilder<String> itemBuilder,
+    ControllerFileExport? exportState,
   }) {
     final width = (MediaQuery.sizeOf(context).width - 24).clamp(0.0, 360.0);
-    return PopupMenuButton<String>(
+    Widget button() => PopupMenuButton<String>(
       icon: const Icon(Icons.account_circle, color: Colors.white, size: 28),
       tooltip: AppLocalizations.of(context)!.userMenuButton,
       color: const Color(0xFF0066CC),
@@ -227,6 +242,11 @@ class UserMenuButton extends StatelessWidget {
       ),
       onSelected: onSelected,
       itemBuilder: itemBuilder,
+    );
+    if (exportState == null) return button();
+    return ListenableBuilder(
+      listenable: exportState,
+      builder: (_, _) => button(),
     );
   }
 
@@ -257,23 +277,46 @@ class UserMenuButton extends StatelessWidget {
     ),
   );
 
-  PopupMenuItem<String> _entry(String value, IconData icon, String label) =>
-      PopupMenuItem<String>(
-        value: value,
-        child: Row(
-          children: [
-            Icon(icon, color: Colors.white),
-            Gaps.w8,
-            Expanded(
-              child: Text(
-                label,
-                softWrap: true,
-                style: const TextStyle(color: Colors.white),
-              ),
-            ),
-          ],
+  PopupMenuItem<String> _exportEntry(
+    AppLocalizations loc, {
+    required bool local,
+    required ControllerFileExport? state,
+  }) {
+    final busy = state?.running ?? false;
+    return _entry(
+      'dataExport',
+      Icons.file_download_outlined,
+      busy
+          ? loc.exportInProgress
+          : local
+          ? '${loc.exportExcel} · ${loc.dataStorageLocal}'
+          : loc.accountMenuDataExport,
+      enabled: !busy,
+    );
+  }
+
+  PopupMenuItem<String> _entry(
+    String value,
+    IconData icon,
+    String label, {
+    bool enabled = true,
+  }) => PopupMenuItem<String>(
+    value: value,
+    enabled: enabled,
+    child: Row(
+      children: [
+        Icon(icon, color: Colors.white),
+        Gaps.w8,
+        Expanded(
+          child: Text(
+            label,
+            softWrap: true,
+            style: const TextStyle(color: Colors.white),
+          ),
         ),
-      );
+      ],
+    ),
+  );
 
   void _openLegalDocument(BuildContext context, {required String assetPath}) {
     showDialog(
@@ -284,45 +327,44 @@ class UserMenuButton extends StatelessWidget {
 
   Future<void> _requestDataExport(
     BuildContext context,
-    String account,
+    ControllerAuth auth,
+    ModelPersonalDataScope scope,
     AppLocalizations loc,
   ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(loc.requestDataExport),
-        content: Text(loc.dataExportRequestDescription),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(loc.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(loc.continueLabel),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed != true || !context.mounted) return;
-
-    try {
-      final path = await ServicePersonalData().export(
-        email: account,
-        exporter: context.read<ServiceExportPlatform>(),
-        loc: loc,
+    bool current() =>
+        context.mounted && ControllerPersonalExport.canExport(auth, scope);
+    if (!current()) return;
+    if (scope.storage == DataStorageLocation.cloud) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(loc.requestDataExport),
+          content: Text(loc.dataExportRequestDescription),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(loc.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(loc.continueLabel),
+            ),
+          ],
+        ),
       );
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(loc.dataExportCompleted(path))));
-    } catch (error) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(loc.dataExportFailed(error.toString()))),
-      );
+      if (confirmed != true || !current()) return;
     }
+    if (!context.mounted) return;
+    final result = await _export.export(
+      auth: auth,
+      scope: scope,
+      exporter: context.read<ServiceExportPlatform>(),
+      loc: loc,
+    );
+    if (!context.mounted || !current()) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(fileExportMessage(loc, result))));
   }
 
   void _openFeedback(BuildContext context) {

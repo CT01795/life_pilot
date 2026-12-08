@@ -1014,12 +1014,25 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   Future<bool> _delete(String id, {String? accountName}) async {
     final loc = AppLocalizations.of(context)!;
     final kind = _kind;
-    final confirmed = accountName != null
-        ? await confirmLedgerAccountDeletion(context, accountName)
-        : await confirmLedgerRecordDeletion(
-            context,
-            recalculatesTotals: kind.isEntry,
-          );
+    if (accountName != null) {
+      bool current() =>
+          mounted &&
+          !_atHome &&
+          _kind == kind &&
+          identical(widget.access.active, widget.profile);
+      final deleted = await runLedgerAccountDeletion(
+        context,
+        name: accountName,
+        isCurrent: current,
+        remove: () => _controller.delete(kind, id),
+      );
+      if (deleted && current()) _reloadFirstPage(deletedAccountId: id);
+      return deleted;
+    }
+    final confirmed = await confirmLedgerRecordDeletion(
+      context,
+      recalculatesTotals: kind.isEntry,
+    );
     if (!confirmed || !mounted || _kind != kind) return false;
     try {
       await _controller.delete(kind, id);
@@ -1028,7 +1041,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
           _entryChanged = true;
           widget._linkedEntry?.onChanged();
         }
-        _reloadFirstPage(deletedAccountId: kind.isLedger ? id : null);
+        _reloadFirstPage();
       }
       return true;
     } catch (_) {
@@ -1641,6 +1654,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               accountAction: UserMenuButton(
                 offlineLock: widget.access.lock,
                 offlineExport: _exportDevice,
+                offlineExportState: _deviceExport,
                 offlineAccount: widget.profile.account,
               ),
             ),

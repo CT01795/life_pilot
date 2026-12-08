@@ -6,6 +6,7 @@ import 'package:life_pilot/accounting/accounting_account_navigation.dart';
 import 'package:life_pilot/accounting/controller_accounting_list.dart';
 import 'package:life_pilot/accounting/model_accounting_account.dart';
 import 'package:life_pilot/accounting/model_accounting_detail.dart';
+import 'package:life_pilot/accounting/repository_ledger_account_identity.dart';
 import 'package:life_pilot/accounting/page_accounting_detail.dart';
 import 'package:life_pilot/accounting/service_accounting.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_overview.dart';
@@ -20,6 +21,7 @@ import 'package:life_pilot/point_record/point_record_account_navigation.dart';
 import 'package:life_pilot/point_record/service_point_record.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 import 'package:life_pilot/utils/enum.dart';
+import 'package:life_pilot/utils/model_personal_data_scope.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/utils/widgets/widgets_account_name_dialog.dart';
 
@@ -53,6 +55,8 @@ class _Requests {
   bool immediate = false;
   List<String>? allRows;
   void Function()? onFetch;
+  int deletes = 0;
+  bool deleteFails = false;
   Future<List<String>> fetch(
     String? category, {
     String? searchQuery,
@@ -79,6 +83,8 @@ class _Accounting extends ServiceAccounting {
   int creates = 0;
   @override
   Future<void> deleteAccount({required String accountId}) async {
+    requests.deletes++;
+    if (requests.deleteFails) throw StateError('delete rejected');
     requests.allRows!.remove(accountId);
   }
 
@@ -156,6 +162,8 @@ class _Points extends ServicePointRecord {
   final _Requests requests;
   @override
   Future<void> deleteAccount({required String accountId}) async {
+    requests.deletes++;
+    if (requests.deleteFails) throw StateError('delete rejected');
     requests.allRows!.remove(accountId);
   }
 
@@ -227,6 +235,29 @@ class _Points extends ServicePointRecord {
   }
 }
 
+class _Identity extends RepositoryLedgerAccountIdentity {
+  _Identity(this.requests);
+  final _Requests requests;
+
+  @override
+  Future<void> update({
+    required ModelPersonalDataScope scope,
+    required bool points,
+    required String accountId,
+    required String name,
+    required AccountCategory category,
+    required void Function() assertCurrent,
+  }) async {
+    assertCurrent();
+    final rows = requests.allRows!;
+    rows.remove(accountId);
+    if (category == AccountCategory.personal) {
+      rows.add(name);
+      rows.sort();
+    }
+  }
+}
+
 /// Identical contract tests for both account controllers, without dynamic calls.
 class _Harness {
   _Harness.accounting(ControllerAccountingList c)
@@ -234,6 +265,7 @@ class _Harness {
       load = c.loadAccounts,
       loadMore = c.loadMoreAccounts,
       delete = ((id) => c.deleteAccount(accountId: id)),
+      edit = c.editAccount,
       select = c.setCategory,
       search = c.applySearchQuery,
       ids = (() => c.accounts.map((a) => a.id).toList()),
@@ -245,6 +277,7 @@ class _Harness {
       load = c.loadAccounts,
       loadMore = c.loadMoreAccounts,
       delete = ((id) => c.deleteAccount(accountId: id)),
+      edit = c.editAccount,
       select = c.setCategory,
       search = c.applySearchQuery,
       ids = (() => c.accounts.map((a) => a.id).toList()),
@@ -255,6 +288,12 @@ class _Harness {
   final Future<void> Function({String? inputCategory, bool force}) load;
   final Future<void> Function() loadMore;
   final Future<void> Function(String) delete;
+  final Future<void> Function({
+    required String accountId,
+    required String name,
+    required AccountCategory category,
+  })
+  edit;
   final Future<void> Function(String) select;
   final Future<void> Function(String) search;
   final List<String> Function() ids;
@@ -316,12 +355,14 @@ void main() {
                 ControllerAccountingList(
                   service: _Accounting(requests),
                   auth: auth,
+                  identityRepository: _Identity(requests),
                 ),
               )
             : _Harness.points(
                 ControllerPointRecordList(
                   service: _Points(requests),
                   auth: auth,
+                  identityRepository: _Identity(requests),
                 ),
               );
       });
@@ -343,6 +384,54 @@ void main() {
         expect(h.hasMore(), isFalse);
         expect(h.ids().toSet(), hasLength(45));
       });
+
+      test(
+        'editing re-reads the expanded search window and rebases offsets',
+        () async {
+          requests.allRows = List.generate(47, (i) => 'account-${i + 100}');
+          await h.search('account');
+          await h.loadMore();
+          expect(h.ids(), hasLength(40));
+          await h.edit(
+            accountId: 'account-105',
+            name: 'account-999',
+            category: AccountCategory.personal,
+          );
+          expect(h.ids(), requests.allRows!.take(40));
+          await h.edit(
+            accountId: 'account-110',
+            name: 'account-110',
+            category: AccountCategory.project,
+          );
+          expect(h.ids(), requests.allRows!.take(40));
+          expect(requests.searches.last, 'account');
+          await h.loadMore();
+          expect(h.ids(), requests.allRows);
+        },
+      );
+
+      test(
+        'write rejection leaves rows; refresh failure retries without deleting',
+        () async {
+          requests.allRows = ['first', 'other'];
+          await h.load();
+          requests.deleteFails = true;
+          await expectLater(h.delete('first'), throwsStateError);
+          expect(h.ids(), ['first', 'other']);
+          expect(h.error(), isNull);
+
+          requests.deleteFails = false;
+          requests.onFetch = () => throw StateError('refresh failed');
+          await h.delete('first');
+          expect(h.ids(), ['other']);
+          expect(h.error(), isA<StateError>());
+          requests.onFetch = null;
+          await h.load();
+          expect(h.ids(), ['other']);
+          expect(h.error(), isNull);
+          expect(requests.deletes, 2);
+        },
+      );
 
       test(
         'delete keeps the expanded window and rebases the next page',

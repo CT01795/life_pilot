@@ -17,7 +17,9 @@ class ServicePersonalData {
     required String email,
     required ServiceExportPlatform exporter,
     required AppLocalizations loc,
+    Future<void> Function()? confirmAccess,
   }) async {
+    if (confirmAccess != null) await confirmAccess();
     final repository = RepositoryPersonalExportRows();
     final owner = supabase.auth.currentUser?.id;
     final cloudRows = await repository.read(email);
@@ -26,7 +28,10 @@ class ServicePersonalData {
       exporter: exporter,
       loc: loc,
       rows: cloudRows,
-      beforeExport: () async => repository.assertOwner(owner, email),
+      beforeExport: () async {
+        if (confirmAccess != null) await confirmAccess();
+        repository.assertOwner(owner, email);
+      },
     );
   }
 

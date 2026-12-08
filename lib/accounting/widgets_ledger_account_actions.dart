@@ -110,3 +110,29 @@ Future<bool> confirmLedgerAccountDeletion(
       ) ==
       true;
 }
+
+/// Only a rejected write receives a delete error. Read failures are presented
+/// by the overview's existing retry, which never repeats the deletion.
+Future<bool> runLedgerAccountDeletion(
+  BuildContext context, {
+  required String name,
+  required bool Function() isCurrent,
+  required Future<void> Function() remove,
+}) async {
+  if (!isCurrent() || !await confirmLedgerAccountDeletion(context, name)) {
+    return false;
+  }
+  if (!context.mounted || !isCurrent()) return false;
+  try {
+    await remove();
+    return true;
+  } catch (_) {
+    if (context.mounted && isCurrent()) {
+      final loc = AppLocalizations.of(context)!;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(loc.deleteError)));
+    }
+    return false;
+  }
+}
