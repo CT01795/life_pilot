@@ -8,6 +8,7 @@ import 'package:life_pilot/memory_trace/page_memory_add.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_filters.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_list.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_scroll_scope.dart';
+import 'package:life_pilot/memory_trace/widgets_memory_toolbar.dart';
 import 'package:life_pilot/event/widgets_event_map.dart' show WidgetsEventMap;
 import 'package:life_pilot/utils/service/export/service_export_excel.dart';
 import 'package:life_pilot/utils/service/export/service_export_platform.dart';
@@ -15,7 +16,7 @@ import 'package:provider/provider.dart';
 import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 
-import '../utils/widgets/widgets_appbar.dart';
+import 'package:life_pilot/utils/app_navigator.dart';
 import 'package:life_pilot/utils/widgets/widgets_search_panel.dart';
 
 class MemoryGenericEventPage extends StatefulWidget {
@@ -161,33 +162,22 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
     );
 
     return Scaffold(
-      appBar: widgetsWhiteAppBar(
-        title: loc.memoryTrace,
-        titleWidget: Align(
-          alignment: Alignment.centerLeft,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: FilledButton.tonalIcon(
-              onPressed: loadState.$1 ? null : () => _onAddPressed(context),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(72, 48),
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                textStyle: Theme.of(
-                  context,
-                ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              icon: const Icon(Icons.add),
-              label: Text(loc.add, maxLines: 1, softWrap: false),
-            ),
-          ),
-        ),
-        enableSearchAndExport: true,
-        enableUpload: widget.auth.isSysAdmin,
-        handler: _appBarHandler,
+      appBar: WidgetsMemoryToolbar(
+        onAdd: () => _onAddPressed(context),
+        canAdd: !loadState.$1,
+        onSearch: _appBarHandler.toggleSearchPanel,
+        onExport: () async {
+          AppNavigator.showSnackBar(await _appBarHandler.exportEvents(loc));
+        },
+        onUpload: widget.auth.isSysAdmin
+            ? () async {
+                AppNavigator.showSnackBar(
+                  await _appBarHandler.uploadEvents(loc),
+                );
+              }
+            : null,
         showMap: _showMap,
         onToggleMap: () => setState(() => _showMap = !_showMap),
-        loc: loc,
       ),
       body: (!_hasLoaded || (loadState.$1 && !loadState.$3))
           ? const Center(child: CircularProgressIndicator())

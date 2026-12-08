@@ -231,6 +231,19 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
         .toList();
   }
 
+  bool Function() captureWriteScope() {
+    final generation = _accountGeneration;
+    return () => _isCurrent(generation);
+  }
+
+  Future<void> _refreshAfterSave({String? inputAccountId}) async {
+    try {
+      await loadToday(inputAccountId: inputAccountId, force: true);
+    } catch (_) {
+      // The write already succeeded; the list exposes a read-only retry.
+    }
+  }
+
   Future<void> commitRecords(
     List<PointRecordPreview> previews, {
     String? inputAccountId,
@@ -253,7 +266,7 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
     if (!_isCurrent(generation)) return;
 
     if (reloadDetails) {
-      await loadToday(inputAccountId: inputAccountId ?? accountId, force: true);
+      await _refreshAfterSave(inputAccountId: inputAccountId ?? accountId);
     }
   }
 
@@ -272,7 +285,7 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
     if (!_isCurrent(generation)) return;
     recordsRevision++;
     onRecordsChanged?.call();
-    await loadToday(force: true);
+    await _refreshAfterSave();
   }
 
   Future<void> deletePointRecordDetail(String detailId) async {

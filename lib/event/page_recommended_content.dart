@@ -9,7 +9,6 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/page_base_event.dart';
 import 'package:life_pilot/event/page_event_add.dart';
 import 'package:life_pilot/event/service_event.dart';
-import 'package:life_pilot/event/widgets_event_list.dart';
 import 'package:life_pilot/event/widgets_vendor_submission_hub.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
@@ -154,7 +153,6 @@ class _RecommendedContentPageState extends State<RecommendedContentPage> {
             attractions: widget.kind == RecommendedContentKind.attraction,
           ),
         ),
-        showAddAction: false,
         autoRefreshPublicEvents: widget.kind.autoRefreshPublicEvents,
         eventPredicateKey: (isVendor, _showOnlyMySubmissions, currentAccount),
         eventPredicate: isVendor || _showOnlyMySubmissions
@@ -165,16 +163,6 @@ class _RecommendedContentPageState extends State<RecommendedContentPage> {
                 currentAccount: currentAccount,
               )
             : null,
-        listBuilder:
-            ({
-              required List<EventItem> filteredEvents,
-              required ScrollController scrollController,
-            }) => WidgetsEventList(
-              filteredEvents: filteredEvents,
-              scrollController: scrollController,
-              controllerEvent: _controllerEvent,
-              auth: auth,
-            ),
       ),
     );
   }

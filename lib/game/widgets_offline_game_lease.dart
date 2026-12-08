@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/game/service_offline_game.dart';
-import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 /// Detaches an open game as soon as its unlocked account is no longer active.
 class WidgetsOfflineGameLease extends StatelessWidget {
@@ -14,13 +14,9 @@ class WidgetsOfflineGameLease extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: service.leaseChanges,
+  Widget build(BuildContext context) => WidgetsRouteScope(
+    changes: service.leaseChanges,
+    isCurrent: () => service.isUnlocked,
     child: child,
-    builder: (context, child) => service.isUnlocked
-        ? child!
-        : Scaffold(
-            appBar: AppBar(title: Text(AppLocalizations.of(context)!.game)),
-          ),
   );
 }

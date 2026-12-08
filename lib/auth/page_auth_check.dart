@@ -66,11 +66,13 @@ class MainPageBar extends StatelessWidget implements PreferredSizeWidget {
     this.pageSelector,
     this.accountAction,
     this.offlineAccount,
+    this.bottom,
   });
 
   final Widget? pageSelector;
   final Widget? accountAction;
   final String? offlineAccount;
+  final PreferredSizeWidget? bottom;
 
   @override
   Widget build(BuildContext context) {
@@ -80,6 +82,7 @@ class MainPageBar extends StatelessWidget implements PreferredSizeWidget {
     final useCompactActions = MediaQuery.sizeOf(context).width < 520;
 
     return AppBar(
+      bottom: bottom,
       backgroundColor: Theme.of(context).primaryColor,
       titleSpacing: 8,
       title: isSignedIn || pageSelector != null
@@ -103,5 +106,6 @@ class MainPageBar extends StatelessWidget implements PreferredSizeWidget {
   }
 
   @override
-  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+  Size get preferredSize =>
+      Size.fromHeight(kToolbarHeight + (bottom?.preferredSize.height ?? 0));
 }
