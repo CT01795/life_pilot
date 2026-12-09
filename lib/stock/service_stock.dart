@@ -371,19 +371,19 @@ class ServiceStock {
         continue;
       }
       batch.add(stockInstitutional);
-      if (batch.length >= 500) {
-        await api.post('stock/insert_stock_institutional_batch', {
+      if (batch.length >= 100) {
+        await api.postWithRetry('stock/insert_stock_institutional_batch', {
           'table_name': TableNames.stockInstitutional,
           'stocks': batch,
-        });
+        }, persistentConnection: false);
         batch.clear();
       }
     }
     if (batch.isNotEmpty) {
-      await api.post('stock/insert_stock_institutional_batch', {
+      await api.postWithRetry('stock/insert_stock_institutional_batch', {
         'table_name': TableNames.stockInstitutional,
         'stocks': batch,
-      });
+      }, persistentConnection: false);
       batch.clear();
     }
   }
@@ -447,19 +447,19 @@ class ServiceStock {
         continue;
       }
       batch.add(stockInstitutional);
-      if (batch.length >= 500) {
-        await api.post('stock/insert_stock_institutional_batch', {
+      if (batch.length >= 100) {
+        await api.postWithRetry('stock/insert_stock_institutional_batch', {
           'table_name': TableNames.stockInstitutional,
           'stocks': batch,
-        });
+        }, persistentConnection: false);
         batch.clear();
       }
     }
     if (batch.isNotEmpty) {
-      await api.post('stock/insert_stock_institutional_batch', {
+      await api.postWithRetry('stock/insert_stock_institutional_batch', {
         'table_name': TableNames.stockInstitutional,
         'stocks': batch,
-      });
+      }, persistentConnection: false);
       batch.clear();
     }
   }
