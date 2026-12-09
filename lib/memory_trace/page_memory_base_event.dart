@@ -4,6 +4,7 @@ import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/subscription/model_personal_date_cleanup.dart';
 import 'package:life_pilot/memory_trace/page_memory_add.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_results.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_list.dart';
@@ -35,6 +36,7 @@ class MemoryGenericEventPage extends StatefulWidget {
 class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
   bool _showMap = false;
   late DataStorageLocation _loadedStorage;
+  int? _seenCleanupRevision;
   bool _hasLoaded = false; // ✅ 避免重複觸發 loadEvents()
 
   ControllerEvent get _controller => widget.controllerEvent;
@@ -146,16 +148,23 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
           (auth) => (
             auth.currentAccount,
             auth.preferredStorage,
-            auth.personalDataRevision,
+            auth.dateCleanupRevisionFor(PersonalCleanupModule.memories),
           ),
         );
     final storage = accountScope.$2;
+    final cleanupChanged =
+        _seenCleanupRevision != null && _seenCleanupRevision != accountScope.$3;
+    _seenCleanupRevision = accountScope.$3;
     if (storage != _loadedStorage) {
       _loadedStorage = storage;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           _reloadAfterStorageChange();
         }
+      });
+    } else if (cleanupChanged) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _controller.refreshMemory();
       });
     }
     final loadState = context.select<ControllerEvent, (bool, bool, bool)>(

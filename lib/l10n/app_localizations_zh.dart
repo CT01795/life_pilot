@@ -455,6 +455,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get dataCleanupChooseModules => '選擇要清理的模組';
 
   @override
+  String get dataCleanupRefreshFailed => '資料已清理，但相關畫面未能更新。';
+
+  @override
+  String get ledgerCurrencySaveFailed => '無法變更帳戶主幣別。';
+
+  @override
+  String get ledgerCurrencyRefreshFailed => '主幣別已儲存，但帳戶摘要未能更新。';
+
+  @override
   String get dataCleanupGameHistory => '遊戲紀錄';
 
   @override

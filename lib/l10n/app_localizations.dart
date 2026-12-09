@@ -969,6 +969,24 @@ abstract class AppLocalizations {
   /// **'Choose modules to clean up'**
   String get dataCleanupChooseModules;
 
+  /// Label for dataCleanupRefreshFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Data was deleted, but the affected views could not be refreshed.'**
+  String get dataCleanupRefreshFailed;
+
+  /// No description provided for @ledgerCurrencySaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not change the account currency.'**
+  String get ledgerCurrencySaveFailed;
+
+  /// No description provided for @ledgerCurrencyRefreshFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Currency saved, but the account summary could not be refreshed.'**
+  String get ledgerCurrencyRefreshFailed;
+
   /// No description provided for @dataCleanupGameHistory.
   ///
   /// In en, this message translates to:

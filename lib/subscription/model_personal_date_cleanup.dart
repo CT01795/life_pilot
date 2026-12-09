@@ -36,6 +36,7 @@ final class PersonalDateCleanupPreview {
     this.reclaimed,
     this.monthly, {
     this.calendarIds = const [],
+    this.changedModules,
   });
 
   factory PersonalDateCleanupPreview.fromJson(Map json) {
@@ -54,6 +55,14 @@ final class PersonalDateCleanupPreview {
       token,
       reclaimed,
       monthly,
+      changedModules: switch (json['changed_modules']) {
+        final List names => Set.unmodifiable(
+          PersonalCleanupModule.values.where(
+            (module) => names.contains(module.name),
+          ),
+        ),
+        _ => null,
+      },
       calendarIds: [
         for (final id in (json['calendar_ids'] as List? ?? const []))
           if (id is String) id,
@@ -65,6 +74,9 @@ final class PersonalDateCleanupPreview {
   final int reclaimed;
   final int monthly;
   final List<String> calendarIds;
+
+  /// Null means the server predates module-level results.
+  final Set<PersonalCleanupModule>? changedModules;
   bool get hasChanges => reclaimed > 0 || monthly > 0;
 }
 

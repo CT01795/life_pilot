@@ -4,6 +4,7 @@ import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/subscription/model_personal_date_cleanup.dart';
 import 'package:life_pilot/record_statistics/controller_ledger_pagination.dart';
 import 'package:life_pilot/record_statistics/model_ledger_account_footer.dart';
 import 'package:life_pilot/accounting/repository_ledger_account_identity.dart';
@@ -69,7 +70,8 @@ class ControllerPointRecordList extends SafeChangeNotifier {
       ModelPersonalDataScope(
         account: auth?.currentAccount,
         storage: auth?.preferredStorage,
-        revision: auth?.personalDataRevision ?? 0,
+        revision:
+            auth?.personalDataRevisionFor(PersonalCleanupModule.points) ?? 0,
       );
 
   List<ModelPointRecordAccount> accounts = [];
@@ -249,6 +251,13 @@ class ControllerPointRecordList extends SafeChangeNotifier {
     }
     auth = nextAuth;
     if (_dataScopeKey == nextScope) return;
+    final previous = _dataScopeKey;
+    final sameOwnerAndStorage =
+        previous != null &&
+        previous.account == nextScope.account &&
+        previous.storage == nextScope.storage;
+    final shouldReload =
+        sameOwnerAndStorage && (_publishedQuery != null || isLoading);
     _dataScopeKey = nextScope;
     _accountGeneration++;
     _listRequest++;
@@ -256,6 +265,14 @@ class ControllerPointRecordList extends SafeChangeNotifier {
     _loadKey = null;
     _searchDebounce?.cancel();
     _searchDebounce = null;
+    if (sameOwnerAndStorage) {
+      isLoading = false;
+      isLoadingMore = false;
+      if (shouldReload) {
+        unawaited(loadAccounts(force: true, preserveWindow: true));
+      }
+      return;
+    }
     isLoading = false;
     accounts = [];
     hasMore = false;

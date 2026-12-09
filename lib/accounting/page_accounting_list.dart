@@ -264,30 +264,30 @@ class _AccountCard extends StatelessWidget {
                 );
               },
             ),
-            //幣別切換按鈕
-            IconButton(
-              tooltip: loc.accountSwitchCurrency,
-              icon: const Icon(Icons.currency_exchange),
-              onPressed: () async {
+            Builder(
+              builder: (context) {
                 final scope = auth.dataScope;
-                final selected = await chooseLedgerAccountCurrency(context);
-
-                if (selected != null &&
-                    context.mounted &&
-                    auth.dataScope == scope) {
-                  await controller.changeMainCurrency(
+                bool current() => context.mounted && auth.dataScope == scope;
+                return LedgerCurrencyActionButton(
+                  isCurrent: current,
+                  save: (selected) => controller.changeMainCurrency(
                     accountId: account.id,
                     currency: selected,
-                  );
-                  if (context.mounted && auth.dataScope == scope) {
+                  ),
+                  refresh: () async {
+                    await controller.refreshAccount(
+                      account.id,
+                      onlyThisAccount: true,
+                    );
+                    if (!current()) return;
                     final dashboard = context.read<ControllerDashboard?>();
                     if (dashboard != null &&
                         dashboard.setting.accountingAccountId == account.id &&
                         dashboard.sharedLedger(points: false) == null) {
                       await dashboard.refreshAccounting(accountId: account.id);
                     }
-                  }
-                }
+                  },
+                );
               },
             ),
             if (auth.dataScope.storage.name == 'cloud')

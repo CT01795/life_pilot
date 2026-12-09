@@ -455,6 +455,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dataCleanupChooseModules => 'Choose modules to clean up';
 
   @override
+  String get dataCleanupRefreshFailed => 'Data was deleted, but the affected views could not be refreshed.';
+
+  @override
+  String get ledgerCurrencySaveFailed => 'Could not change the account currency.';
+
+  @override
+  String get ledgerCurrencyRefreshFailed => 'Currency saved, but the account summary could not be refreshed.';
+
+  @override
   String get dataCleanupGameHistory => 'Game history';
 
   @override

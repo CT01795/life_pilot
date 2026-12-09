@@ -42,9 +42,18 @@ final class ControllerOfflineRecords {
   final LocalDataStore _store;
   final _ledgerThumbnailJobs = <(OfflineRecordKind, String)>{};
   final _ledgerStatisticsRevisions = <(OfflineRecordKind, String), int>{};
+  final _ledgerModuleRevisions = <OfflineRecordKind, int>{};
 
   int ledgerStatisticsRevision(OfflineRecordKind kind, String id) =>
-      _ledgerStatisticsRevisions[(kind, id)] ?? 0;
+      (_ledgerStatisticsRevisions[(kind, id)] ?? 0) +
+      (_ledgerModuleRevisions[kind] ?? 0);
+
+  void invalidateLedgerModuleStatistics(OfflineRecordKind kind) =>
+      _ledgerModuleRevisions.update(
+        kind,
+        (value) => value + 1,
+        ifAbsent: () => 1,
+      );
 
   void invalidateLedgerStatistics(OfflineRecordKind kind, String id) {
     _ledgerStatisticsRevisions.update(
