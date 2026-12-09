@@ -217,9 +217,9 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
         (throw StateError('Calendar day not loaded'));
   }
 
-  Future<void> save(EventItem event, {required bool isNew}) async {
+  Future<bool> save(EventItem event, {required bool isNew}) async {
     await records.saveCalendarEvent(event, isNew: isNew);
-    await _syncReminder(event, cancelled: event.isCompleted);
+    return _syncReminder(event, cancelled: event.isCompleted);
   }
 
   Future<void> publishSavedEvent(EventItem event, {EventItem? previous}) async {

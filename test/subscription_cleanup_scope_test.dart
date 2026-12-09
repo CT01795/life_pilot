@@ -7,6 +7,7 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/subscription/service_subscription.dart';
 import 'package:life_pilot/subscription/widgets_subscription_cleanup.dart';
+import 'package:life_pilot/subscription/widgets_quota_guidance.dart';
 
 class _Auth extends ControllerAuth {
   String account = 'one@example.com';
@@ -19,6 +20,8 @@ class _Auth extends ControllerAuth {
   DataStorageLocation get preferredStorage => storage;
   @override
   bool get isSysAdmin => admin;
+  @override
+  bool get accountVerificationBlocked => false;
   @override
   Future<void> refreshAfterPersonalDataCleanup() async {
     refreshed++;
@@ -47,6 +50,17 @@ class _Service extends ServiceSubscription {
 }
 
 void main() {
+  test('only known quota failures offer the relevant cleanup action', () {
+    expect(cloudQuotaResource(StateError('unavailable')), isNull);
+    expect(cloudQuotaResource('LIFE_PILOT_PLUS_REQUIRED:images'), isNull);
+    expect(
+      cloudQuotaResource('LIFE_PILOT_QUOTA_REACHED:calendar_events:6:6'),
+      'calendar_events',
+    );
+    expect(supportsQuotaDateCleanup('calendar_events'), isTrue);
+    expect(supportsQuotaDateCleanup('recommended_events'), isFalse);
+  });
+
   late _Auth auth;
   late _Service service;
   Future<AppLocalizations> mount(WidgetTester tester) async {
@@ -85,6 +99,44 @@ void main() {
     expect(service.previews, 1);
     expect(service.cleanups, 1);
     expect(auth.refreshed, 1);
+  });
+
+  testWidgets('quota prompt provides a non-destructive route to date cleanup', (
+    tester,
+  ) async {
+    auth = _Auth()..storage = DataStorageLocation.local;
+    addTearDown(auth.dispose);
+    final loc = lookupAppLocalizations(const Locale('en'));
+    await tester.pumpWidget(
+      ChangeNotifierProvider<ControllerAuth>.value(
+        value: auth,
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showCloudQuotaGuidance(
+                  context,
+                  message: 'Transfer exceeds quota',
+                  resource: 'accounting_detail',
+                ),
+                child: const Text('Show quota guidance'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Show quota guidance'));
+    await tester.pumpAndSettle();
+    expect(find.text(loc.subscriptionPlansTitle), findsNWidgets(2));
+    await tester.tap(find.widgetWithText(TextButton, loc.dataCleanupByDate));
+    await tester.pumpAndSettle();
+    expect(find.byType(SubscriptionDataCleanup), findsOneWidget);
+    expect(find.text(loc.dataCleanupAction), findsNothing);
+    expect(auth.refreshed, 0);
   });
   for (final change in ['account', 'storage', 'role']) {
     for (final stage in ['preview', 'confirmation']) {

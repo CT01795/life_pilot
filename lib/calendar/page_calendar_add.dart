@@ -16,12 +16,13 @@ import 'package:life_pilot/utils/extension.dart';
 import 'package:life_pilot/utils/widgets/widgets_confirmation_dialog.dart';
 import 'package:provider/provider.dart';
 import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
+import 'package:life_pilot/subscription/widgets_quota_guidance.dart';
 
 class PageCalendarAdd extends StatefulWidget {
   final ControllerCalendar? controllerCalendar;
   final String? offlineAccount;
   final Future<List<EventItem>> Function(DateTime)? loadOfflineEventsOfDay;
-  final Future<void> Function(EventItem, {required bool isNew})? saveOffline;
+  final Future<bool> Function(EventItem, {required bool isNew})? saveOffline;
   final EventItem? existingEvent;
   final EventItem? templateEvent;
   final bool publishCopyOnReturn;
@@ -43,7 +44,7 @@ class PageCalendarAdd extends StatefulWidget {
     required String this.offlineAccount,
     required Future<List<EventItem>> Function(DateTime)
     this.loadOfflineEventsOfDay,
-    required Future<void> Function(EventItem, {required bool isNew})
+    required Future<bool> Function(EventItem, {required bool isNew})
     this.saveOffline,
     this.existingEvent,
     this.templateEvent,
@@ -144,19 +145,32 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
         if (!shouldContinue || !mounted || isCurrent?.call() == false) return;
       }
       final saveOffline = widget.saveOffline;
+      final bool deviceUpdated;
       if (saveOffline != null) {
-        await saveOffline(event, isNew: widget.existingEvent == null);
+        deviceUpdated = await saveOffline(
+          event,
+          isNew: widget.existingEvent == null,
+        );
       } else {
         event = await ClusterItem.getLatLngFromAddressItem(event);
         if (!mounted || isCurrent?.call() == false) return;
-        await widget.controllerCalendar!.saveEventWithNotification(
-          oldEvent: widget.existingEvent ?? event,
-          newEvent: event,
-          isNew: widget.existingEvent == null,
-          preserveMonthSnapshots: widget.publishCopyOnReturn,
-        );
+        deviceUpdated = await widget.controllerCalendar!
+            .saveEventWithNotification(
+              oldEvent: widget.existingEvent ?? event,
+              newEvent: event,
+              isNew: widget.existingEvent == null,
+              preserveMonthSnapshots: widget.publishCopyOnReturn,
+            );
       }
-      AppNavigator.showSnackBar(loc.eventSaved);
+      final hasReminderChange =
+          event.reminderOptions.isNotEmpty ||
+          widget.existingEvent?.reminderOptions.isNotEmpty == true;
+      if (!mounted || isCurrent?.call() == false) return;
+      AppNavigator.showSnackBar(
+        hasReminderChange && !deviceUpdated
+            ? '${loc.eventSaved}\n${loc.alarmSettingsSavedDeviceNotUpdated}'
+            : loc.eventSaved,
+      );
       if (context.mounted) {
         setState(() {
           _hasUnsavedChanges = false;
@@ -174,6 +188,15 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
       AppNavigator.showErrorBar(message);
     } catch (error) {
       final message = subscriptionErrorMessage(loc, error);
+      if (mounted &&
+          isCurrent?.call() != false &&
+          await showCloudQuotaGuidance(
+            context,
+            message: message,
+            resource: cloudQuotaResource(error),
+          )) {
+        return;
+      }
       AppNavigator.showErrorBar(
         message.isNotEmpty ? message : loc.eventSaveFailed,
       );

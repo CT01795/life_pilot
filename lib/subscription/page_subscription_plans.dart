@@ -224,9 +224,18 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
     final fallbackExpiryDays = endDate == null
         ? null
         : (endDate.toLocal().difference(now).inHours / 24).ceil();
-    final overages = displayedUsage.values
-        .where((usage) => !usage.isUnlimited && usage.used > usage.quota)
-        .toList(growable: false);
+    final overages = personalStorageOverages(
+      displayedUsage.values.where((usage) => showResource(usage.resource)),
+      storesLocally: localStorageSelected,
+    ).toList(growable: false);
+    final localCloudSubmissions = localStorageSelected
+        ? displayedUsage.values
+              .where(
+                (usage) =>
+                    SubscriptionResource.isPublicSubmission(usage.resource),
+              )
+              .toList(growable: false)
+        : const <SubscriptionUsage>[];
 
     return Scaffold(
       appBar: AppBar(title: Text(loc.subscriptionPlansTitle)),
@@ -410,7 +419,14 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
             Card(
               child: Column(
                 children: displayedUsage.values
-                    .where((usage) => showResource(usage.resource))
+                    .where(
+                      (usage) =>
+                          showResource(usage.resource) &&
+                          (!localStorageSelected ||
+                              !SubscriptionResource.isPublicSubmission(
+                                usage.resource,
+                              )),
+                    )
                     .map((usage) {
                       final label = subscriptionResourceLabel(
                         loc,
@@ -436,6 +452,31 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
                       );
                     })
                     .toList(),
+              ),
+            ),
+          ],
+          if (localCloudSubmissions.isNotEmpty) ...[
+            Gaps.h16,
+            Text(
+              loc.subscriptionCloudSubmissionUsage,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            Card(
+              child: Column(
+                children: [
+                  for (final usage in localCloudSubmissions)
+                    ListTile(
+                      dense: true,
+                      title: Text(
+                        subscriptionResourceLabel(loc, usage.resource),
+                      ),
+                      trailing: Text(
+                        usage.isUnlimited
+                            ? loc.quotaNotLimited
+                            : loc.subscriptionUsage(usage.used, usage.quota),
+                      ),
+                    ),
+                ],
               ),
             ),
           ],

@@ -173,6 +173,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   ({
     OfflineRecordKind kind,
     LedgerExplorerPage<Map<String, dynamic>>? page,
+    ({Object viewport, bool requestedMore}) navigation,
     TextEditingValue search,
     String appliedSearch,
   })?
@@ -185,6 +186,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
 
   void _loadLedger({
     LedgerExplorerPage<Map<String, dynamic>>? restored,
+    ({Object viewport, bool requestedMore})? restoredNavigation,
     String? deletedAccountId,
   }) {
     final kind = _kind;
@@ -220,6 +222,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         ),
         scope: scope,
         restored: restored,
+        restoredNavigation: restoredNavigation,
         wasDeleted: deletedAccountId == null
             ? null
             : (row) => row['id'] == deletedAccountId,
@@ -237,6 +240,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         ? (
             kind: _kind,
             page: _ledgerPages.page,
+            navigation: _ledgerPages.navigationState,
             search: _ledgerSearch.value,
             appliedSearch: _filters.keyword,
           )
@@ -274,7 +278,6 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       if (changedLedger != null) _reloadHomeLedger(changedLedger);
     } else if (previous != null) {
       _filters.cancelPending();
-      final changed = _entryChanged;
       setState(() {
         _kind = previous.kind;
         _parent = null;
@@ -282,10 +285,11 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         _entryChanged = false;
         _ledgerSearch.value = previous.search;
         _filters.reset();
-        _filters.applyKeyword(
-          changed ? previous.search.text : previous.appliedSearch,
+        _filters.applyKeyword(previous.appliedSearch);
+        _loadLedger(
+          restored: previous.page,
+          restoredNavigation: previous.navigation,
         );
-        _loadLedger(restored: changed ? null : previous.page);
       });
       if (normalizeStringValue(previous.search.text) != _filters.keyword) {
         _searchLedger(previous.search.text);
@@ -1684,7 +1688,9 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                     final failed = _ledgerPages.error != null;
                     final rows = page?.rows ?? const <Map<String, dynamic>>[];
                     final footer = _ledgerPages.accountFooter;
-                    final viewportKey = ValueKey(_ledgerPages.viewportRevision);
+                    final viewportKey = _kind.isLedger
+                        ? PageStorageKey(_ledgerPages.viewportRevision)
+                        : ValueKey(_ledgerPages.viewportRevision);
                     if (_kind.isLedger) {
                       return WidgetsLedgerAccountOverview(
                         search: WidgetsAccountSearchField(

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
+import 'package:life_pilot/subscription/widgets_quota_guidance.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/point_record/model_point_record_preview.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
@@ -7,6 +8,7 @@ import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/record_categories.dart';
 import 'package:life_pilot/utils/record_date_time.dart';
 import 'package:life_pilot/utils/value_parser.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 Future<PointRecordPreview?> showPointRecordDialog(
   BuildContext context,
@@ -14,6 +16,7 @@ Future<PointRecordPreview?> showPointRecordDialog(
   bool isNew = false,
   bool proposal = false,
   Future<void> Function(PointRecordPreview record)? onSave,
+  RouteViewScope? scope,
 }) async {
   bool isPositive = record.value >= 0;
   final valueController = TextEditingController(
@@ -28,9 +31,11 @@ Future<PointRecordPreview?> showPointRecordDialog(
   final loc = AppLocalizations.of(context)!;
 
   String? validationError;
+  String? quotaResource;
   bool saving = false;
-  final route = DialogRoute<PointRecordPreview>(
+  final route = protectedDialogRoute<PointRecordPreview>(
     context: context,
+    scope: scope,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) => PopScope(
         canPop: !saving,
@@ -150,6 +155,8 @@ Future<PointRecordPreview?> showPointRecordDialog(
             ),
           ),
           actions: [
+            if (quotaResource case final resource?)
+              QuotaHelpActions(resource: resource),
             TextButton(
               onPressed: saving ? null : () => Navigator.pop(context),
               child: Text(loc.cancel),
@@ -181,6 +188,7 @@ Future<PointRecordPreview?> showPointRecordDialog(
                         setState(() {
                           saving = true;
                           validationError = null;
+                          quotaResource = null;
                         });
                         try {
                           await onSave(updated);
@@ -192,6 +200,7 @@ Future<PointRecordPreview?> showPointRecordDialog(
                                 loc,
                                 error,
                               );
+                              quotaResource = cloudQuotaResource(error);
                               validationError = message.isEmpty
                                   ? loc.unknownError
                                   : message;

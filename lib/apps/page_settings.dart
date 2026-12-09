@@ -10,6 +10,9 @@ import 'package:life_pilot/utils/app_navigator.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:provider/provider.dart';
 import 'package:life_pilot/subscription/widgets_subscription_cleanup.dart';
+import 'package:life_pilot/subscription/widgets_quota_guidance.dart';
+import 'package:life_pilot/subscription/subscription_quota_presentation.dart';
+import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 
 class PageSettings extends StatefulWidget {
   const PageSettings({this.closeOnStorageChange = false, super.key});
@@ -119,6 +122,19 @@ class _PageSettingsState extends State<PageSettings> {
           ? loc.cloudDeleteUnconfirmedLocalCopyKept
           : loc.dataMoveToLocalFailed;
       final rawReason = result.failureReason?.trim();
+      if (upload && auth.preferredStorage == originalStorage) {
+        final resource =
+            _uploadQuotaPattern.firstMatch(rawReason ?? '')?.group(1) ??
+            cloudQuotaResource(rawReason);
+        if (resource != null &&
+            await showCloudQuotaGuidance(
+              context,
+              message: friendlyMessage,
+              resource: resource,
+            )) {
+          return;
+        }
+      }
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
@@ -156,17 +172,24 @@ class _PageSettingsState extends State<PageSettings> {
         true) {
       return loc.cloudZeroHistoryTransferWarning;
     }
-    final match = RegExp(
-      r'local_upload_quota_exceeded:([^:]+):(\d+):(\d+):(\d+)',
-    ).firstMatch(reason ?? '');
-    if (match == null) return loc.dataUploadToCloudFailed;
+    final match = _uploadQuotaPattern.firstMatch(reason ?? '');
+    if (match == null) {
+      final message = reason == null
+          ? ''
+          : subscriptionErrorMessage(loc, reason);
+      return message.isEmpty ? loc.dataUploadToCloudFailed : message;
+    }
     return loc.dataUploadQuotaExceeded(
-      match.group(1)!,
+      subscriptionResourceLabel(loc, match.group(1)!),
       parseIntValue(match.group(2)),
       parseIntValue(match.group(3)),
       parseIntValue(match.group(4)),
     );
   }
+
+  static final _uploadQuotaPattern = RegExp(
+    r'local_upload_quota_exceeded:([^:]+):(\d+):(\d+):(\d+)',
+  );
 
   @override
   Widget build(BuildContext context) {

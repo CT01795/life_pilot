@@ -21,6 +21,7 @@ import 'package:provider/provider.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/event/widgets_event_image.dart';
 import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
+import 'package:life_pilot/subscription/widgets_quota_guidance.dart';
 
 class PageMemoryAdd extends StatefulWidget {
   final ControllerEvent? controllerEvent;
@@ -142,7 +143,16 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
       };
       AppNavigator.showErrorBar(message);
     } catch (error) {
+      if (!mounted) return;
       final message = subscriptionErrorMessage(loc, error);
+      if (await showCloudQuotaGuidance(
+        context,
+        message: message,
+        resource: cloudQuotaResource(error),
+      )) {
+        return;
+      }
+      if (!mounted) return;
       AppNavigator.showErrorBar(
         message.isEmpty ? loc.eventSaveFailed : message,
       );

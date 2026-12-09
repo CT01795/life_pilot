@@ -183,4 +183,40 @@ void main() {
       expect(pager.loading, isFalse);
     },
   );
+
+  test(
+    'returning to an overview restores its page and viewport identity',
+    () async {
+      final access = ValueNotifier(true);
+      final pager = ControllerLedgerPagination<int>(
+        canRead: () => access.value,
+        accessChanges: access,
+      );
+      addTearDown(access.dispose);
+      addTearDown(pager.dispose);
+      await pager.start(
+        (offset) async => offset == 0
+            ? const LedgerExplorerPage(rows: [1, 2], nextOffset: 2)
+            : const LedgerExplorerPage(rows: [3, 4], nextOffset: null),
+        scope: 'overview',
+      );
+      await pager.loadMore();
+      final overview = pager.page;
+      final navigation = pager.navigationState;
+      await pager.start(
+        (_) async => const LedgerExplorerPage(rows: [9], nextOffset: null),
+        scope: 'details',
+      );
+      expect(pager.viewportRevision, isNot(same(navigation.viewport)));
+      await pager.start(
+        (_) async => fail('restoring an overview must not read its first page'),
+        scope: 'overview',
+        restored: overview,
+        restoredNavigation: navigation,
+      );
+      expect(pager.page?.rows, [1, 2, 3, 4]);
+      expect(pager.viewportRevision, same(navigation.viewport));
+      expect(pager.navigationState.requestedMore, isTrue);
+    },
+  );
 }

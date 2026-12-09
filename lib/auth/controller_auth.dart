@@ -875,7 +875,15 @@ class ControllerAuth extends SafeChangeNotifier {
 
   Future<void> refreshAfterPersonalDataCleanup() async {
     final account = _currentAccount;
+    final storage = _preferredStorage;
+    final revision = _personalDataRevision;
     await refreshSubscriptionUsage(notify: false);
+    if (notifierDisposed ||
+        account != _currentAccount ||
+        storage != _preferredStorage ||
+        revision != _personalDataRevision) {
+      return;
+    }
     _personalDataRevision++;
     dashboardController?.switchAccount(
       account,

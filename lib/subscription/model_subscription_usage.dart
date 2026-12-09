@@ -2,6 +2,18 @@ import 'package:life_pilot/subscription/subscription_entitlement_quota.dart';
 import 'package:life_pilot/subscription/model_quota_free_period.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/subscription/model_billing_cycle.dart';
+import 'package:life_pilot/subscription/subscription_constants.dart';
+
+Iterable<SubscriptionUsage> personalStorageOverages(
+  Iterable<SubscriptionUsage> usage, {
+  required bool storesLocally,
+}) => usage.where(
+  (item) =>
+      (!storesLocally ||
+          !SubscriptionResource.isPublicSubmission(item.resource)) &&
+      !item.isUnlimited &&
+      item.used > item.quota,
+);
 
 class SubscriptionUsage {
   const SubscriptionUsage({

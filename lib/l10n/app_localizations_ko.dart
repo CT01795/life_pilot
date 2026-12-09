@@ -449,6 +449,28 @@ class AppLocalizationsKo extends AppLocalizations {
   String get dataCleanupAction => '초과 또는 전체 데이터 확인 및 정리';
 
   @override
+  String get dataCleanupByDate => '날짜로 개인 데이터 정리';
+
+  @override
+  String get dataCleanupDateNothing => '선택한 날짜에 해당하는 데이터가 없습니다.';
+
+  @override
+  String dataCleanupDatePreview(String date, int reclaimed, int monthly, String storage) {
+    return '$storage의 $date 이전 개인 일정, 추억, 게임 기록 및 거래 내역을 삭제합니다. 선택한 날짜는 포함되지 않습니다. 이전 거래는 계정 및 통화별 월간 순액만 유지되며 복원할 수 없습니다. 감소 $reclaimed건, 월간 합계 생성 또는 갱신 $monthly건. 게임 진행에 영향을 줄 수 있습니다.';
+  }
+
+  @override
+  String dataCleanupDateDone(int reclaimed, int monthly) {
+    return '데이터 $reclaimed건을 줄이고 월간 합계 $monthly건을 보존하거나 갱신했습니다.';
+  }
+
+  @override
+  String get dataCleanupDateChanged => '데이터가 변경되었습니다. 다시 미리 보기를 확인하세요.';
+
+  @override
+  String get dataCleanupDateUnavailable => '클라우드 날짜 정리는 아직 사용할 수 없습니다.';
+
+  @override
   String get dataCleanupAll => '전체 삭제';
 
   @override
@@ -1869,6 +1891,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get subscriptionLocalPublicSubmissionTitle => '클라우드 무료 요금제의 제출 한도';
+
+  @override
+  String get subscriptionCloudSubmissionUsage => '클라우드 제출 사용량';
 
   @override
   String subscriptionLocalPublicSubmissionQuota(int events, int attractions) {

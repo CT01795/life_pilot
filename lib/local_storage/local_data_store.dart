@@ -10,6 +10,7 @@ import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
+import 'package:life_pilot/subscription/model_personal_date_cleanup.dart';
 
 enum DataStorageLocation { cloud, local }
 
@@ -1098,6 +1099,7 @@ class LocalDataStore {
     void Function()? assertActive,
     bool? expectedExisting,
     bool validateNewLedger = false,
+    bool archiveReplacement = false,
   }) async {
     offlineProfile?.requireResource(resource);
     final record = _records.record(_recordKey(owner, resource, id));
@@ -1112,11 +1114,19 @@ class LocalDataStore {
     }
     assertActive?.call();
     final existed = previous != null;
+    if (archiveReplacement &&
+        (!existed ||
+            (resource != TableNames.accountingDetail &&
+                resource != TableNames.pointRecordDetail) ||
+            data['group'] != PersonalDateCleanupPlan.archiveGroup)) {
+      throw StateError('Invalid archive replacement');
+    }
     if (expectedExisting != null && expectedExisting != existed) {
       throw StateError('offline_record_changed');
     }
     final ownerKey = owner.toLowerCase();
-    if (offlineProfile == null &&
+    if (!archiveReplacement &&
+        offlineProfile == null &&
         (_createAllowed[ownerKey] == false ||
             _writeChecks[ownerKey]?.call() == false)) {
       throw StateError('local_subscription_expired_read_only');
@@ -1672,62 +1682,163 @@ class LocalDataStore {
           !existed) {
         throw StateError('Memory unavailable');
       }
-      await record.delete(transaction);
-      await RepositoryLocalOfflineRecordIndex.delete(
-        transaction,
-        _recordKey(owner, resource, id),
-        resource,
-      );
-      await _adjustLedgerTotal(
-        transaction,
-        owner,
-        resource,
-        previous?['data'] as Map?,
-        -1,
-      );
-      await _adjustLedgerStatistics(
-        transaction,
-        owner,
-        resource,
-        previous?['data'] as Map?,
-        -1,
-      );
-      await _adjustLedgerDay(
-        transaction,
-        owner,
-        resource,
-        id,
-        previous?['data'] as Map?,
-        -1,
-      );
-      await _adjustDetailScope(
-        transaction,
-        owner,
-        resource,
-        id,
-        previous?['data'] as Map?,
-        false,
-      );
-      await _adjustCalendarWindow(
-        transaction,
-        owner,
-        resource,
-        id,
-        previous?['data'] as Map?,
-        false,
-      );
-      await _adjustEventDateIndex(
-        transaction,
-        owner,
-        resource,
-        id,
-        previous?['data'] as Map?,
-        false,
-      );
-      if (existed) await _adjustCount(transaction, owner, resource, -1);
+      await _deleteInTransaction(transaction, owner, resource, id, previous);
       assertActive?.call();
     });
     _invalidateResource(owner, resource);
+  }
+
+  Future<void> _deleteInTransaction(
+    Transaction transaction,
+    String owner,
+    String resource,
+    String id,
+    Map? previous,
+  ) async {
+    await _records.record(_recordKey(owner, resource, id)).delete(transaction);
+    await RepositoryLocalOfflineRecordIndex.delete(
+      transaction,
+      _recordKey(owner, resource, id),
+      resource,
+    );
+    await _adjustLedgerTotal(
+      transaction,
+      owner,
+      resource,
+      previous?['data'] as Map?,
+      -1,
+    );
+    await _adjustLedgerStatistics(
+      transaction,
+      owner,
+      resource,
+      previous?['data'] as Map?,
+      -1,
+    );
+    await _adjustLedgerDay(
+      transaction,
+      owner,
+      resource,
+      id,
+      previous?['data'] as Map?,
+      -1,
+    );
+    await _adjustDetailScope(
+      transaction,
+      owner,
+      resource,
+      id,
+      previous?['data'] as Map?,
+      false,
+    );
+    await _adjustCalendarWindow(
+      transaction,
+      owner,
+      resource,
+      id,
+      previous?['data'] as Map?,
+      false,
+    );
+    await _adjustEventDateIndex(
+      transaction,
+      owner,
+      resource,
+      id,
+      previous?['data'] as Map?,
+      false,
+    );
+    if (previous != null) await _adjustCount(transaction, owner, resource, -1);
+  }
+
+  Future<PersonalDateCleanupPreview> cleanupPersonalBefore({
+    required String owner,
+    required DateTime cutoff,
+    required void Function() ensureCurrent,
+    String? confirmedToken,
+  }) async {
+    if (DateTime(
+      cutoff.year,
+      cutoff.month,
+      cutoff.day,
+    ).isAfter(DateTime.now())) {
+      throw ArgumentError('Invalid cutoff');
+    }
+    _assertDeleteAllowed(owner);
+    ensureCurrent();
+    final database = await _db;
+    final touched = <String>{};
+    final preview = await database.transaction((txn) async {
+      ensureCurrent();
+      final snapshots = await _records.find(
+        txn,
+        finder: Finder(
+          filter: Filter.and([
+            Filter.equals('owner', owner.toLowerCase()),
+            Filter.inList('resource', PersonalDateCleanupPlan.resources),
+          ]),
+        ),
+      );
+      final plan = PersonalDateCleanupPlan.build(cutoff, [
+        for (final snapshot in snapshots)
+          (
+            resource: snapshot.value['resource'] as String,
+            id: snapshot.value['id'] as String,
+            data: Map<String, Object?>.from(snapshot.value['data'] as Map),
+            version: parseStringValue(snapshot.value['updated_at']),
+          ),
+      ]);
+      ensureCurrent();
+      if (confirmedToken == null) return plan.preview;
+      if (confirmedToken != plan.preview.token) {
+        throw StateError('personal_date_cleanup_preview_changed');
+      }
+      final byKey = {
+        for (final snapshot in snapshots) snapshot.key: snapshot.value,
+      };
+      for (final replacement in plan.replace) {
+        final row = replacement.row;
+        final previous = byKey[_recordKey(owner, row.resource, row.id)]!;
+        await _putInTransaction(
+          txn,
+          owner: owner,
+          resource: row.resource,
+          id: row.id,
+          data: replacement.data,
+          syncState: LocalSyncState.modifiedLocally,
+          originalCloudId: previous['original_cloud_id'] as String?,
+          assertActive: ensureCurrent,
+          expectedExisting: true,
+          archiveReplacement: true,
+        );
+        touched.add(row.resource);
+      }
+      for (final row in plan.remove) {
+        ensureCurrent();
+        await _deleteInTransaction(
+          txn,
+          owner,
+          row.resource,
+          row.id,
+          byKey[_recordKey(owner, row.resource, row.id)]!,
+        );
+        touched.add(row.resource);
+      }
+      _assertDeleteAllowed(owner);
+      ensureCurrent();
+      return PersonalDateCleanupPreview(
+        plan.preview.token,
+        plan.preview.reclaimed,
+        plan.preview.monthly,
+        calendarIds: [
+          for (final row in plan.remove)
+            if (row.resource == TableNames.calendarEvents) row.id,
+        ],
+      );
+    });
+    for (final resource in touched) {
+      _invalidateResource(owner, resource);
+    }
+    return preview;
   }
 
   Future<void> _assertOfflineWrite(

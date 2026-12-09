@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
+import 'package:life_pilot/subscription/widgets_quota_guidance.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/accounting/model_accounting_preview.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
@@ -8,6 +9,7 @@ import 'package:life_pilot/utils/record_categories.dart';
 import 'package:life_pilot/utils/record_date_time.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/utils/decimal_input_formatter.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 Future<AccountingPreview?> showAccountingRecordDialog(
   BuildContext context,
@@ -16,6 +18,7 @@ Future<AccountingPreview?> showAccountingRecordDialog(
   bool proposal = false,
   String? defaultCurrency,
   Future<void> Function(AccountingPreview record)? onSave,
+  RouteViewScope? scope,
 }) async {
   bool isIncome = record.value > 0;
   final valueController = TextEditingController(
@@ -35,9 +38,11 @@ Future<AccountingPreview?> showAccountingRecordDialog(
   final loc = AppLocalizations.of(context)!;
 
   String? validationError;
+  String? quotaResource;
   bool saving = false;
-  final route = DialogRoute<AccountingPreview>(
+  final route = protectedDialogRoute<AccountingPreview>(
     context: context,
+    scope: scope,
     builder: (context) {
       // ✅ 使用 StatefulBuilder 來控制 dialog 內的狀態
       return StatefulBuilder(
@@ -208,6 +213,8 @@ Future<AccountingPreview?> showAccountingRecordDialog(
                 ),
               ),
               actions: [
+                if (quotaResource case final resource?)
+                  QuotaHelpActions(resource: resource),
                 TextButton(
                   onPressed: saving ? null : () => Navigator.pop(context, null),
                   child: Text(loc.cancel),
@@ -240,6 +247,7 @@ Future<AccountingPreview?> showAccountingRecordDialog(
                             setState(() {
                               saving = true;
                               validationError = null;
+                              quotaResource = null;
                             });
                             try {
                               await onSave(updated);
@@ -251,6 +259,7 @@ Future<AccountingPreview?> showAccountingRecordDialog(
                                     loc,
                                     error,
                                   );
+                                  quotaResource = cloudQuotaResource(error);
                                   validationError = message.isEmpty
                                       ? loc.unknownError
                                       : message;

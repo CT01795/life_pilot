@@ -3,6 +3,7 @@ import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/subscription/service_subscription.dart';
 import 'package:life_pilot/subscription/model_subscription_usage.dart';
+import 'package:life_pilot/subscription/widgets_quota_guidance.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:provider/provider.dart';
 
@@ -35,20 +36,27 @@ class SubscriptionUsageBanner extends StatelessWidget {
                 : Theme.of(context).colorScheme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(12),
           ),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                full ? Icons.warning_amber_rounded : Icons.data_usage,
-                size: 18,
+              Row(
+                children: [
+                  Icon(
+                    full ? Icons.warning_amber_rounded : Icons.data_usage,
+                    size: 18,
+                  ),
+                  Gaps.w8,
+                  Expanded(
+                    child: Text(
+                      usage.isUnlimited
+                          ? loc.subscriptionLocalUsage(usage.used)
+                          : loc.subscriptionUsage(usage.used, usage.quota),
+                    ),
+                  ),
+                ],
               ),
-              Gaps.w8,
-              Expanded(
-                child: Text(
-                  usage.isUnlimited
-                      ? loc.subscriptionLocalUsage(usage.used)
-                      : loc.subscriptionUsage(usage.used, usage.quota),
-                ),
-              ),
+              if (full && !auth.isAnonymous)
+                QuotaHelpActions(resource: usage.resource),
             ],
           ),
         ),
@@ -77,9 +85,11 @@ String subscriptionErrorMessage(AppLocalizations loc, Object error) {
   if (text.contains('LIFE_PILOT_RENEWAL_REQUIRED')) {
     return loc.subscriptionRenewalRequired;
   }
-  final limit = SubscriptionLimitException.tryParse(error);
+  final limit = error is SubscriptionLimitException
+      ? error
+      : SubscriptionLimitException.tryParse(error);
   if (limit != null && !limit.plusRequired) {
-    if (limit.used != null && limit.quota != null) {
+    if (limit.used != null && limit.quota != null && limit.quota! >= 0) {
       return loc.subscriptionQuotaReachedDetail(
         limit.used!,
         limit.quota!,

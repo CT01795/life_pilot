@@ -9,6 +9,8 @@ abstract final class SubscriptionResource {
   static const calendarEvents = 'calendar_events';
   static const recommendedEvents = 'recommended_events';
   static const recommendedAttractions = 'recommended_attractions';
+  static bool isPublicSubmission(String resource) =>
+      resource == recommendedEvents || resource == recommendedAttractions;
   static const accountingDetail = 'accounting_detail';
   static const pointRecordDetail = 'point_record_detail';
   static const memoryTrace = 'memory_trace';

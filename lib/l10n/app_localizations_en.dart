@@ -449,6 +449,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dataCleanupAction => 'Review and choose excess or all data';
 
   @override
+  String get dataCleanupByDate => 'Clean up personal data by date';
+
+  @override
+  String get dataCleanupDateNothing => 'No data matches this date.';
+
+  @override
+  String dataCleanupDatePreview(String date, int reclaimed, int monthly, String storage) {
+    return 'On $storage, remove personal events, memories, game history and ledger details dated before $date, excluding that day. Only monthly net totals by account and currency are kept for the old ledger details. This cannot be undone. Records reduced: $reclaimed; monthly totals created or updated: $monthly. Game progress may be affected.';
+  }
+
+  @override
+  String dataCleanupDateDone(int reclaimed, int monthly) {
+    return 'Reduced $reclaimed records and kept or updated $monthly monthly totals.';
+  }
+
+  @override
+  String get dataCleanupDateChanged => 'Data changed. Preview again before confirming.';
+
+  @override
+  String get dataCleanupDateUnavailable => 'Cloud date cleanup is not available yet.';
+
+  @override
   String get dataCleanupAll => 'Clear all';
 
   @override
@@ -1869,6 +1891,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get subscriptionLocalPublicSubmissionTitle => 'Free cloud plan submission limits';
+
+  @override
+  String get subscriptionCloudSubmissionUsage => 'Cloud submission usage';
 
   @override
   String subscriptionLocalPublicSubmissionQuota(int events, int attractions) {

@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/calendar/controller_notification.dart';
+import 'package:life_pilot/subscription/controller_personal_date_cleanup.dart';
+import 'package:life_pilot/subscription/repository_personal_date_cleanup.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
@@ -8,8 +11,15 @@ import 'package:life_pilot/utils/const.dart';
 import 'package:provider/provider.dart';
 
 class SubscriptionDataCleanup extends StatefulWidget {
-  const SubscriptionDataCleanup({super.key, this.service});
+  const SubscriptionDataCleanup({
+    super.key,
+    this.service,
+    this.dateRepository = const RepositoryPersonalDateCleanup(),
+    this.dateOnly = false,
+  });
   final ServiceSubscription? service;
+  final RepositoryPersonalDateCleanup dateRepository;
+  final bool dateOnly;
 
   @override
   State<SubscriptionDataCleanup> createState() =>
@@ -19,6 +29,101 @@ class SubscriptionDataCleanup extends StatefulWidget {
 class _SubscriptionDataCleanupState extends State<SubscriptionDataCleanup> {
   final _email = TextEditingController();
   bool _busy = false;
+
+  Future<void> _openDateCleanup() async {
+    if (_busy) return;
+    final auth = context.read<ControllerAuth>();
+    final notifications = context.read<ControllerNotification?>();
+    final controller = ControllerPersonalDateCleanup(
+      auth,
+      widget.dateRepository,
+    );
+    if (!controller.isCurrent) return;
+    final loc = AppLocalizations.of(context)!;
+    final today = DateUtils.dateOnly(DateTime.now());
+    setState(() => _busy = true);
+    try {
+      final date = await showDatePicker(
+        context: context,
+        initialDate: DateTime(today.year, today.month, 1),
+        firstDate: DateTime(1900),
+        lastDate: today,
+        helpText: loc.dataCleanupByDate,
+      );
+      if (date == null || !mounted || !controller.isCurrent) return;
+      final label = MaterialLocalizations.of(context).formatFullDate(date);
+      final preview = await controller.run(date);
+      if (!mounted || !controller.isCurrent) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text(loc.dataCleanupByDate),
+          content: Text(
+            !preview.hasChanges
+                ? loc.dataCleanupDateNothing
+                : loc.dataCleanupDatePreview(
+                    label,
+                    preview.reclaimed,
+                    preview.monthly,
+                    controller.storage == DataStorageLocation.local
+                        ? loc.dataStorageLocal
+                        : loc.dataStorageCloud,
+                  ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: Text(loc.cancel),
+            ),
+            if (preview.hasChanges)
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: Text(loc.confirm),
+              ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted || !controller.isCurrent) return;
+      final result = await controller.run(date, confirmedToken: preview.token);
+      if (!controller.isCurrent) return;
+      if (notifications != null && result.calendarIds.isNotEmpty) {
+        try {
+          await notifications.initialize();
+          final pending = await notifications.pendingReminderEventIds();
+          if (pending != null) {
+            for (final id in result.calendarIds) {
+              if (!controller.isCurrent) break;
+              if (pending.contains(id)) {
+                await notifications.cancelAllEventReminders(eventId: id);
+              }
+            }
+          }
+        } catch (_) {
+          // Notification cleanup must not report the committed data deletion as failed.
+        }
+      }
+      if (!controller.isCurrent) return;
+      await auth.refreshAfterPersonalDataCleanup();
+      if (mounted && controller.sameAccountAndStorage) {
+        AppNavigator.showSnackBar(
+          loc.dataCleanupDateDone(result.reclaimed, result.monthly),
+        );
+      }
+    } catch (error) {
+      if (mounted && controller.isCurrent) {
+        final message = error.toString();
+        AppNavigator.showErrorBar(
+          message.contains('personal_date_cleanup_preview_changed')
+              ? loc.dataCleanupDateChanged
+              : message.contains('PGRST202')
+              ? loc.dataCleanupDateUnavailable
+              : loc.dataCleanupFailed,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -157,7 +262,8 @@ class _SubscriptionDataCleanupState extends State<SubscriptionDataCleanup> {
               loc.dataCleanupTitle,
               style: Theme.of(context).textTheme.titleMedium,
             ),
-            if (auth.isSysAdmin &&
+            if (!widget.dateOnly &&
+                auth.isSysAdmin &&
                 auth.preferredStorage == DataStorageLocation.cloud) ...[
               Gaps.h12,
               TextField(
@@ -170,15 +276,22 @@ class _SubscriptionDataCleanupState extends State<SubscriptionDataCleanup> {
               ),
             ],
             Gaps.h12,
+            if (!widget.dateOnly)
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _open,
+                icon: _busy
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.cleaning_services_outlined),
+                label: Text(loc.dataCleanupAction),
+              ),
+            Gaps.h8,
             OutlinedButton.icon(
-              onPressed: _busy ? null : _open,
-              icon: _busy
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.cleaning_services_outlined),
-              label: Text(loc.dataCleanupAction),
+              onPressed: _busy || auth.isAnonymous ? null : _openDateCleanup,
+              icon: const Icon(Icons.date_range_outlined),
+              label: Text(loc.dataCleanupByDate),
             ),
           ],
         ),

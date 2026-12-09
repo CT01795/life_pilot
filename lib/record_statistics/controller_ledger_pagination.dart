@@ -74,6 +74,8 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
   Object _revision = Object();
   Object _viewportRevision = Object();
   Object get viewportRevision => _viewportRevision;
+  ({Object viewport, bool requestedMore}) get navigationState =>
+      (viewport: _viewportRevision, requestedMore: _requestedMore);
   LedgerExplorerPage<T>? page;
   bool loading = false;
   bool loadingMore = false;
@@ -140,6 +142,7 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
     LedgerPageReader<T> reader, {
     Object? scope,
     LedgerExplorerPage<T>? restored,
+    ({Object viewport, bool requestedMore})? restoredNavigation,
     bool Function(T)? wasDeleted,
   }) async {
     if (notifierDisposed || !canRead()) return;
@@ -147,6 +150,10 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
     _replace(reader, scope: scope);
     if (restored != null) {
       page = restored;
+      if (restoredNavigation != null) {
+        _viewportRevision = restoredNavigation.viewport;
+        _requestedMore = restoredNavigation.requestedMore;
+      }
       notifyListeners();
       return;
     }
