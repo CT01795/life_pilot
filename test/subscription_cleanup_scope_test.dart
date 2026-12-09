@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
+import 'package:life_pilot/subscription/model_personal_date_cleanup.dart';
+import 'package:life_pilot/subscription/repository_personal_date_cleanup.dart';
 import 'package:life_pilot/subscription/service_subscription.dart';
 import 'package:life_pilot/subscription/widgets_subscription_cleanup.dart';
 import 'package:life_pilot/subscription/widgets_quota_guidance.dart';
@@ -25,6 +27,25 @@ class _Auth extends ControllerAuth {
   @override
   Future<void> refreshAfterPersonalDataCleanup() async {
     refreshed++;
+  }
+}
+
+class _DateRepository extends RepositoryPersonalDateCleanup {
+  final calls =
+      <(DataStorageLocation, DateTime, Set<PersonalCleanupModule>, String?)>[];
+
+  @override
+  Future<PersonalDateCleanupPreview> run({
+    required String owner,
+    required DataStorageLocation storage,
+    required DateTime cutoff,
+    required Set<PersonalCleanupModule> modules,
+    required void Function() ensureCurrent,
+    String? confirmedToken,
+  }) async {
+    ensureCurrent();
+    calls.add((storage, cutoff, Set.of(modules), confirmedToken));
+    return const PersonalDateCleanupPreview('token', 1, 0);
   }
 }
 
@@ -63,8 +84,12 @@ void main() {
 
   late _Auth auth;
   late _Service service;
-  Future<AppLocalizations> mount(WidgetTester tester) async {
-    auth = _Auth();
+  Future<AppLocalizations> mount(
+    WidgetTester tester, {
+    _DateRepository? dateRepository,
+    DataStorageLocation storage = DataStorageLocation.cloud,
+  }) async {
+    auth = _Auth()..storage = storage;
     service = _Service();
     addTearDown(auth.dispose);
     await tester.pumpWidget(
@@ -74,7 +99,14 @@ void main() {
           locale: const Locale('en'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: Scaffold(body: SubscriptionDataCleanup(service: service)),
+          home: Scaffold(
+            body: SubscriptionDataCleanup(
+              service: service,
+              dateOnly: dateRepository != null,
+              dateRepository:
+                  dateRepository ?? const RepositoryPersonalDateCleanup(),
+            ),
+          ),
         ),
       ),
     );
@@ -82,6 +114,62 @@ void main() {
     return AppLocalizations.of(
       tester.element(find.byType(SubscriptionDataCleanup)),
     )!;
+  }
+
+  for (final storage in [
+    DataStorageLocation.local,
+    DataStorageLocation.cloud,
+  ]) {
+    testWidgets(
+      '$storage forwards only the selected modules after choosing a date',
+      (tester) async {
+        final repository = _DateRepository();
+        final loc = await mount(
+          tester,
+          dateRepository: repository,
+          storage: storage,
+        );
+        await tester.tap(find.text(loc.dataCleanupByDate));
+        await tester.pumpAndSettle();
+        final datePicker = tester.widget<DatePickerDialog>(
+          find.byType(DatePickerDialog),
+        );
+        final material = MaterialLocalizations.of(
+          tester.element(find.byType(DatePickerDialog)),
+        );
+        expect(repository.calls, isEmpty);
+        await tester.tap(find.text(material.okButtonLabel));
+        await tester.pumpAndSettle();
+        final proceed = find.widgetWithText(FilledButton, loc.continueLabel);
+        expect(tester.widget<FilledButton>(proceed).onPressed, isNull);
+        await tester.tap(
+          find.widgetWithText(CheckboxListTile, loc.memoryTrace),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(proceed);
+        await tester.pumpAndSettle();
+        expect(repository.calls, hasLength(1));
+        final (source, cutoff, modules, previewToken) = repository.calls.single;
+        expect(source, storage);
+        expect(cutoff, datePicker.initialDate);
+        expect(modules, {PersonalCleanupModule.memories});
+        expect(previewToken, isNull);
+        expect(find.textContaining(loc.memoryTrace), findsOneWidget);
+        expect(
+          find.textContaining(loc.dataCleanupGameProgressWarning),
+          findsNothing,
+        );
+        await tester.tap(find.widgetWithText(FilledButton, loc.confirm));
+        await tester.pumpAndSettle();
+        expect(repository.calls, hasLength(2));
+        final (applySource, applyCutoff, applyModules, token) =
+            repository.calls.last;
+        expect(applySource, source);
+        expect(applyCutoff, cutoff);
+        expect(applyModules, modules);
+        expect(token, 'token');
+      },
+    );
   }
 
   testWidgets('confirmed same-scope cleanup executes once and refreshes', (

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/calendar/controller_notification.dart';
 import 'package:life_pilot/subscription/controller_personal_date_cleanup.dart';
+import 'package:life_pilot/subscription/model_personal_date_cleanup.dart';
 import 'package:life_pilot/subscription/repository_personal_date_cleanup.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
@@ -30,6 +31,61 @@ class _SubscriptionDataCleanupState extends State<SubscriptionDataCleanup> {
   final _email = TextEditingController();
   bool _busy = false;
 
+  String _moduleLabel(AppLocalizations loc, PersonalCleanupModule module) =>
+      switch (module) {
+        PersonalCleanupModule.calendar => loc.personalEvent,
+        PersonalCleanupModule.memories => loc.memoryTrace,
+        PersonalCleanupModule.games => loc.dataCleanupGameHistory,
+        PersonalCleanupModule.accounting => loc.accountRecords,
+        PersonalCleanupModule.points => loc.pointsRecord,
+      };
+
+  Future<Set<PersonalCleanupModule>?> _selectModules(AppLocalizations loc) {
+    final selected = <PersonalCleanupModule>{};
+    return showDialog<Set<PersonalCleanupModule>>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: Text(loc.dataCleanupChooseModules),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final module in PersonalCleanupModule.values)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(_moduleLabel(loc, module)),
+                  value: selected.contains(module),
+                  onChanged: (value) => update(() {
+                    if (value == true) {
+                      selected.add(module);
+                    } else {
+                      selected.remove(module);
+                    }
+                  }),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: Text(loc.cancel),
+            ),
+            FilledButton(
+              onPressed: selected.isEmpty
+                  ? null
+                  : () => Navigator.pop(
+                      dialog,
+                      Set<PersonalCleanupModule>.unmodifiable(selected),
+                    ),
+              child: Text(loc.continueLabel),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _openDateCleanup() async {
     if (_busy) return;
     final auth = context.read<ControllerAuth>();
@@ -51,24 +107,25 @@ class _SubscriptionDataCleanupState extends State<SubscriptionDataCleanup> {
         helpText: loc.dataCleanupByDate,
       );
       if (date == null || !mounted || !controller.isCurrent) return;
+      final modules = await _selectModules(loc);
+      if (modules == null || !mounted || !controller.isCurrent) return;
       final label = MaterialLocalizations.of(context).formatFullDate(date);
-      final preview = await controller.run(date);
+      final selectedLabels = PersonalCleanupModule.values
+          .where(modules.contains)
+          .map((module) => _moduleLabel(loc, module))
+          .join(' · ');
+      final preview = await controller.run(date, modules: modules);
       if (!mounted || !controller.isCurrent) return;
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialog) => AlertDialog(
           title: Text(loc.dataCleanupByDate),
+          scrollable: true,
           content: Text(
             !preview.hasChanges
-                ? loc.dataCleanupDateNothing
-                : loc.dataCleanupDatePreview(
-                    label,
-                    preview.reclaimed,
-                    preview.monthly,
-                    controller.storage == DataStorageLocation.local
-                        ? loc.dataStorageLocal
-                        : loc.dataStorageCloud,
-                  ),
+                ? '$selectedLabels\n\n${loc.dataCleanupDateNothing}'
+                : '$selectedLabels\n\n${loc.dataCleanupDatePreview(label, preview.reclaimed, preview.monthly, controller.storage == DataStorageLocation.local ? loc.dataStorageLocal : loc.dataStorageCloud)}'
+                      '${modules.contains(PersonalCleanupModule.games) ? '\n\n${loc.dataCleanupGameProgressWarning}' : ''}',
           ),
           actions: [
             TextButton(
@@ -84,7 +141,11 @@ class _SubscriptionDataCleanupState extends State<SubscriptionDataCleanup> {
         ),
       );
       if (confirmed != true || !mounted || !controller.isCurrent) return;
-      final result = await controller.run(date, confirmedToken: preview.token);
+      final result = await controller.run(
+        date,
+        modules: modules,
+        confirmedToken: preview.token,
+      );
       if (!controller.isCurrent) return;
       if (notifications != null && result.calendarIds.isNotEmpty) {
         try {

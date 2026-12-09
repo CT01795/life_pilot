@@ -452,11 +452,20 @@ class AppLocalizationsKo extends AppLocalizations {
   String get dataCleanupByDate => '날짜로 개인 데이터 정리';
 
   @override
+  String get dataCleanupChooseModules => '정리할 모듈 선택';
+
+  @override
+  String get dataCleanupGameHistory => '게임 기록';
+
+  @override
+  String get dataCleanupGameProgressWarning => '게임 기록을 삭제하면 레벨 진행에 영향을 줄 수 있습니다.';
+
+  @override
   String get dataCleanupDateNothing => '선택한 날짜에 해당하는 데이터가 없습니다.';
 
   @override
   String dataCleanupDatePreview(String date, int reclaimed, int monthly, String storage) {
-    return '$storage의 $date 이전 개인 일정, 추억, 게임 기록 및 거래 내역을 삭제합니다. 선택한 날짜는 포함되지 않습니다. 이전 거래는 계정 및 통화별 월간 순액만 유지되며 복원할 수 없습니다. 감소 $reclaimed건, 월간 합계 생성 또는 갱신 $monthly건. 게임 진행에 영향을 줄 수 있습니다.';
+    return '$storage에서 선택한 모듈의 $date 이전 데이터만 정리합니다. 선택한 날짜는 포함되지 않습니다. 감소 $reclaimed건, 월간 합계 생성 또는 갱신 $monthly건. 거래 내역을 정리할 경우 계정 및 통화별 월간 순액만 유지됩니다. 되돌릴 수 없습니다.';
   }
 
   @override

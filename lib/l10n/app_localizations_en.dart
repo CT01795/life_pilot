@@ -452,11 +452,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dataCleanupByDate => 'Clean up personal data by date';
 
   @override
+  String get dataCleanupChooseModules => 'Choose modules to clean up';
+
+  @override
+  String get dataCleanupGameHistory => 'Game history';
+
+  @override
+  String get dataCleanupGameProgressWarning => 'Removing game history may affect level progress.';
+
+  @override
   String get dataCleanupDateNothing => 'No data matches this date.';
 
   @override
   String dataCleanupDatePreview(String date, int reclaimed, int monthly, String storage) {
-    return 'On $storage, remove personal events, memories, game history and ledger details dated before $date, excluding that day. Only monthly net totals by account and currency are kept for the old ledger details. This cannot be undone. Records reduced: $reclaimed; monthly totals created or updated: $monthly. Game progress may be affected.';
+    return 'On $storage, clean only the selected modules and only records dated before $date, excluding that day. Records reduced: $reclaimed; monthly ledger totals created or updated: $monthly. If ledgers are selected, only monthly net totals by account and currency are retained. This cannot be undone.';
   }
 
   @override

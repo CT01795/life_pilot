@@ -30,6 +30,7 @@ final class ControllerPersonalDateCleanup {
 
   Future<PersonalDateCleanupPreview> run(
     DateTime cutoff, {
+    required Set<PersonalCleanupModule> modules,
     String? confirmedToken,
   }) async {
     void guard() {
@@ -41,6 +42,7 @@ final class ControllerPersonalDateCleanup {
       owner: account!,
       storage: storage,
       cutoff: cutoff,
+      modules: modules,
       ensureCurrent: guard,
       confirmedToken: confirmedToken,
     );
