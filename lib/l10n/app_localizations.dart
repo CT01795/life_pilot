@@ -4449,6 +4449,30 @@ abstract class AppLocalizations {
   /// **'Schedule completed'**
   String get eventCompleted;
 
+  /// Shown when a schedule completion could not be confirmed
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule completion could not be confirmed. Check the calendar before trying again.'**
+  String get eventCompletionNotConfirmed;
+
+  /// Shown when a schedule completion was rolled back
+  ///
+  /// In en, this message translates to:
+  /// **'The schedule and selected records were not saved.'**
+  String get eventCompletionRolledBack;
+
+  /// Optional schedule follow-ups whose writes were not confirmed
+  ///
+  /// In en, this message translates to:
+  /// **'Not confirmed: {items}'**
+  String eventCompletionUnconfirmed(String items);
+
+  /// Label for eventCompletionCheckBeforeAdding
+  ///
+  /// In en, this message translates to:
+  /// **'Check for a matching record before adding anything again.'**
+  String get eventCompletionCheckBeforeAdding;
+
   /// Summary shown after completing a schedule and saving related records
   ///
   /// In en, this message translates to:

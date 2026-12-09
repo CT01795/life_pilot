@@ -2360,6 +2360,20 @@ class AppLocalizationsJa extends AppLocalizations {
   String get eventCompleted => '予定を完了しました';
 
   @override
+  String get eventCompletionNotConfirmed => '予定の完了を確認できませんでした。再試行する前にカレンダーで確認してください。';
+
+  @override
+  String get eventCompletionRolledBack => '予定と選択した明細は保存されませんでした。';
+
+  @override
+  String eventCompletionUnconfirmed(String items) {
+    return '確認できなかった項目：$items';
+  }
+
+  @override
+  String get eventCompletionCheckBeforeAdding => '再登録する前に、該当する記録があるか確認してください。';
+
+  @override
   String eventCompletedWithRecords(String items) {
     return '予定を完了しました：$items';
   }

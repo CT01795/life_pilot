@@ -63,6 +63,7 @@ class DashboardAccountSelector extends StatefulWidget {
     required this.onOpenAccountPage,
     required this.accountPageLabel,
     this.onSharedChanged,
+    this.captureScope,
   });
 
   final IconData icon;
@@ -73,6 +74,7 @@ class DashboardAccountSelector extends StatefulWidget {
   final VoidCallback onOpenAccountPage;
   final String accountPageLabel;
   final Future<void> Function(DashboardAccountOption)? onSharedChanged;
+  final RouteViewScope Function()? captureScope;
 
   @override
   State<DashboardAccountSelector> createState() =>
@@ -81,6 +83,14 @@ class DashboardAccountSelector extends StatefulWidget {
 
 class _DashboardAccountSelectorState extends State<DashboardAccountSelector> {
   bool _isLoading = false;
+  Object? _request;
+  VoidCallback? _stopListening;
+
+  @override
+  void dispose() {
+    _stopListening?.call();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -109,17 +119,40 @@ class _DashboardAccountSelectorState extends State<DashboardAccountSelector> {
   }
 
   Future<void> _selectAccount(AppLocalizations loc) async {
+    if (_isLoading) return;
+    final action = widget;
+    final scope = action.captureScope?.call();
+    if (scope?.isCurrent() == false) return;
+    final request = _request = Object();
+    bool current() =>
+        mounted && identical(_request, request) && scope?.isCurrent() != false;
+    void finish() {
+      if (!identical(_request, request)) return;
+      _stopListening?.call();
+      _stopListening = null;
+      _request = null;
+      if (mounted) setState(() => _isLoading = false);
+    }
+
+    if (scope != null) {
+      void invalidate() {
+        if (!scope.isCurrent()) finish();
+      }
+
+      scope.changes.addListener(invalidate);
+      _stopListening = () => scope.changes.removeListener(invalidate);
+    }
     setState(() => _isLoading = true);
     try {
-      final firstPage = await widget.loadAccounts(
+      final firstPage = await action.loadAccounts(
         search: '',
-        selectedId: widget.selectedAccountId,
+        selectedId: action.selectedAccountId,
       );
+      if (!current()) return;
       final accounts = firstPage.rows.toList(growable: true);
-      if (!mounted) return;
 
       if (accounts.isEmpty) {
-        await _showEmptyAccountDialog(loc);
+        await _showEmptyAccountDialog(loc, action, scope, current);
         return;
       }
 
@@ -127,61 +160,76 @@ class _DashboardAccountSelectorState extends State<DashboardAccountSelector> {
         context,
         loc,
         accounts,
-        loadAccounts: widget.loadAccounts,
-        selectedId: widget.selectedAccountId,
+        loadAccounts: ({required search, cursor, selectedId}) async {
+          const empty = DashboardAccountOptionPage(rows: [], nextCursor: null);
+          if (!current()) return empty;
+          final result = await action.loadAccounts(
+            search: search,
+            cursor: cursor,
+            selectedId: selectedId,
+          );
+          return current() ? result : empty;
+        },
+        selectedId: action.selectedAccountId,
         initialCursor: firstPage.nextCursor,
+        scope: scope,
       );
-      if (!mounted || selection == null) return;
+      if (!current() || selection == null) return;
 
       final option = selection.account;
       final kind = option?.sharedKind;
       if (option != null && kind != null) {
         try {
-          await widget.onSharedChanged?.call(option);
+          await action.onSharedChanged?.call(option);
         } catch (_) {
-          if (mounted) _showMessage(loc.dashboardSettingSaveFailed);
+          if (current()) _showMessage(loc.dashboardSettingSaveFailed);
         }
         return;
       }
 
       try {
-        await widget.onChanged(
+        await action.onChanged(
           selection.shouldClear ? null : selection.account,
         );
       } catch (_) {
-        if (mounted) {
+        if (current()) {
           _showMessage(loc.dashboardSettingSaveFailed);
         }
       }
     } catch (_) {
-      if (mounted) {
+      if (current()) {
         _showMessage(loc.accountListLoadFailed);
       }
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      finish();
     }
   }
 
-  Future<void> _showEmptyAccountDialog(AppLocalizations loc) =>
-      showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          content: Text(loc.accountListEmpty),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text(loc.cancel),
-            ),
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-                widget.onOpenAccountPage();
-              },
-              child: Text(widget.accountPageLabel),
-            ),
-          ],
+  Future<void> _showEmptyAccountDialog(
+    AppLocalizations loc,
+    DashboardAccountSelector action,
+    RouteViewScope? scope,
+    bool Function() current,
+  ) => showProtectedDialog<void>(
+    context: context,
+    scope: scope,
+    builder: (dialogContext) => AlertDialog(
+      content: Text(loc.accountListEmpty),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext),
+          child: Text(loc.cancel),
         ),
-      );
+        TextButton(
+          onPressed: () {
+            Navigator.pop(dialogContext);
+            if (current()) action.onOpenAccountPage();
+          },
+          child: Text(action.accountPageLabel),
+        ),
+      ],
+    ),
+  );
 
   void _showMessage(String message) {
     ScaffoldMessenger.of(

@@ -187,7 +187,10 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   bool _openingEntry = false;
   bool _openingMemory = false;
   bool _openingLinkedLedger = false;
-  late final _deviceExport = ControllerOfflineExport(_controller);
+  late final _deviceExport = ControllerOfflineExport(
+    widget.access,
+    widget.profile,
+  );
 
   Future<void> _loadLedger({
     LedgerExplorerPage<Map<String, dynamic>>? restored,
@@ -526,6 +529,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         ? _homePreviews.putIfAbsent(readKey, readPreview)
         : null;
     final selector = DashboardAccountSelector(
+      captureScope: () => _ledgerRouteScope(() => _atHome),
       icon: points ? Icons.stars : Icons.account_balance_wallet,
       selectedAccountId: id,
       selectedAccountName: _homeAccountName(account),
@@ -618,7 +622,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     CalendarEvent event,
     OfflineHomeSummary home,
   ) async {
-    final loc = AppLocalizations.of(context)!;
+    final scope = _ledgerRouteScope(() => _atHome);
     final notifications = context.read<ControllerNotification?>();
     final accountingId = parseOptionalStringValue(home.accounting?['id']);
     final pointsId = parseOptionalStringValue(home.points?['id']);
@@ -631,11 +635,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     } catch (_) {
       // If defaults cannot be loaded, the form can still use neutral defaults.
     }
-    if (!mounted ||
-        !_atHome ||
-        !identical(widget.access.active, widget.profile)) {
-      return;
-    }
+    if (!scope.isCurrent()) return;
     final choice = await showEventCompletionSheet(
       context,
       eventName: event.name,
@@ -643,6 +643,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       accountingCurrency: home.currency,
       pointAccountName: _homeAccountName(home.points),
       allowPoints: _pointsAllowed,
+      scope: scope,
       allowMemory: widget.profile.allowsResource(
         OfflineRecordKind.memories.resource,
       ),
@@ -653,7 +654,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       initialPointCategory:
           defaults?.points?.$2 ?? RecordCategories.uncategorized,
     );
-    if (!mounted || !_atHome || choice == null) return;
+    if (!scope.isCurrent() || choice == null) return;
     final ModelEventCompletionResult result;
     try {
       result = await _controller.completeWithRecords(
@@ -670,14 +671,15 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         pointCategory: choice.pointCategory,
       );
     } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(
+      if (scope.isCurrent()) {
+        showEventCompletionFeedback(
           context,
-        ).showSnackBar(SnackBar(content: Text(loc.eventSaveFailed)));
+          const ModelEventCompletionResult.notCompleted(rolledBack: true),
+        );
       }
       return;
     }
-    if (mounted && _atHome) {
+    if (scope.isCurrent()) {
       unawaited(_home.refreshAfterCompletion(result));
       showEventCompletionFeedback(context, result);
     }

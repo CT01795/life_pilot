@@ -2360,6 +2360,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get eventCompleted => 'Schedule completed';
 
   @override
+  String get eventCompletionNotConfirmed => 'Schedule completion could not be confirmed. Check the calendar before trying again.';
+
+  @override
+  String get eventCompletionRolledBack => 'The schedule and selected records were not saved.';
+
+  @override
+  String eventCompletionUnconfirmed(String items) {
+    return 'Not confirmed: $items';
+  }
+
+  @override
+  String get eventCompletionCheckBeforeAdding => 'Check for a matching record before adding anything again.';
+
+  @override
   String eventCompletedWithRecords(String items) {
     return 'Schedule completed: $items';
   }

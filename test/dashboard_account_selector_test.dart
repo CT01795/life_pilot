@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_account_selector.dart';
 import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 void main() {
   Widget buildSelector({
@@ -10,6 +13,7 @@ void main() {
     String? selectedAccountName,
     required DashboardAccountLoader loadAccounts,
     required DashboardAccountChanged onChanged,
+    RouteViewScope Function()? captureScope,
   }) => MaterialApp(
     locale: const Locale('en'),
     localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -23,11 +27,72 @@ void main() {
           selectedAccountName: selectedAccountName,
           loadAccounts: loadAccounts,
           onChanged: onChanged,
+          captureScope: captureScope,
           onOpenAccountPage: () {},
           accountPageLabel: 'Accounts',
         ),
       ),
     ),
+  );
+
+  testWidgets(
+    'old account reads cannot reopen a picker after the scope changes',
+    (tester) async {
+      final revision = ValueNotifier(0);
+      addTearDown(revision.dispose);
+      final late = Completer<DashboardAccountOptionPage>();
+      const old = DashboardAccountOption(
+        id: 'a',
+        name: 'Old wallet',
+        category: 'personal',
+      );
+      const current = DashboardAccountOption(
+        id: 'b',
+        name: 'New wallet',
+        category: 'personal',
+      );
+      final selected = <String?>[];
+      RouteViewScope capture() {
+        final start = revision.value;
+        return (changes: revision, isCurrent: () => revision.value == start);
+      }
+
+      await tester.pumpWidget(
+        buildSelector(
+          captureScope: capture,
+          loadAccounts: ({required search, cursor, selectedId}) =>
+              revision.value == 0
+              ? late.future
+              : Future.value(
+                  const DashboardAccountOptionPage(
+                    rows: [current],
+                    nextCursor: null,
+                  ),
+                ),
+          onChanged: (row) async {
+            selected.add(row?.id);
+          },
+        ),
+      );
+      await tester.tap(find.byType(ActionChip));
+      await tester.pump();
+      revision.value++;
+      await tester.pump();
+      await tester.tap(find.byType(ActionChip));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pump();
+      late.complete(
+        const DashboardAccountOptionPage(rows: [old], nextCursor: null),
+      );
+      await tester.pump();
+      expect(find.text('Old wallet'), findsNothing);
+      expect(find.text('New wallet'), findsOneWidget);
+      revision.value++;
+      await tester.pumpAndSettle();
+      expect(find.text('New wallet'), findsNothing);
+      expect(selected, isEmpty);
+    },
   );
 
   testWidgets('quick entry only uses an explicit one-time choice', (

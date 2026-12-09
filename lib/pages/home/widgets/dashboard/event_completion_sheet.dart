@@ -7,6 +7,7 @@ import 'package:life_pilot/utils/decimal_input_formatter.dart';
 import 'package:life_pilot/utils/record_categories.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/utils/widgets/widgets_adaptive_button.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 class EventCompletionChoice {
   const EventCompletionChoice({
@@ -42,22 +43,32 @@ Future<EventCompletionChoice?> showEventCompletionSheet(
   String initialAccountingCategory = RecordCategories.uncategorized,
   bool initialPointsArePositive = true,
   String initialPointCategory = RecordCategories.uncategorized,
+  RouteViewScope? scope,
 }) => showModalBottomSheet<EventCompletionChoice>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
-  builder: (context) => _EventCompletionSheet(
-    eventName: eventName,
-    accountingAccountName: accountingAccountName,
-    accountingCurrency: accountingCurrency,
-    pointAccountName: pointAccountName,
-    allowPoints: allowPoints,
-    allowMemory: allowMemory,
-    initialAccountingIsIncome: initialAccountingIsIncome,
-    initialAccountingCategory: initialAccountingCategory,
-    initialPointsArePositive: initialPointsArePositive,
-    initialPointCategory: initialPointCategory,
-  ),
+  builder: (context) {
+    final sheet = _EventCompletionSheet(
+      eventName: eventName,
+      accountingAccountName: accountingAccountName,
+      accountingCurrency: accountingCurrency,
+      pointAccountName: pointAccountName,
+      allowPoints: allowPoints,
+      allowMemory: allowMemory,
+      initialAccountingIsIncome: initialAccountingIsIncome,
+      initialAccountingCategory: initialAccountingCategory,
+      initialPointsArePositive: initialPointsArePositive,
+      initialPointCategory: initialPointCategory,
+    );
+    return scope == null
+        ? sheet
+        : WidgetsRouteScope(
+            changes: scope.changes,
+            isCurrent: scope.isCurrent,
+            child: sheet,
+          );
+  },
 );
 
 class _EventCompletionSheet extends StatefulWidget {

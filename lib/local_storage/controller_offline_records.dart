@@ -25,8 +25,6 @@ import 'package:life_pilot/utils/graph.dart';
 import 'package:life_pilot/utils/service/service_image_thumbnail.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/utils/model_record_entry_defaults.dart';
-import 'package:life_pilot/utils/service/export/repository_local_personal_export_rows.dart';
-import 'package:life_pilot/utils/service/export/repository_personal_export_rows.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_dashboard_schedule_query.dart';
 import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
 import 'package:uuid/uuid.dart';
@@ -93,21 +91,6 @@ final class ControllerOfflineRecords {
     await access.confirmActive(profile);
     return null;
   }
-
-  Future<List<Map<String, dynamic>>> readDeviceExport() =>
-      _readDeviceExport(RepositoryPersonalExportRows.tables);
-
-  Future<List<Map<String, dynamic>>> readMemoryExport() =>
-      _readDeviceExport([TableNames.memoryTrace]);
-
-  Future<List<Map<String, dynamic>>> _readDeviceExport(
-    Iterable<String> tables,
-  ) => RepositoryLocalPersonalExportRows(_store).read(
-    owner: profile.account,
-    resources: tables.where(profile.allowsResource),
-    confirmAccess: () => access.confirmActive(profile),
-    requireResource: profile.requireResource,
-  );
 
   static String _homeAccountKey(OfflineRecordKind kind) => switch (kind) {
     OfflineRecordKind.accounting => 'accounting_account',

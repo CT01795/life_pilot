@@ -2360,6 +2360,20 @@ class AppLocalizationsKo extends AppLocalizations {
   String get eventCompleted => '일정을 완료했습니다';
 
   @override
+  String get eventCompletionNotConfirmed => '일정이 완료되었는지 확인하지 못했습니다. 다시 시도하기 전에 캘린더를 확인하세요.';
+
+  @override
+  String get eventCompletionRolledBack => '일정과 선택한 내역이 저장되지 않았습니다.';
+
+  @override
+  String eventCompletionUnconfirmed(String items) {
+    return '확인하지 못한 항목: $items';
+  }
+
+  @override
+  String get eventCompletionCheckBeforeAdding => '다시 입력하기 전에 해당 기록이 이미 있는지 확인하세요.';
+
+  @override
   String eventCompletedWithRecords(String items) {
     return '일정을 완료했습니다: $items';
   }

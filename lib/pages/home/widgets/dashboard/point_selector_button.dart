@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/accounting/service_ledger_sharing.dart';
 import 'package:life_pilot/auth/model_auth_view.dart';
+import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
 import 'package:life_pilot/apps/controller_page_main.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/pages/home/controller_dashboard.dart';
@@ -26,8 +28,12 @@ class PointSelectorButton extends StatelessWidget {
     );
     final dashboard = context.read<ControllerDashboard>();
     final auth = context.watch<ModelAuthView>();
+    final controller = context.read<ControllerAuth?>();
 
     return DashboardAccountSelector(
+      captureScope: controller == null
+          ? null
+          : () => capturePersonalDataRouteScope(controller),
       onSharedChanged: (option) => dashboard.selectSharedLedger(
         points: true,
         selection: (id: option.id, name: option.name),
@@ -65,8 +71,14 @@ class PointSelectorButton extends StatelessWidget {
       },
       onChanged: (selected) async {
         final user = auth.account;
+        final scope = auth.dataScope;
         if (user == null) return;
         await dashboard.selectSharedLedger(points: true, selection: null);
+        if (!context.mounted ||
+            auth.dataScope != scope ||
+            controller?.accountVerificationBlocked == true) {
+          return;
+        }
         await dashboard.changePointAccount(
           account: user,
           accountId: selected?.id,
