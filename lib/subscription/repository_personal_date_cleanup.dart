@@ -1,3 +1,4 @@
+import 'package:life_pilot/auth/model_offline_profile.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/subscription/model_personal_date_cleanup.dart';
 import 'package:life_pilot/utils/supabase.dart';
@@ -7,6 +8,21 @@ import 'package:timezone/timezone.dart' as tz;
 class RepositoryPersonalDateCleanup {
   const RepositoryPersonalDateCleanup({this.store});
   final LocalDataStore? store;
+
+  Future<PersonalDateCleanupPreview> runOffline({
+    required OfflineProfile profile,
+    required DateTime cutoff,
+    required Set<PersonalCleanupModule> modules,
+    required void Function() ensureCurrent,
+    String? confirmedToken,
+  }) => (store ?? LocalDataStore.instance).cleanupPersonalBefore(
+    owner: profile.account,
+    cutoff: cutoff,
+    modules: modules,
+    ensureCurrent: ensureCurrent,
+    offlineProfile: profile,
+    confirmedToken: confirmedToken,
+  );
 
   Future<PersonalDateCleanupPreview> run({
     required String owner,

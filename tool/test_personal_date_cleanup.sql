@@ -80,6 +80,14 @@ end $$;
 
 reset role;
 \ir ../supabase/migrations/20261209000200_personal_date_cleanup_modules.sql
+create function public.life_pilot_my_usage(resource text) returns bigint
+language sql stable as $$
+  select case resource
+    when 'calendar_events' then (select count(*) from public.calendar_events where account = public.life_pilot_user_email())
+    when 'memory_trace' then (select count(*) from public.memory_trace where account = public.life_pilot_user_email())
+    else 0 end;
+$$;
+\ir ../supabase/migrations/20261209000300_personal_date_cleanup_refresh_scope.sql
 insert into public.calendar_events values
   ('selected-calendar', 'owner@example.test', '2025-10-01', null);
 insert into public.memory_trace values
@@ -98,6 +106,7 @@ begin
   plan := public.my_personal_date_cleanup_v2(date '2025-11-01', 'Asia/Taipei', array['memories']);
   assert (plan->>'reclaimed')::int = 1, plan::text;
   assert (plan->>'monthly')::int = 0, plan::text;
+  assert plan->'changed_modules' = '["memories"]'::jsonb;
   begin
     perform public.my_personal_date_cleanup_v2(date '2025-11-01', 'Asia/Taipei', array['calendar'], plan->>'token');
     raise exception 'preview for a different selection unexpectedly applied';
@@ -113,5 +122,14 @@ begin
   assert (plan->>'reclaimed')::int = 2, plan::text;
   applied := public.my_personal_date_cleanup_v2(date '2025-11-01', 'Asia/Taipei', array['games','calendar'], plan->>'token');
   assert applied->'calendar_ids' = '["selected-calendar"]'::jsonb;
+  assert applied->'changed_modules' @> '["calendar","games"]'::jsonb;
   assert not exists (select from public.game_user where id = 'selected-game');
+  assert not has_function_privilege('anon','public.get_my_mutated_resource_usage(text)','execute');
+  assert public.get_my_mutated_resource_usage('memory_trace') = 0;
+  assert public.get_my_mutated_resource_usage('calendar_events') = 2;
+  begin
+    perform public.get_my_mutated_resource_usage('not_a_resource');
+    raise exception 'unsupported usage resource unexpectedly accepted';
+  exception when invalid_parameter_value then null;
+  end;
 end $$;

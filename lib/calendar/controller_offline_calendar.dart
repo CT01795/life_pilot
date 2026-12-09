@@ -61,6 +61,12 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     grid.clearAll();
   }
 
+  Future<bool> refreshAfterCleanup({required bool visible}) async {
+    _clearSnapshots();
+    if (visible) await _loadVisibleMonth(month, generateRepeats: false);
+    return !visible || error == null;
+  }
+
   void _touchMonth(String key) {
     _recentMonths
       ..remove(key)
@@ -148,7 +154,10 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     return ModelCalendarEventOrdering.ordered([...rows, ...holidays]);
   }
 
-  Future<void> _loadVisibleMonth(DateTime date) async {
+  Future<void> _loadVisibleMonth(
+    DateTime date, {
+    bool generateRepeats = true,
+  }) async {
     if (notifierDisposed || !canAdd) return;
     final revision = ++_revision;
     final month = DateTime(date.year, date.month);
@@ -159,9 +168,9 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      final nextEvents = await records.generateDueCalendarRepeats(
-        DateTime.now(),
-      );
+      final nextEvents = generateRepeats
+          ? await records.generateDueCalendarRepeats(DateTime.now())
+          : const <EventItem>[];
       for (final event in nextEvents) {
         if (notifierDisposed || !canAdd) return;
         _noteMonthMutation(grid.publishCopiedEvent(event));

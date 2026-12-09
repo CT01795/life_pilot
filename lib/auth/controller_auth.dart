@@ -12,6 +12,8 @@ import 'package:life_pilot/utils/const.dart';
 import 'dart:async';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:life_pilot/subscription/model_subscription_usage.dart';
+import 'package:life_pilot/subscription/model_quota_free_period.dart';
+import 'package:life_pilot/subscription/model_personal_date_cleanup.dart';
 import 'package:life_pilot/subscription/service_subscription.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/apps/service_module.dart';
@@ -48,6 +50,8 @@ class ControllerAuth extends SafeChangeNotifier {
   Future<void>? _fullSubscriptionRefresh;
   final _subscriptionUsageReads = <String, Object>{};
   static const _focusedUsageResources = <String, List<String>>{
+    'calendar_events': [TableNames.calendarEvents],
+    'memory_trace': [TableNames.memoryTrace],
     'accounting_detail': [TableNames.accountingDetail],
     'point_record_detail': [TableNames.pointRecordDetail],
     'game_questions': [
@@ -339,6 +343,8 @@ class ControllerAuth extends SafeChangeNotifier {
   DateTime? _quotaFreePeriodEndsAt;
   DataStorageLocation _preferredStorage = DataStorageLocation.cloud;
   int _personalDataRevision = 0;
+  int _focusedCleanupRevision = 0;
+  final _cleanupRevisions = <PersonalCleanupModule, int>{};
   AuthPage _currentPage = AuthPage.login;
 
   bool get isLoading => _isLoading;
@@ -395,6 +401,12 @@ class ControllerAuth extends SafeChangeNotifier {
   bool get storesNewDataLocally =>
       _preferredStorage == DataStorageLocation.local;
   int get personalDataRevision => _personalDataRevision;
+  int dateCleanupRevisionFor(PersonalCleanupModule module) =>
+      _cleanupRevisions[module] ?? 0;
+  int personalDataRevisionFor(PersonalCleanupModule module) =>
+      personalDataRevision -
+      _focusedCleanupRevision +
+      dateCleanupRevisionFor(module);
   bool get isSysAdmin =>
       supabase.auth.currentUser?.appMetadata['role'] == AuthConstants.adminRole;
   AuthPage get currentPage => _currentPage;
@@ -465,7 +477,10 @@ class ControllerAuth extends SafeChangeNotifier {
 
   /// Update presentation-only usage after a successful write. An error here
   /// cannot grant permissions, change plans, or discard a verified snapshot.
-  Future<void> refreshSubscriptionResource(String resource) async {
+  Future<void> refreshSubscriptionResource(
+    String resource, {
+    bool reportFailure = false,
+  }) async {
     final tables = _focusedUsageResources[resource];
     if (tables == null) throw ArgumentError.value(resource, 'resource');
     final owner = _currentAccount;
@@ -521,6 +536,7 @@ class ControllerAuth extends SafeChangeNotifier {
           error: error,
           stackTrace: trace,
         );
+        if (reportFailure) rethrow;
       }
     } finally {
       if (identical(_subscriptionUsageReads[resource], request)) {
@@ -871,6 +887,58 @@ class ControllerAuth extends SafeChangeNotifier {
         stackTrace: stackTrace,
       );
     }
+  }
+
+  int invalidateAfterDateCleanup(Set<PersonalCleanupModule> modules) {
+    if (modules.isEmpty || notifierDisposed) return personalDataRevision;
+    if (modules.contains(PersonalCleanupModule.calendar)) {
+      controllerCalendar?.clearAll();
+    }
+    _focusedCleanupRevision++;
+    for (final module in modules) {
+      _cleanupRevisions.update(
+        module,
+        (revision) => revision + 1,
+        ifAbsent: () => 1,
+      );
+    }
+    final revision = ++_personalDataRevision;
+    notifyListeners();
+    return revision;
+  }
+
+  Future<bool> refreshAfterDateCleanup(
+    Set<PersonalCleanupModule> modules,
+  ) async {
+    final account = currentAccount;
+    if (account == null || notifierDisposed || modules.isEmpty) return true;
+    final dashboard = dashboardController;
+    final calendar = controllerCalendar;
+    final selectedAccounting = dashboard?.setting.accountingAccountId;
+    final selectedPoints = dashboard?.setting.pointAccountId;
+    final calendarChanged = modules.contains(PersonalCleanupModule.calendar);
+    await Future.wait<void>([
+      if (calendarChanged && calendar != null) calendar.retryVisibleMonth(),
+      if (calendarChanged && dashboard != null)
+        dashboard.refreshTodaySchedule(account: account),
+      if (modules.contains(PersonalCleanupModule.accounting) &&
+          dashboard != null &&
+          selectedAccounting != null &&
+          dashboard.sharedLedger(points: false) == null)
+        dashboard.refreshAccounting(accountId: selectedAccounting),
+      if (modules.contains(PersonalCleanupModule.points) &&
+          dashboard != null &&
+          selectedPoints != null &&
+          dashboard.sharedLedger(points: true) == null)
+        dashboard.refreshPoints(accountId: selectedPoints),
+      for (final module in modules)
+        if (module != PersonalCleanupModule.games)
+          refreshSubscriptionResource(
+            module.resources.single,
+            reportFailure: true,
+          ),
+    ]);
+    return !calendarChanged || calendar?.visibleMonthLoad.failed != true;
   }
 
   Future<void> refreshAfterPersonalDataCleanup() async {

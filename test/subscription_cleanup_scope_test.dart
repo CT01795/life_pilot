@@ -6,6 +6,7 @@ import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/subscription/model_personal_date_cleanup.dart';
+import 'package:life_pilot/subscription/model_subscription_cleanup_preview.dart';
 import 'package:life_pilot/subscription/repository_personal_date_cleanup.dart';
 import 'package:life_pilot/subscription/service_subscription.dart';
 import 'package:life_pilot/subscription/widgets_subscription_cleanup.dart';
@@ -16,6 +17,8 @@ class _Auth extends ControllerAuth {
   DataStorageLocation storage = DataStorageLocation.cloud;
   bool admin = true;
   int refreshed = 0;
+  bool failFirstDateRefresh = false;
+  final refreshedModules = <Set<PersonalCleanupModule>>[];
   @override
   String get currentAccount => account;
   @override
@@ -27,6 +30,15 @@ class _Auth extends ControllerAuth {
   @override
   Future<void> refreshAfterPersonalDataCleanup() async {
     refreshed++;
+  }
+
+  @override
+  Future<bool> refreshAfterDateCleanup(
+    Set<PersonalCleanupModule> modules,
+  ) async {
+    refreshed++;
+    refreshedModules.add(Set.of(modules));
+    return !failFirstDateRefresh || refreshed > 1;
   }
 }
 
@@ -45,7 +57,12 @@ class _DateRepository extends RepositoryPersonalDateCleanup {
   }) async {
     ensureCurrent();
     calls.add((storage, cutoff, Set.of(modules), confirmedToken));
-    return const PersonalDateCleanupPreview('token', 1, 0);
+    return const PersonalDateCleanupPreview(
+      'token',
+      1,
+      0,
+      changedModules: {PersonalCleanupModule.memories},
+    );
   }
 }
 
@@ -129,6 +146,7 @@ void main() {
           dateRepository: repository,
           storage: storage,
         );
+        auth.failFirstDateRefresh = storage == DataStorageLocation.cloud;
         await tester.tap(find.text(loc.dataCleanupByDate));
         await tester.pumpAndSettle();
         final datePicker = tester.widget<DatePickerDialog>(
@@ -168,6 +186,19 @@ void main() {
         expect(applyCutoff, cutoff);
         expect(applyModules, modules);
         expect(token, 'token');
+        expect(auth.refreshedModules, [
+          {PersonalCleanupModule.memories},
+        ]);
+        if (auth.failFirstDateRefresh) {
+          expect(
+            find.textContaining(loc.dataCleanupRefreshFailed),
+            findsOneWidget,
+          );
+          await tester.tap(find.widgetWithText(SnackBarAction, loc.retry));
+          await tester.pumpAndSettle();
+          expect(auth.refreshed, 2);
+          expect(repository.calls, hasLength(2));
+        }
       },
     );
   }

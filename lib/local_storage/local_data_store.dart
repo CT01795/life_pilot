@@ -1755,6 +1755,7 @@ class LocalDataStore {
     required DateTime cutoff,
     required Set<PersonalCleanupModule> modules,
     required void Function() ensureCurrent,
+    OfflineProfile? offlineProfile,
     String? confirmedToken,
   }) async {
     final selected = Set<PersonalCleanupModule>.unmodifiable(modules);
@@ -1773,6 +1774,12 @@ class LocalDataStore {
     final touched = <String>{};
     final preview = await database.transaction((txn) async {
       ensureCurrent();
+      if (offlineProfile != null) {
+        for (final resource in resources) {
+          offlineProfile.requireResource(resource);
+        }
+        await _assertOfflineWrite(txn, owner, offlineProfile, ensureCurrent);
+      }
       final snapshots = await _records.find(
         txn,
         finder: Finder(
@@ -1811,6 +1818,7 @@ class LocalDataStore {
           syncState: LocalSyncState.modifiedLocally,
           originalCloudId: previous['original_cloud_id'] as String?,
           assertActive: ensureCurrent,
+          offlineProfile: offlineProfile,
           expectedExisting: true,
           archiveReplacement: true,
         );
@@ -1828,11 +1836,17 @@ class LocalDataStore {
         touched.add(row.resource);
       }
       _assertDeleteAllowed(owner);
+      if (offlineProfile != null) {
+        await _assertOfflineWrite(txn, owner, offlineProfile, ensureCurrent);
+      }
       ensureCurrent();
       return PersonalDateCleanupPreview(
         plan.preview.token,
         plan.preview.reclaimed,
         plan.preview.monthly,
+        changedModules: Set.unmodifiable(
+          selected.where((module) => module.resources.any(touched.contains)),
+        ),
         calendarIds: [
           for (final row in plan.remove)
             if (row.resource == TableNames.calendarEvents) row.id,

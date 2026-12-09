@@ -41,7 +41,7 @@ class ControllerAppBarActions extends SafeChangeNotifier {
 
   // ✅ 切換搜尋面板顯示/隱藏
   void toggleSearchPanel() {
-    if (_disposed) return;
+    if (notifierDisposed) return;
     _modelEvent.setSearchPanelVisible(!_modelEvent.showSearchPanel);
     notifyListeners();
   }
@@ -53,7 +53,7 @@ class ControllerAppBarActions extends SafeChangeNotifier {
     final revision = auth.personalDataRevision;
     final storage = auth.preferredStorage;
     bool current() =>
-        !_disposed &&
+        !notifierDisposed &&
         account != null &&
         account.isNotEmpty &&
         auth.currentAccount == account &&
@@ -132,7 +132,7 @@ class ControllerAppBarActions extends SafeChangeNotifier {
           account: account,
           storage: storage,
         );
-        if (_disposed ||
+        if (notifierDisposed ||
             auth.currentAccount != account ||
             auth.personalDataRevision != revision ||
             auth.preferredStorage != storage) {
@@ -148,7 +148,7 @@ class ControllerAppBarActions extends SafeChangeNotifier {
 
   // --- 狀態管理 ---
   void _setState({bool? uploading}) {
-    if (_disposed) return;
+    if (notifierDisposed) return;
     bool changed = false;
 
     if (uploading != null && uploading != _isUploading) {
@@ -159,11 +159,8 @@ class ControllerAppBarActions extends SafeChangeNotifier {
     if (changed) notifyListeners();
   }
 
-  bool _disposed = false;
-
   @override
   void dispose() {
-    _disposed = true;
     exportState.dispose();
     super.dispose();
   }

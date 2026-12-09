@@ -68,6 +68,10 @@ import 'package:life_pilot/record_statistics/model_ledger_entry_date.dart';
 import 'package:life_pilot/record_statistics/model_linked_entry_draft.dart';
 import 'package:life_pilot/record_statistics/service_offline_record_statistics.dart';
 import 'package:life_pilot/record_statistics/widgets_record_totals.dart';
+import 'package:life_pilot/subscription/controller_personal_date_cleanup.dart';
+import 'package:life_pilot/subscription/model_personal_date_cleanup.dart';
+import 'package:life_pilot/subscription/repository_personal_date_cleanup.dart';
+import 'package:life_pilot/subscription/widgets_subscription_cleanup.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/record_categories.dart';
@@ -148,6 +152,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   bool _atHome = true;
   bool _homeScheduleExpanded = true;
   bool _memoryShowMap = false;
+  ControllerOfflineCalendar? _calendar;
   final _expandedHomeLedgers = <OfflineRecordKind>{};
   final _homeLedgerKeys = {
     OfflineRecordKind.accounting: GlobalKey(),
@@ -184,7 +189,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   bool _openingLinkedLedger = false;
   late final _deviceExport = ControllerOfflineExport(_controller);
 
-  void _loadLedger({
+  Future<void> _loadLedger({
     LedgerExplorerPage<Map<String, dynamic>>? restored,
     ({Object viewport, bool requestedMore})? restoredNavigation,
     String? deletedAccountId,
@@ -211,22 +216,20 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       filter.positive,
       (filter.categoryKeys.toList()..sort()).join(','),
     );
-    unawaited(
-      _ledgerPages.start(
-        (offset) => _controller.readLedgerPage(
-          kind,
-          parentId: parentId,
-          offset: offset,
-          accountCategory: category,
-          filter: filter,
-        ),
-        scope: scope,
-        restored: restored,
-        restoredNavigation: restoredNavigation,
-        wasDeleted: deletedAccountId == null
-            ? null
-            : (row) => row['id'] == deletedAccountId,
+    return _ledgerPages.start(
+      (offset) => _controller.readLedgerPage(
+        kind,
+        parentId: parentId,
+        offset: offset,
+        accountCategory: category,
+        filter: filter,
       ),
+      scope: scope,
+      restored: restored,
+      restoredNavigation: restoredNavigation,
+      wasDeleted: deletedAccountId == null
+          ? null
+          : (row) => row['id'] == deletedAccountId,
     );
   }
 
@@ -350,6 +353,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
 
   @override
   void dispose() {
+    _calendar?.dispose();
     _filters.cancelPending();
     _ledgerSearch.dispose();
     _memory.dispose();
@@ -791,6 +795,88 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(fileExportMessage(loc, result))));
+  }
+
+  Future<void> _openOfflineCleanup() async {
+    final controller = ControllerPersonalDateCleanup.offline(
+      widget.access,
+      widget.profile,
+      RepositoryPersonalDateCleanup(store: widget.access.profiles.store),
+    );
+    if (!controller.isCurrent) return;
+    final changes = widget.access;
+    await Navigator.of(context, rootNavigator: true).push(
+      MaterialPageRoute<void>(
+        builder: (context) => WidgetsRouteScope(
+          changes: changes,
+          isCurrent: () => controller.isCurrent,
+          child: Scaffold(
+            appBar: AppBar(
+              title: Text(AppLocalizations.of(context)!.dataCleanupByDate),
+            ),
+            body: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                SubscriptionDataCleanup(
+                  dateOnly: true,
+                  offlineController: controller,
+                  offlineChanges: changes,
+                  onOfflineRefresh: _refreshAfterOfflineCleanup,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<bool> _refreshAfterOfflineCleanup(
+    Set<PersonalCleanupModule> modules,
+  ) async {
+    bool current() =>
+        mounted && identical(widget.access.active, widget.profile);
+    if (!current()) return false;
+    final sections = <OfflineHomeSection>{
+      if (modules.contains(PersonalCleanupModule.calendar))
+        OfflineHomeSection.schedule,
+      if (modules.contains(PersonalCleanupModule.accounting))
+        OfflineHomeSection.accounting,
+      if (modules.contains(PersonalCleanupModule.points))
+        OfflineHomeSection.points,
+    };
+    final calendar = _calendar;
+    final calendarRefresh = sections.contains(OfflineHomeSection.schedule)
+        ? calendar?.refreshAfterCleanup(
+            visible: !_atHome && _kind == OfflineRecordKind.calendar,
+          )
+        : null;
+    Future<void>? ledgerRefresh;
+    for (final (section, kind) in [
+      (OfflineHomeSection.accounting, OfflineRecordKind.accounting),
+      (OfflineHomeSection.points, OfflineRecordKind.points),
+    ]) {
+      if (!sections.contains(section)) continue;
+      _controller.invalidateLedgerModuleStatistics(kind);
+      if (!_atHome && (_kind == kind || _kind.parent == kind)) {
+        ledgerRefresh = _loadLedger();
+      }
+    }
+    final reloadMemories =
+        modules.contains(PersonalCleanupModule.memories) &&
+        !_atHome &&
+        _kind == OfflineRecordKind.memories;
+    await Future.wait<void>([
+      for (final section in sections) _home.refresh(section),
+      if (reloadMemories) _memory.refresh(),
+      ?ledgerRefresh,
+    ]);
+    final calendarOk = await (calendarRefresh ?? Future.value(true));
+    return current() &&
+        calendarOk &&
+        (ledgerRefresh == null || _ledgerPages.error == null) &&
+        !sections.any(_home.failed) &&
+        (!reloadMemories || _memory.error == null);
   }
 
   Future<void> _openGames() async {
@@ -1507,10 +1593,31 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       totals: _ledgerTotals(kind, row),
       actions: [
         if (kind.needsCurrency)
-          IconButton(
-            tooltip: loc.accountSwitchCurrency,
-            icon: const Icon(Icons.currency_exchange),
-            onPressed: () => _chooseLedgerCurrency(id),
+          LedgerCurrencyActionButton(
+            isCurrent: () =>
+                mounted &&
+                !_atHome &&
+                _kind == kind &&
+                identical(widget.access.active, widget.profile),
+            save: (currency) async {
+              final changed = await _controller.switchAccountingCurrency(
+                id,
+                currency,
+              );
+              if (changed &&
+                  mounted &&
+                  !_atHome &&
+                  _kind == kind &&
+                  identical(widget.access.active, widget.profile)) {
+                _ledgerPages.patchVisibleRows(
+                  (row) => row['id'] == id
+                      ? {...row, 'main_currency': currency}
+                      : row,
+                );
+              }
+              return changed;
+            },
+            refresh: () => _refreshLedgerCurrencySummary(id),
           ),
         LedgerAccountEditButton(onPressed: () => _edit(row)),
         IconButton(
@@ -1523,31 +1630,11 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     );
   }
 
-  Future<void> _chooseLedgerCurrency(String id) async {
-    final loc = AppLocalizations.of(context)!;
-    final selected = await chooseLedgerAccountCurrency(context);
-    if (!mounted || selected == null || _kind != OfflineRecordKind.accounting) {
-      return;
-    }
-    try {
-      final changed = await _controller.switchAccountingCurrency(id, selected);
-      if (!mounted || !changed) return;
-      if (_home.summary?.accounting?['id'] == id) {
-        _reloadHomeLedger(OfflineRecordKind.accounting);
-      }
-      if (!_atHome &&
-          _kind == OfflineRecordKind.accounting &&
-          !_ledgerPages.patchVisibleRows(
-            (row) =>
-                row['id'] == id ? {...row, 'main_currency': selected} : row,
-          )) {
-        _reloadFirstPage();
-      }
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(loc.unknownError)));
+  Future<void> _refreshLedgerCurrencySummary(String id) async {
+    if (_home.summary?.accounting?['id'] == id) {
+      await _home.refresh(OfflineHomeSection.accounting);
+      if (_home.failed(OfflineHomeSection.accounting)) {
+        throw StateError('Cannot refresh local accounting summary');
       }
     }
   }
@@ -1643,6 +1730,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               accountAction: UserMenuButton(
                 offlineLock: widget.access.lock,
                 offlineExport: _exportDevice,
+                offlineDateCleanup: _openOfflineCleanup,
                 offlineExportState: _deviceExport,
                 offlineAccount: widget.profile.account,
               ),
@@ -1656,6 +1744,10 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               Expanded(
                 child: PageOfflineCalendar(
                   records: _controller,
+                  controller: _calendar ??= ControllerOfflineCalendar(
+                    _controller,
+                    notifications: context.read<ControllerNotification?>(),
+                  ),
                   onCopy: (event) =>
                       _copyLocalEvent(OfflineRecordKind.calendar, event.id),
                   onAccounting: (event, dialog) => _openLinkedLedger(

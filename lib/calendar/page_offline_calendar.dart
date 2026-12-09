@@ -31,8 +31,10 @@ class PageOfflineCalendar extends StatefulWidget {
     this.onCopy,
     this.onAccounting,
     this.onPoints,
+    this.controller,
   });
   final ControllerOfflineRecords records;
+  final ControllerOfflineCalendar? controller;
   final Future<EventCopyResult?> Function(EventItem)? onCopy;
   final Future<void> Function(EventItem, BuildContext)? onAccounting, onPoints;
 
@@ -41,10 +43,12 @@ class PageOfflineCalendar extends StatefulWidget {
 }
 
 class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
-  late final _controller = ControllerOfflineCalendar(
-    widget.records,
-    notifications: context.read<ControllerNotification?>(),
-  );
+  late final _controller =
+      widget.controller ??
+      ControllerOfflineCalendar(
+        widget.records,
+        notifications: context.read<ControllerNotification?>(),
+      );
   static const _baseYear = 1900;
   int _pageOf(DateTime date) => (date.year - _baseYear) * 12 + date.month - 1;
   DateTime _monthOf(int page) => DateTime(_baseYear, page + 1);
@@ -73,7 +77,7 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
   @override
   void dispose() {
     _pager.dispose();
-    _controller.dispose();
+    if (widget.controller == null) _controller.dispose();
     super.dispose();
   }
 

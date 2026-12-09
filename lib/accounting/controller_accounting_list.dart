@@ -4,6 +4,7 @@ import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/subscription/model_personal_date_cleanup.dart';
 import 'package:life_pilot/record_statistics/controller_ledger_pagination.dart';
 import 'package:life_pilot/record_statistics/model_ledger_account_footer.dart';
 import 'package:life_pilot/utils/enum.dart';
@@ -58,7 +59,9 @@ class ControllerAccountingList extends SafeChangeNotifier {
       ModelPersonalDataScope(
         account: auth?.currentAccount,
         storage: auth?.preferredStorage,
-        revision: auth?.personalDataRevision ?? 0,
+        revision:
+            auth?.personalDataRevisionFor(PersonalCleanupModule.accounting) ??
+            0,
       );
 
   bool isLoading = false;
@@ -102,7 +105,10 @@ class ControllerAccountingList extends SafeChangeNotifier {
       _dataScopeKey == _scopeKey(auth);
 
   /// After a detail write, reload only the account already in this list.
-  Future<void> refreshAccount(String accountId) async {
+  Future<void> refreshAccount(
+    String accountId, {
+    bool onlyThisAccount = false,
+  }) async {
     final generation = _accountGeneration;
     final selectedCategory = category;
     final user = auth?.currentAccount;
@@ -122,6 +128,7 @@ class ControllerAccountingList extends SafeChangeNotifier {
           .timeout(requestTimeout);
       if (!current() || request != _listRequest) return;
       if (updated == null) {
+        if (onlyThisAccount) throw StateError('Cannot refresh ledger account');
         await loadAccounts();
         return;
       }
@@ -131,7 +138,10 @@ class ControllerAccountingList extends SafeChangeNotifier {
       ];
       notifyListeners();
     } catch (_) {
-      if (current()) await loadAccounts();
+      if (current()) {
+        if (onlyThisAccount) rethrow;
+        await loadAccounts();
+      }
     } finally {
       if (identical(_accountRefreshes[accountId], ticket)) {
         _accountRefreshes.remove(accountId);
@@ -241,6 +251,13 @@ class ControllerAccountingList extends SafeChangeNotifier {
     }
     auth = nextAuth;
     if (_dataScopeKey == nextScope) return;
+    final previous = _dataScopeKey;
+    final sameOwnerAndStorage =
+        previous != null &&
+        previous.account == nextScope.account &&
+        previous.storage == nextScope.storage;
+    final shouldReload =
+        sameOwnerAndStorage && (_hasLoadedAccounts || isLoading);
     _dataScopeKey = nextScope;
     _accountGeneration++;
     _listRequest++;
@@ -248,6 +265,14 @@ class ControllerAccountingList extends SafeChangeNotifier {
     _loadKey = null;
     _searchDebounce?.cancel();
     _searchDebounce = null;
+    if (sameOwnerAndStorage) {
+      isLoading = false;
+      isLoadingMore = false;
+      if (shouldReload) {
+        unawaited(loadAccounts(force: true, preserveWindow: true));
+      }
+      return;
+    }
     isLoading = false;
     accounts = [];
     hasMore = false;
@@ -540,13 +565,13 @@ class ControllerAccountingList extends SafeChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> changeMainCurrency({
+  Future<bool> changeMainCurrency({
     required String accountId,
     required String currency,
   }) async {
-    if (notifierDisposed) return;
+    if (notifierDisposed) return false;
     final generation = _accountGeneration;
     await _service.switchMainCurrency(accountId: accountId, currency: currency);
-    if (_isCurrent(generation)) await refreshAccount(accountId);
+    return _isCurrent(generation);
   }
 }

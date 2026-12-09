@@ -26,12 +26,14 @@ class UserMenuButton extends StatefulWidget {
     super.key,
     this.offlineLock,
     this.offlineExport,
+    this.offlineDateCleanup,
     this.offlineExportState,
     this.offlineAccount,
   });
 
   final VoidCallback? offlineLock;
   final VoidCallback? offlineExport;
+  final VoidCallback? offlineDateCleanup;
   final ControllerFileExport? offlineExportState;
   final String? offlineAccount;
 
@@ -59,6 +61,8 @@ class _UserMenuButtonState extends State<UserMenuButton> {
           switch (value) {
             case 'dataExport':
               widget.offlineExport?.call();
+            case 'dateCleanup':
+              widget.offlineDateCleanup?.call();
             case 'privacyPolicy':
               _openLegalDocument(context, assetPath: 'web/privacy.html');
             case 'termsOfService':
@@ -76,6 +80,12 @@ class _UserMenuButtonState extends State<UserMenuButton> {
           const PopupMenuDivider(),
           if (widget.offlineExport != null)
             _exportEntry(loc, local: true, state: widget.offlineExportState),
+          if (widget.offlineDateCleanup != null)
+            _entry(
+              'dateCleanup',
+              Icons.date_range_outlined,
+              loc.dataCleanupByDate,
+            ),
           _entry(
             'privacyPolicy',
             Icons.privacy_tip_outlined,

@@ -36,11 +36,16 @@ import 'package:life_pilot/memory_trace/widgets_memory_card.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_dialog.dart';
 import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
 import 'package:life_pilot/pages/home/widgets/page_selector_dropdown.dart';
+import 'package:life_pilot/pages/home/widgets/user_menu_button.dart';
 import 'package:life_pilot/record_statistics/controller_record_statistics.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 import 'package:life_pilot/record_statistics/model_record_statistics.dart';
 import 'package:life_pilot/record_statistics/page_record_statistics.dart';
 import 'package:life_pilot/record_statistics/service_offline_record_statistics.dart';
+import 'package:life_pilot/subscription/controller_personal_date_cleanup.dart';
+import 'package:life_pilot/subscription/model_personal_date_cleanup.dart';
+import 'package:life_pilot/subscription/repository_personal_date_cleanup.dart';
+import 'package:life_pilot/subscription/widgets_subscription_cleanup.dart';
 import 'package:life_pilot/utils/service/session_aware_http_client.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/const.dart';
@@ -96,6 +101,93 @@ void main() {
     planEnd: end,
     modules: modules,
     isCurrent: () => true,
+  );
+
+  test(
+    'PIN cleanup is owner-scoped, checks modules and rechecks the lease',
+    () async {
+      await enroll(a, aPin, modules: {});
+      await enroll(b, bPin);
+      expect(await access.unlock(a, aPin), isTrue);
+      final profile = access.active!;
+      final cleanup = ControllerPersonalDateCleanup.offline(
+        access,
+        profile,
+        RepositoryPersonalDateCleanup(store: store),
+      );
+      for (final (owner, resource) in [
+        (a, TableNames.memoryTrace),
+        (b, TableNames.memoryTrace),
+        (a, TableNames.calendarEvents),
+      ]) {
+        await store.put(
+          owner: owner,
+          resource: resource,
+          id: 'old',
+          data: {'id': 'old', 'start_date': '2020-10-01'},
+        );
+      }
+      const selection = {PersonalCleanupModule.memories};
+      final cutoff = DateTime(2020, 11, 1);
+      await expectLater(
+        cleanup.run(cutoff, modules: {PersonalCleanupModule.games}),
+        throwsStateError,
+      );
+      final preview = await cleanup.run(cutoff, modules: selection);
+      access.lock();
+      expect(await access.unlock(b, bPin), isTrue);
+      await expectLater(
+        cleanup.run(cutoff, modules: selection, confirmedToken: preview.token),
+        throwsStateError,
+      );
+      access.lock();
+      expect(await access.unlock(a, aPin), isTrue);
+      final current = ControllerPersonalDateCleanup.offline(
+        access,
+        access.active!,
+        RepositoryPersonalDateCleanup(store: store),
+      );
+      final fresh = await current.run(
+        cutoff,
+        modules: {
+          PersonalCleanupModule.memories,
+          PersonalCleanupModule.accounting,
+        },
+      );
+      final result = await current.run(
+        cutoff,
+        modules: {
+          PersonalCleanupModule.memories,
+          PersonalCleanupModule.accounting,
+        },
+        confirmedToken: fresh.token,
+      );
+      expect(result.changedModules, selection);
+      expect(
+        await store.readOnlyRow(
+          owner: a,
+          resource: TableNames.memoryTrace,
+          id: 'old',
+        ),
+        isNull,
+      );
+      expect(
+        await store.readOnlyRow(
+          owner: b,
+          resource: TableNames.memoryTrace,
+          id: 'old',
+        ),
+        isNotNull,
+      );
+      expect(
+        await store.readOnlyRow(
+          owner: a,
+          resource: TableNames.calendarEvents,
+          id: 'old',
+        ),
+        isNotNull,
+      );
+    },
   );
 
   test(
@@ -290,6 +382,69 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets('offline menu opens the shared cleanup page and lock closes it', (
+    tester,
+  ) async {
+    final profile = await tester.runAsync(() async {
+      await enroll(a, aPin, modules: {});
+      expect(await access.unlock(a, aPin), isTrue);
+      return access.active!;
+    });
+    final auth = ControllerAuth(localStore: store);
+    addTearDown(auth.dispose);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => ModelAuthView(auth)),
+          ChangeNotifierProvider(
+            create: (_) => ProviderLocale(locale: const Locale('en')),
+          ),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: PageOfflineWorkspace(access: access, profile: profile!),
+        ),
+      ),
+    );
+    Future<void> settleRoute() async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+    }
+
+    await settleRoute();
+    final loc = lookupAppLocalizations(const Locale('en'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(UserMenuButton),
+        matching: find.byType(PopupMenuButton<String>),
+      ),
+    );
+    await settleRoute();
+    await tester.tap(
+      find.widgetWithText(PopupMenuItem<String>, loc.dataCleanupByDate),
+    );
+    await settleRoute();
+    final cleanup = find.byType(SubscriptionDataCleanup);
+    expect(cleanup, findsOneWidget);
+    await tester.tap(
+      find.descendant(of: cleanup, matching: find.text(loc.dataCleanupByDate)),
+    );
+    await settleRoute();
+    expect(find.byType(DatePickerDialog), findsOneWidget);
+    access.lock();
+    await settleRoute();
+    expect(find.byType(DatePickerDialog, skipOffstage: false), findsNothing);
+    expect(
+      find.byType(SubscriptionDataCleanup, skipOffstage: false),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   for (final points in [false, true]) {
     testWidgets('system back restores offline ledger search (points=$points)', (

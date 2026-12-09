@@ -87,6 +87,86 @@ Future<String?> chooseLedgerAccountCurrency(BuildContext context) {
   );
 }
 
+/// Keeps the picker and write scoped to the account displayed by this card.
+class LedgerCurrencyActionButton extends StatefulWidget {
+  const LedgerCurrencyActionButton({
+    super.key,
+    required this.isCurrent,
+    required this.save,
+    required this.refresh,
+  });
+
+  final bool Function() isCurrent;
+  final Future<bool> Function(String) save;
+  final Future<void> Function() refresh;
+
+  @override
+  State<LedgerCurrencyActionButton> createState() =>
+      _LedgerCurrencyActionButtonState();
+}
+
+class _LedgerCurrencyActionButtonState
+    extends State<LedgerCurrencyActionButton> {
+  bool _busy = false;
+  bool _picking = false;
+  int _attempt = 0;
+
+  Future<void> _choose() async {
+    final action = widget;
+    if (_picking || _busy || !action.isCurrent()) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final loc = AppLocalizations.of(context)!;
+    _picking = true;
+    try {
+      final currency = await chooseLedgerAccountCurrency(context);
+      if (currency == null || !mounted || !action.isCurrent()) return;
+      final attempt = ++_attempt;
+      bool current() => mounted && attempt == _attempt && action.isCurrent();
+      setState(() => _busy = true);
+      if (!await action.save(currency)) return;
+      if (!current()) return;
+      Future<void> refresh() async {
+        if (!current()) return;
+        try {
+          await action.refresh();
+        } catch (_) {
+          if (current()) {
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text(loc.ledgerCurrencyRefreshFailed),
+                action: SnackBarAction(label: loc.retry, onPressed: refresh),
+              ),
+            );
+          }
+        }
+      }
+
+      await refresh();
+    } catch (_) {
+      if (mounted && action.isCurrent()) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(loc.ledgerCurrencySaveFailed)),
+        );
+      }
+    } finally {
+      _picking = false;
+      if (mounted && _busy) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: AppLocalizations.of(context)!.accountSwitchCurrency,
+    onPressed: _busy ? null : _choose,
+    icon: _busy
+        ? const SizedBox.square(
+            dimension: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        : const Icon(Icons.currency_exchange),
+  );
+}
+
 Future<bool> confirmLedgerAccountDeletion(
   BuildContext context,
   String name,

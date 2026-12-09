@@ -455,6 +455,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get dataCleanupChooseModules => '整理するモジュールを選択';
 
   @override
+  String get dataCleanupRefreshFailed => 'データは削除されましたが、関連画面を更新できませんでした。';
+
+  @override
+  String get ledgerCurrencySaveFailed => '口座の基準通貨を変更できませんでした。';
+
+  @override
+  String get ledgerCurrencyRefreshFailed => '基準通貨は保存されましたが、口座の集計を更新できませんでした。';
+
+  @override
   String get dataCleanupGameHistory => 'ゲーム履歴';
 
   @override
