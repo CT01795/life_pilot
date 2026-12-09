@@ -2360,6 +2360,20 @@ class AppLocalizationsZh extends AppLocalizations {
   String get eventCompleted => '行程已完成';
 
   @override
+  String get eventCompletionNotConfirmed => '無法確認行程是否已完成。請先到行事曆確認，再決定是否重試。';
+
+  @override
+  String get eventCompletionRolledBack => '行程與所選明細均未儲存。';
+
+  @override
+  String eventCompletionUnconfirmed(String items) {
+    return '未確認：$items';
+  }
+
+  @override
+  String get eventCompletionCheckBeforeAdding => '請先確認是否已有對應紀錄，再決定是否補登。';
+
+  @override
   String eventCompletedWithRecords(String items) {
     return '行程已完成：$items';
   }

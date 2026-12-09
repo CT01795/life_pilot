@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/apps/controller_page_main.dart';
+import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
+import 'package:life_pilot/pages/home/controller_dashboard_event_completion.dart';
+import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/pages/home/controller_dashboard.dart';
 import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
 import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/event_completion_feedback.dart';
 import 'package:life_pilot/accounting/service_accounting.dart';
 import 'package:life_pilot/accounting/service_ledger_entry_defaults.dart';
-import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/pages/home/service/calendar_service.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/event_completion_sheet.dart';
@@ -31,21 +33,15 @@ Future<void> completeDashboardEvent(
   required bool showPoints,
 }) async {
   if (account == null || account.isEmpty) return;
-  final loc = AppLocalizations.of(context)!;
   final auth = context.read<ControllerAuth>();
-  final scope = (
-    auth.currentAccount,
-    auth.preferredStorage,
-    auth.personalDataRevision,
-  );
+  final dashboard = context.read<ControllerDashboard>();
+  final routeScope = capturePersonalDataRouteScope(auth);
   bool isCurrent() =>
       context.mounted &&
-      scope ==
-          (
-            auth.currentAccount,
-            auth.preferredStorage,
-            auth.personalDataRevision,
-          );
+      auth.currentAccount == account &&
+      routeScope.isCurrent() &&
+      !dashboard.notifierDisposed;
+  if (!isCurrent()) return;
   (bool, String)? accountingDefault;
   (bool, String)? pointDefault;
   try {
@@ -71,6 +67,7 @@ Future<void> completeDashboardEvent(
     accountingCurrency: accountingCurrency,
     pointAccountName: pointAccountName,
     allowPoints: showPoints,
+    scope: routeScope,
     initialAccountingIsIncome: accountingDefault?.$1 ?? false,
     initialAccountingCategory:
         accountingDefault?.$2 ?? RecordCategories.uncategorized,
@@ -80,66 +77,8 @@ Future<void> completeDashboardEvent(
   if (choice == null || !isCurrent() || !context.mounted) {
     return;
   }
-  final notifications = context.read<ControllerNotification>();
-  try {
-    await context.read<ControllerDashboard>().completeEvent(
-      id: e.id,
-      account: account,
-    );
-    await notifications.cancelAllEventReminders(eventId: e.id);
-  } catch (error, stackTrace) {
-    logger.e(
-      'Could not complete today schedule event.',
-      error: error,
-      stackTrace: stackTrace,
-    );
-    if (context.mounted) {
-      final message = subscriptionErrorMessage(loc, error);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(message.isNotEmpty ? message : loc.eventSaveFailed),
-        ),
-      );
-    }
-    return;
-  }
-  if (!isCurrent() || !context.mounted) return;
-  final pendingWrites = <Future<void>>[];
-  var memorySaved = false;
-  var accountingSaved = false;
-  var pointsSaved = false;
-  if (choice.addToMemory) {
-    final calendar = context.read<CalendarService>();
-    pendingWrites.add(() async {
-      try {
-        final event = await context
-            .read<ControllerDashboard>()
-            .loadCalendarEventDetail(summary: e, account: account);
-        if (!isCurrent()) return;
-        await calendar.addCalendarEventToMemory(
-          account: account,
-          event: event,
-          id: e.id,
-          selectedDate: DateTime.now(),
-        );
-        memorySaved = true;
-      } catch (error, stackTrace) {
-        logger.e(
-          'Could not add calendar event to memory.',
-          error: error,
-          stackTrace: stackTrace,
-        );
-        if (context.mounted) {
-          final message = subscriptionErrorMessage(loc, error);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(message.isNotEmpty ? message : loc.eventSaveFailed),
-            ),
-          );
-        }
-      }
-    }());
-  }
+  final notifications = context.read<ControllerNotification?>();
+  final calendar = choice.addToMemory ? context.read<CalendarService>() : null;
   final accountingRecords = buildEventAccountingRecords(
     eventName: e.name,
     eventId: e.id,
@@ -150,92 +89,98 @@ Future<void> completeDashboardEvent(
     expenseValue: choice.expenseValue,
     expenseCategory: choice.expenseCategory,
   );
-  if (accountingRecords.isNotEmpty) {
-    pendingWrites.add(() async {
-      try {
-        await ServiceAccounting().insertRecordsBatch(
-          accountId: accountingAccountId!,
-          type: 'balance',
-          records: accountingRecords,
-          currency: accountingCurrency,
-        );
-        accountingSaved = true;
-      } catch (error, stackTrace) {
-        logger.e(
-          'Could not add event accounting records.',
-          error: error,
-          stackTrace: stackTrace,
-        );
-        if (context.mounted) {
-          final message = subscriptionErrorMessage(loc, error);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(message.isNotEmpty ? message : loc.eventSaveFailed),
-            ),
-          );
-        }
-      }
-    }());
-  }
-  if (choice.pointValue case final value?) {
-    pendingWrites.add(() async {
-      try {
-        await ServicePointRecord().insertRecordsBatch(
-          accountId: pointAccountId!,
-          type: 'points',
-          records: [
-            PointRecordPreview(
-              description: e.name,
-              value: value,
-              eventId: e.id,
-              date: choice.recordedAt,
-              primaryCategory: choice.pointCategory,
-            ),
-          ],
-        );
-        pointsSaved = true;
-      } catch (error, stackTrace) {
-        logger.e(
-          'Could not add event point record.',
-          error: error,
-          stackTrace: stackTrace,
-        );
-        if (context.mounted) {
-          final message = subscriptionErrorMessage(loc, error);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(message.isNotEmpty ? message : loc.eventSaveFailed),
-            ),
-          );
-        }
-      }
-    }());
-  }
-  await Future.wait(pendingWrites);
-  if (!isCurrent() || !context.mounted) {
-    return;
-  }
-  if (pendingWrites.isNotEmpty) {
-    await Future.wait(<Future<void>>[
-      context.read<ControllerAuth>().refreshSubscriptionUsage(),
+  final result = await const ControllerDashboardEventCompletion().complete(
+    isCurrent: isCurrent,
+    completeSchedule: () => dashboard.completeEvent(id: e.id, account: account),
+    cancelReminder: () async {
+      await notifications?.cancelAllEventReminders(eventId: e.id);
+    },
+    writes: [
+      if (calendar != null)
+        (
+          items: {EventCompletionItem.memory},
+          save: () async {
+            final event = await dashboard.loadCalendarEventDetail(
+              summary: e,
+              account: account,
+            );
+            if (!isCurrent()) return;
+            await calendar.addCalendarEventToMemory(
+              account: account,
+              event: event,
+              id: e.id,
+              selectedDate: choice.recordedAt,
+            );
+          },
+        ),
       if (accountingRecords.isNotEmpty)
-        context.read<ControllerDashboard>().refreshAccounting(
-          accountId: accountingAccountId!,
+        (
+          items: {
+            if (choice.incomeValue != null) EventCompletionItem.income,
+            if (choice.expenseValue != null) EventCompletionItem.expense,
+          },
+          save: () => ServiceAccounting().insertRecordsBatch(
+            accountId: accountingAccountId!,
+            type: 'balance',
+            records: accountingRecords,
+            currency: accountingCurrency,
+          ),
         ),
-      if (choice.pointValue != null)
-        context.read<ControllerDashboard>().refreshPoints(
-          accountId: pointAccountId!,
+      if (choice.pointValue case final value?)
+        (
+          items: {EventCompletionItem.points},
+          save: () => ServicePointRecord().insertRecordsBatch(
+            accountId: pointAccountId!,
+            type: 'points',
+            records: [
+              PointRecordPreview(
+                description: e.name,
+                value: value,
+                eventId: e.id,
+                date: choice.recordedAt,
+                primaryCategory: choice.pointCategory,
+              ),
+            ],
+          ),
         ),
-    ]);
-  }
-  if (!context.mounted || !isCurrent()) return;
+    ],
+  );
+  if (!isCurrent() || result == null) return;
+  final navigation = context.read<ControllerPageMain?>();
   showEventCompletionFeedback(
     context,
-    ModelEventCompletionResult(
-      memorySaved: memorySaved,
-      incomeSaved: accountingSaved && choice.incomeValue != null,
-      expenseSaved: accountingSaved && choice.expenseValue != null,
-      pointsSaved: pointsSaved,
-    ),
+    result,
+    scope: routeScope,
+    onReview: navigation == null
+        ? null
+        : (item) {
+            if (!isCurrent() || navigation.notifierDisposed) return;
+            navigation.changePage(switch (item) {
+              EventCompletionItem.memory => PageType.memoryTrace,
+              EventCompletionItem.income ||
+              EventCompletionItem.expense => PageType.accountRecords,
+              EventCompletionItem.points => PageType.pointsRecord,
+            });
+          },
   );
+  if (result.memorySaved ||
+      result.incomeSaved ||
+      result.expenseSaved ||
+      result.pointsSaved) {
+    try {
+      await Future.wait<void>([
+        auth.refreshSubscriptionUsage(),
+        if (result.incomeSaved || result.expenseSaved)
+          dashboard.refreshAccounting(accountId: accountingAccountId!),
+        if (result.pointsSaved)
+          dashboard.refreshPoints(accountId: pointAccountId!),
+      ]);
+    } catch (error, stackTrace) {
+      logger.w(
+        'Could not refresh after schedule completion',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+  }
 }

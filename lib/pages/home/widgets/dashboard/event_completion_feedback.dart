@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 void showEventCompletionFeedback(
   BuildContext context,
-  ModelEventCompletionResult result,
-) {
+  ModelEventCompletionResult result, {
+  RouteViewScope? scope,
+  void Function(EventCompletionItem)? onReview,
+}) {
   final loc = AppLocalizations.of(context)!;
   final saved = [
     if (result.memorySaved) loc.eventMemory,
@@ -13,8 +16,70 @@ void showEventCompletionFeedback(
     if (result.expenseSaved) loc.eventExpense,
     if (result.pointsSaved) loc.pointsRecord,
   ];
-  final message = saved.isEmpty
+  final completed = result.rolledBack
+      ? loc.eventCompletionRolledBack
+      : !result.scheduleSaved
+      ? loc.eventCompletionNotConfirmed
+      : saved.isEmpty
       ? loc.eventCompleted
       : loc.eventCompletedWithRecords(saved.join(' · '));
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  final pending = result.unconfirmed;
+  String label(EventCompletionItem item) => switch (item) {
+    EventCompletionItem.memory => loc.eventMemory,
+    EventCompletionItem.income => loc.eventIncome,
+    EventCompletionItem.expense => loc.eventExpense,
+    EventCompletionItem.points => loc.pointsRecord,
+  };
+  final pendingLabel = pending.isEmpty
+      ? null
+      : loc.eventCompletionUnconfirmed(pending.map(label).join(' · '));
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(
+        pendingLabel == null ? completed : '$completed\n$pendingLabel',
+      ),
+      action: pendingLabel == null || onReview == null
+          ? null
+          : SnackBarAction(
+              label: loc.review,
+              onPressed: () async {
+                if (!context.mounted || scope?.isCurrent() == false) return;
+                final item = await showProtectedDialog<EventCompletionItem>(
+                  context: context,
+                  scope: scope,
+                  builder: (dialog) => SimpleDialog(
+                    title: Text(pendingLabel),
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 24,
+                          vertical: 8,
+                        ),
+                        child: Text(loc.eventCompletionCheckBeforeAdding),
+                      ),
+                      for (final (item, title) in [
+                        if (pending.contains(EventCompletionItem.memory))
+                          (EventCompletionItem.memory, loc.memoryTrace),
+                        if (pending.contains(EventCompletionItem.income) ||
+                            pending.contains(EventCompletionItem.expense))
+                          (EventCompletionItem.income, loc.accountRecords),
+                        if (pending.contains(EventCompletionItem.points))
+                          (EventCompletionItem.points, loc.pointsRecord),
+                      ])
+                        SimpleDialogOption(
+                          onPressed: () => Navigator.pop(dialog, item),
+                          child: Text(title),
+                        ),
+                    ],
+                  ),
+                );
+                if (item != null &&
+                    context.mounted &&
+                    scope?.isCurrent() != false) {
+                  onReview(item);
+                }
+              },
+            ),
+    ),
+  );
 }

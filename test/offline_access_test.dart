@@ -24,6 +24,7 @@ import 'package:life_pilot/game/widgets_puzzle_completion.dart';
 import 'package:life_pilot/game/game_question_source_rules.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/local_storage/controller_offline_records.dart';
+import 'package:life_pilot/local_storage/controller_offline_export.dart';
 import 'package:life_pilot/local_storage/controller_offline_memory.dart';
 import 'package:life_pilot/local_storage/controller_offline_home.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
@@ -767,11 +768,8 @@ void main() {
     () async {
       await enroll(a, aPin);
       expect(await access.unlock(a, aPin), isTrue);
-      final records = ControllerOfflineRecords(
-        access,
-        access.active!,
-        store: store,
-      );
+      final export = ControllerOfflineExport(access, access.active!);
+      addTearDown(export.dispose);
       final resource = OfflineRecordKind.memories.resource;
       for (var i = 0; i < 130; i++) {
         final id = 'export-$i';
@@ -789,7 +787,7 @@ void main() {
           },
         );
       }
-      final rows = await records.readDeviceExport();
+      final rows = await export.readRows();
       expect(rows, hasLength(130));
       for (final entry in rows) {
         final row = entry['record'] as Map;
@@ -2177,8 +2175,10 @@ void main() {
         (await records.generateDueCalendarRepeats(day)).single.name,
         'Added after checking',
       );
-      final exported = await records.readDeviceExport();
-      final memories = await records.readMemoryExport();
+      final export = ControllerOfflineExport(access, access.active!);
+      addTearDown(export.dispose);
+      final exported = await export.readRows();
+      final memories = await export.readRows(memoriesOnly: true);
       expect(memories, isNotEmpty);
       expect(
         memories.map((item) => item['table_name']),
