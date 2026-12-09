@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:life_pilot/calendar/model_calendar_month_query.dart';
+import 'package:life_pilot/calendar/model_calendar_holidays.dart';
 import 'package:life_pilot/calendar/service_calendar.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/service_event.dart';
@@ -15,18 +16,35 @@ typedef CalendarHolidayLoader =
 /// Reads event/holiday data without owning UI state or month caches.
 class ServiceCalendarMonth {
   final ServiceEvent _events;
-  final CalendarHolidayLoader _holidays;
+  final Future<CalendarHolidaySnapshot> Function(DateTime, DateTime, Locale)
+  _holidays;
 
   ServiceCalendarMonth({
     ServiceEvent? serviceEvent,
     CalendarHolidayLoader? holidays,
   }) : _events = serviceEvent ?? ServiceEvent(),
-       _holidays = holidays ?? ServiceCalendar.fetchHolidays;
+       _holidays = _holidayReader(holidays);
+
+  static Future<CalendarHolidaySnapshot> Function(DateTime, DateTime, Locale)
+  _holidayReader(CalendarHolidayLoader? holidays) {
+    if (holidays == null) return ServiceCalendar.fetchHolidays;
+    return (start, end, locale) async =>
+        (available: true, events: await holidays(start, end, locale));
+  }
+
+  Future<CalendarHolidaySnapshot> loadHolidays(
+    ModelCalendarMonthQuery query,
+  ) async {
+    final start = query.start.subtract(const Duration(days: 2));
+    final end = query.end.add(const Duration(days: 2));
+    return _holidays(start, end, query.locale);
+  }
 
   Future<List<EventItem>> loadMonth(
     ModelCalendarMonthQuery query, {
     bool Function()? shouldContinue,
     void Function(List<EventItem>)? onEventsReady,
+    void Function(bool available)? onHolidayStatus,
   }) async {
     if (shouldContinue?.call() == false) return [];
     var reading = true;
@@ -51,13 +69,11 @@ class ServiceCalendarMonth {
           }
           return events;
         }),
-        Future<List<EventItem>>.sync(() {
+        Future<List<EventItem>>.sync(() async {
           if (!isActive()) return [];
-          return _holidays(
-            query.start.subtract(const Duration(days: 2)),
-            query.end.add(const Duration(days: 2)),
-            query.locale,
-          );
+          final snapshot = await loadHolidays(query);
+          if (isActive()) onHolidayStatus?.call(snapshot.available);
+          return snapshot.events;
         }),
       ], eagerError: true);
       if (shouldContinue?.call() == false) return [];

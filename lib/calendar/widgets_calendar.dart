@@ -147,8 +147,21 @@ class CalendarBody extends StatelessWidget {
     return Selector<ControllerCalendar, DateTime>(
       selector: (_, _) => DateUtils.dateOnly(DateTime.now()),
       builder: (_, _, _) =>
-          Selector<ControllerCalendar, ({bool loading, bool failed})>(
-            selector: (_, controller) => controller.visibleMonthLoad,
+          Selector<
+            ControllerCalendar,
+            ({
+              bool loading,
+              bool failed,
+              bool holidaysUnavailable,
+              bool retryingHolidays,
+            })
+          >(
+            selector: (_, controller) => (
+              loading: controller.visibleMonthLoad.loading,
+              failed: controller.visibleMonthLoad.failed,
+              holidaysUnavailable: controller.visibleHolidaysUnavailable,
+              retryingHolidays: controller.retryingVisibleHolidays,
+            ),
             builder: (_, status, pager) => CalendarViewport(
               weekdayHeader: Selector<ControllerCalendar, bool>(
                 selector: (_, controller) =>
@@ -157,6 +170,10 @@ class CalendarBody extends StatelessWidget {
                     WeekDayHeader(isCurrentMonth: current),
               ),
               loading: status.loading,
+              holidaysUnavailable: status.holidaysUnavailable,
+              onRetryHolidays: status.loading || status.retryingHolidays
+                  ? null
+                  : controllerCalendar.retryVisibleHolidays,
               onRetry: status.failed
                   ? controllerCalendar.retryVisibleMonth
                   : null,
@@ -239,11 +256,15 @@ class CalendarViewport extends StatelessWidget {
     required this.monthView,
     this.loading = false,
     this.onRetry,
+    this.holidaysUnavailable = false,
+    this.onRetryHolidays,
   });
   final Widget weekdayHeader;
   final Widget monthView;
   final bool loading;
   final VoidCallback? onRetry;
+  final bool holidaysUnavailable;
+  final VoidCallback? onRetryHolidays;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -251,6 +272,22 @@ class CalendarViewport extends StatelessWidget {
       weekdayHeader,
       if (loading) const LinearProgressIndicator(),
       if (onRetry case final retry?) WidgetsLoadError(onRetry: retry),
+      if (holidaysUnavailable)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(AppLocalizations.of(context)!.calendarHolidaysUnavailable),
+              if (onRetryHolidays case final retry?)
+                TextButton(
+                  onPressed: retry,
+                  child: Text(AppLocalizations.of(context)!.retry),
+                ),
+            ],
+          ),
+        ),
       Expanded(child: monthView),
     ],
   );

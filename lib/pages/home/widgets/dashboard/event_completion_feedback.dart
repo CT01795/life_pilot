@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/calendar/model_calendar_completion_status.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
@@ -16,7 +17,12 @@ void showEventCompletionFeedback(
     if (result.expenseSaved) loc.eventExpense,
     if (result.pointsSaved) loc.pointsRecord,
   ];
-  final completed = result.rolledBack
+  final completed =
+      result.skippedStatus == CalendarCompletionStatus.alreadyCompleted
+      ? loc.eventCompletionAlreadyDone
+      : result.skippedStatus == CalendarCompletionStatus.notFound
+      ? loc.eventCompletionNotFound
+      : result.rolledBack
       ? loc.eventCompletionRolledBack
       : !result.scheduleSaved
       ? loc.eventCompletionNotConfirmed
@@ -36,7 +42,13 @@ void showEventCompletionFeedback(
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: Text(
-        pendingLabel == null ? completed : '$completed\n$pendingLabel',
+        [
+          completed,
+          if (result.memoryAlreadyExists) loc.eventCompletionMemoryKept,
+          if (result.reminderUpdateFailed)
+            loc.calendarCompletionReminderNotUpdated,
+          ?pendingLabel,
+        ].join('\n'),
       ),
       action: pendingLabel == null || onReview == null
           ? null

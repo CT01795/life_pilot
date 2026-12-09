@@ -104,6 +104,7 @@ class _Notifications implements ControllerNotification {
   Set<String>? reminderIds;
   final completed = <bool>[];
   bool failDeviceUpdate = false;
+  bool deviceUpdated = true;
   @override
   Future<bool> syncEventReminder({
     required EventItem event,
@@ -113,7 +114,7 @@ class _Notifications implements ControllerNotification {
   }) async {
     completed.add(event.isCompleted);
     if (failDeviceUpdate) throw StateError('Scheduling failed');
-    return true;
+    return deviceUpdated;
   }
 
   @override
@@ -140,6 +141,7 @@ class _MonthLoader extends ServiceCalendarMonth {
     ModelCalendarMonthQuery query, {
     bool Function()? shouldContinue,
     void Function(List<EventItem>)? onEventsReady,
+    void Function(bool available)? onHolidayStatus,
   }) {
     calls++;
     return pending.future;
@@ -275,6 +277,23 @@ void main() {
       expect(notifications.completed, isEmpty);
     },
   );
+
+  test('saved completion stays checked when device reminders fail', () async {
+    notifications.deviceUpdated = false;
+    final withReminder = EventItem(
+      id: event.id,
+      name: event.name,
+      account: event.account,
+      startDate: event.startDate,
+      reminderOptions: [CalendarReminderOption.fifteenMin],
+    );
+    model.cacheMonthEvents(DateTime(2026, 10), [withReminder]);
+    final pending = controller.setCompleted(withReminder, true);
+    service.completion.complete();
+    expect(await pending, isFalse);
+    expect(model.getEventsOfDay(event.startDate!).single.isCompleted, isTrue);
+    expect(notifications.completed, [true]);
+  });
 
   test('only confirmed deletion cancels reminder and updates model', () async {
     final pending = controller.deleteEvent(event);

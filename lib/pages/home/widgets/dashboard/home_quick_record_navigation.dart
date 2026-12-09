@@ -13,6 +13,7 @@ import 'package:life_pilot/auth/model_auth_view.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/pages/home/controller_dashboard.dart';
+import 'package:life_pilot/pages/home/controller_home_quick_entry.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_account_selector.dart';
 import 'package:life_pilot/point_record/page_point_record_detail.dart';
 import 'package:life_pilot/point_record/service_point_record.dart';
@@ -25,44 +26,31 @@ import 'package:provider/provider.dart';
 /// Navigation stays in View; discard results from an obsolete user, storage
 /// snapshot or account selection before opening a route or refreshing home.
 class _HomeRecordScope {
-  _HomeRecordScope(this.auth, this.dashboard, {required this.points})
-    : dataScope = auth.dataScope,
-      selection = points
-          ? (
-              dashboard.setting.pointAccountId,
-              dashboard.setting.pointAccountName,
-            )
-          : (
-              dashboard.setting.accountingAccountId,
-              dashboard.setting.accountingAccountName,
-            );
+  _HomeRecordScope(this.auth, this.dashboard, {required this.points}) {
+    final dataScope = auth.dataScope;
+    _isCurrent = ControllerHomeQuickEntry.captureSelection(
+      readSelection: () => points
+          ? dashboard.setting.pointAccountId
+          : dashboard.setting.accountingAccountId,
+      isSessionCurrent: () =>
+          !auth.notifierDisposed &&
+          !dashboard.notifierDisposed &&
+          auth.dataScope == dataScope &&
+          dashboard.sharedLedger(points: points) == null,
+    );
+  }
 
   final ModelAuthView auth;
   final ControllerDashboard dashboard;
   final bool points;
-  final Object dataScope;
-  final (String?, String?) selection;
+  late final bool Function() _isCurrent;
 
   RouteViewScope get routeScope => (
     changes: Listenable.merge([auth, dashboard]),
     isCurrent: () => isCurrent,
   );
 
-  bool get isCurrent =>
-      !auth.notifierDisposed &&
-      !dashboard.notifierDisposed &&
-      auth.dataScope == dataScope &&
-      dashboard.sharedLedger(points: points) == null &&
-      selection ==
-          (points
-              ? (
-                  dashboard.setting.pointAccountId,
-                  dashboard.setting.pointAccountName,
-                )
-              : (
-                  dashboard.setting.accountingAccountId,
-                  dashboard.setting.accountingAccountName,
-                ));
+  bool get isCurrent => _isCurrent();
 }
 
 DashboardAccountOptionPage _accountOptions(

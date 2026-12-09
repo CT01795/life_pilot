@@ -9,7 +9,10 @@ import 'package:intl/intl.dart';
 import 'package:life_pilot/calendar/controller_offline_calendar.dart';
 import 'package:life_pilot/calendar/controller_calendar_memory_selection.dart';
 import 'package:life_pilot/calendar/controller_calendar_ui.dart'
-    show editCalendarReminderSettings, loadCalendarDayOrShowRetry;
+    show
+        editCalendarReminderSettings,
+        loadCalendarDayOrShowRetry,
+        runCalendarCompletion;
 import 'package:life_pilot/calendar/page_calendar_add.dart';
 import 'package:life_pilot/event/widgets_event_editor_flow.dart';
 import 'package:life_pilot/calendar/widgets_calendar.dart';
@@ -174,19 +177,12 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
                             memories: memories,
                             isCurrent: () => dialog.mounted && isCurrent(),
                             completing: _controller.isCompleting(event.id),
-                            complete: (value) async {
-                              try {
-                                await _controller.complete(event, value);
-                              } catch (_) {
-                                if (mounted && dialog.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(loc.eventSaveFailed),
-                                    ),
-                                  );
-                                }
-                              }
-                            },
+                            complete: (value) => runCalendarCompletion(
+                              context: dialog,
+                              isCurrent: () =>
+                                  mounted && dialog.mounted && isCurrent(),
+                              save: () => _controller.complete(event, value),
+                            ),
                             saveMemory: () => runCalendarMemorySave(
                               dialog,
                               eventName: event.name,
@@ -291,6 +287,7 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
             child: CalendarViewport(
               weekdayHeader: WeekDayHeader(isCurrentMonth: current),
               loading: _controller.loading,
+              holidaysUnavailable: _controller.visibleHolidaysUnavailable,
               onRetry: _controller.error == null
                   ? null
                   : () => unawaited(_controller.goTo(month)),

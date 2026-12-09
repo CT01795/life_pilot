@@ -1434,7 +1434,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminPricingImageQuota => 'Images (MB)';
 
   @override
-  String get adminPricingLocalZeroUnlimited => '0 means unlimited device core records and questions. Cloud submission quotas are separate; 0 cloud history days means no retention.';
+  String get adminPricingLocalZeroUnlimited => '0 means unlimited device core records and questions. Cloud submission limits are set separately.';
 
   @override
   String get adminPricingMemoryQuota => 'Memories';
@@ -1662,7 +1662,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dataStorageLocal => 'This device';
 
   @override
-  String get dataStorageLocalPlanRequired => 'Complete Device Plus payment and wait for admin activation before switching.';
+  String get localAccessRequired => 'Device storage access has not been enabled for this account.';
+
+  @override
+  String get calendarHolidaysUnavailable => 'Some holiday information is unavailable.';
 
   @override
   String get dataStorageLocalWarning => 'Local data is visible only on this device, browser, and browser profile. It will not automatically appear on another device, browser, or profile. Removing the app or clearing site or browser data may permanently delete it. It can be moved to the cloud when it fits your plan limits.';
@@ -1840,9 +1843,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get subscriptionCurrentLocalPlus => 'Current: Local Plus';
 
   @override
-  String get subscriptionCurrentPlus => 'Current plan: Plus';
-
-  @override
   String get subscriptionDeleteRecordHint => 'Deleting this record will also recalculate today and total values.';
 
   @override
@@ -1867,7 +1867,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get subscriptionExpiringCloudImpact => 'After expiry, your remaining active cloud quota applies, or the free quota if no paid quota remains. Excess data is subject to cleanup after the grace period.';
 
   @override
-  String get subscriptionExpiringLocalImpact => 'Without renewal, local data becomes read/delete only; adding and editing stops.';
+  String get subscriptionExpiringLocalImpact => 'Without renewal, an applicable free device plan still lets you add or edit data. Otherwise, you can only view or delete device data.';
+
+  @override
+  String get subscriptionLocalNoCalendarSharing => 'Calendar sharing is only available in cloud storage mode.';
 
   @override
   String get subscriptionQuotaScheduleTitle => 'Quota changes at expiry';
@@ -1882,9 +1885,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get subscriptionFreeName => 'Cloud Free';
-
-  @override
-  String get subscriptionFreePersonalRecords => 'Cloud storage: up to 30 records each for calendar, accounting, points, and memories';
 
   @override
   String get subscriptionFreePrice => 'Free';
@@ -1908,26 +1908,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get subscriptionLocalPaidFeature => 'While subscribed, records and photos on this device have no limit; data does not automatically appear on other devices';
 
   @override
-  String get subscriptionLocalPublicSubmissionTitle => 'Free cloud plan submission limits';
-
-  @override
   String get subscriptionCloudSubmissionUsage => 'Cloud submission usage';
 
   @override
-  String subscriptionLocalPublicSubmissionQuota(int events, int attractions) {
-    final intl.NumberFormat eventsNumberFormat = intl.NumberFormat.decimalPattern(localeName);
-    final String eventsString = eventsNumberFormat.format(events);
-    final intl.NumberFormat attractionsNumberFormat = intl.NumberFormat.decimalPattern(localeName);
-    final String attractionsString = attractionsNumberFormat.format(attractions);
-
-    return '$eventsString recommended activities and $attractionsString recommended places';
-  }
-
-  @override
   String get subscriptionLocalPaidName => 'Device Plus';
-
-  @override
-  String get subscriptionLocalPaidPrice => 'NT\$129 / quarter';
 
   @override
   String subscriptionLocalUsage(int used) {
@@ -2372,6 +2356,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get eventCompletionCheckBeforeAdding => 'Check for a matching record before adding anything again.';
+
+  @override
+  String get eventCompletionMemoryKept => 'A memory already exists and was left unchanged.';
+
+  @override
+  String get eventCompletionAlreadyDone => 'This schedule was already completed. No related records were added.';
+
+  @override
+  String get eventCompletionNotFound => 'This schedule is no longer available. No related records were added.';
+
+  @override
+  String get calendarCompletionReminderNotUpdated => 'Schedule saved, but this device’s reminder could not be updated.';
 
   @override
   String eventCompletedWithRecords(String items) {

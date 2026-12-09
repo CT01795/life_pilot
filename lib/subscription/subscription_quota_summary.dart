@@ -14,6 +14,10 @@ Map<String, int> cumulativeSubscriptionQuotas(
       entitlement['entitlement_snapshot'] as Map? ?? const {},
     );
     for (final resource in SubscriptionResource.visibleQuotaResources) {
+      if (storagePlan == SubscriptionStoragePlan.local &&
+          !SubscriptionResource.isLocalRecordQuota(resource)) {
+        continue;
+      }
       final value = entitlementSnapshotQuota(snapshot, resource);
       if (value == null) continue;
       addSubscriptionQuota(totals, resource, value);

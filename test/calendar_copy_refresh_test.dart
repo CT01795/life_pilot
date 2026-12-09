@@ -71,6 +71,7 @@ class _Loader extends ServiceCalendarMonth {
     ModelCalendarMonthQuery query, {
     bool Function()? shouldContinue,
     void Function(List<EventItem>)? onEventsReady,
+    void Function(bool available)? onHolidayStatus,
   }) async {
     model.requests.add(query.month);
     if (read case final pending?) return pending.future;

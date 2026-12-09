@@ -4,6 +4,21 @@ import 'package:life_pilot/utils/model_personal_data_scope.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:provider/provider.dart';
 
+/// Storage settings may change storage themselves; their parent follows login only.
+RouteViewScope captureSignedInAccountRouteScope(ControllerAuth auth) {
+  final account = auth.currentAccount;
+  final revision = auth.accountScopeRevision;
+  return (
+    changes: auth,
+    isCurrent: () =>
+        !auth.notifierDisposed &&
+        auth.isLoggedIn &&
+        account != null &&
+        auth.currentAccount == account &&
+        auth.accountScopeRevision == revision,
+  );
+}
+
 RouteViewScope capturePersonalDataRouteScope(ControllerAuth auth) {
   ModelPersonalDataScope currentScope() => ModelPersonalDataScope(
     account: auth.currentAccount,

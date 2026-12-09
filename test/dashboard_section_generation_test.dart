@@ -89,9 +89,9 @@ void main() {
     locale.dispose();
   });
 
-  for (final all in [true, false]) {
+  {
     test(
-      'account change during batch start prevents all obsolete reads ($all)',
+      'account change during core refresh prevents all obsolete reads',
       () async {
         var changed = false;
         controller.addListener(() {
@@ -100,9 +100,7 @@ void main() {
             controller.switchAccount('other');
           }
         });
-        await (all
-            ? controller.refreshAll(account: 'user')
-            : controller.refreshCore(account: 'user'));
+        await controller.refreshCore(account: 'user');
         expect(repository.calls, isEmpty);
         expect(repository.settingsReads, 0);
         expect(controller.loading, isFalse);
@@ -123,7 +121,7 @@ void main() {
           if (changeAccount) controller.switchAccount(nextAccount);
           newer = controller.refreshCore(account: nextAccount);
         };
-        final first = controller.refreshAll(account: 'user');
+        final first = controller.refreshCore(account: 'user');
         expect(repository.settings.length, 2);
         var settingsReady = false;
         final waiting = controller
@@ -233,21 +231,15 @@ void main() {
     );
 
     test(
-      'refreshAll releases completed sections while $section remains pending',
+      'independent reads release completed sections while $section remains pending',
       () async {
         repository.target = section;
-        final pending = controller.refreshAll(account: 'user');
+        final pending = refreshSection();
         await Future<void>.delayed(Duration.zero);
-        final recommendation =
-            section == DashboardSection.recommendEvents ||
-            section == DashboardSection.recommendPlaces;
         for (final other in DashboardSection.values) {
           expect(
             controller.isLoading(other),
-            recommendation
-                ? other == DashboardSection.recommendEvents ||
-                      other == DashboardSection.recommendPlaces
-                : other == section,
+            other == section,
             reason: '$other',
           );
         }
@@ -260,9 +252,16 @@ void main() {
       'late $section failure cannot mark a newer successful refresh failed',
       () async {
         repository.target = section;
-        final first = controller.refreshAll(account: 'user');
+        await controller.waitForSettings(account: 'user');
+        final first = controller.retrySection(
+          section: section,
+          account: 'user',
+        );
         await Future<void>.delayed(Duration.zero);
-        final second = controller.refreshAll(account: 'user');
+        final second = controller.retrySection(
+          section: section,
+          account: 'user',
+        );
         await Future<void>.delayed(Duration.zero);
         expect(repository.pending.length, 2);
         repository.pending.last.succeed();
@@ -302,14 +301,21 @@ void main() {
 
   test('superseded settings do not launch obsolete section reads', () async {
     repository.gateSettings = true;
-    final first = controller.refreshAll(account: 'user');
-    final second = controller.refreshAll(account: 'user');
+    final first = controller.refreshCore(account: 'user');
+    final second = controller.refreshCore(account: 'user');
     repository.settings.last.complete(_setting());
     await second;
     repository.settings.first.complete(_setting());
     await first;
     for (final section in DashboardSection.values) {
-      expect(repository.calls[section], 1, reason: '$section');
+      expect(
+        repository.calls[section],
+        section == DashboardSection.recommendEvents ||
+                section == DashboardSection.recommendPlaces
+            ? null
+            : 1,
+        reason: '$section',
+      );
     }
     expect(controller.loading, false);
   });
@@ -318,7 +324,10 @@ void main() {
     'current failures remain visible and a fresh retry can clear them',
     () async {
       repository.target = DashboardSection.recommendEvents;
-      final first = controller.refreshAll(account: 'user');
+      final first = controller.retrySection(
+        section: DashboardSection.recommendEvents,
+        account: 'user',
+      );
       await Future<void>.delayed(Duration.zero);
       repository.pending.single.fail();
       await first;

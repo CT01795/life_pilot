@@ -346,7 +346,7 @@ class _EventCompletionSheetState extends State<_EventCompletionSheet> {
               },
             ),
           ],
-          if (_addAccounting || _addPoints) ...[
+          if (_addToMemory || _addAccounting || _addPoints) ...[
             Gaps.h12,
             Card(
               margin: EdgeInsets.zero,
@@ -368,20 +368,21 @@ class _EventCompletionSheetState extends State<_EventCompletionSheet> {
                       }
                     },
                   ),
-                  _CompletionDateTimeRow(
-                    icon: Icons.schedule_outlined,
-                    label: loc.recordTime,
-                    value: _recordTime.format(context),
-                    onPressed: () async {
-                      final value = await showTimePicker(
-                        context: context,
-                        initialTime: _recordTime,
-                      );
-                      if (value != null && mounted) {
-                        setState(() => _recordTime = value);
-                      }
-                    },
-                  ),
+                  if (_addAccounting || _addPoints)
+                    _CompletionDateTimeRow(
+                      icon: Icons.schedule_outlined,
+                      label: loc.recordTime,
+                      value: _recordTime.format(context),
+                      onPressed: () async {
+                        final value = await showTimePicker(
+                          context: context,
+                          initialTime: _recordTime,
+                        );
+                        if (value != null && mounted) {
+                          setState(() => _recordTime = value);
+                        }
+                      },
+                    ),
                 ],
               ),
             ),

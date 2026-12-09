@@ -1434,7 +1434,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get adminPricingImageQuota => '이미지 용량 (MB)';
 
   @override
-  String get adminPricingLocalZeroUnlimited => '기기 핵심 기록과 문제 수의 0은 무제한입니다. 클라우드 게시물 한도는 별도이며, 클라우드 답변 보관 일수 0은 보관하지 않음을 뜻합니다.';
+  String get adminPricingLocalZeroUnlimited => '기기 핵심 기록과 문제 수의 0은 무제한입니다. 클라우드 게시물 한도는 별도로 설정합니다.';
 
   @override
   String get adminPricingMemoryQuota => '추억';
@@ -1662,7 +1662,10 @@ class AppLocalizationsKo extends AppLocalizations {
   String get dataStorageLocal => '이 기기';
 
   @override
-  String get dataStorageLocalPlanRequired => '기기 Plus 결제를 완료하고 관리자가 활성화한 뒤 전환해 주세요.';
+  String get localAccessRequired => '이 계정에는 기기 저장 권한이 아직 활성화되지 않았습니다.';
+
+  @override
+  String get calendarHolidaysUnavailable => '일부 공휴일 정보를 확인할 수 없습니다.';
 
   @override
   String get dataStorageLocalWarning => '로컬 데이터는 이 기기, 브라우저 및 현재 브라우저 프로필에서만 볼 수 있습니다. 다른 기기, 브라우저 또는 프로필에는 자동으로 나타나지 않습니다. 앱을 삭제하거나 사이트 또는 브라우저 데이터를 지우면 영구적으로 사라질 수 있습니다. 요금제 한도 내에서는 클라우드로 다시 이동할 수 있습니다.';
@@ -1840,9 +1843,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get subscriptionCurrentLocalPlus => '현재: 로컬 Plus';
 
   @override
-  String get subscriptionCurrentPlus => '현재 요금제: Plus';
-
-  @override
   String get subscriptionDeleteRecordHint => '삭제하면 오늘 소계와 총계도 다시 계산됩니다.';
 
   @override
@@ -1867,7 +1867,10 @@ class AppLocalizationsKo extends AppLocalizations {
   String get subscriptionExpiringCloudImpact => '만료 후에는 남은 유효 클라우드 한도가 적용되며, 유료 한도가 없으면 무료 한도로 전환됩니다. 초과 데이터는 유예 기간 후 정리 대상이 됩니다.';
 
   @override
-  String get subscriptionExpiringLocalImpact => '갱신하지 않으면 기기 데이터는 조회와 삭제만 가능하며 추가와 수정은 중단됩니다.';
+  String get subscriptionExpiringLocalImpact => '갱신하지 않아도 적용 가능한 기기 저장 무료 요금제가 있으면 추가하거나 수정할 수 있습니다. 그렇지 않으면 기기 데이터는 조회하거나 삭제만 할 수 있습니다.';
+
+  @override
+  String get subscriptionLocalNoCalendarSharing => '캘린더 공유는 클라우드 저장 모드에서만 사용할 수 있습니다.';
 
   @override
   String get subscriptionQuotaScheduleTitle => '만료 후 한도 변화';
@@ -1882,9 +1885,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get subscriptionFreeName => '클라우드 무료';
-
-  @override
-  String get subscriptionFreePersonalRecords => '클라우드 저장: 캘린더, 회계, 포인트, 추억 각 최대 30개';
 
   @override
   String get subscriptionFreePrice => 'NT\$0';
@@ -1908,26 +1908,10 @@ class AppLocalizationsKo extends AppLocalizations {
   String get subscriptionLocalPaidFeature => '구독 기간에는 이 기기의 기록과 이미지 수에 제한이 없으며 다른 기기에 자동 표시되지 않습니다';
 
   @override
-  String get subscriptionLocalPublicSubmissionTitle => '클라우드 무료 요금제의 제출 한도';
-
-  @override
   String get subscriptionCloudSubmissionUsage => '클라우드 제출 사용량';
 
   @override
-  String subscriptionLocalPublicSubmissionQuota(int events, int attractions) {
-    final intl.NumberFormat eventsNumberFormat = intl.NumberFormat.decimalPattern(localeName);
-    final String eventsString = eventsNumberFormat.format(events);
-    final intl.NumberFormat attractionsNumberFormat = intl.NumberFormat.decimalPattern(localeName);
-    final String attractionsString = attractionsNumberFormat.format(attractions);
-
-    return '추천 활동 $eventsString개, 추천 장소 $attractionsString개';
-  }
-
-  @override
   String get subscriptionLocalPaidName => '기기 Plus';
-
-  @override
-  String get subscriptionLocalPaidPrice => '분기 NT\$129';
 
   @override
   String subscriptionLocalUsage(int used) {
@@ -2372,6 +2356,18 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get eventCompletionCheckBeforeAdding => '다시 입력하기 전에 해당 기록이 이미 있는지 확인하세요.';
+
+  @override
+  String get eventCompletionMemoryKept => '이미 등록된 추억이 있어 기존 내용을 변경하지 않았습니다.';
+
+  @override
+  String get eventCompletionAlreadyDone => '이미 완료된 일정입니다. 관련 기록은 추가하지 않았습니다.';
+
+  @override
+  String get eventCompletionNotFound => '일정을 찾을 수 없어 관련 기록을 추가하지 않았습니다.';
+
+  @override
+  String get calendarCompletionReminderNotUpdated => '일정은 저장되었지만 이 기기의 알림을 업데이트하지 못했습니다.';
 
   @override
   String eventCompletedWithRecords(String items) {

@@ -19,6 +19,13 @@ abstract final class SubscriptionResource {
   static const imageBytes = 'image_bytes';
   static const answerHistoryDays = 'answer_history_days';
 
+  static bool isLocalRecordQuota(String resource) =>
+      resource == calendarEvents ||
+      resource == accountingDetail ||
+      resource == pointRecordDetail ||
+      resource == memoryTrace ||
+      resource == gameQuestions;
+
   static const quotaResources = <String>[
     calendarEvents,
     recommendedEvents,

@@ -2,10 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/widgets_offline_access.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/local_storage/service_local_data_transfer.dart';
 import 'package:life_pilot/local_storage/widgets_data_storage_choice.dart';
+import 'package:life_pilot/local_storage/widgets_device_data_actions.dart';
+import 'package:life_pilot/pages/home/controller_personal_export.dart';
+import 'package:life_pilot/utils/service/export/service_export_platform.dart';
+import 'package:life_pilot/utils/widgets/widgets_export_feedback.dart';
 import 'package:life_pilot/utils/app_navigator.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:provider/provider.dart';
@@ -25,6 +31,33 @@ class PageSettings extends StatefulWidget {
 
 class _PageSettingsState extends State<PageSettings> {
   bool _transferring = false;
+  final _export = ControllerPersonalExport();
+
+  @override
+  void dispose() {
+    _export.dispose();
+    super.dispose();
+  }
+
+  Future<void> _exportDevice(ControllerAuth auth) async {
+    final scope = ControllerPersonalExport.scopeOf(auth);
+    if (scope.storage != DataStorageLocation.local ||
+        !ControllerPersonalExport.canExport(auth, scope)) {
+      return;
+    }
+    final loc = AppLocalizations.of(context)!;
+    final result = await _export.export(
+      auth: auth,
+      scope: scope,
+      exporter: context.read<ServiceExportPlatform>(),
+      loc: loc,
+    );
+    if (mounted && ControllerPersonalExport.canExport(auth, scope)) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(fileExportMessage(loc, result))));
+    }
+  }
 
   @override
   void initState() {
@@ -42,26 +75,31 @@ class _PageSettingsState extends State<PageSettings> {
     final account = auth.currentAccount;
     if (account == null) return;
     final originalStorage = auth.preferredStorage;
+    final accountScope = captureSignedInAccountRouteScope(auth);
+    final dataScope = capturePersonalDataRouteScope(auth);
+    final confirmationScope = (
+      changes: auth,
+      isCurrent: () => accountScope.isCurrent() && dataScope.isCurrent(),
+    );
+    bool beforeWrite() =>
+        mounted && accountScope.isCurrent() && dataScope.isCurrent();
     final loc = AppLocalizations.of(context)!;
     setState(() => _transferring = true);
     try {
       final service = ServiceLocalDataTransfer();
       final hasAnswers = upload && await service.hasLocalAnswerHistory(account);
-      if (!mounted ||
-          auth.currentAccount != account ||
-          auth.preferredStorage != originalStorage) {
+      if (!beforeWrite()) {
         return;
       }
       final policy = hasAnswers ? await service.cloudAnswerRetention() : null;
-      if (!mounted ||
-          auth.currentAccount != account ||
-          auth.preferredStorage != originalStorage) {
+      if (!beforeWrite()) {
         return;
       }
       final omitAnswers = policy != null && policy['days'] == 0;
       final confirmed =
-          await showDialog<bool>(
+          await showProtectedDialog<bool>(
             context: context,
+            scope: confirmationScope,
             builder: (dialogContext) => AlertDialog(
               title: Text(
                 upload ? loc.dataUploadToCloudAction : loc.dataMoveToLocal,
@@ -84,10 +122,7 @@ class _PageSettingsState extends State<PageSettings> {
             ),
           ) ??
           false;
-      if (!confirmed ||
-          !mounted ||
-          auth.currentAccount != account ||
-          auth.preferredStorage != originalStorage) {
+      if (!confirmed || !beforeWrite()) {
         return;
       }
       final result = upload
@@ -96,13 +131,13 @@ class _PageSettingsState extends State<PageSettings> {
               allowOmittingAnswers: omitAnswers,
             )
           : await service.moveCloudToLocal(account);
-      if (!mounted || auth.currentAccount != account) return;
+      if (!beforeWrite()) return;
       if (!upload && result.succeeded) {
         await auth.setPreferredStorage(DataStorageLocation.local);
       } else if (upload && result.succeeded) {
         await auth.setPreferredStorage(DataStorageLocation.cloud);
       }
-      if (!mounted || auth.currentAccount != account) return;
+      if (!mounted || !accountScope.isCurrent()) return;
       if (result.succeeded) {
         AppNavigator.showSnackBar(
           upload
@@ -111,8 +146,9 @@ class _PageSettingsState extends State<PageSettings> {
                     : loc.dataUploadToCloudSuccess)
               : loc.dataMoveToLocalSuccess,
         );
-        if (widget.closeOnStorageChange && mounted) {
-          Navigator.of(context).pop();
+        if (widget.closeOnStorageChange) {
+          final route = ModalRoute.of(context);
+          if (route?.isActive == true) route!.navigator?.removeRoute(route);
         }
         return;
       }
@@ -135,8 +171,9 @@ class _PageSettingsState extends State<PageSettings> {
           return;
         }
       }
-      await showDialog<void>(
+      await showProtectedDialog<void>(
         context: context,
+        scope: confirmationScope,
         builder: (dialogContext) => AlertDialog(
           title: Text(
             upload ? loc.dataUploadToCloudFailed : loc.dataMoveToLocalFailed,
@@ -157,7 +194,7 @@ class _PageSettingsState extends State<PageSettings> {
         ),
       );
     } catch (_) {
-      if (mounted && auth.currentAccount == account) {
+      if (mounted && accountScope.isCurrent()) {
         AppNavigator.showErrorBar(
           upload ? loc.dataUploadToCloudFailed : loc.dataMoveToLocalFailed,
         );
@@ -222,7 +259,7 @@ class _PageSettingsState extends State<PageSettings> {
                   if (value == auth.preferredStorage) return;
                   if (value == DataStorageLocation.local &&
                       !auth.canUseLocalStorage) {
-                    AppNavigator.showErrorBar(loc.dataStorageLocalPlanRequired);
+                    AppNavigator.showErrorBar(loc.localAccessRequired);
                     return;
                   }
                   _move(upload: value == DataStorageLocation.cloud);
@@ -230,7 +267,21 @@ class _PageSettingsState extends State<PageSettings> {
         ),
         Gaps.h16,
         const OfflineEnrollmentTile(),
-        const SubscriptionDataCleanup(),
+        if (auth.preferredStorage == DataStorageLocation.local)
+          DeviceDataActions(
+            exportState: _export,
+            onExport:
+                _transferring ||
+                    !ControllerPersonalExport.canExport(
+                      auth,
+                      ControllerPersonalExport.scopeOf(auth),
+                    )
+                ? null
+                : () => _exportDevice(auth),
+            cleanup: const SubscriptionDataCleanup(),
+          )
+        else
+          const SubscriptionDataCleanup(),
         if (_transferring) ...[
           Gaps.h16,
           const Center(child: CircularProgressIndicator()),

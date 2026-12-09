@@ -138,10 +138,25 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
     final subscription = auth.subscription;
     final localStorageSelected =
         auth.preferredStorage == DataStorageLocation.local;
+    bool showStorageResource(String resource) =>
+        showResource(resource) &&
+        (!localStorageSelected ||
+            SubscriptionResource.isLocalRecordQuota(resource));
+    final currentStoragePlan = auth.preferredStorage.name;
+    final now = DateTime.now();
+    final currentEntitlements = activeSubscriptionEntitlements(
+      subscription.entitlements,
+      storagePlan: currentStoragePlan,
+      now: now,
+    );
+    final hasCurrentPaidPlan = localStorageSelected
+        ? auth.hasActiveLocalSubscription
+        : currentEntitlements.isNotEmpty ||
+              subscription.isPlus &&
+                  subscription.storagePlan == SubscriptionStoragePlan.cloud &&
+                  (subscription.currentPeriodEnd?.isAfter(now) ?? true);
     final currentPricingVersion = localStorageSelected
-        ? auth.canUseLocalStorage &&
-                  subscription.isPlus &&
-                  subscription.storagePlan == SubscriptionStoragePlan.local
+        ? hasCurrentPaidPlan
               ? _availableVersions
                         .where(
                           (version) =>
@@ -154,11 +169,11 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
               : auth.hasLocalFreePlan
               ? _latestFreeLocalVersion
               : null
-        : subscription.isPlus
+        : hasCurrentPaidPlan
         ? _availableVersions
               .where(
                 (version) =>
-                    version.storagePlan == subscription.storagePlan &&
+                    version.storagePlan == SubscriptionStoragePlan.cloud &&
                     version.name == subscription.pricingVersionName,
               )
               .firstOrNull
@@ -169,10 +184,7 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
     if (currentPricingVersion != null) {
       for (final entry in currentPricingVersion.quotas.entries) {
         if (entry.key == SubscriptionResource.answerHistoryDays) continue;
-        if (currentPricingVersion.storagePlan ==
-                SubscriptionStoragePlan.local &&
-            (entry.key == SubscriptionResource.recommendedEvents ||
-                entry.key == SubscriptionResource.recommendedAttractions)) {
+        if (!showStorageResource(entry.key)) {
           continue;
         }
         final current = displayedUsage[entry.key];
@@ -184,32 +196,29 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
               : current?.quota ??
                     ((currentPricingVersion.storagePlan ==
                                 SubscriptionStoragePlan.local &&
-                            entry.value == 0)
+                            localQuotaIsUnlimited(entry.key, entry.value))
                         ? -1
                         : entry.value *
-                              (subscription.isPlus
+                              (hasCurrentPaidPlan
                                   ? subscription.quotaMultiplier
                                   : 1)),
         );
       }
     }
-    final currentStoragePlan = auth.preferredStorage.name;
-    final now = DateTime.now();
-    final currentEntitlements = activeSubscriptionEntitlements(
-      subscription.entitlements,
-      storagePlan: currentStoragePlan,
-      now: now,
-    );
     final fallbackQuotas = currentStoragePlan == SubscriptionStoragePlan.cloud
         ? _latestFreeCloudVersion?.quotas ?? const <String, int>{}
-        : {for (final resource in displayedUsage.keys) resource: 0};
+        : auth.hasLocalFreePlan
+        ? _latestFreeLocalVersion?.quotas ?? const <String, int>{}
+        : const <String, int>{};
     final quotaExpiryStages = buildSubscriptionQuotaExpiryStages(
       currentEntitlements,
       fallbackQuotas: fallbackQuotas,
     ).take(2).toList(growable: false);
     final endDate =
         latestEntitlementEnd(currentEntitlements) ??
-        subscription.currentPeriodEnd;
+        (hasCurrentPaidPlan && subscription.storagePlan == currentStoragePlan
+            ? subscription.currentPeriodEnd
+            : null);
     final expiryReminder = buildSubscriptionExpiryReminder(
       currentEntitlements,
       now: now,
@@ -225,7 +234,9 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
         ? null
         : (endDate.toLocal().difference(now).inHours / 24).ceil();
     final overages = personalStorageOverages(
-      displayedUsage.values.where((usage) => showResource(usage.resource)),
+      displayedUsage.values.where(
+        (usage) => showStorageResource(usage.resource),
+      ),
       storesLocally: localStorageSelected,
     ).toList(growable: false);
     final localCloudSubmissions = localStorageSelected
@@ -261,7 +272,7 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
               leading: Icon(
                 auth.isSysAdmin
                     ? Icons.admin_panel_settings_outlined
-                    : subscription.isPlus
+                    : hasCurrentPaidPlan
                     ? Icons.workspace_premium
                     : Icons.person,
               ),
@@ -269,20 +280,15 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
                 auth.isSysAdmin
                     ? loc.subscriptionCurrentAdmin
                     : localStorageSelected
-                    ? (auth.canUseLocalStorage &&
-                              subscription.isPlus &&
-                              subscription.storagePlan ==
-                                  SubscriptionStoragePlan.local
+                    ? (hasCurrentPaidPlan
                           ? loc.subscriptionCurrentLocalPlus
                           : auth.hasLocalFreePlan
                           ? loc.subscriptionLocalFreeName
                           : auth.quotaFreePeriodActive
                           ? loc.subscriptionCurrentLocalPromotion
                           : loc.subscriptionCurrentLocalInactive)
-                    : subscription.isPlus
-                    ? (subscription.storagePlan == SubscriptionStoragePlan.local
-                          ? loc.subscriptionCurrentLocalPlus
-                          : loc.subscriptionCurrentCloudPlus)
+                    : hasCurrentPaidPlan
+                    ? loc.subscriptionCurrentCloudPlus
                     : loc.subscriptionCurrentFree,
               ),
               subtitle:
@@ -292,14 +298,15 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
                   ? Text(loc.localSubscriptionRequiredForChanges)
                   : endLabel != null
                   ? Text(loc.subscriptionValidUntil(endLabel))
-                  : subscription.isPlus ||
+                  : auth.isSysAdmin ||
+                        hasCurrentPaidPlan ||
                         (localStorageSelected && auth.hasLocalFreePlan)
                   ? null
                   : Text(loc.subscriptionInactiveAccountWarning),
             ),
           ),
           if (!auth.isSysAdmin &&
-              subscription.isPlus &&
+              hasCurrentPaidPlan &&
               ((expiryReminder?.kind == SubscriptionExpiryReminderKind.all) ||
                   (expiryReminder == null &&
                       currentEntitlements.isEmpty &&
@@ -325,7 +332,7 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
             ),
           ],
           if (!auth.isSysAdmin &&
-              subscription.isPlus &&
+              hasCurrentPaidPlan &&
               expiryReminder?.kind ==
                   SubscriptionExpiryReminderKind.partial) ...[
             Gaps.h12,
@@ -347,7 +354,7 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
                         in expiryReminder.stage.remainingQuotas.entries.where(
                           (entry) =>
                               entry.key != 'answer_history_days' &&
-                              showResource(entry.key),
+                              showStorageResource(entry.key),
                         ))
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
@@ -365,9 +372,10 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
                                 entry.value,
                                 zeroMeansNotLimited:
                                     currentStoragePlan == 'local' &&
-                                    expiryReminder
-                                        .stage
-                                        .hasRemainingPaidSubscription,
+                                    localQuotaIsUnlimited(
+                                      entry.key,
+                                      entry.value,
+                                    ),
                               ),
                             ),
                           ],
@@ -409,7 +417,9 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
             const SubscriptionDataCleanup(),
           ],
           Gaps.h16,
-          if (displayedUsage.isNotEmpty) ...[
+          if (displayedUsage.values.any(
+            (usage) => showStorageResource(usage.resource),
+          )) ...[
             Gaps.h16,
             Text(
               loc.subscriptionActualQuotaTitle,
@@ -419,14 +429,7 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
             Card(
               child: Column(
                 children: displayedUsage.values
-                    .where(
-                      (usage) =>
-                          showResource(usage.resource) &&
-                          (!localStorageSelected ||
-                              !SubscriptionResource.isPublicSubmission(
-                                usage.resource,
-                              )),
-                    )
+                    .where((usage) => showStorageResource(usage.resource))
                     .map((usage) {
                       final label = subscriptionResourceLabel(
                         loc,
@@ -501,7 +504,7 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
                       .where(
                         (entry) =>
                             entry.key != 'answer_history_days' &&
-                            showResource(entry.key),
+                            showStorageResource(entry.key),
                       )
                       .map((entry) {
                         final value = subscriptionQuotaValue(
@@ -510,7 +513,7 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
                           entry.value,
                           zeroMeansNotLimited:
                               currentStoragePlan == 'local' &&
-                              stage.hasRemainingPaidSubscription,
+                              localQuotaIsUnlimited(entry.key, entry.value),
                         );
                         return Row(
                           children: [
@@ -559,13 +562,6 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
                         version.billingCycle == _billingCycle,
                   )
                   .firstOrNull;
-              final latestFreeCloud = snapshot.data!
-                  .where(
-                    (version) =>
-                        version.storagePlan == SubscriptionStoragePlan.cloud &&
-                        version.quarterlyPriceTwd == 0,
-                  )
-                  .firstOrNull;
               final cloudCard = latestCloud == null
                   ? null
                   : Padding(
@@ -586,7 +582,6 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
                         effectiveDate: formatDate(latestLocal.effectiveAt)!,
                         canUsePoints: canUsePoints,
                         canUseGame: canUseGame,
-                        publicSubmissionVersion: latestFreeCloud,
                       ),
                     );
               return Column(
@@ -602,9 +597,8 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
                   ? null
                   : _PlanCard(
                       title: loc.subscriptionFreeName,
-                      price:
-                          'NT\$${_latestFreeCloudVersion!.quarterlyPriceTwd}',
-                      features: _versionFeatures(
+                      price: loc.subscriptionFreePrice,
+                      features: subscriptionVersionFeatures(
                         loc,
                         _latestFreeCloudVersion!,
                         canUsePoints: canUsePoints,
@@ -612,16 +606,16 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
                       ),
                       selected:
                           !auth.isSysAdmin &&
-                          !subscription.isPlus &&
+                          !hasCurrentPaidPlan &&
                           !localStorageSelected,
                     );
               final localFreeCard = _latestFreeLocalVersion == null
                   ? null
                   : _PlanCard(
                       title: loc.subscriptionLocalFreeName,
-                      price: billingPriceLabel(loc, 0, BillingCycle.month),
+                      price: loc.subscriptionFreePrice,
                       features: [
-                        ..._versionFeatures(
+                        ...subscriptionVersionFeatures(
                           loc,
                           _latestFreeLocalVersion!,
                           canUsePoints: canUsePoints,
@@ -632,7 +626,7 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
                       selected:
                           localStorageSelected &&
                           !auth.isSysAdmin &&
-                          !subscription.isPlus &&
+                          !hasCurrentPaidPlan &&
                           auth.hasLocalFreePlan,
                     );
               final cloudPlusCard = _latestCloudVersion == null
@@ -646,7 +640,7 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
                         _latestCloudVersion!.priceTwd,
                         _latestCloudVersion!.billingCycle,
                       ),
-                      features: _versionFeatures(
+                      features: subscriptionVersionFeatures(
                         loc,
                         _latestCloudVersion!,
                         canUsePoints: canUsePoints,
@@ -654,9 +648,8 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
                       ),
                       selected:
                           !auth.isSysAdmin &&
-                          subscription.isPlus &&
-                          subscription.storagePlan ==
-                              SubscriptionStoragePlan.cloud,
+                          hasCurrentPaidPlan &&
+                          !localStorageSelected,
                       highlighted: true,
                     );
               final localPlusCard = _latestLocalVersion == null
@@ -670,26 +663,19 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
                         _latestLocalVersion!.priceTwd,
                         _latestLocalVersion!.billingCycle,
                       ),
-                      features: [
-                        loc.subscriptionLocalPaidExpiryFallback,
-                        loc.subscriptionLocalPaidFeature,
-                        loc.localImagesDeviceOnly,
-                        loc.cloudSubmissionExplanation,
-                        if (canUseGame) loc.subscriptionLocalAnswerHistory,
-                        if (_latestFreeCloudVersion case final freeVersion?)
-                          '${loc.subscriptionLocalPublicSubmissionTitle}：'
-                              '${loc.subscriptionLocalPublicSubmissionQuota(freeVersion.quotas['recommended_events'] ?? 0, freeVersion.quotas['recommended_attractions'] ?? 0)}',
-                      ],
+                      features: subscriptionVersionFeatures(
+                        loc,
+                        _latestLocalVersion!,
+                        canUsePoints: canUsePoints,
+                        canUseGame: canUseGame,
+                      ),
                       selected:
                           !auth.isSysAdmin &&
-                          subscription.isPlus &&
-                          subscription.storagePlan ==
-                              SubscriptionStoragePlan.local,
+                          localStorageSelected &&
+                          hasCurrentPaidPlan,
                     );
-              final currentCard = subscription.isPlus
-                  ? (subscription.storagePlan == SubscriptionStoragePlan.local
-                        ? localPlusCard
-                        : cloudPlusCard)
+              final currentCard = hasCurrentPaidPlan
+                  ? (localStorageSelected ? localPlusCard : cloudPlusCard)
                   : localStorageSelected
                   ? localFreeCard
                   : freeCard;
@@ -758,59 +744,18 @@ class _PageSubscriptionPlansState extends State<PageSubscriptionPlans> {
   }
 }
 
-List<String> _versionFeatures(
-  AppLocalizations loc,
-  SubscriptionPricingVersion version, {
-  required bool canUsePoints,
-  required bool canUseGame,
-}) {
-  if (version.storagePlan == SubscriptionStoragePlan.local) {
-    final isFree = version.priceTwd == 0;
-    return [
-      if (isFree)
-        loc.subscriptionLocalFreeFeature
-      else ...[
-        loc.subscriptionLocalPaidExpiryFallback,
-        loc.subscriptionLocalPaidFeature,
-      ],
-      loc.localImagesDeviceOnly,
-      loc.cloudSubmissionExplanation,
-      if (isFree) loc.localFreeCloudSubmissionExplanation,
-      if (canUseGame) loc.subscriptionLocalAnswerHistory,
-    ];
-  }
-  return [
-    canUsePoints ? loc.coreQuotaExplanation : loc.coreQuotaWithoutPoints,
-    loc.cloudPlanSubmissionQuotaExplanation,
-    for (final entry in version.quotas.entries)
-      if (entry.key != SubscriptionResource.answerHistoryDays &&
-          shouldShowSubscriptionResource(
-            entry.key,
-            canUsePoints: canUsePoints,
-            canUseGame: canUseGame,
-          ))
-        '${subscriptionResourceLabel(loc, entry.key)}：${subscriptionQuotaValue(loc, entry.key, entry.value)}',
-    if (canUseGame)
-      (version.quotas['answer_history_days'] ?? 0) == 0
-          ? loc.answerHistoryNotRetained
-          : '${loc.cloudAnswerRetention}：${formatSubscriptionNumber(loc, version.quotas['answer_history_days'] ?? 0)}',
-  ];
-}
-
 class _PaidPricingVersionCard extends StatelessWidget {
   const _PaidPricingVersionCard({
     required this.version,
     required this.effectiveDate,
     required this.canUsePoints,
     required this.canUseGame,
-    this.publicSubmissionVersion,
   });
 
   final SubscriptionPricingVersion version;
   final String effectiveDate;
   final bool canUsePoints;
   final bool canUseGame;
-  final SubscriptionPricingVersion? publicSubmissionVersion;
 
   @override
   Widget build(BuildContext context) {
@@ -832,73 +777,16 @@ class _PaidPricingVersionCard extends StatelessWidget {
               '${version.name} · $effectiveDate · ${billingPriceLabel(loc, version.priceTwd, version.billingCycle)}',
             ),
             const Divider(height: 24),
-            if (version.storagePlan == SubscriptionStoragePlan.local) ...[
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.verified_user_outlined),
-                title: Text(loc.subscriptionLocalPaidExpiryFallback),
+            for (final feature in subscriptionVersionFeatures(
+              loc,
+              version,
+              canUsePoints: canUsePoints,
+              canUseGame: canUseGame,
+            ))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(feature),
               ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.all_inclusive),
-                title: Text(loc.subscriptionLocalPaidFeature),
-              ),
-              Text(loc.localImagesDeviceOnly),
-              Text(loc.cloudSubmissionExplanation),
-              if (canUseGame)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.history_outlined),
-                  title: Text(loc.subscriptionLocalAnswerHistory),
-                ),
-              if (publicSubmissionVersion case final freeVersion?) ...[
-                const Divider(),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.public_outlined),
-                  title: Text(loc.subscriptionLocalPublicSubmissionTitle),
-                  subtitle: Text(
-                    loc.subscriptionLocalPublicSubmissionQuota(
-                      freeVersion.quotas['recommended_events'] ?? 0,
-                      freeVersion.quotas['recommended_attractions'] ?? 0,
-                    ),
-                  ),
-                ),
-              ],
-            ] else ...[
-              Text(loc.cloudPlanSubmissionQuotaExplanation),
-              Gaps.h8,
-              ...version.quotas.entries
-                  .where(
-                    (entry) =>
-                        entry.key != SubscriptionResource.answerHistoryDays &&
-                        shouldShowSubscriptionResource(
-                          entry.key,
-                          canUsePoints: canUsePoints,
-                          canUseGame: canUseGame,
-                        ),
-                  )
-                  .map((entry) {
-                    final value = subscriptionQuotaValue(
-                      loc,
-                      entry.key,
-                      entry.value,
-                    );
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              subscriptionResourceLabel(loc, entry.key),
-                            ),
-                          ),
-                          Text(value),
-                        ],
-                      ),
-                    );
-                  }),
-            ],
           ],
         ),
       ),

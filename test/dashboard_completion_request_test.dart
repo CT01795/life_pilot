@@ -4,6 +4,7 @@ import 'support/dashboard_recommendation_test_mixin.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:life_pilot/calendar/model_calendar_completion_status.dart';
 import 'package:life_pilot/pages/home/controller_dashboard.dart';
 import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
 import 'package:life_pilot/pages/home/repository/repository_dashboard.dart';
@@ -11,11 +12,17 @@ import 'package:life_pilot/utils/provider_locale.dart';
 
 class _Repository extends DashboardRepository
     with DashboardRecommendationTestMixin {
-  final writes = <({String id, String account, Completer<void> done})>[];
+  final writes =
+      <
+        ({String id, String account, Completer<CalendarCompletionStatus> done})
+      >[];
   void Function()? onWrite;
   @override
-  Future<void> completeEvent({required String id, required String account}) {
-    final done = Completer<void>();
+  Future<CalendarCompletionStatus> completeEvent({
+    required String id,
+    required String account,
+  }) {
+    final done = Completer<CalendarCompletionStatus>();
     writes.add((id: id, account: account, done: done));
     onWrite?.call();
     return done.future;
@@ -47,22 +54,26 @@ void main() {
     controller.addListener(() => notifications++);
     final first = controller.completeEvent(id: 'event', account: 'a');
     final second = controller.completeEvent(id: 'event', account: 'a');
-    expect(second, same(first));
     expect(repository.writes.length, 1);
-    repository.writes.single.done.complete();
-    await first;
+    repository.writes.single.done.complete(
+      CalendarCompletionStatus.completedNow,
+    );
+    expect(await first, CalendarCompletionStatus.completedNow);
+    expect(await second, CalendarCompletionStatus.alreadyCompleted);
     expect(controller.state.todayEvents, isEmpty);
     expect(notifications, 1);
   });
   test('synchronous repository callback joins registered completion', () async {
-    Future<void>? joined;
+    Future<CalendarCompletionStatus>? joined;
     repository.onWrite = () {
       joined = controller.completeEvent(id: 'event', account: 'a');
     };
     final first = controller.completeEvent(id: 'event', account: 'a');
-    expect(joined, same(first));
-    repository.writes.single.done.complete();
-    await first;
+    repository.writes.single.done.complete(
+      CalendarCompletionStatus.completedNow,
+    );
+    expect(await first, CalendarCompletionStatus.completedNow);
+    expect(await joined, CalendarCompletionStatus.alreadyCompleted);
   });
   test('failure preserves event and allows a new retry', () async {
     final first = controller.completeEvent(id: 'event', account: 'a');
@@ -72,7 +83,7 @@ void main() {
     expect(controller.state.todayEvents.single.id, 'event');
     final retry = controller.completeEvent(id: 'event', account: 'a');
     expect(repository.writes.length, 2);
-    repository.writes.last.done.complete();
+    repository.writes.last.done.complete(CalendarCompletionStatus.completedNow);
     await retry;
     expect(controller.state.todayEvents, isEmpty);
   });
@@ -81,7 +92,7 @@ void main() {
     final second = controller.completeEvent(id: 'other', account: 'a');
     expect(repository.writes.length, 2);
     for (final write in repository.writes) {
-      write.done.complete();
+      write.done.complete(CalendarCompletionStatus.completedNow);
     }
     await Future.wait([first, second]);
   });
@@ -95,12 +106,15 @@ void main() {
     );
     final fresh = controller.completeEvent(id: 'event', account: 'a');
     expect(repository.writes.length, 2);
-    repository.writes.first.done.complete();
+    repository.writes.first.done.complete(
+      CalendarCompletionStatus.completedNow,
+    );
     await old;
     expect(controller.state.todayEvents.single.name, 'New');
-    expect(controller.completeEvent(id: 'event', account: 'a'), same(fresh));
-    repository.writes.last.done.complete();
-    await fresh;
+    final joined = controller.completeEvent(id: 'event', account: 'a');
+    repository.writes.last.done.complete(CalendarCompletionStatus.completedNow);
+    expect(await fresh, CalendarCompletionStatus.completedNow);
+    expect(await joined, CalendarCompletionStatus.alreadyCompleted);
     expect(controller.state.todayEvents, isEmpty);
   });
   test('disposed and wrong-account calls do not send writes', () async {

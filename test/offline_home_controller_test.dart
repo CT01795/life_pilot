@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/local_storage/controller_offline_home.dart';
+import 'package:life_pilot/pages/home/controller_home_quick_entry.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_offline_home_summary.dart';
 import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
 
@@ -20,6 +21,37 @@ OfflineHomeSummary summary(int amount) => (
 );
 
 void main() {
+  test(
+    'quick entry survives refresh of the same ledger, not a selection or session change',
+    () async {
+      final access = ValueNotifier(true);
+      var amount = 1;
+      final home = ControllerOfflineHome(
+        accessChanges: access,
+        canRead: () => access.value,
+        sections: const [accounting],
+        readSection: (_, _) async => summary(amount),
+      );
+      addTearDown(access.dispose);
+      addTearDown(home.dispose);
+      await home.refresh(accounting);
+      bool Function() capture() => ControllerHomeQuickEntry.captureSelection(
+        readSelection: () => home.ledgerSelection(accounting),
+        isSessionCurrent: () => access.value,
+      );
+      final current = capture();
+      final revision = home.revisionOf(accounting);
+      amount++;
+      await home.refresh(accounting);
+      expect(home.revisionOf(accounting), isNot(revision));
+      expect(current(), isTrue);
+      home.beginLedgerSelection(accounting, 'another-account');
+      expect(current(), isFalse);
+      final afterSelection = capture();
+      access.value = false;
+      expect(afterSelection(), isFalse);
+    },
+  );
   test(
     'completion refreshes schedule and only the changed ledger sections',
     () async {

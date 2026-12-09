@@ -1,5 +1,6 @@
 import 'package:intl/intl.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/subscription/service_subscription.dart';
 import 'package:life_pilot/subscription/subscription_constants.dart';
 
 String formatSubscriptionNumber(
@@ -38,11 +39,44 @@ String subscriptionQuotaValue(
 }
 
 bool localQuotaIsUnlimited(String resource, int value) =>
-    value == 0 &&
-    const {
-      SubscriptionResource.calendarEvents,
-      SubscriptionResource.accountingDetail,
-      SubscriptionResource.pointRecordDetail,
-      SubscriptionResource.memoryTrace,
-      SubscriptionResource.gameQuestions,
-    }.contains(resource);
+    value == 0 && SubscriptionResource.isLocalRecordQuota(resource);
+
+List<String> subscriptionVersionFeatures(
+  AppLocalizations loc,
+  SubscriptionPricingVersion version, {
+  required bool canUsePoints,
+  required bool canUseGame,
+}) {
+  if (version.storagePlan == SubscriptionStoragePlan.local) {
+    final isFree = version.priceTwd == 0;
+    return [
+      if (isFree)
+        loc.subscriptionLocalFreeFeature
+      else ...[
+        loc.subscriptionLocalPaidExpiryFallback,
+        loc.subscriptionLocalPaidFeature,
+      ],
+      loc.localImagesDeviceOnly,
+      loc.subscriptionLocalNoCalendarSharing,
+      loc.cloudSubmissionExplanation,
+      loc.localFreeCloudSubmissionExplanation,
+      if (canUseGame) loc.subscriptionLocalAnswerHistory,
+    ];
+  }
+  return [
+    canUsePoints ? loc.coreQuotaExplanation : loc.coreQuotaWithoutPoints,
+    loc.cloudPlanSubmissionQuotaExplanation,
+    for (final entry in version.quotas.entries)
+      if (entry.key != SubscriptionResource.answerHistoryDays &&
+          shouldShowSubscriptionResource(
+            entry.key,
+            canUsePoints: canUsePoints,
+            canUseGame: canUseGame,
+          ))
+        '${subscriptionResourceLabel(loc, entry.key)}：${subscriptionQuotaValue(loc, entry.key, entry.value)}',
+    if (canUseGame)
+      (version.quotas['answer_history_days'] ?? 0) == 0
+          ? loc.answerHistoryNotRetained
+          : '${loc.cloudAnswerRetention}：${formatSubscriptionNumber(loc, version.quotas['answer_history_days'] ?? 0)}',
+  ];
+}

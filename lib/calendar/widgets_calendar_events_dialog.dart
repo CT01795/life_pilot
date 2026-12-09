@@ -92,18 +92,11 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
           );
   }
 
-  Future<void> _complete(EventItem event, bool value) async {
-    if (!mounted || !_isCurrent()) return;
-    try {
-      await controllerCalendar.setCompleted(event, value);
-    } catch (_) {
-      if (mounted && _isCurrent()) {
-        ScaffoldMessenger.maybeOf(
-          context,
-        )?.showSnackBar(SnackBar(content: Text(widget.loc.eventSaveFailed)));
-      }
-    }
-  }
+  Future<void> _complete(EventItem event, bool value) => runCalendarCompletion(
+    context: context,
+    isCurrent: () => mounted && _isCurrent(),
+    save: () => controllerCalendar.setCompleted(event, value),
+  );
 
   Widget _buildDay(BuildContext context) {
     final date = widget.date;

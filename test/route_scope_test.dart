@@ -8,6 +8,9 @@ import 'package:provider/provider.dart';
 
 class _Auth extends ControllerAuth {
   String owner = 'first@example.test';
+  bool signedIn = true;
+  @override
+  bool get isLoggedIn => signedIn;
   DataStorageLocation storage = DataStorageLocation.cloud;
   @override
   String get currentAccount => owner;
@@ -18,6 +21,17 @@ class _Auth extends ControllerAuth {
 }
 
 void main() {
+  test('settings parent survives its own storage change, not sign-out', () {
+    final auth = _Auth();
+    addTearDown(auth.dispose);
+    final settings = captureSignedInAccountRouteScope(auth);
+    final confirmation = capturePersonalDataRouteScope(auth);
+    auth.storage = DataStorageLocation.local;
+    expect(settings.isCurrent(), isTrue);
+    expect(confirmation.isCurrent(), isFalse);
+    auth.signedIn = false;
+    expect(settings.isCurrent(), isFalse);
+  });
   for (final changeAccount in [false, true]) {
     testWidgets(
       'ledger route closes on ${changeAccount ? 'account' : 'storage'} change',

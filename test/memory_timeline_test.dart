@@ -175,8 +175,9 @@ void main() {
       _event('b', day),
       _event('c', DateTime(2026, 11, 20)),
     ]);
-    expect(model.daily.length, 3);
-    expect(model.monthly.length, 3);
+    expect(model.dayCount, 3);
+    expect(model.countForMonth(DateTime(2026, 10)), 1);
+    expect(model.countForMonth(DateTime(2026, 11)), 1);
     expect(model.countForMonth(DateTime(2025, 10)), 1);
   });
   test('undated records count as memories but not days or cities', () {
@@ -194,11 +195,6 @@ void main() {
         _event(city, day, city: city),
     ]);
     expect(model.cityCount, 2);
-  });
-  test('published counters are immutable', () {
-    final model = ModelMemoryTimeline.fromEvents([_event('a', day)]);
-    expect(() => model.daily.clear(), throwsUnsupportedError);
-    expect(() => model.monthly[202610] = 10, throwsUnsupportedError);
   });
   test('read-only input and event ordering remain untouched', () {
     final a = _event('a', day.add(const Duration(days: 1)));

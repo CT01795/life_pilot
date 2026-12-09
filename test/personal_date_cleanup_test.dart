@@ -6,14 +6,17 @@ import 'package:life_pilot/utils/const.dart';
 import 'package:sembast/sembast_memory.dart';
 
 void main() {
-  test('posting usage is not an overage of local personal storage', () {
+  test('cloud-only usage is not an overage of local personal storage', () {
     const rows = [
       SubscriptionUsage(resource: 'recommended_events', used: 3, quota: 0),
       SubscriptionUsage(resource: 'recommended_attractions', used: 1, quota: 0),
+      SubscriptionUsage(resource: 'calendar_shares', used: 5, quota: 0),
+      SubscriptionUsage(resource: 'image_bytes', used: 10, quota: 0),
       SubscriptionUsage(resource: 'accounting_detail', used: 30, quota: -1),
+      SubscriptionUsage(resource: 'memory_trace', used: 2, quota: 1),
     ];
-    expect(personalStorageOverages(rows, storesLocally: true), isEmpty);
-    expect(personalStorageOverages(rows, storesLocally: false), hasLength(2));
+    expect(personalStorageOverages(rows, storesLocally: true), [rows.last]);
+    expect(personalStorageOverages(rows, storesLocally: false), hasLength(5));
     expect(rows.first.quota, 0);
   });
   const owner = 'owner@example.test';

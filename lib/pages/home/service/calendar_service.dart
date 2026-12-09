@@ -10,6 +10,7 @@ import 'package:uuid/uuid.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/utils/text_normalization.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class CalendarService {
   Future<bool> _storesLocally(String account) async =>
@@ -179,15 +180,19 @@ class CalendarService {
   }
 
   /// 加入回憶
-  Future<void> addCalendarEventToMemory({
+  Future<bool> addCalendarEventToMemory({
     required String account,
     required CalendarEvent event,
-    required String? id,
     required DateTime selectedDate,
+    required bool Function() isCurrent,
   }) async {
+    void assertCurrent() {
+      if (!isCurrent()) throw StateError('Calendar memory scope changed');
+    }
+
+    assertCurrent();
     final data = <String, Object?>{
-      // 新的 id
-      Fields.id: id ?? const Uuid().v4(),
+      Fields.id: event.id,
       Fields.account: account,
       'master_url': event.masterUrl,
       'start_date': event.startDate?.toUtc().toIso8601String(),
@@ -203,15 +208,31 @@ class CalendarService {
       EventFields.subEvents: event.subEventsForDate(selectedDate),
       'is_completed': false,
     };
-    if (await _storesLocally(account)) {
-      await LocalDataStore.instance.put(
+    final local = await _storesLocally(account);
+    assertCurrent();
+    if (local) {
+      return LocalDataStore.instance.insertMemoryIfAbsent(
         owner: account,
-        resource: TableNames.memoryTrace,
-        id: parseStringValue(data[Fields.id]),
+        id: event.id,
         data: data,
+        assertCurrent: assertCurrent,
       );
-      return;
     }
-    await supabase.from(TableNames.memoryTrace).insert(data);
+    try {
+      await supabase.from(TableNames.memoryTrace).insert(data);
+      return true;
+    } on PostgrestException catch (error) {
+      if (error.code != '23505') rethrow;
+      assertCurrent();
+      final existing = await supabase
+          .from(TableNames.memoryTrace)
+          .select(Fields.id)
+          .eq(Fields.id, event.id)
+          .eq(Fields.account, account)
+          .maybeSingle();
+      assertCurrent();
+      if (existing == null) rethrow;
+      return false;
+    }
   }
 }

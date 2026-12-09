@@ -17,7 +17,7 @@ class ControllerOfflineExport extends ControllerFileExport {
 
   Future<void> _confirmAccess() => access.confirmActive(profile);
 
-  Future<List<Map<String, dynamic>>> readRows({bool memoriesOnly = false}) =>
+  Future<List<Map<String, dynamic>>> _readRows({required bool memoriesOnly}) =>
       RepositoryLocalPersonalExportRows(access.profiles.store).read(
         owner: profile.account,
         resources:
@@ -34,7 +34,7 @@ class ControllerOfflineExport extends ControllerFileExport {
     required AppLocalizations loc,
     bool memoriesOnly = false,
   }) => run(() async {
-    final rows = await readRows(memoriesOnly: memoriesOnly);
+    final rows = await _readRows(memoriesOnly: memoriesOnly);
     if (memoriesOnly && rows.isEmpty) return null;
     return ServicePersonalData().exportDevice(
       email: profile.account,

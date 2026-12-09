@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/auth/model_auth_view.dart';
 import 'package:life_pilot/auth/page_account_security.dart';
 import 'package:life_pilot/apps/page_module_authorization.dart';
@@ -123,8 +125,9 @@ class _UserMenuButtonState extends State<UserMenuButton> {
             _openLegalDocument(context, assetPath: 'web/terms.html');
             break;
           case "dataStorage":
-            await showDialog<void>(
+            await showProtectedDialog<void>(
               context: context,
+              scope: captureSignedInAccountRouteScope(controller),
               builder: (dialogContext) => Dialog(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(

@@ -1,4 +1,5 @@
 import 'package:life_pilot/pages/home/model/accounting/income_expense_item.dart';
+import 'package:life_pilot/calendar/model_calendar_completion_status.dart';
 import 'package:life_pilot/pages/home/model/dashboard/dashboard_bootstrap.dart';
 import 'package:life_pilot/pages/home/model/dashboard/dashboard_city.dart';
 import 'package:life_pilot/pages/home/model/dashboard/dashboard_setting.dart';
@@ -29,6 +30,10 @@ class _RecommendationCityCacheEntry {
 }
 
 class DashboardRepository {
+  DashboardRepository({LocalDataStore? localStore})
+    : _localStore = localStore ?? LocalDataStore.instance;
+
+  final LocalDataStore _localStore;
   static const _recommendationCityTtl = Duration(minutes: 2);
   static final _recommendationCityReads =
       InFlightReadPool<String, _RecommendationCities>();
@@ -41,8 +46,7 @@ class DashboardRepository {
   Future<bool> get _storesLocally async {
     final owner = _localOwner;
     return owner != null &&
-        await LocalDataStore.instance.preferredLocation(owner) ==
-            DataStorageLocation.local;
+        await _localStore.preferredLocation(owner) == DataStorageLocation.local;
   }
 
   Future<void> _requireNetworkForLocalCloudContent() async {
@@ -55,7 +59,7 @@ class DashboardRepository {
     final query = ModelDashboardScheduleQuery(DateTime.now());
     final localOwner = _localOwner;
     if (localOwner != null && await _storesLocally) {
-      final rows = await LocalDataStore.instance.calendarRowsInRange(
+      final rows = await _localStore.calendarRowsInRange(
         owner: localOwner,
         resource: TableNames.calendarEvents,
         start: query.reviewStart,
@@ -108,7 +112,7 @@ class DashboardRepository {
   }) async {
     Map<String, dynamic>? row;
     if (await _storesLocally) {
-      row = await LocalDataStore.instance.readOnlyRow(
+      row = await _localStore.readOnlyRow(
         owner: account,
         resource: TableNames.calendarEvents,
         id: summary.id,
@@ -118,7 +122,7 @@ class DashboardRepository {
           .from(TableNames.calendarEvents)
           .select(
             'id,name,start_date,start_time,end_date,end_time,country,city,'
-            'location,type,is_free,description,master_url,sub_events,'
+            'location,type,description,master_url,sub_events,'
             'is_completed,account',
           )
           .eq(Fields.id, summary.id)
@@ -129,32 +133,55 @@ class DashboardRepository {
     return CalendarEvent.fromJson({...row, 'is_shared': summary.isShared});
   }
 
-  Future<void> completeEvent({
+  Future<CalendarCompletionStatus> completeEvent({
     required String id,
     required String account,
   }) async {
-    if (await _storesLocally) {
-      final row = await LocalDataStore.instance.readOnlyRow(
-        owner: account,
-        resource: TableNames.calendarEvents,
-        id: id,
-      );
-      if (row == null) return;
-      final updated = Map<String, Object?>.from(row)..['is_completed'] = true;
-      await LocalDataStore.instance.put(
-        owner: account,
-        resource: TableNames.calendarEvents,
-        id: id,
-        data: updated,
-        syncState: LocalSyncState.modifiedLocally,
-      );
-      return;
+    final user = supabase.auth.currentUser;
+    void assertCurrent() {
+      if (user == null ||
+          user.email?.toLowerCase() != account.toLowerCase() ||
+          user.id != supabase.auth.currentUser?.id) {
+        throw StateError('Calendar completion account changed');
+      }
     }
-    await supabase
+
+    assertCurrent();
+    final local = await _storesLocally;
+    assertCurrent();
+    if (local) {
+      return _localStore.completeCalendarOnce(
+        owner: account,
+        id: id,
+        assertCurrent: assertCurrent,
+      );
+    }
+    final updated = await supabase
         .from(TableNames.calendarEvents)
         .update({'is_completed': true})
         .eq(Fields.id, id)
-        .eq(Fields.account, account);
+        .eq(Fields.account, account)
+        .or('is_completed.is.false,is_completed.is.null')
+        .select(Fields.id);
+    assertCurrent();
+    if (updated.length == 1 && updated.single[Fields.id] == id) {
+      return CalendarCompletionStatus.completedNow;
+    }
+    if (updated.isNotEmpty) {
+      throw StateError('Unexpected rows from calendar completion');
+    }
+    final existing = await supabase
+        .from(TableNames.calendarEvents)
+        .select('is_completed')
+        .eq(Fields.id, id)
+        .eq(Fields.account, account)
+        .maybeSingle();
+    assertCurrent();
+    if (existing == null) return CalendarCompletionStatus.notFound;
+    if (existing['is_completed'] == true) {
+      return CalendarCompletionStatus.alreadyCompleted;
+    }
+    throw StateError('Calendar completion was not confirmed');
   }
 
   //=====================================================================================================
@@ -162,7 +189,7 @@ class DashboardRepository {
     required String account,
   }) async {
     if (await _storesLocally) {
-      final row = await LocalDataStore.instance.readOnlyRow(
+      final row = await _localStore.readOnlyRow(
         owner: account,
         resource: TableNames.dashboardSetting,
         id: account.toLowerCase(),
@@ -230,11 +257,11 @@ class DashboardRepository {
     // Local mode must remain independent from Supabase. If the transferred
     // dashboard setting is incomplete, rebuild it from local account rows.
     final accounts = await Future.wait([
-      LocalDataStore.instance.defaultAccount(
+      _localStore.defaultAccount(
         owner: account,
         resource: TableNames.accountingAccount,
       ),
-      LocalDataStore.instance.defaultAccount(
+      _localStore.defaultAccount(
         owner: account,
         resource: TableNames.pointRecordAccount,
       ),
@@ -243,7 +270,7 @@ class DashboardRepository {
       accountingAccounts: [if (accounts[0] != null) accounts[0]!],
       pointAccounts: [if (accounts[1] != null) accounts[1]!],
     );
-    await LocalDataStore.instance.put(
+    await _localStore.put(
       owner: account,
       resource: TableNames.dashboardSetting,
       id: account.toLowerCase(),
@@ -257,7 +284,7 @@ class DashboardRepository {
     required DashboardSetting setting,
   }) async {
     if (await _storesLocally) {
-      await LocalDataStore.instance.put(
+      await _localStore.put(
         owner: account,
         resource: TableNames.dashboardSetting,
         id: account.toLowerCase(),
@@ -359,7 +386,7 @@ class DashboardRepository {
     if (accountId.isEmpty) return const AccountingDashboardSummary.empty();
     final localOwner = _localOwner;
     if (localOwner != null && await _storesLocally) {
-      final account = await LocalDataStore.instance.readOnlyRow(
+      final account = await _localStore.readOnlyRow(
         owner: localOwner,
         resource: TableNames.accountingAccount,
         id: accountId,
@@ -421,7 +448,7 @@ class DashboardRepository {
     if (accountId.isEmpty) return const PointDashboardSummary.empty();
     final localOwner = _localOwner;
     if (localOwner != null && await _storesLocally) {
-      final account = await LocalDataStore.instance.readOnlyRow(
+      final account = await _localStore.readOnlyRow(
         owner: localOwner,
         resource: TableNames.pointRecordAccount,
         id: accountId,
@@ -476,7 +503,7 @@ class DashboardRepository {
     required String accountId,
     String? currency,
   }) async {
-    final summary = await LocalDataStore.instance.ledgerDaySummary(
+    final summary = await _localStore.ledgerDaySummary(
       owner: owner,
       resource: resource,
       accountId: accountId,

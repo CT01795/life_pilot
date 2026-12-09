@@ -36,8 +36,9 @@ class _PageHomeState extends State<PageHome> {
   String? _coreAccount;
   Future<void>? _recommendEventsLoad;
   Future<void>? _recommendPlacesLoad;
-  String? _recommendEventsAccount;
-  String? _recommendPlacesAccount;
+  int? _recommendEventsScope;
+  int? _recommendPlacesScope;
+  int? _visibleScope;
   bool? _coreIncludedPoints;
 
   Future<void> _loadCore(String account, {required bool includePoints}) async {
@@ -64,10 +65,15 @@ class _PageHomeState extends State<PageHome> {
     final account = context.read<ModelAuthView>().account;
     if (account == null || account.isEmpty) return;
     final dashboard = context.read<ControllerDashboard>();
+    final scope = dashboard.scopeRevision;
     await dashboard.waitForSettings(account: account);
-    if (!mounted || context.read<ModelAuthView>().account != account) return;
-    if (_recommendEventsAccount != account) {
-      _recommendEventsAccount = account;
+    if (!mounted ||
+        dashboard.scopeRevision != scope ||
+        context.read<ModelAuthView>().account != account) {
+      return;
+    }
+    if (_recommendEventsScope != scope) {
+      _recommendEventsScope = scope;
       _recommendEventsLoad = null;
     }
     if (_recommendEventsLoad != null && !forceRefresh) {
@@ -89,10 +95,15 @@ class _PageHomeState extends State<PageHome> {
     final account = context.read<ModelAuthView>().account;
     if (account == null || account.isEmpty) return;
     final dashboard = context.read<ControllerDashboard>();
+    final scope = dashboard.scopeRevision;
     await dashboard.waitForSettings(account: account);
-    if (!mounted || context.read<ModelAuthView>().account != account) return;
-    if (_recommendPlacesAccount != account) {
-      _recommendPlacesAccount = account;
+    if (!mounted ||
+        dashboard.scopeRevision != scope ||
+        context.read<ModelAuthView>().account != account) {
+      return;
+    }
+    if (_recommendPlacesScope != scope) {
+      _recommendPlacesScope = scope;
       _recommendPlacesLoad = null;
     }
     if (_recommendPlacesLoad != null && !forceRefresh) {
@@ -116,6 +127,20 @@ class _PageHomeState extends State<PageHome> {
       (controller) => controller.canAccess(PageType.pointsRecord),
     );
     final account = context.watch<ModelAuthView>().account;
+    final scope = context.select<ControllerDashboard, int>(
+      (controller) => controller.scopeRevision,
+    );
+    if (_visibleScope != scope) {
+      _visibleScope = scope;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted ||
+            context.read<ControllerDashboard>().scopeRevision != scope) {
+          return;
+        }
+        if (_recommendEventsExpanded) unawaited(_ensureRecommendEvents());
+        if (_recommendPlacesExpanded) unawaited(_ensureRecommendPlaces());
+      });
+    }
     if (account != null &&
         account.isNotEmpty &&
         (_coreAccount != account || _coreIncludedPoints != pointsEnabled)) {
@@ -136,6 +161,7 @@ class _PageHomeState extends State<PageHome> {
         }
 
         final dashboard = context.read<ControllerDashboard>();
+        final refreshScope = dashboard.scopeRevision;
         final coreOperation = dashboard.refreshCore(
           account: account,
           includePoints: pointsEnabled,
@@ -143,10 +169,13 @@ class _PageHomeState extends State<PageHome> {
         );
         _coreAccount = account;
         await coreOperation;
+        if (!mounted || dashboard.scopeRevision != refreshScope) return;
         await Future.wait<void>([
-          if (_recommendEventsLoad != null)
+          if (_recommendEventsScope == refreshScope &&
+              _recommendEventsLoad != null)
             _ensureRecommendEvents(forceRefresh: true),
-          if (_recommendPlacesLoad != null)
+          if (_recommendPlacesScope == refreshScope &&
+              _recommendPlacesLoad != null)
             _ensureRecommendPlaces(forceRefresh: true),
         ]);
       },
@@ -183,7 +212,8 @@ class _PageHomeState extends State<PageHome> {
         RecommendEventCard(
           key: _recommendEventsKey,
           isExpanded: _recommendEventsExpanded,
-          hasRequestedData: _recommendEventsLoad != null,
+          hasRequestedData:
+              _recommendEventsScope == scope && _recommendEventsLoad != null,
           onExpansionChanged: (value) {
             setState(() => _recommendEventsExpanded = value);
             if (value) unawaited(_ensureRecommendEvents());
@@ -192,7 +222,8 @@ class _PageHomeState extends State<PageHome> {
         RecommendPlaceCard(
           key: _recommendPlacesKey,
           isExpanded: _recommendPlacesExpanded,
-          hasRequestedData: _recommendPlacesLoad != null,
+          hasRequestedData:
+              _recommendPlacesScope == scope && _recommendPlacesLoad != null,
           onExpansionChanged: (value) {
             setState(() => _recommendPlacesExpanded = value);
             if (value) unawaited(_ensureRecommendPlaces());

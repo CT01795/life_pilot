@@ -6,6 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:life_pilot/game/mario_translation/controller_game_mario_translation.dart';
 import 'package:life_pilot/game/translation/service_offline_translation_speech.dart';
 import 'package:life_pilot/utils/widgets/widgets_load_error.dart';
+import 'package:life_pilot/game/controller_game_launch.dart';
+import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
@@ -72,6 +75,7 @@ class _PageGameListState extends State<PageGameList> {
   String selectedQuestionBank = 'admin';
   List<ModelGameUser> get userProgress => _progressController.records;
   bool _isOpeningGame = false;
+  final _launch = ControllerGameLaunch();
   bool get _isLoadingProgress => _progressController.isLoading;
   bool get _isLoadingMoreProgress => _progressController.isLoadingMore;
   bool get _hasMoreProgress => _progressController.hasMore;
@@ -257,10 +261,9 @@ class _PageGameListState extends State<PageGameList> {
     }
   }
 
-  WidgetBuilder? _gamePageBuilder(ModelGameItem game) {
+  WidgetBuilder? _gamePageBuilder(ModelGameItem game, String bank) {
     final offline = widget.offline;
     final level = offline?.isPracticeId(game.id) == true ? -1 : game.level;
-    final bank = offline == null ? _effectiveQuestionBank : 'my';
     final id = game.id;
     return switch (game.gameName.toLowerCase()) {
       'mario translation' => (context) => _buildMarioGamePage(
@@ -268,6 +271,7 @@ class _PageGameListState extends State<PageGameList> {
         game,
         offline: offline,
         level: level,
+        bank: bank,
       ),
       'social' => (_) => PageGameSocial(
         gameId: id,
@@ -351,12 +355,13 @@ class _PageGameListState extends State<PageGameList> {
     ModelGameItem game, {
     ServiceOfflineGame? offline,
     int? level,
+    required String bank,
   }) {
     final gameLoc = AppLocalizations.of(gameContext)!;
     final game1 = PageGameMarioTranslation(
       gameId: game.id,
       gameLevel: level ?? game.level,
-      questionBank: offline == null ? _effectiveQuestionBank : 'my',
+      questionBank: bank,
       userName:
           offline?.profile.account ??
           gameContext.read<ControllerAuth>().currentAccount ??
@@ -833,6 +838,7 @@ class _PageGameListState extends State<PageGameList> {
                   final nextGameName = gamesMap.keys.first;
                   final levels = gamesMap[nextGameName];
                   if (levels == null || levels.isEmpty) return;
+                  _launch.selectionChanged();
                   setState(() {
                     selectedCategory = value;
                     selectedGameName = nextGameName;
@@ -866,6 +872,7 @@ class _PageGameListState extends State<PageGameList> {
                   final levels = controllerGameList
                       .gamesByCategory[selectedCategory!]?[value];
                   if (levels == null || levels.isEmpty) return;
+                  _launch.selectionChanged();
                   setState(() {
                     selectedGameName = value;
                     selectedLevel = levels.first.level;
@@ -901,6 +908,7 @@ class _PageGameListState extends State<PageGameList> {
                         unlockedMaxLevel,
                       );
                       if (value != null && mounted) {
+                        if (value != selectedLevel) _launch.selectionChanged();
                         setState(() => selectedLevel = value);
                       }
                     },
@@ -968,6 +976,9 @@ class _PageGameListState extends State<PageGameList> {
                   ],
                   onChanged: (value) {
                     if (value != null) {
+                      if (value != selectedQuestionBank) {
+                        _launch.selectionChanged();
+                      }
                       setState(() => selectedQuestionBank = value);
                     }
                   },
@@ -1004,21 +1015,49 @@ class _PageGameListState extends State<PageGameList> {
                   ? () async {
                       setState(() => _isOpeningGame = true);
                       final game = selectedGameItem!;
+                      final offline = widget.offline;
+                      final authScope = offline == null
+                          ? capturePersonalDataRouteScope(
+                              context.read<ControllerAuth>(),
+                            )
+                          : null;
+                      GameLaunchSelection? currentSelection() {
+                        final selected = selectedGameItem;
+                        return selected == null
+                            ? null
+                            : (
+                                id: selected.id,
+                                level: selected.level,
+                                bank: _effectiveQuestionBank,
+                              );
+                      }
+
+                      final selection = currentSelection()!;
+                      final isCurrent = _launch.capture(
+                        selection: selection,
+                        currentSelection: currentSelection,
+                        isSessionCurrent: () =>
+                            mounted &&
+                            identical(offline, widget.offline) &&
+                            (offline?.isUnlocked ?? authScope!.isCurrent()),
+                      );
                       if (_supportsQuestionBank) {
                         try {
                           final availability = await _serviceGame
                               .getQuestionBankAvailability(
                                 gameName: game.gameName,
                                 level: game.level,
-                                questionBank: _effectiveQuestionBank,
+                                questionBank: selection.bank,
                               );
                           if (!availability.canPlay) {
                             if (mounted) {
-                              AppNavigator.showErrorBar(
-                                availability.requiresThreeInGroup
-                                    ? loc.threeQuestionsRequired
-                                    : loc.questionBankInsufficient,
-                              );
+                              if (isCurrent()) {
+                                AppNavigator.showErrorBar(
+                                  availability.requiresThreeInGroup
+                                      ? loc.threeQuestionsRequired
+                                      : loc.questionBankInsufficient,
+                                );
+                              }
                               setState(() => _isOpeningGame = false);
                             }
                             return;
@@ -1030,34 +1069,48 @@ class _PageGameListState extends State<PageGameList> {
                             stackTrace: stackTrace,
                           );
                           if (mounted) {
-                            AppNavigator.showErrorBar(loc.unknownError);
+                            if (isCurrent()) {
+                              AppNavigator.showErrorBar(loc.unknownError);
+                            }
                             setState(() => _isOpeningGame = false);
                           }
                           return;
                         }
                       }
                       try {
-                        if (!mounted) return;
-                        final offline = widget.offline;
-                        final builder = _gamePageBuilder(game);
+                        if (!isCurrent()) return;
+                        final builder = _gamePageBuilder(game, selection.bank);
                         if (builder == null) return;
                         final result = await Navigator.push<bool>(
                           context,
                           MaterialPageRoute(
                             builder: (gameContext) {
+                              final scope = authScope;
+                              if (scope?.isCurrent() == false) {
+                                return WidgetsRouteScope(
+                                  changes: scope!.changes,
+                                  isCurrent: scope.isCurrent,
+                                  child: const SizedBox.shrink(),
+                                );
+                              }
                               final page = GameExitGuard(
                                 child: builder(gameContext),
                               );
-                              return offline == null
-                                  ? page
-                                  : WidgetsOfflineGameLease(
-                                      service: offline,
-                                      child: page,
-                                    );
+                              if (offline != null) {
+                                return WidgetsOfflineGameLease(
+                                  service: offline,
+                                  child: page,
+                                );
+                              }
+                              return WidgetsRouteScope(
+                                changes: scope!.changes,
+                                isCurrent: scope.isCurrent,
+                                child: page,
+                              );
                             },
                           ),
                         );
-                        if (mounted && result == true) {
+                        if (isCurrent() && result == true) {
                           await _loadUserProgress();
                         }
                       } finally {

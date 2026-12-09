@@ -84,6 +84,20 @@ class ModelCalendar {
     }.values.toList();
   }
 
+  void replaceMonthHolidays(DateTime month, List<EventItem> holidays) {
+    final key = month.toMonthKey();
+    final existing = _flatMonthEventsCache[key];
+    if (existing == null) return;
+    cacheMonthEvents(
+      month,
+      ModelCalendarEventOrdering.ordered([
+        ...existing.where((event) => !event.isHoliday),
+        ...holidays,
+      ]),
+    );
+    if (key == currentMonth.toMonthKey()) setMonthFromCache(key);
+  }
+
   /// Includes adjacent grids only when they actually display an affected date.
   Set<String> publishCopiedEvent(EventItem event) {
     final startDate = event.startDate;

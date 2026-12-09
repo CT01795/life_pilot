@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:life_pilot/calendar/model_calendar_holidays.dart';
+import 'package:life_pilot/calendar/repository_calendar_holiday_refresh.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/utils/api.dart';
 import 'package:life_pilot/utils/supabase.dart';
@@ -22,7 +23,7 @@ class ServiceCalendar {
       ? locale.languageCode.toLowerCase()
       : 'zh';
 
-  static Future<List<EventItem>> readDeviceHolidays(
+  static Future<CalendarHolidaySnapshot> readDeviceHolidays(
     LocalDataStore store,
     DateTime start,
     DateTime end,
@@ -30,15 +31,25 @@ class ServiceCalendar {
   ) async {
     final years = ModelCalendarHolidays.requiredYears(start, end);
     final rows = await Future.wait(
-      years.map((year) => store.readDeviceHolidayYear(_language(locale), year)),
+      years.map((year) async {
+        try {
+          return await store.readDeviceHolidayYear(_language(locale), year);
+        } catch (error) {
+          logger.w('Could not read device holiday year', error: error);
+          return null;
+        }
+      }),
     );
-    return ModelCalendarHolidays.project(
-      records: ModelCalendarHolidays.parseRows([
-        for (final row in rows) ...?row,
-      ]),
-      start: start,
-      end: end,
-      createId: () => 'holiday_${_uuid.v4()}',
+    return (
+      available: rows.every((row) => row != null),
+      events: ModelCalendarHolidays.project(
+        records: ModelCalendarHolidays.parseRows([
+          for (final row in rows) ...?row,
+        ]),
+        start: start,
+        end: end,
+        createId: () => 'holiday_${_uuid.v4()}',
+      ),
     );
   }
 
@@ -62,16 +73,15 @@ class ServiceCalendar {
     }
   }
 
-  static Future<List<EventItem>> fetchHolidays(
+  static Future<CalendarHolidaySnapshot> fetchHolidays(
     DateTime start,
     DateTime end,
     Locale locale,
   ) async {
-    final List<EventItem> holidays = [];
     final accessToken = supabase.auth.currentSession?.accessToken;
     if (accessToken == null || accessToken.isEmpty) {
       logger.w('Skip holidays because the user session is unavailable');
-      return holidays;
+      return (available: false, events: const <EventItem>[]);
     }
 
     final languageCode = _language(locale);
@@ -81,7 +91,9 @@ class ServiceCalendar {
 
       final startDate = DateTime(start.year, start.month, start.day);
       final endDate = DateTime(end.year, end.month, end.day);
-      if (!endDate.isAfter(startDate)) return holidays;
+      if (!endDate.isAfter(startDate)) {
+        return (available: true, events: const <EventItem>[]);
+      }
 
       final records = await _getHolidayYears(
         start: startDate,
@@ -89,15 +101,18 @@ class ServiceCalendar {
         languageCode: languageCode,
         accessToken: accessToken,
       );
-      return ModelCalendarHolidays.project(
-        records: records,
-        start: startDate,
-        end: endDate,
-        createId: () => 'holiday_${_uuid.v4()}',
+      return (
+        available: true,
+        events: ModelCalendarHolidays.project(
+          records: records,
+          start: startDate,
+          end: endDate,
+          createId: () => 'holiday_${_uuid.v4()}',
+        ),
       );
     } catch (e, stack) {
       logger.e('Fetch holidays failed', error: e, stackTrace: stack);
-      return [];
+      return (available: false, events: const <EventItem>[]);
     }
   }
 
@@ -210,26 +225,11 @@ class ServiceCalendar {
     required String languageCode,
     required String accessToken,
   }) async {
-    final orderedYears = years.toSet().toList()..sort();
-    final start = DateTime.utc(orderedYears.first, 1, 1);
-    final end = DateTime.utc(orderedYears.last + 1, 1, 1);
-    final data = await apiCloud.post('/external/holidays', {
-      'start': start.toIso8601String(),
-      'end': end.toIso8601String(),
-      'language_code': languageCode,
-    }, bearerToken: accessToken);
-    if (data is! Map || data['items'] is! List) {
-      throw const FormatException('Invalid holiday refresh response');
-    }
-    final result = <int, List<CalendarHolidayRecord>>{
-      for (final year in orderedYears) year: [],
-    };
-    for (final record in ModelCalendarHolidays.parseRows(
-      data['items'] as List,
-    )) {
-      final year = record.date.year;
-      result[year]?.add(record);
-    }
+    final result = await RepositoryCalendarHolidayRefresh(apiCloud).fetchYears(
+      years: years,
+      languageCode: languageCode,
+      accessToken: accessToken,
+    );
     unawaited(_saveDeviceHolidays(languageCode, result));
     return result;
   }

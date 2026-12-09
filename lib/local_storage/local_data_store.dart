@@ -1,4 +1,5 @@
 import 'package:sembast/sembast.dart';
+import 'package:life_pilot/calendar/model_calendar_completion_status.dart';
 import 'package:life_pilot/accounting/model_ledger_account_category.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:life_pilot/local_storage/local_database_factory.dart';
@@ -758,6 +759,37 @@ class LocalDataStore {
     expectedExisting: true,
   );
 
+  Future<bool> insertMemoryIfAbsent({
+    required String owner,
+    required String id,
+    required Map<String, Object?> data,
+    required void Function() assertCurrent,
+  }) async {
+    const resource = TableNames.memoryTrace;
+    final database = await _db;
+    final inserted = await database.transaction((txn) async {
+      assertCurrent();
+      _assertDeleteAllowed(owner);
+      if (await _records.record(_recordKey(owner, resource, id)).get(txn) !=
+          null) {
+        return false;
+      }
+      await _putInTransaction(
+        txn,
+        owner: owner,
+        resource: resource,
+        id: id,
+        data: data,
+        syncState: LocalSyncState.localOnly,
+        assertActive: assertCurrent,
+        expectedExisting: false,
+      );
+      return true;
+    });
+    if (inserted) _invalidateResource(owner, resource);
+    return inserted;
+  }
+
   Future<void> putNewLedgerAccount({
     required String owner,
     required String resource,
@@ -776,6 +808,43 @@ class LocalDataStore {
       validateNewLedger: true,
       expectedExisting: false,
     );
+  }
+
+  Future<CalendarCompletionStatus> completeCalendarOnce({
+    required String owner,
+    required String id,
+    required void Function() assertCurrent,
+  }) async {
+    const resource = TableNames.calendarEvents;
+    final database = await _db;
+    final status = await database.transaction((txn) async {
+      assertCurrent();
+      _assertDeleteAllowed(owner);
+      final previous = await _records
+          .record(_recordKey(owner, resource, id))
+          .get(txn);
+      final data = previous?['data'];
+      if (data is! Map) return CalendarCompletionStatus.notFound;
+      if (data['is_completed'] == true) {
+        return CalendarCompletionStatus.alreadyCompleted;
+      }
+      await _putInTransaction(
+        txn,
+        owner: owner,
+        resource: resource,
+        id: id,
+        data: {...Map<String, Object?>.from(data), 'is_completed': true},
+        syncState: LocalSyncState.modifiedLocally,
+        originalCloudId: previous?['original_cloud_id'] as String?,
+        assertActive: assertCurrent,
+        expectedExisting: true,
+      );
+      return CalendarCompletionStatus.completedNow;
+    });
+    if (status == CalendarCompletionStatus.completedNow) {
+      _invalidateResource(owner, resource);
+    }
+    return status;
   }
 
   Future<void> updateCalendarCompletion({

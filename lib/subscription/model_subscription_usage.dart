@@ -10,7 +10,7 @@ Iterable<SubscriptionUsage> personalStorageOverages(
 }) => usage.where(
   (item) =>
       (!storesLocally ||
-          !SubscriptionResource.isPublicSubmission(item.resource)) &&
+          SubscriptionResource.isLocalRecordQuota(item.resource)) &&
       !item.isUnlimited &&
       item.used > item.quota,
 );

@@ -1434,7 +1434,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get adminPricingImageQuota => '圖片容量（MB）';
 
   @override
-  String get adminPricingLocalZeroUnlimited => '本機核心資料與題目填 0 代表不限量；雲端投稿額度另計，雲端答題保留天數 0 代表不保留。';
+  String get adminPricingLocalZeroUnlimited => '本機核心資料與題目填 0 代表不限量。雲端投稿額度另計。';
 
   @override
   String get adminPricingMemoryQuota => '回憶紀錄';
@@ -1662,7 +1662,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get dataStorageLocal => '此裝置';
 
   @override
-  String get dataStorageLocalPlanRequired => '請先完成本機 Plus 付款，並由管理者開通後再切換。';
+  String get localAccessRequired => '此帳號尚未開通本機儲存權限。';
+
+  @override
+  String get calendarHolidaysUnavailable => '部分假日資料未取得。';
 
   @override
   String get dataStorageLocalWarning => '本機資料只有這台裝置、這個瀏覽器及目前的瀏覽器使用者設定檔看得到。換裝置、換瀏覽器或換瀏覽器設定檔時不會自動出現；解除安裝 App、清除網站或瀏覽器資料可能永久遺失。資料在方案額度內時可移回雲端。';
@@ -1840,9 +1843,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get subscriptionCurrentLocalPlus => '目前方案：本機 Plus';
 
   @override
-  String get subscriptionCurrentPlus => '目前方案：Plus';
-
-  @override
   String get subscriptionDeleteRecordHint => '刪除後會同步重新計算今日小計與總計。';
 
   @override
@@ -1867,7 +1867,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get subscriptionExpiringCloudImpact => '到期後依剩餘有效雲端額度使用；無有效付費額度時改用免費額度。超額資料依寬限期清理。';
 
   @override
-  String get subscriptionExpiringLocalImpact => '未續訂將無法新增或修改本機資料，但仍可查詢或刪除。';
+  String get subscriptionExpiringLocalImpact => '未續訂時，若仍適用本機免費版，可以繼續新增或修改；否則只能查詢或刪除本機資料。';
+
+  @override
+  String get subscriptionLocalNoCalendarSharing => '行事曆分享只在雲端儲存模式提供。';
 
   @override
   String get subscriptionQuotaScheduleTitle => '額度到期變化';
@@ -1882,9 +1885,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get subscriptionFreeName => '雲端免費版';
-
-  @override
-  String get subscriptionFreePersonalRecords => '雲端保存：行事曆、記帳、積分、回憶各最多 30 筆';
 
   @override
   String get subscriptionFreePrice => '免費';
@@ -1908,26 +1908,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get subscriptionLocalPaidFeature => '有效訂閱期間，此裝置上的紀錄與圖片不限制數量；資料不會自動出現在其他裝置';
 
   @override
-  String get subscriptionLocalPublicSubmissionTitle => '雲端免費版投稿額度';
-
-  @override
   String get subscriptionCloudSubmissionUsage => '雲端投稿用量';
 
   @override
-  String subscriptionLocalPublicSubmissionQuota(int events, int attractions) {
-    final intl.NumberFormat eventsNumberFormat = intl.NumberFormat.decimalPattern(localeName);
-    final String eventsString = eventsNumberFormat.format(events);
-    final intl.NumberFormat attractionsNumberFormat = intl.NumberFormat.decimalPattern(localeName);
-    final String attractionsString = attractionsNumberFormat.format(attractions);
-
-    return '推薦活動 $eventsString 筆、推薦景點 $attractionsString 筆';
-  }
-
-  @override
   String get subscriptionLocalPaidName => '本機 Plus';
-
-  @override
-  String get subscriptionLocalPaidPrice => '每季 NT\$129';
 
   @override
   String subscriptionLocalUsage(int used) {
@@ -2372,6 +2356,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get eventCompletionCheckBeforeAdding => '請先確認是否已有對應紀錄，再決定是否補登。';
+
+  @override
+  String get eventCompletionMemoryKept => '回憶已存在，未覆蓋原有內容。';
+
+  @override
+  String get eventCompletionAlreadyDone => '此行程已完成，未新增附帶紀錄。';
+
+  @override
+  String get eventCompletionNotFound => '找不到此行程，未新增附帶紀錄。';
+
+  @override
+  String get calendarCompletionReminderNotUpdated => '行程已儲存，但未能更新此裝置的提醒。';
 
   @override
   String eventCompletedWithRecords(String items) {
