@@ -103,18 +103,29 @@ class ServiceApi {
     Map<String, dynamic> body, {
     String? bearerToken,
     Duration? requestTimeout,
+    bool persistentConnection = true,
   }) async {
     final effectiveTimeout = requestTimeout ?? timeout;
     late final http.Response res;
 
     try {
-      res = await _client
-          .post(
-            buildUri(path),
-            headers: _headers(bearerToken),
-            body: jsonEncode(body),
-          )
-          .timeout(effectiveTimeout);
+      if (persistentConnection) {
+        res = await _client
+            .post(
+              buildUri(path),
+              headers: _headers(bearerToken),
+              body: jsonEncode(body),
+            )
+            .timeout(effectiveTimeout);
+      } else {
+        final request = http.Request('POST', buildUri(path))
+          ..headers.addAll(_headers(bearerToken))
+          ..body = jsonEncode(body)
+          ..persistentConnection = false;
+        res = await (() async => http.Response.fromStream(
+          await _client.send(request),
+        ))().timeout(effectiveTimeout);
+      }
     } on TimeoutException {
       throw ServiceApiException(
         path: path,
@@ -130,6 +141,7 @@ class ServiceApi {
     String path,
     Map<String, dynamic> body, {
     String? bearerToken,
+    bool persistentConnection = true,
     int maxAttempts = 3,
     Duration initialDelay = const Duration(seconds: 1),
   }) async {
@@ -143,7 +155,12 @@ class ServiceApi {
 
     for (var attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
-        return await post(path, body, bearerToken: bearerToken);
+        return await post(
+          path,
+          body,
+          bearerToken: bearerToken,
+          persistentConnection: persistentConnection,
+        );
       } on http.ClientException {
         if (attempt == maxAttempts) rethrow;
       } on ServiceApiException catch (error) {
