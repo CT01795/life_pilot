@@ -78,7 +78,7 @@ void main() {
             ? UserMenuButton(
                 offlineAccount: _account,
                 offlineLock: () {},
-                offlineExport: () {},
+                offlineStorageSettings: () {},
               )
             : MultiProvider(
                 providers: [

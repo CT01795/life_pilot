@@ -280,6 +280,42 @@ class _Fixture {
 }
 
 void main() {
+  testWidgets('home buttons share a single quick entry through cancellation', (
+    tester,
+  ) async {
+    final f = _Fixture();
+    addTearDown(f.dispose);
+    await tester.pumpWidget(f.app(isPoints: false, quick: true));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open'));
+    final first = f.operation!;
+    await openHomeAccountingQuickAdd(f.context);
+    await openHomePointQuickAdd(f.context);
+    expect(f.accounting.idReads, 1);
+    expect(f.points.idReads, 0);
+    f.complete();
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await openHomePointQuickAdd(f.context);
+    expect(f.points.idReads, 0);
+    final loc = lookupAppLocalizations(const Locale('en'));
+    await tester.tap(find.text(loc.cancel));
+    await tester.pumpAndSettle();
+    await first;
+    await tester.tap(find.text('Open'));
+    final next = f.operation!;
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(f.accounting.idReads, 2);
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await tester.tap(find.text(loc.cancel));
+    await tester.pumpAndSettle();
+    await next;
+    expect(f.writes, 0);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   for (final isPoints in [false, true]) {
     for (final quick in [false, true]) {
       for (final change in [

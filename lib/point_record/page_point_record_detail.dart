@@ -368,8 +368,10 @@ class _PagePointRecordDetailViewState
     String detailId,
   ) async {
     final loc = AppLocalizations.of(context)!;
-    final confirmed = await confirmLedgerRecordDeletion(context);
-    if (!confirmed || !mounted) return;
+    final scope = capturePersonalDataRouteScope(context.read<ControllerAuth>());
+    final current = controller.captureWriteScope();
+    final confirmed = await confirmLedgerRecordDeletion(context, scope: scope);
+    if (!confirmed || !mounted || !current() || !scope.isCurrent()) return;
     try {
       await controller.deletePointRecordDetail(detailId);
     } catch (error) {

@@ -8,7 +8,6 @@ import 'package:life_pilot/calendar/widgets_calendar_memory_flow.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/calendar/controller_offline_calendar.dart';
 import 'package:life_pilot/calendar/controller_calendar_memory_selection.dart';
-import 'package:life_pilot/calendar/controller_notification.dart';
 import 'package:life_pilot/calendar/controller_calendar_ui.dart'
     show editCalendarReminderSettings, loadCalendarDayOrShowRetry;
 import 'package:life_pilot/calendar/page_calendar_add.dart';
@@ -19,22 +18,18 @@ import 'package:life_pilot/calendar/widgets_calendar_trailing.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/event_copy_flow.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
-import 'package:life_pilot/local_storage/controller_offline_records.dart';
 import 'package:life_pilot/utils/date_time.dart';
 import 'package:life_pilot/event/widgets_event_deletion.dart';
-import 'package:provider/provider.dart';
 
 class PageOfflineCalendar extends StatefulWidget {
   const PageOfflineCalendar({
-    required this.records,
+    required this.controller,
     super.key,
     this.onCopy,
     this.onAccounting,
     this.onPoints,
-    this.controller,
   });
-  final ControllerOfflineRecords records;
-  final ControllerOfflineCalendar? controller;
+  final ControllerOfflineCalendar controller;
   final Future<EventCopyResult?> Function(EventItem)? onCopy;
   final Future<void> Function(EventItem, BuildContext)? onAccounting, onPoints;
 
@@ -43,12 +38,7 @@ class PageOfflineCalendar extends StatefulWidget {
 }
 
 class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
-  late final _controller =
-      widget.controller ??
-      ControllerOfflineCalendar(
-        widget.records,
-        notifications: context.read<ControllerNotification?>(),
-      );
+  ControllerOfflineCalendar get _controller => widget.controller;
   static const _baseYear = 1900;
   int _pageOf(DateTime date) => (date.year - _baseYear) * 12 + date.month - 1;
   DateTime _monthOf(int page) => DateTime(_baseYear, page + 1);
@@ -77,15 +67,16 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
   @override
   void dispose() {
     _pager.dispose();
-    if (widget.controller == null) _controller.dispose();
     super.dispose();
   }
 
   Future<void> _edit(DateTime day, {EventItem? event, BuildContext? dialog}) =>
       openEventEditor(
         dialog ?? context,
-        isCurrent: () =>
-            identical(widget.records.access.active, widget.records.profile),
+        isCurrent: () => identical(
+          _controller.records.access.active,
+          _controller.records.profile,
+        ),
         builder: (_) => PageCalendarAdd.offline(
           offlineAccount: _controller.account,
           loadOfflineEventsOfDay: _controller.readEventsForConflict,
@@ -107,8 +98,8 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
 
   Future<void> _openDay(DateTime day) async {
     if (!mounted) return;
-    final access = widget.records.access;
-    final profile = widget.records.profile;
+    final access = _controller.records.access;
+    final profile = _controller.records.profile;
     final openedMonth = _controller.month;
     bool isCurrent() =>
         mounted &&
@@ -131,7 +122,7 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
     }
     final loc = AppLocalizations.of(context)!;
     final memories = ControllerCalendarMemorySelection(
-      widget.records.calendarMemoryIds,
+      _controller.records.calendarMemoryIds,
     );
     void loadMemoryStatus() {
       if (!isCurrent()) return;
@@ -169,16 +160,7 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
                     offline: true,
                     onCopy: event.isHoliday || widget.onCopy == null
                         ? null
-                        : () async {
-                            final result = await widget.onCopy!(event);
-                            if (mounted &&
-                                result?.destination ==
-                                    EventCopyDestination.calendar) {
-                              await _controller.publishSavedEvent(
-                                result!.event,
-                              );
-                            }
-                          },
+                        : () => unawaited(widget.onCopy!(event)),
                     onAccounting: event.isHoliday || widget.onAccounting == null
                         ? null
                         : () => unawaited(widget.onAccounting!(event, dialog)),
@@ -211,11 +193,11 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
                               loc: loc,
                               isCurrent: isCurrent,
                               readExisting: () async =>
-                                  (await widget.records.calendarMemoryIds({
+                                  (await _controller.records.calendarMemoryIds({
                                     event.id,
                                   })).contains(event.id),
                               save: (replace) async {
-                                await widget.records.addCalendarMemory(
+                                await _controller.records.addCalendarMemory(
                                   event.id,
                                   day,
                                   replaceExisting: replace,
@@ -257,8 +239,10 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
     await runEventDeletion(
       dialog,
       name: event.name,
-      isCurrent: () =>
-          identical(widget.records.access.active, widget.records.profile),
+      isCurrent: () => identical(
+        _controller.records.access.active,
+        _controller.records.profile,
+      ),
       remove: () => _controller.delete(event),
     );
   }

@@ -171,6 +171,19 @@ void main() {
       expect(controller.eventsOfDay(originalDay).single.id, event.id);
       await revisit;
 
+      final copyDay = DateTime(2026, 10, 16);
+      final copy = EventItem(
+        id: 'copied-memory',
+        name: 'Copied memory',
+        account: account,
+        startDate: copyDay,
+      );
+      await controller.save(copy, isNew: true);
+      expect(controller.eventsOfDay(copyDay), isEmpty);
+      await controller.publishSavedEvent(copy);
+      expect(controller.eventsOfDay(copyDay).single.id, copy.id);
+      expect(controller.month, DateTime(2026, 9));
+
       final moved = event.copyWith(newStartDate: movedDay);
       await controller.save(moved, isNew: false);
       await controller.publishSavedEvent(moved, previous: event);
@@ -225,6 +238,10 @@ void main() {
         );
       }
     });
+    final calendar = ControllerOfflineCalendar(
+      ControllerOfflineRecords(access, access.active!, store: store),
+    );
+    addTearDown(calendar.dispose);
     await tester.pumpWidget(
       MaterialApp(
         navigatorKey: navigatorKey,
@@ -234,11 +251,7 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
           body: PageOfflineCalendar(
-            records: ControllerOfflineRecords(
-              access,
-              access.active!,
-              store: store,
-            ),
+            controller: calendar,
             onCopy: (_) async {
               copyAttempts++;
               return null;

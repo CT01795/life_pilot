@@ -144,6 +144,76 @@ void main() {
     expect(writes, 2);
   });
 
+  testWidgets(
+    'invalid ledger scope closes only its edit or confirmation route',
+    (tester) async {
+      final active = ValueNotifier(true);
+      addTearDown(active.dispose);
+      final scope = (changes: active, isCurrent: () => active.value);
+      var writes = 0;
+      for (final action in ['edit', 'delete account', 'delete record']) {
+        active.value = true;
+        await tester.pumpWidget(
+          _app(
+            (context) => TextButton(
+              child: Text(action),
+              onPressed: () async {
+                switch (action) {
+                  case 'edit':
+                    await showLedgerAccountIdentityEditor(
+                      context,
+                      name: 'Private wallet',
+                      category: 'personal',
+                      points: false,
+                      scope: scope,
+                      onSave: (_) async {
+                        writes++;
+                      },
+                    );
+                  case 'delete account':
+                    await runLedgerAccountDeletion(
+                      context,
+                      name: 'Private wallet',
+                      isCurrent: scope.isCurrent,
+                      scope: scope,
+                      remove: () async {
+                        writes++;
+                      },
+                    );
+                  case 'delete record':
+                    if (await confirmLedgerRecordDeletion(
+                      context,
+                      scope: scope,
+                    )) {
+                      writes++;
+                    }
+                }
+              },
+            ),
+          ),
+        );
+        final button = find.widgetWithText(TextButton, action);
+        final navigator = Navigator.of(tester.element(button));
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+        navigator.push(
+          MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Text('Sign-in prompt')),
+          ),
+        );
+        await tester.pumpAndSettle();
+        active.value = false;
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog, skipOffstage: false), findsNothing);
+        expect(find.text('Sign-in prompt'), findsOneWidget);
+        navigator.pop();
+        await tester.pumpAndSettle();
+        expect(writes, 0);
+      }
+    },
+  );
+
   testWidgets('delete confirmation does not return consent on cancel', (
     tester,
   ) async {

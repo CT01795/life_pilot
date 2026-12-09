@@ -25,16 +25,12 @@ class UserMenuButton extends StatefulWidget {
   const UserMenuButton({
     super.key,
     this.offlineLock,
-    this.offlineExport,
-    this.offlineDateCleanup,
-    this.offlineExportState,
+    this.offlineStorageSettings,
     this.offlineAccount,
   });
 
   final VoidCallback? offlineLock;
-  final VoidCallback? offlineExport;
-  final VoidCallback? offlineDateCleanup;
-  final ControllerFileExport? offlineExportState;
+  final VoidCallback? offlineStorageSettings;
   final String? offlineAccount;
 
   @override
@@ -56,13 +52,10 @@ class _UserMenuButtonState extends State<UserMenuButton> {
     if (widget.offlineLock != null) {
       return _popup(
         context,
-        exportState: widget.offlineExportState,
         onSelected: (value) {
           switch (value) {
-            case 'dataExport':
-              widget.offlineExport?.call();
-            case 'dateCleanup':
-              widget.offlineDateCleanup?.call();
+            case 'storageSettings':
+              widget.offlineStorageSettings?.call();
             case 'privacyPolicy':
               _openLegalDocument(context, assetPath: 'web/privacy.html');
             case 'termsOfService':
@@ -78,13 +71,11 @@ class _UserMenuButtonState extends State<UserMenuButton> {
                 '${loc.offlineWorkspaceHint}\n${loc.offlineReconnectHint}',
           ),
           const PopupMenuDivider(),
-          if (widget.offlineExport != null)
-            _exportEntry(loc, local: true, state: widget.offlineExportState),
-          if (widget.offlineDateCleanup != null)
+          if (widget.offlineStorageSettings != null)
             _entry(
-              'dateCleanup',
-              Icons.date_range_outlined,
-              loc.dataCleanupByDate,
+              'storageSettings',
+              Icons.storage_outlined,
+              loc.dataStorageTitle,
             ),
           _entry(
             'privacyPolicy',

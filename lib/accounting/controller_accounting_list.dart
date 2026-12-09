@@ -405,6 +405,7 @@ class ControllerAccountingList extends SafeChangeNotifier {
   Future<ModelAccountingAccount> createLinkedAccount(
     AccountCategory kind,
     String name, {
+    required String currency,
     required String eventId,
   }) async {
     final generation = _accountGeneration;
@@ -412,9 +413,6 @@ class ControllerAccountingList extends SafeChangeNotifier {
     if (owner.isEmpty || !_isCurrent(generation)) {
       throw StateError('Account unavailable');
     }
-    final rows = await loadLinkableAccounts(kind, '', 0, 1);
-    if (!_isCurrent(generation)) throw StateError('Account scope changed');
-    final currency = rows.firstOrNull?.currency ?? 'TWD';
     final created = await _service.createAccount(
       name: name,
       user: owner,

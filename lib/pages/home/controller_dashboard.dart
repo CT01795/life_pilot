@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:life_pilot/accounting/service_ledger_sharing.dart';
 
 import 'package:life_pilot/apps/config_app.dart';
+import 'package:life_pilot/pages/home/controller_home_quick_entry.dart';
 import 'package:life_pilot/pages/home/model/dashboard/dashboard_bootstrap.dart';
 import 'package:life_pilot/pages/home/model/dashboard/dashboard_city.dart';
 import 'package:life_pilot/pages/home/model/dashboard/dashboard_setting.dart';
@@ -27,6 +28,7 @@ enum DashboardSection {
 /// Coordinates dashboard requests and presentation state. Data structures live
 /// in model/dashboard; persistence remains in DashboardRepository.
 class ControllerDashboard extends SafeChangeNotifier {
+  final quickEntry = ControllerHomeQuickEntry();
   final DashboardRepository repository;
   final ProviderLocale localeProvider;
   int _accountGeneration = 0;

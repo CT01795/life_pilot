@@ -34,7 +34,7 @@ void main() {
                             search.isEmpty ? 'team account' : 'filtered team',
                           ]);
                   },
-                  create: (_, name) async => name,
+                  create: (draft) async => draft.name,
                   idOf: (row) => row,
                   nameOf: (row) => row,
                   isCurrent: () => true,

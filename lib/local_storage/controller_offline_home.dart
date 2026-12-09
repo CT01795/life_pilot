@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:life_pilot/pages/home/controller_home_quick_entry.dart';
 import 'package:life_pilot/local_storage/controller_offline_records.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_offline_home_summary.dart';
@@ -9,6 +10,7 @@ import 'package:life_pilot/utils/safe_change_notifier.dart';
 enum OfflineHomeSection { schedule, accounting, points }
 
 class ControllerOfflineHome extends SafeChangeNotifier {
+  final quickEntry = ControllerHomeQuickEntry();
   ControllerOfflineHome({
     required this._accessChanges,
     required this._canRead,

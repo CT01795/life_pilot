@@ -383,6 +383,41 @@ void main() {
     },
   );
 
+  test(
+    'offline linked account uses the selected category and currency',
+    () async {
+      await enroll(a, aPin);
+      expect(await access.unlock(a, aPin), isTrue);
+      final records = ControllerOfflineRecords(
+        access,
+        access.active!,
+        store: store,
+      );
+      final account = await records.createLinkedLedger(
+        OfflineRecordKind.accounting,
+        AccountCategory.project,
+        'Trip wallet',
+        currency: 'JPY',
+      );
+      final stored = await store.readOnlyRow(
+        owner: a,
+        resource: TableNames.accountingAccount,
+        id: account['id'] as String,
+      );
+      expect(account['created_by'], a);
+      expect(stored?['category'], 'project');
+      expect(stored?['main_currency'], 'JPY');
+      expect(
+        await store.readOnlyRow(
+          owner: b,
+          resource: TableNames.accountingAccount,
+          id: account['id'] as String,
+        ),
+        isNull,
+      );
+    },
+  );
+
   testWidgets('offline menu opens the shared cleanup page and lock closes it', (
     tester,
   ) async {
@@ -425,11 +460,16 @@ void main() {
     );
     await settleRoute();
     await tester.tap(
-      find.widgetWithText(PopupMenuItem<String>, loc.dataCleanupByDate),
+      find.widgetWithText(PopupMenuItem<String>, loc.dataStorageTitle),
     );
     await settleRoute();
     final cleanup = find.byType(SubscriptionDataCleanup);
     expect(cleanup, findsOneWidget);
+    expect(
+      find.text('${loc.exportExcel} · ${loc.dataStorageLocal}'),
+      findsOneWidget,
+    );
+    expect(find.text(loc.dataStorageCloud), findsNothing);
     await tester.tap(
       find.descendant(of: cleanup, matching: find.text(loc.dataCleanupByDate)),
     );

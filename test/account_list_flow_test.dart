@@ -23,7 +23,7 @@ import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/model_personal_data_scope.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
-import 'package:life_pilot/utils/widgets/widgets_account_name_dialog.dart';
+import 'package:life_pilot/utils/widgets/widgets_ledger_account_form.dart';
 
 class _Auth extends ControllerAuth {
   String account = 'a@example.com';
@@ -59,6 +59,7 @@ class _Requests {
   void Function()? onFetch;
   int deletes = 0;
   bool deleteFails = false;
+  bool createFails = false;
   Future<List<String>> fetch(
     String? category, {
     String? searchQuery,
@@ -150,6 +151,7 @@ class _Accounting extends ServiceAccounting {
   }) async {
     creates++;
     requests.creates++;
+    if (requests.createFails) throw StateError('create rejected');
     requests.createdDrafts.add((name, category, currency));
     return ModelAccountingAccount(
       id: 'new',
@@ -228,6 +230,7 @@ class _Points extends ServicePointRecord {
     String? eventId,
   }) async {
     requests.creates++;
+    if (requests.createFails) throw StateError('create rejected');
     requests.createdDrafts.add((name, category, currency));
     return ModelPointRecordAccount(
       id: 'new',
@@ -760,20 +763,44 @@ void main() {
           // Creating in the isolated picker also refreshes the parent list.
           await tester.tap(find.widgetWithIcon(TextButton, Icons.add));
           await tester.pumpAndSettle();
-          final nameDialog = find.byType(WidgetsAccountNameDialog);
-          await tester.enterText(
-            find.descendant(of: nameDialog, matching: find.byType(TextField)),
-            'New account',
+          final form = find.byType(WidgetsLedgerAccountForm);
+          expect(
+            tester.widget<WidgetsLedgerAccountForm>(form).category,
+            AccountCategory.personal,
           );
-          await tester.pump();
           await tester.tap(
             find.descendant(
-              of: nameDialog,
-              matching: find.byType(ElevatedButton),
+              of: form,
+              matching: find.byType(DropdownButton<AccountCategory>),
             ),
           );
           await tester.pumpAndSettle();
-          expect(requests.creates, 1);
+          await tester.tap(
+            find.text(accounting ? loc.accountProject : loc.pointGroup).last,
+          );
+          await tester.pumpAndSettle();
+          final fields = find.descendant(
+            of: form,
+            matching: find.byType(TextFormField),
+          );
+          await tester.enterText(fields.first, '  New account  ');
+          expect(fields, findsNWidgets(accounting ? 2 : 1));
+          if (accounting) await tester.enterText(fields.last, 'jpy');
+          await tester.pump();
+          final submit = find.widgetWithText(FilledButton, loc.accountCreate);
+          requests.createFails = true;
+          await tester.tap(submit);
+          await tester.pumpAndSettle();
+          expect(form, findsOneWidget);
+          expect(find.text('  New account  '), findsOneWidget);
+          expect(find.text(loc.unknownError), findsOneWidget);
+          requests.createFails = false;
+          await tester.tap(submit);
+          await tester.pumpAndSettle();
+          expect(requests.creates, 2);
+          expect(requests.createdDrafts, [
+            ('New account', 'project', accounting ? 'JPY' : null),
+          ]);
           expect(h.ids(), ['personal account']);
           if (accounting) {
             final detail = tester.widget<PageAccountingDetail>(
@@ -879,7 +906,7 @@ void main() {
     expect(find.text(loc.retry), findsNothing);
   });
 
-  testWidgets('name dialog rejects whitespace and returns trimmed input', (
+  testWidgets('account form rejects whitespace and returns trimmed input', (
     tester,
   ) async {
     String? name;
@@ -888,9 +915,13 @@ void main() {
         Builder(
           builder: (context) => TextButton(
             onPressed: () async {
-              name = await showDialog<String>(
+              await showDialog<bool>(
                 context: context,
-                builder: (_) => const WidgetsAccountNameDialog(),
+                builder: (_) => WidgetsLedgerAccountForm(
+                  onSave: (draft) async {
+                    name = draft.name;
+                  },
+                ),
               );
             },
             child: const Text('open'),
@@ -902,13 +933,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '   ');
     await tester.pump();
-    expect(
-      tester.widget<ElevatedButton>(find.byType(ElevatedButton)).onPressed,
-      isNull,
-    );
+    await tester.tap(find.byType(FilledButton));
+    await tester.pumpAndSettle();
+    expect(name, isNull);
+    expect(find.byType(WidgetsLedgerAccountForm), findsOneWidget);
     await tester.enterText(find.byType(TextField), '  Trip  ');
     await tester.pump();
-    await tester.tap(find.byType(ElevatedButton));
+    await tester.tap(find.byType(FilledButton));
     await tester.pumpAndSettle();
     expect(name, 'Trip');
     expect(tester.takeException(), isNull);

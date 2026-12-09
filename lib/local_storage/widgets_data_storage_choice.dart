@@ -11,13 +11,22 @@ class DataStorageChoice extends StatelessWidget {
     this.localSubscriptionActive = true,
     this.localPromotionAccess = false,
     super.key,
-  });
+  }) : deviceOnly = false;
+
+  const DataStorageChoice.deviceOnly({super.key})
+    : value = DataStorageLocation.local,
+      onChanged = null,
+      localEnabled = true,
+      localSubscriptionActive = true,
+      localPromotionAccess = false,
+      deviceOnly = true;
 
   final DataStorageLocation value;
   final ValueChanged<DataStorageLocation>? onChanged;
   final bool localEnabled;
   final bool localSubscriptionActive;
   final bool localPromotionAccess;
+  final bool deviceOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -33,15 +42,16 @@ class DataStorageChoice extends StatelessWidget {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             Gaps.h8,
-            _StorageOption(
-              icon: Icons.cloud_outlined,
-              label: loc.dataStorageCloud,
-              description: loc.dataStorageCloudWarning,
-              selected: value == DataStorageLocation.cloud,
-              enabled: onChanged != null,
-              onTap: () => onChanged?.call(DataStorageLocation.cloud),
-            ),
-            Gaps.h8,
+            if (!deviceOnly)
+              _StorageOption(
+                icon: Icons.cloud_outlined,
+                label: loc.dataStorageCloud,
+                description: loc.dataStorageCloudWarning,
+                selected: value == DataStorageLocation.cloud,
+                enabled: onChanged != null,
+                onTap: () => onChanged?.call(DataStorageLocation.cloud),
+              ),
+            if (!deviceOnly) Gaps.h8,
             _StorageOption(
               icon: Icons.devices_outlined,
               label: loc.dataStorageLocal,

@@ -1,5 +1,8 @@
 import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
 import 'package:flutter/material.dart';
+import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
+import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:intl/intl.dart';
 import 'package:image_picker/image_picker.dart';
@@ -499,6 +502,7 @@ class _SharedLedgerAccountCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
+    final auth = context.read<ControllerAuth?>();
     final compact = MediaQuery.sizeOf(context).width < 400;
     return Card(
       color: Colors.grey[50],
@@ -513,6 +517,9 @@ class _SharedLedgerAccountCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               AccountImageTile(
+                previewScope: auth == null
+                    ? null
+                    : capturePersonalDataRouteScope(auth),
                 key: ValueKey((id, revision)),
                 name: name,
                 loadThumbnail: () => const RepositoryAccountImage().readShared(

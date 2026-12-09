@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/accounting/widgets_account_image_tile.dart';
@@ -58,7 +59,7 @@ void main() {
     expect(tester.widget<IconButton>(edit).onPressed, isNotNull);
   });
   for (final hasThumbnail in [true, false]) {
-    testWidgets('card loads image before opening preview ($hasThumbnail)', (
+    testWidgets('original is fetched only on preview ($hasThumbnail)', (
       tester,
     ) async {
       var originals = 0;
@@ -79,12 +80,52 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(Image), findsOneWidget);
-      expect(originals, hasThumbnail ? 0 : 1);
+      expect(find.byType(Image), hasThumbnail ? findsOneWidget : findsNothing);
+      expect(originals, 0);
       await tester.tap(find.byType(InkWell));
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsOneWidget);
       expect(originals, 1);
     });
   }
+
+  testWidgets('scope change closes image preview but keeps a later route', (
+    tester,
+  ) async {
+    final changes = ValueNotifier(true);
+    addTearDown(changes.dispose);
+    final completion = Completer<Uint8List?>();
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: navigator,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: AccountImageTile(
+            name: 'Wallet',
+            previewScope: (changes: changes, isCurrent: () => changes.value),
+            loadImage: () => completion.future,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(InkWell));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(AlertDialog), findsOneWidget);
+    navigator.currentState!.push(
+      MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('Sign-in prompt')),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    changes.value = false;
+    completion.complete(pixel);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog, skipOffstage: false), findsNothing);
+    expect(find.text('Sign-in prompt'), findsOneWidget);
+    expect(find.byType(Image, skipOffstage: false), findsNothing);
+  });
 }

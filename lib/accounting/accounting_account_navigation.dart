@@ -40,8 +40,12 @@ extension AccountingAccountNavigation on ControllerAccountingList {
         context,
         points: false,
         load: loadLinkableAccounts,
-        create: (category, name) =>
-            createLinkedAccount(category, name, eventId: eventId),
+        create: (draft) => createLinkedAccount(
+          draft.category,
+          draft.name,
+          currency: draft.currency!,
+          eventId: eventId,
+        ),
         idOf: (row) => row.id,
         nameOf: (row) => row.accountName,
         isCurrent: current,

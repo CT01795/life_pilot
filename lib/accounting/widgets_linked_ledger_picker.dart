@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/enum.dart';
-import 'package:life_pilot/utils/widgets/widgets_account_name_dialog.dart';
+import 'package:life_pilot/utils/widgets/widgets_ledger_account_form.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
 
 typedef LinkedLedgerLoader<T> =
@@ -18,7 +19,7 @@ Future<T?> showLinkedLedgerPicker<T>(
   BuildContext context, {
   required bool points,
   required LinkedLedgerLoader<T> load,
-  required Future<T> Function(AccountCategory category, String name) create,
+  required Future<T> Function(LedgerAccountDraft) create,
   required String Function(T) idOf,
   required String Function(T) nameOf,
   required bool Function() isCurrent,
@@ -33,14 +34,14 @@ Future<T?> showLinkedLedgerPicker<T>(
       idOf: idOf,
       nameOf: nameOf,
       isCurrent: isCurrent,
+      lease: lease,
     );
     return lease == null
         ? picker
-        : ListenableBuilder(
-            listenable: lease,
+        : WidgetsRouteScope(
+            changes: lease,
+            isCurrent: isCurrent,
             child: picker,
-            builder: (_, child) =>
-                isCurrent() ? child! : const SizedBox.shrink(),
           );
   },
 );
@@ -53,12 +54,14 @@ class _LinkedLedgerPicker<T> extends StatefulWidget {
     required this.idOf,
     required this.nameOf,
     required this.isCurrent,
+    this.lease,
   });
   final bool points;
   final LinkedLedgerLoader<T> load;
-  final Future<T> Function(AccountCategory, String) create;
+  final Future<T> Function(LedgerAccountDraft) create;
   final String Function(T) idOf, nameOf;
   final bool Function() isCurrent;
+  final Listenable? lease;
 
   @override
   State<_LinkedLedgerPicker<T>> createState() => _LinkedLedgerPickerState<T>();
@@ -133,24 +136,36 @@ class _LinkedLedgerPickerState<T> extends State<_LinkedLedgerPicker<T>> {
     }
   }
 
-  Future<void> _create(AppLocalizations loc) async {
+  Future<void> _create() async {
     if (_creating || !widget.isCurrent()) return;
     final generation = _generation;
     final category = _category;
     setState(() => _creating = true);
     try {
-      final name = await showDialog<String>(
-        context: context,
-        builder: (_) => const WidgetsAccountNameDialog(),
+      T? created;
+      final lease = widget.lease;
+      final saved = await Navigator.of(context, rootNavigator: true).push(
+        protectedDialogRoute<bool>(
+          context: context,
+          scope: lease == null
+              ? null
+              : (changes: lease, isCurrent: () => _current(generation)),
+          builder: (_) => WidgetsLedgerAccountForm(
+            category: category,
+            isPoints: widget.points,
+            editCategory: true,
+            editCurrency: !widget.points,
+            onSave: (draft) async {
+              if (!_current(generation)) {
+                throw StateError('Account scope changed');
+              }
+              created = await widget.create(draft);
+            },
+          ),
+        ),
       );
-      if (name == null || !_current(generation)) return;
-      final created = await widget.create(category, name);
-      if (_current(generation)) Navigator.pop(context, created);
-    } catch (_) {
-      if (_current(generation)) {
-        ScaffoldMessenger.maybeOf(
-          context,
-        )?.showSnackBar(SnackBar(content: Text(loc.unknownError)));
+      if (saved == true && created != null && _current(generation)) {
+        Navigator.pop(context, created);
       }
     } finally {
       if (mounted) setState(() => _creating = false);
@@ -256,7 +271,7 @@ class _LinkedLedgerPickerState<T> extends State<_LinkedLedgerPicker<T>> {
           child: Text(loc.cancel),
         ),
         TextButton.icon(
-          onPressed: _creating ? null : () => _create(loc),
+          onPressed: _creating ? null : _create,
           icon: const Icon(Icons.add),
           label: Text(loc.accountNew),
         ),

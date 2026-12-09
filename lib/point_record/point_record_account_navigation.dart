@@ -38,8 +38,8 @@ extension PointRecordAccountNavigation on ControllerPointRecordList {
         context,
         points: true,
         load: loadLinkableAccounts,
-        create: (category, name) =>
-            createLinkedAccount(category, name, eventId: eventId),
+        create: (draft) =>
+            createLinkedAccount(draft.category, draft.name, eventId: eventId),
         idOf: (row) => row.id,
         nameOf: (row) => row.accountName,
         isCurrent: current,

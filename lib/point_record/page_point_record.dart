@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_account_form.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_overview.dart';
 import 'package:life_pilot/accounting/repository_account_image.dart';
@@ -154,14 +156,20 @@ class _PagePointRecordState extends State<_PagePointRecordBody> {
     final controller = context.read<ControllerPointRecordList>();
     final auth = context.read<ModelAuthView>();
     final scope = auth.dataScope;
-    final saved = await showDialog<bool>(
+    final routeScope = capturePersonalDataRouteScope(
+      context.read<ControllerAuth>(),
+    );
+    final saved = await showProtectedDialog<bool>(
       context: context,
+      scope: routeScope,
       builder: (_) => WidgetsLedgerAccountForm(
         isPoints: true,
         category: ModelLedgerAccountCategory.normalize(controller.category),
         editCategory: true,
         onSave: (draft) async {
-          if (!context.mounted || auth.dataScope != scope) {
+          if (!context.mounted ||
+              auth.dataScope != scope ||
+              !routeScope.isCurrent()) {
             throw StateError('Account scope changed');
           }
           await controller.createAccount(
@@ -226,6 +234,9 @@ class _AccountCard extends StatelessWidget {
             }
           },
           image: AccountImageTile(
+            previewScope: capturePersonalDataRouteScope(
+              context.read<ControllerAuth>(),
+            ),
             name: account.accountName,
             imageBytes: account.masterGraphUrl,
             loadThumbnail: () => const RepositoryAccountImage().read(
@@ -272,14 +283,18 @@ class _AccountCard extends StatelessWidget {
             LedgerAccountEditButton(
               onPressed: () {
                 final scope = auth.dataScope;
+                final routeScope = capturePersonalDataRouteScope(
+                  context.read<ControllerAuth>(),
+                );
                 final controller = context.read<ControllerPointRecordList>();
                 showLedgerAccountIdentityEditor(
                   context,
                   name: account.accountName,
                   category: account.category,
                   points: true,
+                  scope: routeScope,
                   onSave: (draft) {
-                    if (auth.dataScope != scope) {
+                    if (auth.dataScope != scope || !routeScope.isCurrent()) {
                       throw StateError('Account scope changed');
                     }
                     return controller.editAccount(
@@ -307,6 +322,9 @@ class _AccountCard extends StatelessWidget {
                   context,
                   name: account.accountName,
                   isCurrent: () => auth.dataScope == scope,
+                  scope: capturePersonalDataRouteScope(
+                    context.read<ControllerAuth>(),
+                  ),
                   remove: () => controller.deleteAccount(accountId: account.id),
                 );
               },
