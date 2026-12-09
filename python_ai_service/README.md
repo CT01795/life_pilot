@@ -27,6 +27,24 @@ python -m pip install -r requirements.txt
 $env:DB_URL = "postgresql://USER:PASSWORD@HOST:5432/DATABASE"
 ```
 
+## Mac 股票發布設定
+
+App 的股票訓練請求使用 Mac 的 `/stock/...`，發布請求使用同一台 Mac
+的 `/published/stock/...`，不再呼叫 Render。
+
+在 `python_ai_service/.env` 設定兩個獨立連線：
+
+```dotenv
+DB_URL=postgresql://LOCAL_USER:LOCAL_PASSWORD@localhost:5432/TRAINING_DATABASE
+PUBLISHED_DB_URL=postgresql://CLOUD_USER:CLOUD_PASSWORD@CLOUD_HOST:5432/CLOUD_DATABASE
+```
+
+`PUBLISHED_DB_URL` 使用原本 Render 的雲端資料庫連線；不可與訓練連線相同。
+缺少發布設定時回傳 HTTP 503，不會改用訓練資料庫。修改設定後重啟後端。
+發布入口只開放七種股票操作，沿用 Supabase 登入及管理員權限驗證。
+App 讀取股票畫面的 Supabase 查詢不變；跨裝置使用時 Mac 後端須保持運作，
+裝置也須能連到 `lib/utils/const.dart` 設定的 Mac 位址。
+
 ## 啟動 API
 
 ```powershell

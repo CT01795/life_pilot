@@ -30,14 +30,14 @@ void main() {
     ]) {
       test('${daily ? "daily" : "selected"}: $scenario', () async {
         final savedApi = api;
-        final savedWriter = apiSupabase;
+        final savedWriter = apiPublished;
         addTearDown(() {
           api = savedApi;
-          apiSupabase = savedWriter;
+          apiPublished = savedWriter;
         });
         final job = _StockJob(scenario);
         api = job.backend('training');
-        apiSupabase = job.backend('published');
+        apiPublished = job.backend('published');
 
         final day = scenario == 'weekend' ? DateTime.utc(2026, 10, 31) : _day;
         final run = () async {

@@ -3,10 +3,6 @@ import 'package:flutter/material.dart';
 double zoolLevel = 8;
 
 final String dbMacUrl = "http://100.76.202.70:8000";
-const String dbSupabaseUrl = String.fromEnvironment(
-  'API_BASE_URL',
-  defaultValue: 'https://life-pilot.onrender.com',
-);
 final List<String> currencyList = [
   'TWD',
   'USD',

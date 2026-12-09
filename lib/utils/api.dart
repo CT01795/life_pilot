@@ -8,8 +8,8 @@ String? _currentAccessToken() =>
 
 ServiceApi api = ServiceApi(dbMacUrl, accessTokenProvider: _currentAccessToken);
 
-ServiceApi apiSupabase = ServiceApi(
-  dbSupabaseUrl,
+ServiceApi apiPublished = ServiceApi(
+  '$dbMacUrl/published',
   accessTokenProvider: _currentAccessToken,
   allowedPathPrefixes: const ['stock/'],
 );

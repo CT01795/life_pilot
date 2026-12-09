@@ -140,7 +140,7 @@ class ServiceStock {
     Future<_StockDateStatus> trainingStatus() async =>
         _readSelectedDateStatus(await api.post(status, training));
     Future<_StockDateStatus> publishedStatus() async =>
-        _readSelectedDateStatus(await apiSupabase.post(status, published));
+        _readSelectedDateStatus(await apiPublished.post(status, published));
     final states = await Future.wait([trainingStatus(), publishedStatus()]);
     var source = states[0];
     var destination = states[1];
@@ -194,7 +194,11 @@ class ServiceStock {
     final replacePublication = rebuild || source.marketRepairPending;
     if (replacePublication) {
       _requireStockReset(
-        await apiSupabase.post(reset, published, requestTimeout: _resetTimeout),
+        await apiPublished.post(
+          reset,
+          published,
+          requestTimeout: _resetTimeout,
+        ),
       );
     }
     if (replacePublication || !destination.inputsComplete) {
@@ -553,7 +557,7 @@ class ServiceStock {
       return;
     }
 
-    await apiSupabase.post('stock/insert_stock_institutional_batch', {
+    await apiPublished.post('stock/insert_stock_institutional_batch', {
       'table_name': TableNames.stockInstitutional,
       'stocks': result,
     });
@@ -627,7 +631,7 @@ class ServiceStock {
       'date': DateFormat('yyyy-MM-dd').format(date),
     });
 
-    await apiSupabase.post('stock/insert_futures_institutional_batch', {
+    await apiPublished.post('stock/insert_futures_institutional_batch', {
       'table_name': TableNames.futuresInstitutional,
       'futures': result,
     });
@@ -809,7 +813,7 @@ class ServiceStock {
   }
 
   Future<void> _publishTechnicalMarker(DateTime date) async {
-    await apiSupabase.post('stock/insert_stock_date_batch', {
+    await apiPublished.post('stock/insert_stock_date_batch', {
       'table_name': TableNames.stockDate,
       'stocks': [
         {
@@ -853,7 +857,7 @@ class ServiceStock {
 
   Future<void> insertFromApi(List<ModelStock> stocks, DateTime date) async {
     // Ask the destination backend, not the separate model-training endpoint.
-    final existing = await apiSupabase.post('stock/select_stock_predicted', {
+    final existing = await apiPublished.post('stock/select_stock_predicted', {
       'table_name': TableNames.stockPredicted,
       'date': date.toUtc().toIso8601String(),
       'exists_only': true,
@@ -866,7 +870,7 @@ class ServiceStock {
     }
     if (exists) return;
 
-    await apiSupabase.post('stock/insert_stock_predicted', {
+    await apiPublished.post('stock/insert_stock_predicted', {
       'table_name': TableNames.stockPredicted,
       'date': date.toUtc().toIso8601String(),
       'data': stocks.map((stock) => stock.toJsonPred()).toList(),
