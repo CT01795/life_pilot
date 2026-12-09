@@ -34,6 +34,8 @@ class _Auth extends ControllerAuth {
   DataStorageLocation get preferredStorage => storage;
   @override
   bool get isSysAdmin => false;
+  @override
+  bool get accountVerificationBlocked => false;
   void switchAccount() {
     account = 'b@example.com';
     notifyListeners();

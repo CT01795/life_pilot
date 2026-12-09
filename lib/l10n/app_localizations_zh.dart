@@ -449,6 +449,28 @@ class AppLocalizationsZh extends AppLocalizations {
   String get dataCleanupAction => '查看並選擇是否清理超額／全部資料';
 
   @override
+  String get dataCleanupByDate => '依日期清理個人資料';
+
+  @override
+  String get dataCleanupDateNothing => '沒有符合這個日期的資料。';
+
+  @override
+  String dataCleanupDatePreview(String date, int reclaimed, int monthly, String storage) {
+    return '將清理「$storage」中早於 $date 的個人行程、回憶、遊戲紀錄及帳務明細；當天不刪。舊帳務只保留各帳戶及幣別的每月淨額，個別明細無法復原。預計減少 $reclaimed 筆，建立或更新 $monthly 筆月合計。遊戲進度可能受影響。';
+  }
+
+  @override
+  String dataCleanupDateDone(int reclaimed, int monthly) {
+    return '已減少 $reclaimed 筆資料，保留或更新 $monthly 筆月合計。';
+  }
+
+  @override
+  String get dataCleanupDateChanged => '資料已變更。請重新預覽後再確認。';
+
+  @override
+  String get dataCleanupDateUnavailable => '雲端日期清理尚未啟用。';
+
+  @override
   String get dataCleanupAll => '全部清除';
 
   @override
@@ -1869,6 +1891,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get subscriptionLocalPublicSubmissionTitle => '雲端免費版投稿額度';
+
+  @override
+  String get subscriptionCloudSubmissionUsage => '雲端投稿用量';
 
   @override
   String subscriptionLocalPublicSubmissionQuota(int events, int attractions) {

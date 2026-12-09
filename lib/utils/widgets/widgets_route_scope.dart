@@ -2,6 +2,21 @@ import 'package:flutter/material.dart';
 
 typedef RouteViewScope = ({Listenable changes, bool Function() isCurrent});
 
+DialogRoute<T> protectedDialogRoute<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  RouteViewScope? scope,
+}) => DialogRoute<T>(
+  context: context,
+  builder: (context) => scope == null
+      ? builder(context)
+      : WidgetsRouteScope(
+          changes: scope.changes,
+          isCurrent: scope.isCurrent,
+          child: builder(context),
+        ),
+);
+
 /// Hides protected content immediately, then closes only the affected route.
 /// Never pops a newer route such as a sign-in prompt above it.
 class WidgetsRouteScope extends StatelessWidget {

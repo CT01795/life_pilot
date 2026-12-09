@@ -57,7 +57,7 @@ class WidgetsCalendarCard extends StatelessWidget {
     );
   }
 
-  static Widget link({
+  static Widget _link({
     required BuildContext context,
     required String text,
     required VoidCallback? onTap,
@@ -75,7 +75,7 @@ class WidgetsCalendarCard extends StatelessWidget {
     );
   }
 
-  static Widget tags({
+  static Widget _tags({
     required BuildContext context,
     required List<String>? typeList,
   }) {
@@ -277,7 +277,7 @@ class _WidgetsCalendarCardBody extends StatelessWidget {
           if (eventViewModel.dateRange.isNotEmpty)
             Text(eventViewModel.dateRange),
           if (eventViewModel.tags.isNotEmpty)
-            WidgetsCalendarCard.tags(
+            WidgetsCalendarCard._tags(
               context: context,
               typeList: eventViewModel.tags,
             ),
@@ -300,7 +300,7 @@ class _WidgetsCalendarCardBody extends StatelessWidget {
           if (!offline &&
               onOpenLink != null &&
               eventViewModel.masterUrl?.isNotEmpty == true)
-            WidgetsCalendarCard.link(
+            WidgetsCalendarCard._link(
               context: context,
               text: loc.clickHereToSeeMore,
               onTap: onOpenLink,

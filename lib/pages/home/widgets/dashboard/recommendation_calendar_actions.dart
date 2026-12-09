@@ -5,6 +5,7 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/pages/home/controller_dashboard.dart';
 import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
 import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
+import 'package:life_pilot/subscription/widgets_quota_guidance.dart';
 import 'package:life_pilot/utils/logger.dart';
 import 'package:life_pilot/utils/widgets/widgets_confirmation_dialog.dart';
 import 'package:provider/provider.dart';
@@ -71,11 +72,26 @@ void showRecommendationCalendarAddFailure({
   );
   if (!context.mounted) return;
   final quotaMessage = subscriptionErrorMessage(loc, error);
+  final resource = cloudQuotaResource(error);
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: Text(
         quotaMessage.isNotEmpty ? quotaMessage : loc.eventSaveFailed,
       ),
+      action: resource == null
+          ? null
+          : SnackBarAction(
+              label: loc.subscriptionPlansTitle,
+              onPressed: () {
+                if (context.mounted) {
+                  showCloudQuotaGuidance(
+                    context,
+                    message: quotaMessage,
+                    resource: resource,
+                  );
+                }
+              },
+            ),
     ),
   );
 }

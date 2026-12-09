@@ -14,6 +14,7 @@ import 'package:intl/intl.dart';
 import 'package:life_pilot/accounting/controller_accounting_detail.dart';
 import 'package:life_pilot/accounting/model_accounting_detail.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_actions.dart';
 import 'package:life_pilot/utils/controller_speech.dart';
@@ -45,30 +46,35 @@ class PageAccountingDetail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MultiProvider(
-      providers: [
-        ChangeNotifierProxyProvider<ControllerAuth, ControllerAccountingDetail>(
-          create: (context) => ControllerAccountingDetail(
-            service: service,
-            auth: context.read<ControllerAuth>(),
-            accountId: account.id,
-            onRecordsChanged: onRecordsChanged,
-          ),
-          update: (_, auth, controller) {
-            controller ??= ControllerAccountingDetail(
+    return WidgetsPersonalDataRouteScope(
+      child: MultiProvider(
+        providers: [
+          ChangeNotifierProxyProvider<
+            ControllerAuth,
+            ControllerAccountingDetail
+          >(
+            create: (context) => ControllerAccountingDetail(
               service: service,
-              auth: auth,
+              auth: context.read<ControllerAuth>(),
               accountId: account.id,
               onRecordsChanged: onRecordsChanged,
-            );
-            controller.updateAuth(auth, notify: false);
-            return controller;
-          },
-        ),
-        Provider<ControllerSpeech>(create: (_) => ControllerSpeech()),
-        Provider<ServiceSpeech>(create: (_) => ServiceSpeech()),
-      ],
-      child: _PageAccountingDetailView(account, linkedEvent),
+            ),
+            update: (_, auth, controller) {
+              controller ??= ControllerAccountingDetail(
+                service: service,
+                auth: auth,
+                accountId: account.id,
+                onRecordsChanged: onRecordsChanged,
+              );
+              controller.updateAuth(auth, notify: false);
+              return controller;
+            },
+          ),
+          Provider<ControllerSpeech>(create: (_) => ControllerSpeech()),
+          Provider<ServiceSpeech>(create: (_) => ServiceSpeech()),
+        ],
+        child: _PageAccountingDetailView(account, linkedEvent),
+      ),
     );
   }
 }
@@ -573,5 +579,6 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
     isNew: isNew,
     defaultCurrency: widget.account.currency,
     onSave: onSave,
+    scope: capturePersonalDataRouteScope(context.read<ControllerAuth>()),
   );
 }

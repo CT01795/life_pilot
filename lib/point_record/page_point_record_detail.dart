@@ -12,6 +12,7 @@ import 'package:life_pilot/record_statistics/controller_ledger_filters.dart';
 import 'package:life_pilot/record_statistics/model_ledger_entry_date.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_actions.dart';
 import 'package:life_pilot/utils/controller_speech.dart';
@@ -46,33 +47,35 @@ class PagePointRecordDetail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MultiProvider(
-      providers: [
-        ChangeNotifierProxyProvider<
-          ControllerAuth,
-          ControllerPointRecordDetail
-        >(
-          create: (context) => ControllerPointRecordDetail(
-            service: service,
-            auth: context.read<ControllerAuth>(),
-            accountId: account.id,
-            onRecordsChanged: onRecordsChanged,
-          ),
-          update: (_, auth, controller) {
-            controller ??= ControllerPointRecordDetail(
+    return WidgetsPersonalDataRouteScope(
+      child: MultiProvider(
+        providers: [
+          ChangeNotifierProxyProvider<
+            ControllerAuth,
+            ControllerPointRecordDetail
+          >(
+            create: (context) => ControllerPointRecordDetail(
               service: service,
-              auth: auth,
+              auth: context.read<ControllerAuth>(),
               accountId: account.id,
               onRecordsChanged: onRecordsChanged,
-            );
-            controller.updateAuth(auth, notify: false);
-            return controller;
-          },
-        ),
-        Provider<ControllerSpeech>(create: (_) => ControllerSpeech()),
-        Provider<ServiceSpeech>(create: (_) => ServiceSpeech()),
-      ],
-      child: _PagePointRecordDetailView(account, linkedEvent),
+            ),
+            update: (_, auth, controller) {
+              controller ??= ControllerPointRecordDetail(
+                service: service,
+                auth: auth,
+                accountId: account.id,
+                onRecordsChanged: onRecordsChanged,
+              );
+              controller.updateAuth(auth, notify: false);
+              return controller;
+            },
+          ),
+          Provider<ControllerSpeech>(create: (_) => ControllerSpeech()),
+          Provider<ServiceSpeech>(create: (_) => ServiceSpeech()),
+        ],
+        child: _PagePointRecordDetailView(account, linkedEvent),
+      ),
     );
   }
 }
@@ -549,5 +552,11 @@ class _PagePointRecordDetailViewState
     PointRecordPreview record, {
     bool isNew = false,
     Future<void> Function(PointRecordPreview)? onSave,
-  }) => showPointRecordDialog(context, record, isNew: isNew, onSave: onSave);
+  }) => showPointRecordDialog(
+    context,
+    record,
+    isNew: isNew,
+    onSave: onSave,
+    scope: capturePersonalDataRouteScope(context.read<ControllerAuth>()),
+  );
 }

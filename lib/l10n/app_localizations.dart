@@ -957,6 +957,42 @@ abstract class AppLocalizations {
   /// **'Review and choose excess or all data'**
   String get dataCleanupAction;
 
+  /// No description provided for @dataCleanupByDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Clean up personal data by date'**
+  String get dataCleanupByDate;
+
+  /// No description provided for @dataCleanupDateNothing.
+  ///
+  /// In en, this message translates to:
+  /// **'No data matches this date.'**
+  String get dataCleanupDateNothing;
+
+  /// No description provided for @dataCleanupDatePreview.
+  ///
+  /// In en, this message translates to:
+  /// **'On {storage}, remove personal events, memories, game history and ledger details dated before {date}, excluding that day. Only monthly net totals by account and currency are kept for the old ledger details. This cannot be undone. Records reduced: {reclaimed}; monthly totals created or updated: {monthly}. Game progress may be affected.'**
+  String dataCleanupDatePreview(String date, int reclaimed, int monthly, String storage);
+
+  /// No description provided for @dataCleanupDateDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Reduced {reclaimed} records and kept or updated {monthly} monthly totals.'**
+  String dataCleanupDateDone(int reclaimed, int monthly);
+
+  /// No description provided for @dataCleanupDateChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Data changed. Preview again before confirming.'**
+  String get dataCleanupDateChanged;
+
+  /// No description provided for @dataCleanupDateUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud date cleanup is not available yet.'**
+  String get dataCleanupDateUnavailable;
+
   /// Label for dataCleanupAll
   ///
   /// In en, this message translates to:
@@ -3656,6 +3692,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Free cloud plan submission limits'**
   String get subscriptionLocalPublicSubmissionTitle;
+
+  /// No description provided for @subscriptionCloudSubmissionUsage.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud submission usage'**
+  String get subscriptionCloudSubmissionUsage;
 
   /// No description provided for @subscriptionLocalPublicSubmissionQuota.
   ///

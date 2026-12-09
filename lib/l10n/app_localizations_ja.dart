@@ -449,6 +449,28 @@ class AppLocalizationsJa extends AppLocalizations {
   String get dataCleanupAction => '超過分または全データを確認して整理';
 
   @override
+  String get dataCleanupByDate => '日付で個人データを整理';
+
+  @override
+  String get dataCleanupDateNothing => '指定した日付に一致するデータはありません。';
+
+  @override
+  String dataCleanupDatePreview(String date, int reclaimed, int monthly, String storage) {
+    return '$storage の $date より前の個人予定、思い出、ゲーム履歴、明細を削除します。当日は含みません。過去の明細は口座・通貨ごとの月間純額のみ保存され、元に戻せません。削減 $reclaimed 件、月間合計の作成・更新 $monthly 件。ゲームの進行状況に影響する場合があります。';
+  }
+
+  @override
+  String dataCleanupDateDone(int reclaimed, int monthly) {
+    return '$reclaimed 件のデータを削減し、$monthly 件の月間合計を保存または更新しました。';
+  }
+
+  @override
+  String get dataCleanupDateChanged => 'データが変わりました。もう一度プレビューしてください。';
+
+  @override
+  String get dataCleanupDateUnavailable => 'クラウドの日付指定整理はまだ利用できません。';
+
+  @override
   String get dataCleanupAll => 'すべて削除';
 
   @override
@@ -1869,6 +1891,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get subscriptionLocalPublicSubmissionTitle => 'クラウド無料プランの投稿上限';
+
+  @override
+  String get subscriptionCloudSubmissionUsage => 'クラウド投稿の利用状況';
 
   @override
   String subscriptionLocalPublicSubmissionQuota(int events, int attractions) {

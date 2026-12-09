@@ -108,10 +108,10 @@ class ControllerCalendar extends SafeChangeNotifier {
     }
   }
 
-  static final DateTime baseDate = DateTime(1911, 1);
+  static final DateTime _baseDate = DateTime(1911, 1);
   int get pageIndex =>
-      (currentMonth.year - baseDate.year) * 12 +
-      (currentMonth.month - baseDate.month);
+      (currentMonth.year - _baseDate.year) * 12 +
+      (currentMonth.month - _baseDate.month);
 
   // ------------------------
   // 建構子
@@ -476,8 +476,8 @@ class ControllerCalendar extends SafeChangeNotifier {
       await goToMonth(month: DateTimeFormatter.dateOnly(DateTime.now()));
 
   DateTime pageIndexToMonth({required int index}) {
-    final year = baseDate.year + (index ~/ 12);
-    final month = (index % 12) + baseDate.month;
+    final year = _baseDate.year + (index ~/ 12);
+    final month = (index % 12) + _baseDate.month;
     return DateTime(year, month);
   }
 

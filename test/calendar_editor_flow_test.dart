@@ -1,11 +1,68 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:life_pilot/calendar/page_calendar_add.dart';
 import 'package:life_pilot/calendar/widgets_calendar.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/widgets_event_editor_flow.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/utils/app_navigator.dart' show scaffoldMessengerKey;
 
 void main() {
+  testWidgets('a saved offline event returns even if its reminder fails', (
+    tester,
+  ) async {
+    final loc = lookupAppLocalizations(const Locale('en'));
+    var writes = 0;
+    EventItem? result;
+    final existing = EventItem(
+      id: 'saved',
+      name: 'Saved event',
+      account: 'local@example.test',
+      startDate: DateTime(2026, 12, 9),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        scaffoldMessengerKey: scaffoldMessengerKey,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async =>
+                  result = await Navigator.of(context).push<EventItem>(
+                    MaterialPageRoute(
+                      builder: (_) => PageCalendarAdd.offline(
+                        offlineAccount: existing.account!,
+                        existingEvent: existing,
+                        loadOfflineEventsOfDay: (_) async => [],
+                        saveOffline: (_, {required isNew}) async {
+                          expect(isNew, isFalse);
+                          writes++;
+                          return false;
+                        },
+                      ),
+                    ),
+                  ),
+              child: const Text('Edit event'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Edit event'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(loc.save));
+    await tester.pumpAndSettle();
+    expect(writes, 1);
+    expect(result?.id, 'saved');
+    expect(find.textContaining(loc.eventSaved), findsOneWidget);
+    expect(
+      find.textContaining(loc.alarmSettingsSavedDeviceNotUpdated),
+      findsOneWidget,
+    );
+    expect(find.byType(PageCalendarAdd), findsNothing);
+  });
   testWidgets(
     'calendar toolbar exposes the add action as enabled or disabled',
     (tester) async {

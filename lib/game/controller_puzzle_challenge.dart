@@ -14,7 +14,7 @@ enum PuzzleChallenge {
 
 class ControllerPuzzleChallenge {
   static const bonusLevel = -1;
-  static const questionLevel = 1;
+  static const _questionLevel = 1;
 
   static PuzzleChallenge forLevel(int level) =>
       PuzzleChallenge.values[level % PuzzleChallenge.values.length];
@@ -46,7 +46,7 @@ class ControllerPuzzleChallenge {
     try {
       final availability = await source.getQuestionBankAvailability(
         gameName: challenge.gameName,
-        level: questionLevel,
+        level: _questionLevel,
         questionBank: bank,
       );
       return availability.canPlay;

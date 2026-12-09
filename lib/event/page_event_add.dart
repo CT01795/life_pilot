@@ -24,6 +24,7 @@ import 'package:provider/provider.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
+import 'package:life_pilot/subscription/widgets_quota_guidance.dart';
 
 class PageEventAdd extends StatefulWidget {
   final ControllerEvent controllerEvent;
@@ -177,6 +178,14 @@ class _PageEventAddState extends State<PageEventAdd> {
       AppNavigator.showErrorBar(message);
     } catch (error) {
       final subscriptionMessage = subscriptionErrorMessage(loc, error);
+      if (mounted &&
+          await showCloudQuotaGuidance(
+            context,
+            message: subscriptionMessage,
+            resource: cloudQuotaResource(error),
+          )) {
+        return;
+      }
       AppNavigator.showErrorBar(
         subscriptionMessage.isNotEmpty
             ? subscriptionMessage
