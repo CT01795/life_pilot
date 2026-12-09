@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:life_pilot/auth/auth_session_guard.dart';
+import 'package:life_pilot/utils/api.dart';
+import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/calendar/repository_calendar_holiday_refresh.dart';
 import 'package:life_pilot/utils/service/service_api.dart';
 import 'package:life_pilot/utils/service/service_cloud_api.dart';
@@ -201,7 +203,7 @@ void main() {
     },
   );
   test(
-    'timeout is surfaced as a service error without a Render retry',
+    'timeout is surfaced as a service error without a fallback retry',
     () async {
       gate = Completer<void>();
       await expectLater(
@@ -215,7 +217,15 @@ void main() {
       gate!.complete();
     },
   );
-  test('Render path guard permits stock and rejects other routes', () {
+  test('published stock requests go to Mac, separate from training routes', () {
+    final training = api.buildUri('stock/selected_date_status');
+    final published = apiPublished.buildUri('stock/selected_date_status');
+    expect(training.origin, Uri.parse(dbMacUrl).origin);
+    expect(published.origin, training.origin);
+    expect(training.path, '/stock/selected_date_status');
+    expect(published.path, '/published/stock/selected_date_status');
+  });
+  test('Published stock path guard permits stock and rejects other routes', () {
     final transport = ServiceApi(
       'https://stock.example',
       allowedPathPrefixes: const ['stock/'],
@@ -232,7 +242,7 @@ void main() {
       expect(() => transport.buildUri(route), throwsArgumentError);
     }
   });
-  test('non-stock source files never use Render API transport', () {
+  test('non-stock source files never use published stock API transport', () {
     for (final entity
         in Directory('lib')
             .listSync(recursive: true)
@@ -244,7 +254,7 @@ void main() {
       }
       expect(
         entity.readAsStringSync(),
-        isNot(contains('apiSupabase.')),
+        isNot(contains('apiPublished.')),
         reason: path,
       );
       expect(

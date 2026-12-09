@@ -13,10 +13,10 @@ void main() {
     test(
       'stock write uses the destination existence result: $exists',
       () async {
-        final original = apiSupabase;
-        addTearDown(() => apiSupabase = original);
+        final original = apiPublished;
+        addTearDown(() => apiPublished = original);
         final requests = <http.Request>[];
-        apiSupabase = ServiceApi(
+        apiPublished = ServiceApi(
           'https://write.example.com',
           client: MockClient((request) async {
             requests.add(request);

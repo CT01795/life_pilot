@@ -6,7 +6,8 @@ from threading import Lock
 from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo
 
-from config import SessionLocal, engine
+from config import SessionLocal as TrainingSessionLocal, engine
+from stock.published_database import stock_session
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 import requests
@@ -38,6 +39,10 @@ _model_training_state = {
     "started_at": None,
     "finished_at": None,
 }
+
+
+def SessionLocal():
+    return stock_session(TrainingSessionLocal)
 
 
 class StockDateItem(BaseModel):
