@@ -11,6 +11,25 @@ typedef PersonalCleanupRow = ({
   String version,
 });
 
+enum PersonalCleanupModule {
+  calendar([TableNames.calendarEvents]),
+  memories([TableNames.memoryTrace]),
+  games([
+    TableNames.gameUser,
+    TableNames.gameGrammarUser,
+    TableNames.gameSentenceUser,
+    TableNames.gameSpeakingUser,
+    TableNames.gameSocialUser,
+    TableNames.gameTranslationUser,
+    TableNames.gameWordSearchUser,
+  ]),
+  accounting([TableNames.accountingDetail]),
+  points([TableNames.pointRecordDetail]);
+
+  const PersonalCleanupModule(this.resources);
+  final List<String> resources;
+}
+
 final class PersonalDateCleanupPreview {
   const PersonalDateCleanupPreview(
     this.token,
@@ -55,19 +74,6 @@ final class PersonalDateCleanupPlan {
   const PersonalDateCleanupPlan._(this.preview, this.remove, this.replace);
 
   static const archiveGroup = '__life_pilot_monthly_archive_v1__';
-  static const resources = [
-    TableNames.calendarEvents,
-    TableNames.memoryTrace,
-    TableNames.gameUser,
-    TableNames.gameGrammarUser,
-    TableNames.gameSentenceUser,
-    TableNames.gameSpeakingUser,
-    TableNames.gameSocialUser,
-    TableNames.gameTranslationUser,
-    TableNames.gameWordSearchUser,
-    TableNames.accountingDetail,
-    TableNames.pointRecordDetail,
-  ];
 
   final PersonalDateCleanupPreview preview;
   final List<PersonalCleanupRow> remove;
@@ -76,7 +82,10 @@ final class PersonalDateCleanupPlan {
   factory PersonalDateCleanupPlan.build(
     DateTime cutoff,
     Iterable<PersonalCleanupRow> rows,
+    Set<PersonalCleanupModule> modules,
   ) {
+    if (modules.isEmpty) throw ArgumentError('Select cleanup modules');
+    final resources = modules.expand((module) => module.resources).toSet();
     final before = DateTime(cutoff.year, cutoff.month, cutoff.day);
     final deletions = <PersonalCleanupRow>[];
     final groups =
@@ -166,7 +175,15 @@ final class PersonalDateCleanupPlan {
     return PersonalDateCleanupPlan._(
       PersonalDateCleanupPreview(
         sha256
-            .convert(utf8.encode(jsonEncode([before.toIso8601String(), keys])))
+            .convert(
+              utf8.encode(
+                jsonEncode([
+                  before.toIso8601String(),
+                  modules.map((module) => module.name).toList()..sort(),
+                  keys,
+                ]),
+              ),
+            )
             .toString(),
         deletions.length,
         replacements.length,

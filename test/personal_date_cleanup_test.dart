@@ -40,12 +40,40 @@ void main() {
   Future<PersonalDateCleanupPreview> cleanup(
     DateTime cutoff, [
     String? token,
+    Set<PersonalCleanupModule>? modules,
   ]) => store.cleanupPersonalBefore(
     owner: owner,
     cutoff: cutoff,
+    modules: modules ?? PersonalCleanupModule.values.toSet(),
     ensureCurrent: () {},
     confirmedToken: token,
   );
+
+  test('preview and deletion are restricted to the selected modules', () async {
+    await add(TableNames.calendarEvents, 'calendar', {
+      'start_date': '2025-10-01',
+    });
+    await add(TableNames.memoryTrace, 'memory', {'start_date': '2025-10-01'});
+    await add(TableNames.gameUser, 'game', {'created_at': '2025-10-01'});
+    final cutoff = DateTime(2025, 11, 1);
+    const memories = {PersonalCleanupModule.memories};
+    const calendar = {PersonalCleanupModule.calendar};
+    const otherModules = {
+      PersonalCleanupModule.calendar,
+      PersonalCleanupModule.games,
+    };
+    final preview = await cleanup(cutoff, null, memories);
+    expect(preview.reclaimed, 1);
+    expect(preview.monthly, 0);
+    await expectLater(
+      cleanup(cutoff, preview.token, calendar),
+      throwsStateError,
+    );
+    expect((await cleanup(cutoff, null, otherModules)).reclaimed, 2);
+    await cleanup(cutoff, preview.token, memories);
+    expect((await cleanup(cutoff, null, memories)).hasChanges, isFalse);
+    expect((await cleanup(cutoff, null, otherModules)).reclaimed, 2);
+  });
 
   test(
     'calendar end, game history, and monthly ledger totals are scoped',

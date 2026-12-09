@@ -452,11 +452,20 @@ class AppLocalizationsJa extends AppLocalizations {
   String get dataCleanupByDate => '日付で個人データを整理';
 
   @override
+  String get dataCleanupChooseModules => '整理するモジュールを選択';
+
+  @override
+  String get dataCleanupGameHistory => 'ゲーム履歴';
+
+  @override
+  String get dataCleanupGameProgressWarning => 'ゲーム履歴を削除すると、進行状況に影響する場合があります。';
+
+  @override
   String get dataCleanupDateNothing => '指定した日付に一致するデータはありません。';
 
   @override
   String dataCleanupDatePreview(String date, int reclaimed, int monthly, String storage) {
-    return '$storage の $date より前の個人予定、思い出、ゲーム履歴、明細を削除します。当日は含みません。過去の明細は口座・通貨ごとの月間純額のみ保存され、元に戻せません。削減 $reclaimed 件、月間合計の作成・更新 $monthly 件。ゲームの進行状況に影響する場合があります。';
+    return '$storage で選択したモジュールのうち、$date より前のデータのみを整理します。当日は含みません。削減 $reclaimed 件、月間合計の作成・更新 $monthly 件。帳簿を整理する場合、口座・通貨ごとの月間純額のみを保存します。元には戻せません。';
   }
 
   @override

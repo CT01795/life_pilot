@@ -1753,9 +1753,13 @@ class LocalDataStore {
   Future<PersonalDateCleanupPreview> cleanupPersonalBefore({
     required String owner,
     required DateTime cutoff,
+    required Set<PersonalCleanupModule> modules,
     required void Function() ensureCurrent,
     String? confirmedToken,
   }) async {
+    final selected = Set<PersonalCleanupModule>.unmodifiable(modules);
+    final resources = selected.expand((module) => module.resources).toList();
+    if (resources.isEmpty) throw ArgumentError('Select cleanup modules');
     if (DateTime(
       cutoff.year,
       cutoff.month,
@@ -1774,7 +1778,7 @@ class LocalDataStore {
         finder: Finder(
           filter: Filter.and([
             Filter.equals('owner', owner.toLowerCase()),
-            Filter.inList('resource', PersonalDateCleanupPlan.resources),
+            Filter.inList('resource', resources),
           ]),
         ),
       );
@@ -1786,7 +1790,7 @@ class LocalDataStore {
             data: Map<String, Object?>.from(snapshot.value['data'] as Map),
             version: parseStringValue(snapshot.value['updated_at']),
           ),
-      ]);
+      ], selected);
       ensureCurrent();
       if (confirmedToken == null) return plan.preview;
       if (confirmedToken != plan.preview.token) {

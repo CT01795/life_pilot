@@ -452,11 +452,20 @@ class AppLocalizationsZh extends AppLocalizations {
   String get dataCleanupByDate => '依日期清理個人資料';
 
   @override
+  String get dataCleanupChooseModules => '選擇要清理的模組';
+
+  @override
+  String get dataCleanupGameHistory => '遊戲紀錄';
+
+  @override
+  String get dataCleanupGameProgressWarning => '刪除遊戲紀錄可能影響過關進度。';
+
+  @override
   String get dataCleanupDateNothing => '沒有符合這個日期的資料。';
 
   @override
   String dataCleanupDatePreview(String date, int reclaimed, int monthly, String storage) {
-    return '將清理「$storage」中早於 $date 的個人行程、回憶、遊戲紀錄及帳務明細；當天不刪。舊帳務只保留各帳戶及幣別的每月淨額，個別明細無法復原。預計減少 $reclaimed 筆，建立或更新 $monthly 筆月合計。遊戲進度可能受影響。';
+    return '只清理「$storage」中已勾選的模組，並且只處理早於 $date 的資料；當天不刪。預計減少 $reclaimed 筆，建立或更新 $monthly 筆帳務月合計。若有清理帳務，僅保留各帳戶及幣別的每月淨額。刪除後無法復原。';
   }
 
   @override

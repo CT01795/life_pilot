@@ -12,9 +12,12 @@ class RepositoryPersonalDateCleanup {
     required String owner,
     required DataStorageLocation storage,
     required DateTime cutoff,
+    required Set<PersonalCleanupModule> modules,
     required void Function() ensureCurrent,
     String? confirmedToken,
   }) async {
+    final selected = Set<PersonalCleanupModule>.unmodifiable(modules);
+    if (selected.isEmpty) throw ArgumentError('Select cleanup modules');
     final day = DateTime(cutoff.year, cutoff.month, cutoff.day);
     if (day.isAfter(DateTime.now())) throw ArgumentError('Invalid cutoff');
     ensureCurrent();
@@ -22,6 +25,7 @@ class RepositoryPersonalDateCleanup {
       return (store ?? LocalDataStore.instance).cleanupPersonalBefore(
         owner: owner,
         cutoff: day,
+        modules: selected,
         ensureCurrent: ensureCurrent,
         confirmedToken: confirmedToken,
       );
@@ -50,10 +54,11 @@ class RepositoryPersonalDateCleanup {
     }
     guard();
     final json = await client.rpc(
-      'my_personal_date_cleanup',
+      'my_personal_date_cleanup_v2',
       params: {
         'p_before': day.toIso8601String().split('T').first,
         'p_timezone': zone,
+        'p_modules': selected.map((module) => module.name).toList(),
         'p_confirmed_token': confirmedToken,
       },
     );

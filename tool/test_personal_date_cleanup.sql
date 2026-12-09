@@ -77,3 +77,41 @@ begin
   assert (select array_agg(value order by value) from public.point_record_detail) = array[0,5]::bigint[];
   assert (public.my_personal_date_cleanup(date '2025-11-01','America/Los_Angeles')->>'monthly')::int = 0;
 end $$;
+
+reset role;
+\ir ../supabase/migrations/20261209000200_personal_date_cleanup_modules.sql
+insert into public.calendar_events values
+  ('selected-calendar', 'owner@example.test', '2025-10-01', null);
+insert into public.memory_trace values
+  ('selected-memory', 'owner@example.test', '2025-10-02T05:00:00Z', null);
+insert into public.game_user values ('selected-game', auth.uid(), '2025-10-01T05:00:00Z');
+set role authenticated;
+do $$
+declare plan jsonb; applied jsonb;
+begin
+  assert not has_function_privilege('anon','public.my_personal_date_cleanup_v2(date,text,text[],text)','execute');
+  begin
+    perform public.my_personal_date_cleanup_v2(date '2025-11-01', 'Asia/Taipei', '{}');
+    raise exception 'empty selection unexpectedly accepted';
+  exception when invalid_parameter_value then null;
+  end;
+  plan := public.my_personal_date_cleanup_v2(date '2025-11-01', 'Asia/Taipei', array['memories']);
+  assert (plan->>'reclaimed')::int = 1, plan::text;
+  assert (plan->>'monthly')::int = 0, plan::text;
+  begin
+    perform public.my_personal_date_cleanup_v2(date '2025-11-01', 'Asia/Taipei', array['calendar'], plan->>'token');
+    raise exception 'preview for a different selection unexpectedly applied';
+  exception when serialization_failure then null;
+  end;
+  applied := public.my_personal_date_cleanup_v2(date '2025-11-01', 'Asia/Taipei', array['memories'], plan->>'token');
+  assert applied->'calendar_ids' = '[]'::jsonb;
+  assert not exists (select from public.memory_trace where id = 'selected-memory');
+  assert exists (select from public.calendar_events where id = 'selected-calendar');
+  assert exists (select from public.game_user where id = 'selected-game');
+  assert (select array_agg(value order by value) from public.accounting_detail) = array[5,10,20]::numeric[];
+  plan := public.my_personal_date_cleanup_v2(date '2025-11-01', 'Asia/Taipei', array['calendar','games']);
+  assert (plan->>'reclaimed')::int = 2, plan::text;
+  applied := public.my_personal_date_cleanup_v2(date '2025-11-01', 'Asia/Taipei', array['games','calendar'], plan->>'token');
+  assert applied->'calendar_ids' = '["selected-calendar"]'::jsonb;
+  assert not exists (select from public.game_user where id = 'selected-game');
+end $$;
