@@ -39,20 +39,18 @@ void main() {
     },
   );
 
-  test(
-    'repeated non-adjacent dates add to existing totals in insertion order',
-    () {
-      final first = DateTime(2026, 10, 28), second = DateTime(2026, 11, 1);
-      final rows = [first, first, second, first, second, second];
-      final model = ModelMemoryTimeline.fromEvents([
-        for (var i = 0; i < rows.length; i++) memory('$i', rows[i]),
-      ]);
-      expect(model.daily.keys, [20261028, 20261101]);
-      expect(model.daily.values, [3, 3]);
-      expect(model.monthly.keys, [202610, 202611]);
-      expect(model.monthly.values, [3, 3]);
-    },
-  );
+  test('repeated non-adjacent dates add to existing totals', () {
+    final first = DateTime(2026, 10, 28), second = DateTime(2026, 11, 1);
+    final rows = [first, first, second, first, second, second];
+    final model = ModelMemoryTimeline.fromEvents([
+      for (var i = 0; i < rows.length; i++) memory('$i', rows[i]),
+    ]);
+    expect(model.dayCount, 2);
+    for (final date in [first, second]) {
+      expect(model.countForDay(date), 3);
+      expect(model.countForMonth(date), 3);
+    }
+  });
 
   test(
     'random unsorted dates, missing dates, cities and headers match original projection',
@@ -98,10 +96,17 @@ void main() {
           if (city.isNotEmpty) cities.add(city);
         }
         final model = ModelMemoryTimeline.fromEvents(rows);
-        expect(model.daily, daily, reason: 'batch $batch');
-        expect(model.daily.keys, daily.keys);
-        expect(model.monthly, monthly);
-        expect(model.monthly.keys, monthly.keys);
+        expect(model.dayCount, daily.length, reason: 'batch $batch');
+        for (final key in daily.keys) {
+          final date = DateTime(key ~/ 10000, key ~/ 100 % 100, key % 100);
+          expect(model.countForDay(date), daily[key]);
+        }
+        for (final key in monthly.keys) {
+          expect(
+            model.countForMonth(DateTime(key ~/ 100, key % 100)),
+            monthly[key],
+          );
+        }
         expect(model.cityCount, cities.length);
         expect(model.memoryCount, rows.length);
         for (var i = 0; i < rows.length; i++) {
@@ -117,8 +122,9 @@ void main() {
       [memory('none', null)],
     ]) {
       final model = ModelMemoryTimeline.fromEvents(rows);
-      expect(model.daily, isEmpty);
-      expect(model.monthly, isEmpty);
+      expect(model.dayCount, isZero);
+      expect(model.countForDay(DateTime(2026, 10)), isZero);
+      expect(model.countForMonth(DateTime(2026, 10)), isZero);
       expect(model.memoryCount, rows.length);
     }
   });

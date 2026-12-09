@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/controller_notification.dart';
 import 'package:life_pilot/calendar/model_calendar.dart';
+import 'package:life_pilot/calendar/model_calendar_holidays.dart';
 import 'package:life_pilot/calendar/model_calendar_month_query.dart';
 import 'package:life_pilot/calendar/service_calendar_month.dart';
 import 'package:life_pilot/event/model_event_item.dart';
@@ -16,20 +17,31 @@ class _Model extends ModelCalendar {
   final requests = <Completer<List<EventItem>>>[];
   final months = <DateTime>[];
   final previews = <void Function(List<EventItem>)?>[];
+  final holidayStatus = <void Function(bool)?>[];
+  final holidayReads = <Completer<CalendarHolidaySnapshot>>[];
 }
 
 class _Loader extends ServiceCalendarMonth {
   final _Model model;
   _Loader(this.model);
   @override
+  Future<CalendarHolidaySnapshot> loadHolidays(ModelCalendarMonthQuery query) {
+    final request = Completer<CalendarHolidaySnapshot>();
+    model.holidayReads.add(request);
+    return request.future;
+  }
+
+  @override
   Future<List<EventItem>> loadMonth(
     ModelCalendarMonthQuery query, {
     bool Function()? shouldContinue,
     void Function(List<EventItem>)? onEventsReady,
+    void Function(bool available)? onHolidayStatus,
   }) {
     final pending = Completer<List<EventItem>>();
     model.months.add(query.month);
     model.previews.add(onEventsReady);
+    model.holidayStatus.add(onHolidayStatus);
     model.requests.add(pending);
     return pending.future;
   }
@@ -68,6 +80,35 @@ void main() {
     if (!controller.notifierDisposed) controller.dispose();
     locale.dispose();
   });
+
+  test(
+    'holiday retry leaves current calendar records intact and skips an event reread',
+    () async {
+      final month = DateTime(2026, 10);
+      controller.currentMonth = month;
+      final initial = controller.reloadEvents(month: month);
+      model.holidayStatus.single!(false);
+      model.requests.single.complete(rows());
+      await initial;
+      expect(controller.visibleHolidaysUnavailable, isTrue);
+      expect(controller.visibleMonthLoad.failed, isFalse);
+      final retry = controller.retryVisibleHolidays();
+      expect(model.requests, hasLength(1));
+      final holiday = EventItem(
+        id: 'holiday',
+        name: 'Holiday',
+        startDate: DateTime(2026, 10, 1),
+        isHoliday: true,
+      );
+      model.holidayReads.single.complete((available: true, events: [holiday]));
+      await retry;
+      expect(controller.visibleHolidaysUnavailable, isFalse);
+      expect(
+        model.getEventsOfDay(DateTime(2026, 10, 1)).map((event) => event.id),
+        unorderedEquals(['holiday', 'old']),
+      );
+    },
+  );
 
   test(
     'opening a known filler date never reads the neighbouring month',

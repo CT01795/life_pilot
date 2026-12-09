@@ -4,6 +4,7 @@ import 'support/dashboard_recommendation_test_mixin.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:life_pilot/calendar/model_calendar_completion_status.dart';
 import 'package:life_pilot/pages/home/model/accounting/income_expense_item.dart';
 import 'package:life_pilot/pages/home/model/dashboard/dashboard_city.dart';
 import 'package:life_pilot/pages/home/model/dashboard/dashboard_setting.dart';
@@ -110,13 +111,13 @@ void main() {
   );
 
   test(
-    'late full refresh cannot overwrite a newer accounting selection',
+    'late core refresh cannot overwrite a newer accounting selection',
     () async {
       final repository = _RefreshOrderRepository();
       final model = _model(repository);
       model.switchAccount('user');
 
-      final fullRefresh = model.refreshAll(account: 'user');
+      final fullRefresh = model.refreshCore(account: 'user');
       await Future<void>.delayed(Duration.zero);
       final latestSelection = model.refreshAccounting(accountId: 'new-account');
       await latestSelection;
@@ -217,12 +218,12 @@ void main() {
   );
 
   test(
-    'full refresh reuses dashboard bootstrap before reading today schedule',
+    'core refresh reuses dashboard bootstrap before reading today schedule',
     () async {
       final repository = _ParallelInitialLoadRepository();
       final model = _model(repository)..switchAccount('user');
 
-      final refresh = model.refreshAll(account: 'user');
+      final refresh = model.refreshCore(account: 'user');
       await Future<void>.delayed(Duration.zero);
 
       expect(repository.todayEventsStarted, isFalse);
@@ -233,17 +234,21 @@ void main() {
     },
   );
 
-  test('full refresh shares one recommendation result', () async {
+  test('requested recommendation sections publish independently', () async {
     final repository = _ProgressiveFullRepository();
     final model = _model(repository)..switchAccount('user');
 
-    final refresh = model.refreshAll(account: 'user');
+    final refresh = Future.wait([
+      model.refreshCore(account: 'user'),
+      model.refreshRecommendEvent(account: 'user'),
+      model.refreshRecommendPlace(account: 'user'),
+    ]);
     await Future<void>.delayed(Duration.zero);
     repository.accounting.complete(const AccountingDashboardSummary.empty());
     repository.recommendEvents.complete([_event('Event first')]);
     await Future<void>.delayed(Duration.zero);
 
-    expect(model.state.recommendEvents, isEmpty);
+    expect(model.state.recommendEvents.single.name, 'Event first');
     expect(model.state.recommendPlaces, isEmpty);
     expect(model.state.todayIncomeExpense, isEmpty);
     expect(model.state.todayPoints, isEmpty);
@@ -770,10 +775,11 @@ class _CompleteEventRepository extends DashboardRepository
   }
 
   @override
-  Future<void> completeEvent({
+  Future<CalendarCompletionStatus> completeEvent({
     required String id,
     required String account,
   }) async {
     completedIds.add(id);
+    return CalendarCompletionStatus.completedNow;
   }
 }

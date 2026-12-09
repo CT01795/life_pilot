@@ -2,6 +2,7 @@ import 'dart:async';
 import 'support/dashboard_recommendation_test_mixin.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:life_pilot/calendar/model_calendar_completion_status.dart';
 import 'package:life_pilot/pages/home/model/accounting/income_expense_item.dart';
 import 'package:life_pilot/pages/home/model/point/point_record_item.dart';
 import 'package:life_pilot/pages/home/model/dashboard/dashboard_setting.dart';
@@ -43,20 +44,19 @@ class _Repository extends DashboardRepository
     required String accountId,
   }) async => const PointDashboardSummary.empty();
   @override
-  Future<void> completeEvent({
+  Future<CalendarCompletionStatus> completeEvent({
     required String id,
     required String account,
-  }) async {}
+  }) async => CalendarCompletionStatus.completedNow;
 }
 
 void main() {
-  for (final entry in ['all', 'core', 'schedule']) {
+  for (final entry in ['core', 'schedule']) {
     group(entry, () {
       late _Repository repository;
       late ControllerDashboard model;
       late ProviderLocale locale;
       Future<void> load() => switch (entry) {
-        'all' => model.refreshAll(account: 'user'),
         'core' => model.refreshCore(account: 'user'),
         _ => model.refreshTodaySchedule(account: 'user'),
       };
@@ -95,7 +95,6 @@ void main() {
       test('wrong-account calls cannot invalidate an active request', () async {
         final pending = load();
         await waitForScheduleStart();
-        await model.refreshAll(account: 'wrong');
         await model.refreshCore(account: 'wrong');
         expect(repository.schedules.length, 1);
         repository.schedules.single.complete([

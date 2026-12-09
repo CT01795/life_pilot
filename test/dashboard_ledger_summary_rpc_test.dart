@@ -3,6 +3,9 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:life_pilot/calendar/model_calendar_completion_status.dart';
+import 'package:life_pilot/local_storage/local_data_store.dart';
+import 'package:sembast/sembast_memory.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:life_pilot/pages/home/repository/repository_dashboard.dart';
@@ -14,6 +17,95 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'dashboard only confirms the row returned by the conditional update',
+    () async {
+      const email = 'person@example.com';
+      final requests = <http.Request>[];
+      final completed = <String>{};
+      final client = SupabaseClient(
+        'https://example.supabase.co',
+        'test-key',
+        httpClient: MockClient((request) async {
+          requests.add(request);
+          final params = request.url.queryParameters;
+          expect(params['account'], 'eq.$email');
+          final id = params['id']!.substring(3);
+          if (request.method == 'PATCH') {
+            expect(
+              params['or'],
+              '(is_completed.is.false,is_completed.is.null)',
+            );
+            expect(params['select'], 'id');
+            final changed = id == 'event' && completed.add(id);
+            return http.Response(
+              jsonEncode(
+                changed
+                    ? [
+                        {'id': id},
+                      ]
+                    : [],
+              ),
+              200,
+              headers: {'content-type': 'application/json'},
+              request: request,
+            );
+          }
+          expect(params['select'], 'is_completed');
+          return http.Response(
+            jsonEncode(
+              completed.contains(id)
+                  ? [
+                      {'is_completed': true},
+                    ]
+                  : [],
+            ),
+            200,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          );
+        }),
+      );
+      await client.auth.setInitialSession(
+        jsonEncode({
+          'access_token': 'test-token',
+          'token_type': 'bearer',
+          'user': {
+            'id': 'test-user',
+            'email': email,
+            'aud': 'authenticated',
+            'app_metadata': {},
+            'user_metadata': {},
+            'created_at': '2026-01-01T00:00:00Z',
+          },
+        }),
+      );
+      supabase = client;
+      addTearDown(client.dispose);
+      final database = await newDatabaseFactoryMemory().openDatabase(
+        'dashboard-completion.db',
+      );
+      addTearDown(database.close);
+      final repository = DashboardRepository(
+        localStore: LocalDataStore.withDatabase(database),
+      );
+      expect(
+        await repository.completeEvent(id: 'event', account: email),
+        CalendarCompletionStatus.completedNow,
+      );
+      expect(requests, hasLength(1));
+      expect(
+        await repository.completeEvent(id: 'event', account: email),
+        CalendarCompletionStatus.alreadyCompleted,
+      );
+      expect(
+        await repository.completeEvent(id: 'deleted', account: email),
+        CalendarCompletionStatus.notFound,
+      );
+      expect(requests, hasLength(5));
+    },
+  );
 
   test(
     'pull refresh reuses a current shared summary, never a late bootstrap',

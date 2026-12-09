@@ -1434,7 +1434,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get adminPricingImageQuota => '画像容量（MB）';
 
   @override
-  String get adminPricingLocalZeroUnlimited => '端末の基本記録と問題数は0で無制限です。クラウド投稿の上限は別枠です。クラウド回答履歴の0日は保存しません。';
+  String get adminPricingLocalZeroUnlimited => '端末の基本記録と問題数は0で無制限です。クラウド投稿の上限は別途設定します。';
 
   @override
   String get adminPricingMemoryQuota => '思い出';
@@ -1662,7 +1662,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get dataStorageLocal => 'このデバイス';
 
   @override
-  String get dataStorageLocalPlanRequired => 'デバイス Plus の支払いと管理者による有効化の後に切り替えてください。';
+  String get localAccessRequired => 'このアカウントでは端末への保存が有効になっていません。';
+
+  @override
+  String get calendarHolidaysUnavailable => '一部の祝日情報を取得できませんでした。';
 
   @override
   String get dataStorageLocalWarning => 'ローカルデータは、このデバイス、ブラウザ、現在のブラウザプロファイルでのみ表示できます。別のデバイス、ブラウザ、プロファイルには自動表示されません。アプリの削除やサイト／ブラウザデータの消去で永久に失われる可能性があります。プラン上限内であればクラウドへ戻せます。';
@@ -1840,9 +1843,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get subscriptionCurrentLocalPlus => '現在：ローカル Plus';
 
   @override
-  String get subscriptionCurrentPlus => '現在のプラン：Plus';
-
-  @override
   String get subscriptionDeleteRecordHint => '削除すると今日の小計と合計も再計算されます。';
 
   @override
@@ -1867,7 +1867,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get subscriptionExpiringCloudImpact => '終了後は残りの有効なクラウド枠を適用し、有料枠がなければ無料枠に切り替わります。超過データは猶予期間後に整理対象となります。';
 
   @override
-  String get subscriptionExpiringLocalImpact => '更新しない場合、端末データは閲覧・削除のみとなり、追加・編集はできません。';
+  String get subscriptionExpiringLocalImpact => '更新しなくても、適用される端末無料プランがあれば追加・編集できます。それ以外は、端末データの閲覧と削除のみ可能です。';
+
+  @override
+  String get subscriptionLocalNoCalendarSharing => 'カレンダー共有はクラウド保存モードでのみ利用できます。';
 
   @override
   String get subscriptionQuotaScheduleTitle => '期限後の容量変化';
@@ -1882,9 +1885,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get subscriptionFreeName => 'クラウド無料プラン';
-
-  @override
-  String get subscriptionFreePersonalRecords => 'クラウド保存：カレンダー、家計簿、ポイント、思い出を各30件まで';
 
   @override
   String get subscriptionFreePrice => 'NT\$0';
@@ -1908,26 +1908,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get subscriptionLocalPaidFeature => '契約期間中、この端末の記録と画像は数量制限なし。他の端末には自動表示されません';
 
   @override
-  String get subscriptionLocalPublicSubmissionTitle => 'クラウド無料プランの投稿上限';
-
-  @override
   String get subscriptionCloudSubmissionUsage => 'クラウド投稿の利用状況';
 
   @override
-  String subscriptionLocalPublicSubmissionQuota(int events, int attractions) {
-    final intl.NumberFormat eventsNumberFormat = intl.NumberFormat.decimalPattern(localeName);
-    final String eventsString = eventsNumberFormat.format(events);
-    final intl.NumberFormat attractionsNumberFormat = intl.NumberFormat.decimalPattern(localeName);
-    final String attractionsString = attractionsNumberFormat.format(attractions);
-
-    return 'おすすめイベント $eventsString 件、おすすめスポット $attractionsString 件';
-  }
-
-  @override
   String get subscriptionLocalPaidName => 'デバイス Plus';
-
-  @override
-  String get subscriptionLocalPaidPrice => '四半期 NT\$129';
 
   @override
   String subscriptionLocalUsage(int used) {
@@ -2372,6 +2356,18 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get eventCompletionCheckBeforeAdding => '再登録する前に、該当する記録があるか確認してください。';
+
+  @override
+  String get eventCompletionMemoryKept => '思い出は既に登録されているため、上書きしませんでした。';
+
+  @override
+  String get eventCompletionAlreadyDone => 'この予定はすでに完了済みです。関連する記録は追加しませんでした。';
+
+  @override
+  String get eventCompletionNotFound => '予定が見つからないため、関連する記録は追加しませんでした。';
+
+  @override
+  String get calendarCompletionReminderNotUpdated => '予定は保存しましたが、この端末のリマインダーは更新できませんでした。';
 
   @override
   String eventCompletedWithRecords(String items) {

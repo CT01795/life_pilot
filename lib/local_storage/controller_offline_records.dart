@@ -6,6 +6,7 @@ import 'package:life_pilot/auth/controller_offline_access.dart';
 import 'package:life_pilot/auth/model_offline_profile.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
+import 'package:life_pilot/calendar/model_calendar_completion_status.dart';
 import 'package:life_pilot/event/event_date_range.dart';
 import 'package:life_pilot/event/event_save_exception.dart';
 import 'package:life_pilot/event/service_event_transfer.dart';
@@ -911,16 +912,25 @@ final class ControllerOfflineRecords {
   }) async {
     await access.confirmActive(profile);
     var memorySaved = false;
+    var memoryAlreadyExists = false;
+    var status = CalendarCompletionStatus.completedNow;
     await _store.writeOfflineAtomically(
       profile: profile,
       assertActive: _ensureCurrent,
       operation: (read, write) async {
         final source = await read(TableNames.calendarEvents, id);
-        if (source == null || source['is_completed'] == true) {
-          throw StateError('offline_record_changed');
+        if (source == null) {
+          status = CalendarCompletionStatus.notFound;
+          return;
+        }
+        if (source['is_completed'] == true) {
+          status = CalendarCompletionStatus.alreadyCompleted;
+          return;
         }
         final event = EventItem.fromJson(json: source);
-        if (addToMemory && await read(TableNames.memoryTrace, id) == null) {
+        memoryAlreadyExists =
+            addToMemory && await read(TableNames.memoryTrace, id) != null;
+        if (addToMemory && !memoryAlreadyExists) {
           final memory = ServiceEventTransfer.calendarMemorySnapshot(
             event,
             recordedAt,
@@ -1001,6 +1011,9 @@ final class ControllerOfflineRecords {
         }, exists: true);
       },
     );
+    if (status != CalendarCompletionStatus.completedNow) {
+      return ModelEventCompletionResult.notCompleted(skippedStatus: status);
+    }
     if (accountingId != null && (income != null || expense != null)) {
       invalidateLedgerStatistics(OfflineRecordKind.accounting, accountingId);
     }
@@ -1009,6 +1022,7 @@ final class ControllerOfflineRecords {
     }
     return ModelEventCompletionResult(
       memorySaved: memorySaved,
+      memoryAlreadyExists: memoryAlreadyExists,
       incomeSaved: income != null,
       expenseSaved: expense != null,
       pointsSaved: points != null,

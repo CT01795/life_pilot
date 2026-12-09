@@ -25,6 +25,9 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
   int _revision = 0;
   final _monthMutationRevisions = <String, int>{};
   final _recentMonths = <String>{};
+  final _missingHolidays = <String>{};
+  bool get visibleHolidaysUnavailable =>
+      _missingHolidays.contains(month.toMonthKey());
   static const _maxMonthSnapshots = 3;
   final _completing = <String>{};
   bool isCompleting(String id) => _completing.contains(id);
@@ -57,6 +60,7 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     loading = false;
     error = null;
     _recentMonths.clear();
+    _missingHolidays.clear();
     _monthMutationRevisions.clear();
     grid.clearAll();
   }
@@ -73,14 +77,24 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
       ..add(key);
   }
 
-  void _cacheMonth(DateTime month, List<EventItem> rows) {
-    grid.cacheMonthEvents(month, rows);
-    _touchMonth(month.toMonthKey());
+  void _cacheMonth(
+    DateTime month,
+    ({List<EventItem> rows, bool holidaysAvailable}) snapshot,
+  ) {
+    final key = month.toMonthKey();
+    grid.cacheMonthEvents(month, snapshot.rows);
+    if (snapshot.holidaysAvailable) {
+      _missingHolidays.remove(key);
+    } else {
+      _missingHolidays.add(key);
+    }
+    _touchMonth(key);
     if (_recentMonths.length > _maxMonthSnapshots) {
       final evicted = _recentMonths.firstWhere(
         (key) => key != this.month.toMonthKey(),
       );
       _recentMonths.remove(evicted);
+      _missingHolidays.remove(evicted);
       grid.evictMonthSnapshot(evicted);
     }
   }
@@ -138,7 +152,9 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     });
   }
 
-  Future<List<EventItem>> _readMonth(DateTime month) async {
+  Future<({List<EventItem> rows, bool holidaysAvailable})> _readMonth(
+    DateTime month,
+  ) async {
     final weeks = grid.getWeeks(month);
     final start = weeks.first.first;
     final end = weeks.last.last;
@@ -149,9 +165,12 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
         start,
         DateTime(end.year, end.month, end.day + 1),
         locale,
-      ).onError((_, _) => <EventItem>[]),
+      ),
     ).wait;
-    return ModelCalendarEventOrdering.ordered([...rows, ...holidays]);
+    return (
+      rows: ModelCalendarEventOrdering.ordered([...rows, ...holidays.events]),
+      holidaysAvailable: holidays.available,
+    );
   }
 
   Future<void> _loadVisibleMonth(
@@ -326,8 +345,8 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     );
   }
 
-  Future<void> complete(EventItem event, bool completed) async {
-    if (notifierDisposed || !_completing.add(event.id)) return;
+  Future<bool> complete(EventItem event, bool completed) async {
+    if (notifierDisposed || !_completing.add(event.id)) return true;
     notifyListeners();
     try {
       await records.save(OfflineRecordKind.calendar, {
@@ -344,7 +363,8 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
           notifyListeners();
         }
       }
-      await _syncReminder(updated, cancelled: completed);
+      final deviceUpdated = await _syncReminder(updated, cancelled: completed);
+      return deviceUpdated || event.reminderOptions.isEmpty;
     } finally {
       _completing.remove(event.id);
       if (!notifierDisposed) notifyListeners();

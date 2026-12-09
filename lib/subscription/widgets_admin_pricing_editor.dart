@@ -85,7 +85,10 @@ class _AdminPricingVersionEditorState extends State<AdminPricingVersionEditor> {
 
   Future<void> _save() async {
     final loc = AppLocalizations.of(context)!;
-    final values = {for (final key in _values.keys) key: _number(key)};
+    final values = {
+      for (final key in _values.keys)
+        key: _showPricingField(key) ? _number(key) : 0,
+    };
     if (!_choice.acceptsPrice(values['price'])) {
       _message(loc.adminPricingPriceRule);
       return;
@@ -142,6 +145,16 @@ class _AdminPricingVersionEditorState extends State<AdminPricingVersionEditor> {
       if (mounted) setState(() => _saving = false);
     }
   }
+
+  bool _showPricingField(String field) =>
+      _storagePlan != 'local' ||
+      !const {
+        'event',
+        'attraction',
+        'share',
+        'image',
+        'answerDays',
+      }.contains(field);
 
   Future<bool> _canChange(
     SubscriptionPricingVersion version, {
@@ -426,6 +439,7 @@ class _AdminPricingVersionEditorState extends State<AdminPricingVersionEditor> {
                 ),
               ),
             ),
+            Text(loc.subscriptionLocalNoCalendarSharing),
           ],
           Gaps.h8,
           Text(loc.adminPricingPriceRule),
@@ -449,13 +463,16 @@ class _AdminPricingVersionEditorState extends State<AdminPricingVersionEditor> {
           Gaps.h12,
           LayoutBuilder(
             builder: (context, constraints) {
+              final fields = _values.entries
+                  .where((entry) => _showPricingField(entry.key))
+                  .toList(growable: false);
               final columns = constraints.maxWidth >= 720
                   ? 3
                   : constraints.maxWidth >= 440
                   ? 2
                   : 1;
               return GridView.builder(
-                itemCount: _values.length,
+                itemCount: fields.length,
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: columns,
                   mainAxisExtent: 68,
@@ -465,7 +482,7 @@ class _AdminPricingVersionEditorState extends State<AdminPricingVersionEditor> {
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 itemBuilder: (context, index) {
-                  final entry = _values.entries.elementAt(index);
+                  final entry = fields[index];
                   return TextField(
                     enabled:
                         !_saving && !(entry.key == 'price' && _choice.isFree),

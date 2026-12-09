@@ -18,7 +18,6 @@ class CalendarEvent {
   final String? city;
   final String? location;
   final String? type;
-  final bool isFree;
 
   final String? description;
   final String? masterUrl;
@@ -45,7 +44,6 @@ class CalendarEvent {
     this.city,
     this.location,
     this.type,
-    this.isFree = false,
     this.description,
     this.masterUrl,
     this.subEvents = const [],
@@ -68,35 +66,12 @@ class CalendarEvent {
       city: parseOptionalStringValue(json['city']),
       location: parseOptionalStringValue(json['location']),
       type: parseOptionalStringValue(json['type']),
-      isFree: json['is_free'] == true,
       description: parseOptionalStringValue(json['description']),
       masterUrl: parseOptionalStringValue(json['master_url']),
       subEvents: parseJsonObjectList(json[EventFields.subEvents]),
       isCompleted: json['is_completed'] == true,
       isShared: json['is_shared'] == true,
     );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      Fields.id: id,
-      'name': name,
-      ...EventScheduleData(
-        startDate: startDate,
-        startTime: startTime,
-        endDate: endDate,
-        endTime: endTime,
-      ).toJson(),
-      EventFields.country: country,
-      'city': city,
-      'location': location,
-      'type': type,
-      'is_free': isFree,
-      'description': description,
-      'master_url': masterUrl,
-      EventFields.subEvents: subEvents,
-      'is_completed': isCompleted,
-    };
   }
 
   List<Map<String, dynamic>> subEventsForDate(DateTime date) {

@@ -59,10 +59,11 @@ void main() {
       expect(place.startTime, schedule.startTime);
       expect(place.endDate, schedule.endDate);
       expect(place.endTime, schedule.endTime);
-      final calendar = CalendarEvent.fromJson(input).toJson();
-      for (final entry in schedule.toJson().entries) {
-        expect(calendar[entry.key], entry.value);
-      }
+      final calendar = CalendarEvent.fromJson(input);
+      expect(calendar.startDate, schedule.startDate);
+      expect(calendar.startTime, schedule.startTime);
+      expect(calendar.endDate, schedule.endDate);
+      expect(calendar.endTime, schedule.endTime);
     },
   );
 }

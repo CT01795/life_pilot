@@ -9,6 +9,8 @@ class CalendarHolidayRecord {
   final String summary;
 }
 
+typedef CalendarHolidaySnapshot = ({List<EventItem> events, bool available});
+
 /// Holiday data projection only; requests, caching and ID generation stay out.
 class ModelCalendarHolidays {
   /// Calendar-day range: inclusive start and exclusive end, matching projection.

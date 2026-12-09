@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:life_pilot/auth/auth_session_guard.dart';
+import 'package:life_pilot/calendar/repository_calendar_holiday_refresh.dart';
 import 'package:life_pilot/utils/service/service_api.dart';
 import 'package:life_pilot/utils/service/service_cloud_api.dart';
 
@@ -51,6 +52,33 @@ void main() {
     await login(client, 'one');
   });
   tearDown(() async => client.dispose());
+  test(
+    'cross-year holiday refresh sends one supported request per year',
+    () async {
+      final rows =
+          await RepositoryCalendarHolidayRefresh(
+            ServiceCloudApi(client: client),
+          ).fetchYears(
+            years: [2029, 2028, 2029],
+            languageCode: 'zh',
+            accessToken: 'token-one',
+          );
+      expect(rows.keys, [2028, 2029]);
+      expect(requests, hasLength(2));
+      for (var index = 0; index < requests.length; index++) {
+        final envelope =
+            jsonDecode(requests[index].body) as Map<String, dynamic>;
+        final body = envelope['body'] as Map<String, dynamic>;
+        final start = DateTime.parse(body['start'] as String);
+        final end = DateTime.parse(body['end'] as String);
+        expect(envelope['route'], 'external/holidays');
+        expect(body['language_code'], 'zh');
+        expect(start, DateTime.utc(2028 + index));
+        expect(end, DateTime.utc(2029 + index));
+        expect(end.difference(start).inDays, index == 0 ? 366 : 365);
+      }
+    },
+  );
   test(
     'secret-bearing route calls Supabase Functions with current caller JWT',
     () async {

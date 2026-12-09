@@ -11,7 +11,6 @@ void main() {
     });
 
     expect(event.country, 'TW');
-    expect(event.toJson()['country'], 'TW');
   });
 
   test('calendar event normalizes a country name for memory writes', () {

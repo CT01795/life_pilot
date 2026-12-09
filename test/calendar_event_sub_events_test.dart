@@ -19,7 +19,6 @@ void main() {
 
     expect(event.subEvents, hasLength(1));
     expect(event.subEvents.single[Fields.id], 'child-1');
-    expect(event.toJson()[EventFields.subEvents], event.subEvents);
   });
 
   test('dashboard memory keeps only sub-events on selected day', () {

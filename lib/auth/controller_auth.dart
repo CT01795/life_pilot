@@ -62,6 +62,8 @@ class ControllerAuth extends SafeChangeNotifier {
     ],
   };
   int _loginStateRevision = 0;
+  int _accountScopeRevision = 0;
+  int get accountScopeRevision => _accountScopeRevision;
   int _storageChangeRevision = 0;
   bool _calendarStartupPending = false;
   Future<void>? _invalidAccountSignOutInFlight;
@@ -744,8 +746,6 @@ class ControllerAuth extends SafeChangeNotifier {
       ),
       'recommended_events': ?recommendedEventUsage,
       'recommended_attractions': ?recommendedAttractionUsage,
-      'calendar_shares': ?base['calendar_shares'],
-      'image_bytes': ?base['image_bytes'],
     };
 
     final now = DateTime.now();
@@ -872,10 +872,8 @@ class ControllerAuth extends SafeChangeNotifier {
     controllerCalendar?.clearAll();
     try {
       await Future.wait<void>([
-        if (dashboardController != null) ...[
-          dashboardController!.loadRecommendationCities(account),
-          dashboardController!.refreshAll(account: account),
-        ],
+        if (dashboardController != null)
+          dashboardController!.refreshCore(account: account),
         if (controllerCalendar != null)
           controllerCalendar!.reloadEvents(month: DateTime.now()),
       ]);
@@ -962,10 +960,8 @@ class ControllerAuth extends SafeChangeNotifier {
     if (account == null) return;
     try {
       await Future.wait<void>([
-        if (dashboardController != null) ...[
-          dashboardController!.loadRecommendationCities(account),
-          dashboardController!.refreshAll(account: account),
-        ],
+        if (dashboardController != null)
+          dashboardController!.refreshCore(account: account),
         if (controllerCalendar != null)
           controllerCalendar!.reloadEvents(month: DateTime.now()),
       ]);
@@ -1002,6 +998,7 @@ class ControllerAuth extends SafeChangeNotifier {
       _isLoading = false;
       _isLoggedIn = false;
       _isAnonymous = false;
+      _accountScopeRevision++;
       _currentAccount = null;
       _accountType = 'personal';
       _subscription = SubscriptionSnapshot.free;
@@ -1349,6 +1346,7 @@ class ControllerAuth extends SafeChangeNotifier {
       _update(() {
         _isLoggedIn = user != null;
         _isAnonymous = anonymous;
+        if (_currentAccount != account) _accountScopeRevision++;
         _currentAccount = account;
         if (accountChanged) {
           _lastAccountValidationAt = null;

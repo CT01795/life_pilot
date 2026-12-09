@@ -2862,7 +2862,7 @@ abstract class AppLocalizations {
   /// Label for adminPricingLocalZeroUnlimited
   ///
   /// In en, this message translates to:
-  /// **'0 means unlimited device core records and questions. Cloud submission quotas are separate; 0 cloud history days means no retention.'**
+  /// **'0 means unlimited device core records and questions. Cloud submission limits are set separately.'**
   String get adminPricingLocalZeroUnlimited;
 
   /// Label for adminPricingMemoryQuota
@@ -3285,11 +3285,17 @@ abstract class AppLocalizations {
   /// **'This device'**
   String get dataStorageLocal;
 
-  /// Shown when local storage is not included in the user's plan
+  /// Device storage is not enabled for this account
   ///
   /// In en, this message translates to:
-  /// **'Complete Device Plus payment and wait for admin activation before switching.'**
-  String get dataStorageLocalPlanRequired;
+  /// **'Device storage access has not been enabled for this account.'**
+  String get localAccessRequired;
+
+  /// Calendar holiday data could not be fully obtained
+  ///
+  /// In en, this message translates to:
+  /// **'Some holiday information is unavailable.'**
+  String get calendarHolidaysUnavailable;
 
   /// Label for dataStorageLocalWarning
   ///
@@ -3603,12 +3609,6 @@ abstract class AppLocalizations {
   /// **'Current: Local Plus'**
   String get subscriptionCurrentLocalPlus;
 
-  /// Label for subscriptionCurrentPlus
-  ///
-  /// In en, this message translates to:
-  /// **'Current plan: Plus'**
-  String get subscriptionCurrentPlus;
-
   /// Label for subscriptionDeleteRecordHint
   ///
   /// In en, this message translates to:
@@ -3648,8 +3648,14 @@ abstract class AppLocalizations {
   /// Label for subscriptionExpiringLocalImpact
   ///
   /// In en, this message translates to:
-  /// **'Without renewal, local data becomes read/delete only; adding and editing stops.'**
+  /// **'Without renewal, an applicable free device plan still lets you add or edit data. Otherwise, you can only view or delete device data.'**
   String get subscriptionExpiringLocalImpact;
+
+  /// Calendar sharing is available only when using cloud storage
+  ///
+  /// In en, this message translates to:
+  /// **'Calendar sharing is only available in cloud storage mode.'**
+  String get subscriptionLocalNoCalendarSharing;
 
   /// Label for subscriptionQuotaScheduleTitle
   ///
@@ -3674,12 +3680,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Cloud Free'**
   String get subscriptionFreeName;
-
-  /// Label for subscriptionFreePersonalRecords
-  ///
-  /// In en, this message translates to:
-  /// **'Cloud storage: up to 30 records each for calendar, accounting, points, and memories'**
-  String get subscriptionFreePersonalRecords;
 
   /// Label for subscriptionFreePrice
   ///
@@ -3723,35 +3723,17 @@ abstract class AppLocalizations {
   /// **'While subscribed, records and photos on this device have no limit; data does not automatically appear on other devices'**
   String get subscriptionLocalPaidFeature;
 
-  /// Public submission quotas while using local storage
-  ///
-  /// In en, this message translates to:
-  /// **'Free cloud plan submission limits'**
-  String get subscriptionLocalPublicSubmissionTitle;
-
   /// No description provided for @subscriptionCloudSubmissionUsage.
   ///
   /// In en, this message translates to:
   /// **'Cloud submission usage'**
   String get subscriptionCloudSubmissionUsage;
 
-  /// No description provided for @subscriptionLocalPublicSubmissionQuota.
-  ///
-  /// In en, this message translates to:
-  /// **'{events} recommended activities and {attractions} recommended places'**
-  String subscriptionLocalPublicSubmissionQuota(int events, int attractions);
-
   /// Label for subscriptionLocalPaidName
   ///
   /// In en, this message translates to:
   /// **'Device Plus'**
   String get subscriptionLocalPaidName;
-
-  /// Label for subscriptionLocalPaidPrice
-  ///
-  /// In en, this message translates to:
-  /// **'NT\$129 / quarter'**
-  String get subscriptionLocalPaidPrice;
 
   /// No description provided for @subscriptionLocalUsage.
   ///
@@ -4472,6 +4454,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Check for a matching record before adding anything again.'**
   String get eventCompletionCheckBeforeAdding;
+
+  /// An existing memory was not overwritten
+  ///
+  /// In en, this message translates to:
+  /// **'A memory already exists and was left unchanged.'**
+  String get eventCompletionMemoryKept;
+
+  /// The schedule was already complete and no new records were created
+  ///
+  /// In en, this message translates to:
+  /// **'This schedule was already completed. No related records were added.'**
+  String get eventCompletionAlreadyDone;
+
+  /// The schedule no longer exists or is unavailable
+  ///
+  /// In en, this message translates to:
+  /// **'This schedule is no longer available. No related records were added.'**
+  String get eventCompletionNotFound;
+
+  /// The schedule was saved, but the device reminder could not be updated
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule saved, but this device’s reminder could not be updated.'**
+  String get calendarCompletionReminderNotUpdated;
 
   /// Summary shown after completing a schedule and saving related records
   ///

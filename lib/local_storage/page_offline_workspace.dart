@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:life_pilot/pages/home/controller_dashboard_event_completion.dart';
+import 'package:life_pilot/pages/home/controller_home_quick_entry.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_account_form.dart';
 import 'package:life_pilot/utils/widgets/widgets_record_input.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_list_viewport.dart';
@@ -34,6 +36,7 @@ import 'package:life_pilot/local_storage/controller_offline_memory.dart';
 import 'package:life_pilot/local_storage/model_offline_ledger_entry.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
 import 'package:life_pilot/local_storage/widgets_data_storage_choice.dart';
+import 'package:life_pilot/local_storage/widgets_device_data_actions.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_card.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_dialog.dart';
 import 'package:life_pilot/event/widgets_event_editor_flow.dart';
@@ -537,6 +540,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       onOpenAccountPage: () => _section(kind),
       loadAccounts: _deviceAccountLoader(kind, selected: account),
       onChanged: (option) async {
+        _home.beginLedgerSelection(_homeLedgerSection(kind), option?.id);
         await _controller.selectHomeLedger(kind, option?.id);
         if (mounted && _atHome) _reloadHomeLedger(kind);
       },
@@ -681,13 +685,23 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     }
     if (scope.isCurrent()) {
       unawaited(_home.refreshAfterCompletion(result));
-      showEventCompletionFeedback(context, result);
     }
-    try {
-      await notifications?.initialize();
-      await notifications?.cancelAllEventReminders(eventId: event.id);
-    } catch (_) {
-      // The record transaction has already committed.
+    final reminderUpdated =
+        !result.scheduleSaved ||
+        notifications == null ||
+        await ControllerDashboardEventCompletion.cancelCompletedReminder(
+          () async {
+            await notifications.initialize();
+            return (await notifications.cancelAllEventReminders(
+              eventId: event.id,
+            )).success;
+          },
+        );
+    if (scope.isCurrent()) {
+      showEventCompletionFeedback(
+        context,
+        result.withReminderFailure(!reminderUpdated),
+      );
     }
   }
 
@@ -715,12 +729,15 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   ) async {
     if (_openingEntry) return;
     final section = _homeLedgerSection(kind);
-    final revision = _home.revisionOf(section);
-    bool isCurrent() =>
-        mounted &&
-        _atHome &&
-        _home.revisionOf(section) == revision &&
-        identical(widget.access.active, widget.profile);
+    final session = _ledgerRouteScope(() => _atHome);
+    final isCurrent = ControllerHomeQuickEntry.captureSelection(
+      readSelection: () => _home.ledgerSelection(section),
+      isSessionCurrent: session.isCurrent,
+    );
+    final scope = (
+      changes: Listenable.merge([session.changes, _home]),
+      isCurrent: isCurrent,
+    );
     if (!isCurrent()) return;
     try {
       var target = account;
@@ -734,7 +751,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
           context,
           loadAccounts: _deviceAccountLoader(kind),
           isCurrent: isCurrent,
-          scope: _ledgerRouteScope(isCurrent),
+          scope: scope,
         );
         if (choice == null || !isCurrent()) return;
         target = await _controller.readDetail(kind, choice.id);
@@ -742,7 +759,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       if (!isCurrent()) return;
       final id = parseStringValue(target['id']);
       if (id.isEmpty) return;
-      await _editLedgerEntry(kind.child!, target, id, null, fromHome: true);
+      await _editLedgerEntry(kind.child!, target, id, null, homeScope: scope);
     } catch (_) {
       if (isCurrent()) {
         final loc = AppLocalizations.of(context)!;
@@ -843,26 +860,15 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                     ),
                     child: Text(loc.offlineReconnectHint),
                   ),
-                  ListenableBuilder(
-                    listenable: _deviceExport,
-                    builder: (context, _) => OutlinedButton.icon(
-                      onPressed: _deviceExport.running ? null : _exportDevice,
-                      icon: _deviceExport.running
-                          ? const SizedBox.square(
-                              dimension: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.download_outlined),
-                      label: Text(
-                        '${loc.exportExcel} · ${loc.dataStorageLocal}',
-                      ),
+                  DeviceDataActions(
+                    exportState: _deviceExport,
+                    onExport: _exportDevice,
+                    cleanup: SubscriptionDataCleanup(
+                      dateOnly: true,
+                      offlineController: controller,
+                      offlineChanges: changes,
+                      onOfflineRefresh: _refreshAfterOfflineCleanup,
                     ),
-                  ),
-                  SubscriptionDataCleanup(
-                    dateOnly: true,
-                    offlineController: controller,
-                    offlineChanges: changes,
-                    onOfflineRefresh: _refreshAfterOfflineCleanup,
                   ),
                 ],
               ),
@@ -1062,12 +1068,13 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     Map<String, dynamic> parent,
     String accountId,
     String? id, {
-    bool fromHome = false,
+    RouteViewScope? homeScope,
   }) async {
     if (_openingEntry) return;
-    final scope = _ledgerRouteScope(
-      () => fromHome ? _atHome : _kind == kind && identical(_parent, parent),
-    );
+    final fromHome = homeScope != null;
+    final scope =
+        homeScope ??
+        _ledgerRouteScope(() => _kind == kind && identical(_parent, parent));
     if (!scope.isCurrent()) return;
     _openingEntry = true;
     try {

@@ -2,14 +2,13 @@ import 'dart:async';
 import 'package:life_pilot/accounting/service_ledger_sharing.dart';
 
 import 'package:life_pilot/apps/config_app.dart';
+import 'package:life_pilot/calendar/model_calendar_completion_status.dart';
 import 'package:life_pilot/pages/home/controller_home_quick_entry.dart';
 import 'package:life_pilot/pages/home/model/dashboard/dashboard_bootstrap.dart';
 import 'package:life_pilot/pages/home/model/dashboard/dashboard_city.dart';
 import 'package:life_pilot/pages/home/model/dashboard/dashboard_setting.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_upcoming_schedule.dart';
 import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
-import 'package:life_pilot/pages/home/model/event/recommended_event.dart';
-import 'package:life_pilot/pages/home/model/place/recommended_place.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/utils/refresh_request_coordinator.dart';
 import 'package:life_pilot/pages/home/model/dashboard/dashboard_state.dart';
@@ -32,6 +31,7 @@ class ControllerDashboard extends SafeChangeNotifier {
   final DashboardRepository repository;
   final ProviderLocale localeProvider;
   int _accountGeneration = 0;
+  int get scopeRevision => _accountGeneration;
   String? _activeAccount;
   Future<DashboardBootstrap>? _settingsLoad;
   int _settingsRequest = 0;
@@ -47,7 +47,7 @@ class ControllerDashboard extends SafeChangeNotifier {
   int _accountingRequest = 0;
   int _pointsRequest = 0;
   int _todayScheduleRequest = 0;
-  final _eventCompletions = <(int, String), Future<void>>{};
+  final _eventCompletions = <(int, String), Future<CalendarCompletionStatus>>{};
   final _eventDetails = <String, Future<CalendarEvent>>{};
 
   bool get loading => _sectionLoadingCounts.isNotEmpty;
@@ -307,8 +307,7 @@ class ControllerDashboard extends SafeChangeNotifier {
   Future<void> waitForSettings({required String account}) async {
     final generation = _accountGeneration;
     while (_isCurrentRequest(account, generation)) {
-      final pending = _settingsLoad;
-      if (pending == null) return;
+      final pending = _settingsLoad ?? _loadSettings(account, generation);
       await pending;
       if (identical(pending, _settingsLoad)) return;
     }
@@ -396,140 +395,6 @@ class ControllerDashboard extends SafeChangeNotifier {
         );
       }
     }, force: forceRefresh);
-  }
-
-  Future<void> refreshAll({required String account}) async {
-    const sections = DashboardSection.values;
-    final pendingSections = sections.toSet();
-    final generation = _accountGeneration;
-    if (!_isCurrentRequest(account, generation)) return;
-    final scheduleRequest = ++_todayScheduleRequest;
-    final recommendEventRequest = ++_recommendEventRequest;
-    final recommendPlaceRequest = ++_recommendPlaceRequest;
-    final accountingRequest = ++_accountingRequest;
-    final pointsRequest = ++_pointsRequest;
-    _beginLoading(sections);
-    _failedSections.clear();
-    notifyListeners();
-
-    try {
-      if (!_isCurrentRequest(account, generation)) return;
-      final bootstrap = await _loadSettings(account, generation);
-      final setting = bootstrap.setting;
-      if (!_isCurrentRequest(account, generation)) return;
-
-      final todayEventsFuture =
-          _loadSection(
-            DashboardSection.todaySchedule,
-            scheduleRequest,
-            () async =>
-                bootstrap.todayEvents ??
-                await repository.loadTodayEvents(account),
-            pendingSections: pendingSections,
-          ).then((todayEvents) {
-            if (_isCurrentRequest(account, generation) &&
-                scheduleRequest == _todayScheduleRequest &&
-                todayEvents != null) {
-              _state = _state.copyWith(todayEvents: todayEvents);
-              notifyListeners();
-            }
-            return todayEvents;
-          });
-
-      Future<({List<RecommendedEvent> events, List<RecommendedPlace> places})>?
-      recommendationRead;
-      Future<({List<RecommendedEvent> events, List<RecommendedPlace> places})>
-      recommendations() =>
-          recommendationRead ??= repository.loadRecommendations(
-            eventCity: setting.recommendEventCity,
-            placeCity: setting.recommendPlaceCity,
-          );
-
-      final recommendEventsFuture =
-          _loadSection(
-            DashboardSection.recommendEvents,
-            recommendEventRequest,
-            () async => (await recommendations()).events,
-            pendingSections: pendingSections,
-          ).then((events) {
-            if (!_isCurrentRequest(account, generation)) return;
-            if (recommendEventRequest == _recommendEventRequest &&
-                events != null) {
-              _state = _state.copyWith(recommendEvents: events);
-            }
-            notifyListeners();
-          });
-      final recommendPlacesFuture =
-          _loadSection(
-            DashboardSection.recommendPlaces,
-            recommendPlaceRequest,
-            () async => (await recommendations()).places,
-            pendingSections: pendingSections,
-          ).then((places) {
-            if (!_isCurrentRequest(account, generation)) return;
-            if (recommendPlaceRequest == _recommendPlaceRequest &&
-                places != null) {
-              _state = _state.copyWith(recommendPlaces: places);
-            }
-            notifyListeners();
-          });
-      final accountingFuture =
-          _loadSection(
-            DashboardSection.accounting,
-            accountingRequest,
-            () async =>
-                bootstrap.accounting ??
-                await repository.loadAccountingSummary(
-                  accountId: setting.accountingAccountId ?? '',
-                ),
-            pendingSections: pendingSections,
-          ).then((accounting) {
-            if (!_isCurrentRequest(account, generation)) return;
-            if (accountingRequest == _accountingRequest && accounting != null) {
-              _state = _state.copyWith(
-                todayIncomeExpense: accounting.records,
-                accountingTotal: accounting.total,
-                todayAccountingTotal: accounting.todayTotal,
-                accountingCurrency: accounting.currency,
-              );
-            }
-            notifyListeners();
-          });
-      final pointsFuture =
-          _loadSection(
-            DashboardSection.points,
-            pointsRequest,
-            () async =>
-                bootstrap.points ??
-                await repository.loadPointSummary(
-                  accountId: setting.pointAccountId ?? '',
-                ),
-            pendingSections: pendingSections,
-          ).then((points) {
-            if (!_isCurrentRequest(account, generation)) return;
-            if (pointsRequest == _pointsRequest && points != null) {
-              _state = _state.copyWith(
-                todayPoints: points.records,
-                pointsTotal: points.total,
-                todayPointsTotal: points.todayTotal,
-              );
-            }
-            notifyListeners();
-          });
-
-      await Future.wait([
-        todayEventsFuture,
-        recommendEventsFuture,
-        recommendPlacesFuture,
-        accountingFuture,
-        pointsFuture,
-      ]);
-    } finally {
-      if (_isCurrentRequest(account, generation)) {
-        _endLoading(pendingSections);
-        notifyListeners();
-      }
-    }
   }
 
   Future<void> refreshCore({
@@ -864,16 +729,28 @@ class ControllerDashboard extends SafeChangeNotifier {
     },
   );
 
-  Future<void> completeEvent({required String id, required String account}) {
+  Future<CalendarCompletionStatus> completeEvent({
+    required String id,
+    required String account,
+  }) {
     if (_state.todayEvents.any((event) => event.id == id && event.isShared)) {
       return Future.error(StateError('Shared calendar events are read-only'));
     }
     final generation = _accountGeneration;
-    if (!_isCurrentRequest(account, generation)) return Future.value();
+    if (!_isCurrentRequest(account, generation)) {
+      return Future.value(CalendarCompletionStatus.notFound);
+    }
     final key = (generation, id);
     final active = _eventCompletions[key];
-    if (active != null) return active;
-    final completion = Completer<void>();
+    if (active != null) {
+      // Join the write, but only its initiating caller may add related records.
+      return active.then(
+        (status) => status == CalendarCompletionStatus.completedNow
+            ? CalendarCompletionStatus.alreadyCompleted
+            : status,
+      );
+    }
+    final completion = Completer<CalendarCompletionStatus>();
     final request = completion.future;
     // Register before persistence: synchronous callbacks share the same write.
     _eventCompletions[key] = request;
@@ -885,9 +762,9 @@ class ControllerDashboard extends SafeChangeNotifier {
 
     unawaited(
       _completeEvent(id, account, generation).then<void>(
-        (_) {
+        (status) {
           release();
-          completion.complete();
+          completion.complete(status);
         },
         onError: (Object error, StackTrace stack) {
           release();
@@ -898,10 +775,16 @@ class ControllerDashboard extends SafeChangeNotifier {
     return request;
   }
 
-  Future<void> _completeEvent(String id, String account, int generation) async {
-    await repository.completeEvent(id: id, account: account);
+  Future<CalendarCompletionStatus> _completeEvent(
+    String id,
+    String account,
+    int generation,
+  ) async {
+    final status = await repository.completeEvent(id: id, account: account);
 
-    if (!_isCurrentRequest(account, generation)) return;
+    if (!_isCurrentRequest(account, generation)) {
+      return CalendarCompletionStatus.notFound;
+    }
     _todayScheduleRequest++;
     _state = _state.copyWith(
       todayEvents: _state.todayEvents
@@ -909,6 +792,7 @@ class ControllerDashboard extends SafeChangeNotifier {
           .toList(growable: false),
     );
     notifyListeners();
+    return status;
   }
 
   void addUpcomingEvent(

@@ -12,12 +12,12 @@ class ModelMemoryTimeline {
   static ModelMemoryTimeline forSnapshot(List<EventItem> events) =>
       _snapshots[events] ??= ModelMemoryTimeline.fromEvents(events);
 
-  final Map<int, int> daily;
-  final Map<int, int> monthly;
+  final Map<int, int> _daily;
+  final Map<int, int> _monthly;
   final int memoryCount;
   final int cityCount;
   final Map<int, MemoryTimelineHeader> _headers;
-  int get dayCount => daily.length;
+  int get dayCount => _daily.length;
 
   ModelMemoryTimeline._({
     required Map<int, int> daily,
@@ -25,8 +25,8 @@ class ModelMemoryTimeline {
     required this.memoryCount,
     required this.cityCount,
     required Map<int, MemoryTimelineHeader> headers,
-  }) : daily = Map.unmodifiable(daily),
-       monthly = Map.unmodifiable(monthly),
+  }) : _daily = Map.unmodifiable(daily),
+       _monthly = Map.unmodifiable(monthly),
        _headers = Map.unmodifiable(headers);
 
   /// Only boundaries are stored; ordinary cards need no extra date metadata.
@@ -97,9 +97,9 @@ class ModelMemoryTimeline {
   }
 
   int countForDay(DateTime date, {int fallback = 0}) =>
-      daily[_dayKey(date)] ?? fallback;
+      _daily[_dayKey(date)] ?? fallback;
   int countForMonth(DateTime date, {int fallback = 0}) =>
-      monthly[_monthKey(date)] ?? fallback;
+      _monthly[_monthKey(date)] ?? fallback;
   static int _dayKey(DateTime date) =>
       date.year * 10000 + date.month * 100 + date.day;
   static int _monthKey(DateTime date) => date.year * 100 + date.month;

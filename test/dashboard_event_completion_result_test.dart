@@ -1,11 +1,58 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:life_pilot/calendar/model_calendar_completion_status.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/pages/home/controller_dashboard_event_completion.dart';
 import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/event_completion_feedback.dart';
+import 'package:life_pilot/pages/home/widgets/dashboard/event_completion_sheet.dart';
 
 void main() {
+  test('existing memory is confirmed without a new write or retry', () async {
+    final result = await const ControllerDashboardEventCompletion().complete(
+      isCurrent: () => true,
+      completeSchedule: () async => CalendarCompletionStatus.completedNow,
+      cancelReminder: () async => true,
+      saveMemoryIfAbsent: () async => false,
+      writes: [],
+    );
+    expect(result!.scheduleSaved, isTrue);
+    expect(result.memorySaved, isFalse);
+    expect(result.memoryAlreadyExists, isTrue);
+    expect(result.unconfirmed, isEmpty);
+  });
+  testWidgets('only adding a memory still lets the user choose the day', (
+    tester,
+  ) async {
+    final loc = lookupAppLocalizations(const Locale('en'));
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showEventCompletionSheet(
+                context,
+                eventName: 'Overnight event',
+                accountingCurrency: 'TWD',
+                allowPoints: false,
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.text(loc.recordDate), findsNothing);
+    await tester.tap(find.text(loc.memoryAdd));
+    await tester.pumpAndSettle();
+    expect(find.text(loc.recordDate), findsOneWidget);
+    expect(find.text(loc.recordTime), findsNothing);
+  });
   test(
     'partial writes are reported separately and are never retried',
     () async {
@@ -14,6 +61,7 @@ void main() {
         isCurrent: () => true,
         completeSchedule: () async {
           writes.add('schedule');
+          return CalendarCompletionStatus.completedNow;
         },
         cancelReminder: () async {
           throw StateError('reminder failed');
@@ -42,6 +90,7 @@ void main() {
       );
       expect(writes, ['schedule', 'memory', 'accounting', 'points']);
       expect(result?.scheduleSaved, isTrue);
+      expect(result?.reminderUpdateFailed, isTrue);
       expect(result?.memorySaved, isTrue);
       expect(result?.pointsSaved, isTrue);
       expect(result?.incomeSaved, isFalse);
@@ -62,6 +111,7 @@ void main() {
       },
       cancelReminder: () async {
         writes++;
+        return true;
       },
       writes: [
         (
@@ -75,6 +125,38 @@ void main() {
     expect(result?.scheduleSaved, isFalse);
     expect(writes, 0);
   });
+
+  for (final status in [
+    CalendarCompletionStatus.notFound,
+    CalendarCompletionStatus.alreadyCompleted,
+  ]) {
+    test('$status does not start reminder or optional writes', () async {
+      var writes = 0;
+      final result = await const ControllerDashboardEventCompletion().complete(
+        isCurrent: () => true,
+        completeSchedule: () async => status,
+        cancelReminder: () async {
+          writes++;
+          return false;
+        },
+        saveMemoryIfAbsent: () async {
+          writes++;
+          return true;
+        },
+        writes: [
+          (
+            items: {EventCompletionItem.points},
+            save: () async {
+              writes++;
+            },
+          ),
+        ],
+      );
+      expect(result?.skippedStatus, status);
+      expect(result?.scheduleSaved, isFalse);
+      expect(writes, 0);
+    });
+  }
 
   testWidgets('partial result presents only the affected module for review', (
     tester,
@@ -96,6 +178,7 @@ void main() {
                   incomeSaved: false,
                   expenseSaved: false,
                   pointsSaved: true,
+                  reminderUpdateFailed: true,
                   unconfirmed: {
                     EventCompletionItem.income,
                     EventCompletionItem.expense,
@@ -112,6 +195,10 @@ void main() {
     await tester.tap(find.text('Show completion'));
     await tester.pumpAndSettle();
     expect(find.textContaining(loc.eventMemory), findsOneWidget);
+    expect(
+      find.textContaining(loc.calendarCompletionReminderNotUpdated),
+      findsOneWidget,
+    );
     expect(
       find.textContaining(
         loc.eventCompletionUnconfirmed(

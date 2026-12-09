@@ -6,6 +6,7 @@ import 'package:life_pilot/pages/home/model/dashboard/model_offline_home_summary
 import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
 import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
+import 'package:life_pilot/utils/value_parser.dart';
 
 enum OfflineHomeSection { schedule, accounting, points }
 
@@ -81,6 +82,7 @@ class ControllerOfflineHome extends SafeChangeNotifier {
   final _pending = <OfflineHomeSection, Object>{};
   final _failed = <OfflineHomeSection>{};
   final _revisions = <OfflineHomeSection, int>{};
+  final _selectionRevisions = <OfflineHomeSection, int>{};
   OfflineHomeSummary _data = _empty;
   int _revision = 0;
 
@@ -89,6 +91,23 @@ class ControllerOfflineHome extends SafeChangeNotifier {
   bool loading(OfflineHomeSection section) => _pending.containsKey(section);
   bool failed(OfflineHomeSection section) => _failed.contains(section);
   int? revisionOf(OfflineHomeSection section) => _revisions[section];
+
+  (String?, int) ledgerSelection(OfflineHomeSection section) {
+    final row = section == OfflineHomeSection.points
+        ? summary?.points
+        : summary?.accounting;
+    return (
+      parseOptionalStringValue(row?['id']),
+      _selectionRevisions[section] ?? 0,
+    );
+  }
+
+  void beginLedgerSelection(OfflineHomeSection section, String? id) {
+    final (currentId, revision) = ledgerSelection(section);
+    if (currentId == id) return;
+    _selectionRevisions[section] = revision + 1;
+    notifyListeners();
+  }
 
   Future<void> refreshAll() async {
     final now = _now();

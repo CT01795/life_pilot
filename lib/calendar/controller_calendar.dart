@@ -54,6 +54,8 @@ class ControllerCalendar extends SafeChangeNotifier {
   // ------------------------
   final Map<String, int> _reloadTokensByMonth = {};
   final Set<String> _previewMonths = {};
+  final _missingHolidays = <String>{};
+  final _holidayRetries = <String, Object>{};
   ({String key, int token, bool loading, bool failed})? _monthFeedback;
   int _dataGeneration = 0;
   String? _dataScopeKey;
@@ -79,6 +81,63 @@ class ControllerCalendar extends SafeChangeNotifier {
     return feedback != null && feedback.key == currentMonth.toMonthKey()
         ? (loading: feedback.loading, failed: feedback.failed)
         : (loading: false, failed: false);
+  }
+
+  bool get visibleHolidaysUnavailable =>
+      _missingHolidays.contains(currentMonth.toMonthKey());
+  bool get retryingVisibleHolidays =>
+      _holidayRetries.containsKey(currentMonth.toMonthKey());
+
+  ModelCalendarMonthQuery _monthQuery(DateTime month) {
+    final weeks = _modelCalendar.getWeeks(month);
+    return ModelCalendarMonthQuery(
+      month: month,
+      start: weeks.first.first,
+      end: weeks.last.last,
+      account: auth?.currentAccount,
+      storage: auth?.preferredStorage,
+      locale: _localeProvider.locale,
+      tableName: _tableName,
+    );
+  }
+
+  Future<void> retryVisibleHolidays() async {
+    final month = currentMonth;
+    final key = month.toMonthKey();
+    if (notifierDisposed ||
+        visibleMonthLoad.loading ||
+        !visibleHolidaysUnavailable ||
+        retryingVisibleHolidays) {
+      return;
+    }
+    final generation = _dataGeneration;
+    final scope = _currentDataScopeKey(auth);
+    final monthToken = _reloadTokensByMonth[key];
+    final token = Object();
+    _holidayRetries[key] = token;
+    notifyListeners();
+    try {
+      final result = await _monthLoader.loadHolidays(_monthQuery(month));
+      if (!_isCurrentDataScope(generation, scope) ||
+          _reloadTokensByMonth[key] != monthToken) {
+        return;
+      }
+      if (result.available) {
+        _modelCalendar.replaceMonthHolidays(month, result.events);
+        _missingHolidays.remove(key);
+      }
+    } catch (error, stackTrace) {
+      logger.w(
+        'Calendar holiday retry failed',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    } finally {
+      if (identical(_holidayRetries[key], token)) {
+        _holidayRetries.remove(key);
+        if (!notifierDisposed) notifyListeners();
+      }
+    }
   }
 
   Future<void> retryVisibleMonth() async {
@@ -205,7 +264,6 @@ class ControllerCalendar extends SafeChangeNotifier {
     }
     final myToken = (_reloadTokensByMonth[monthKey] ?? 0) + 1;
     _reloadTokensByMonth[monthKey] = myToken;
-    final weeks = _modelCalendar.getWeeks(targetMonth);
     bool isCurrent() =>
         _isCurrentDataScope(requestGeneration, requestScope) &&
         _reloadTokensByMonth[monthKey] == myToken;
@@ -221,19 +279,13 @@ class ControllerCalendar extends SafeChangeNotifier {
       notifyListeners();
     }
     var failed = false;
+    var holidaysAvailable = true;
     try {
       if (!isCurrent()) return;
       final result = await _monthLoader.loadMonth(
-        ModelCalendarMonthQuery(
-          month: targetMonth,
-          start: weeks.first.first,
-          end: weeks.last.last,
-          account: auth?.currentAccount,
-          storage: auth?.preferredStorage,
-          locale: _localeProvider.locale,
-          tableName: _tableName,
-        ),
+        _monthQuery(targetMonth),
         shouldContinue: isCurrent,
+        onHolidayStatus: (available) => holidaysAvailable = available,
         onEventsReady: (events) {
           // The grid reads month snapshots too. Mark this snapshot provisional
           // so a later visit still retries the complete event/holiday load.
@@ -260,6 +312,11 @@ class ControllerCalendar extends SafeChangeNotifier {
       final ordered = ModelCalendarEventOrdering.ordered(result);
       unawaited(_warmUpWeather(ordered, shouldContinue: isCurrent));
       _modelCalendar.cacheMonthEvents(targetMonth, ordered);
+      if (holidaysAvailable) {
+        _missingHolidays.remove(monthKey);
+      } else {
+        _missingHolidays.add(monthKey);
+      }
       _previewMonths.remove(monthKey);
       final isCurrentMonth = currentMonth.toMonthKey() == monthKey;
       if (isCurrentMonth) {
@@ -794,7 +851,7 @@ class ControllerCalendar extends SafeChangeNotifier {
     return rows;
   }
 
-  Future<void> setCompleted(EventItem event, bool completed) async {
+  Future<bool> setCompleted(EventItem event, bool completed) async {
     final session = auth;
     final account = session?.currentAccount;
     if (session == null ||
@@ -808,7 +865,7 @@ class ControllerCalendar extends SafeChangeNotifier {
       throw StateError('Calendar event unavailable');
     }
     final id = (_dataGeneration, event.id);
-    if (!_completing.add(id)) return;
+    if (!_completing.add(id)) return true;
     final isCurrent = captureCalendarMemoryScope();
     notifyListeners();
     try {
@@ -831,11 +888,13 @@ class ControllerCalendar extends SafeChangeNotifier {
         notifyListeners();
       }
       if (completed || isCurrent()) {
-        await _controllerNotification.syncEventReminder(
+        final deviceUpdated = await _controllerNotification.syncEventReminder(
           event: updated,
           previousEventId: event.id,
         );
+        return deviceUpdated || event.reminderOptions.isEmpty;
       }
+      return true;
     } finally {
       _completing.remove(id);
       if (!notifierDisposed && _dataGeneration == id.$1) notifyListeners();
@@ -1019,6 +1078,8 @@ class ControllerCalendar extends SafeChangeNotifier {
   // ------------------------
   void clearAll({bool notify = true}) {
     _previewMonths.clear();
+    _missingHolidays.clear();
+    _holidayRetries.clear();
     _monthFeedback = null;
     _dataGeneration++;
     _monthLoads = RefreshRequestCoordinator();

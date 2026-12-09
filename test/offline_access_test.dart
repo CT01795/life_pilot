@@ -24,7 +24,8 @@ import 'package:life_pilot/game/widgets_puzzle_completion.dart';
 import 'package:life_pilot/game/game_question_source_rules.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/local_storage/controller_offline_records.dart';
-import 'package:life_pilot/local_storage/controller_offline_export.dart';
+import 'package:life_pilot/utils/service/export/repository_local_personal_export_rows.dart';
+import 'package:life_pilot/utils/service/export/repository_personal_export_rows.dart';
 import 'package:life_pilot/local_storage/controller_offline_memory.dart';
 import 'package:life_pilot/local_storage/controller_offline_home.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
@@ -36,6 +37,7 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_card.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_dialog.dart';
 import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
+import 'package:life_pilot/calendar/model_calendar_completion_status.dart';
 import 'package:life_pilot/pages/home/widgets/page_selector_dropdown.dart';
 import 'package:life_pilot/pages/home/widgets/user_menu_button.dart';
 import 'package:life_pilot/record_statistics/controller_record_statistics.dart';
@@ -764,12 +766,38 @@ void main() {
   }
 
   test(
+    'device memory insert is atomic and preserves an existing memory',
+    () async {
+      Future<bool> insert(String account, String name) =>
+          store.insertMemoryIfAbsent(
+            owner: account,
+            id: 'same-schedule',
+            data: {'id': 'same-schedule', 'name': name},
+            assertCurrent: () {},
+          );
+      expect(
+        await Future.wait([
+          insert(a, 'Original'),
+          insert(a, 'Do not overwrite'),
+        ]),
+        [true, false],
+      );
+      expect(await insert(b, 'Other account'), isTrue);
+      final row = await store.readOnlyRow(
+        owner: a,
+        resource: OfflineRecordKind.memories.resource,
+        id: 'same-schedule',
+      );
+      expect(row!['name'], 'Original');
+    },
+  );
+
+  test(
     'device export pages project fields and preserve sub-event text',
     () async {
       await enroll(a, aPin);
       expect(await access.unlock(a, aPin), isTrue);
-      final export = ControllerOfflineExport(access, access.active!);
-      addTearDown(export.dispose);
+      final profile = access.active!;
       final resource = OfflineRecordKind.memories.resource;
       for (var i = 0; i < 130; i++) {
         final id = 'export-$i';
@@ -787,7 +815,12 @@ void main() {
           },
         );
       }
-      final rows = await export.readRows();
+      final rows = await RepositoryLocalPersonalExportRows(store).read(
+        owner: profile.account,
+        resources: [resource],
+        confirmAccess: () => access.confirmActive(profile),
+        requireResource: profile.requireResource,
+      );
       expect(rows, hasLength(130));
       for (final entry in rows) {
         final row = entry['record'] as Map;
@@ -837,15 +870,25 @@ void main() {
         end,
         const Locale('zh'),
       );
-      expect(zh.single.name, '節日');
-      expect(zh.single.isHoliday, isTrue);
+      expect(zh.events.single.name, '節日');
+      expect(zh.events.single.isHoliday, isTrue);
+      expect(zh.available, isFalse);
+      await store.writeDeviceHolidayYear('zh', 2027, []);
+      final complete = await ServiceCalendar.readDeviceHolidays(
+        store,
+        start,
+        end,
+        const Locale('zh'),
+      );
+      expect(complete.available, isTrue);
+      expect(complete.events.single.name, '節日');
       expect(
-        await ServiceCalendar.readDeviceHolidays(
+        (await ServiceCalendar.readDeviceHolidays(
           store,
           start,
           end,
           const Locale('en'),
-        ),
+        )).events,
         isEmpty,
       );
     },
@@ -2080,6 +2123,32 @@ void main() {
   );
 
   test(
+    'logged-in device completion claims an unfinished event only once',
+    () async {
+      Future<CalendarCompletionStatus> complete(String id) =>
+          store.completeCalendarOnce(owner: a, id: id, assertCurrent: () {});
+      expect(await complete('missing'), CalendarCompletionStatus.notFound);
+      await store.put(
+        owner: a,
+        resource: OfflineRecordKind.calendar.resource,
+        id: 'event-once',
+        data: {'id': 'event-once', 'name': 'Event', 'is_completed': false},
+      );
+      final results = await Future.wait([
+        complete('event-once'),
+        complete('event-once'),
+      ]);
+      expect(
+        results,
+        unorderedEquals([
+          CalendarCompletionStatus.completedNow,
+          CalendarCompletionStatus.alreadyCompleted,
+        ]),
+      );
+    },
+  );
+
+  test(
     'offline calendar completion rolls back and does not duplicate writes',
     () async {
       await enroll(a, aPin);
@@ -2136,7 +2205,11 @@ void main() {
       );
       expect(defaults.accounting, (false, 'uncategorized'));
       expect(defaults.points, isNull);
-      await expectLater(complete('wallet'), throwsStateError);
+      final alreadyCompleted = await complete('wallet');
+      expect(
+        alreadyCompleted.skippedStatus,
+        CalendarCompletionStatus.alreadyCompleted,
+      );
       final rows = await records.readLedgerRows(
         OfflineRecordKind.accountingEntry,
         parentId: 'wallet',
@@ -2175,10 +2248,18 @@ void main() {
         (await records.generateDueCalendarRepeats(day)).single.name,
         'Added after checking',
       );
-      final export = ControllerOfflineExport(access, access.active!);
-      addTearDown(export.dispose);
-      final exported = await export.readRows();
-      final memories = await export.readRows(memoriesOnly: true);
+      final profile = access.active!;
+      final repository = RepositoryLocalPersonalExportRows(store);
+      Future<List<Map<String, dynamic>>> exportRows(
+        Iterable<String> resources,
+      ) => repository.read(
+        owner: profile.account,
+        resources: resources.where(profile.allowsResource),
+        confirmAccess: () => access.confirmActive(profile),
+        requireResource: profile.requireResource,
+      );
+      final exported = await exportRows(RepositoryPersonalExportRows.tables);
+      final memories = await exportRows([OfflineRecordKind.memories.resource]);
       expect(memories, isNotEmpty);
       expect(
         memories.map((item) => item['table_name']),

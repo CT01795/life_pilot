@@ -92,27 +92,26 @@ Future<void> completeDashboardEvent(
   final result = await const ControllerDashboardEventCompletion().complete(
     isCurrent: isCurrent,
     completeSchedule: () => dashboard.completeEvent(id: e.id, account: account),
-    cancelReminder: () async {
-      await notifications?.cancelAllEventReminders(eventId: e.id);
-    },
-    writes: [
-      if (calendar != null)
-        (
-          items: {EventCompletionItem.memory},
-          save: () async {
+    cancelReminder: () async =>
+        (await notifications?.cancelAllEventReminders(
+          eventId: e.id,
+        ))?.success ??
+        true,
+    saveMemoryIfAbsent: calendar == null
+        ? null
+        : () async {
             final event = await dashboard.loadCalendarEventDetail(
               summary: e,
               account: account,
             );
-            if (!isCurrent()) return;
-            await calendar.addCalendarEventToMemory(
+            return calendar.addCalendarEventToMemory(
               account: account,
               event: event,
-              id: e.id,
               selectedDate: choice.recordedAt,
+              isCurrent: isCurrent,
             );
           },
-        ),
+    writes: [
       if (accountingRecords.isNotEmpty)
         (
           items: {
