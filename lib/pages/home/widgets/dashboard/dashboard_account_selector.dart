@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
 import 'package:flutter/material.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/accounting/service_ledger_sharing.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 
@@ -194,6 +195,7 @@ Future<DashboardAccountOption?> pickDashboardAccountForEntry(
   BuildContext context, {
   required DashboardAccountLoader loadAccounts,
   required bool Function() isCurrent,
+  RouteViewScope? scope,
 }) async {
   final loc = AppLocalizations.of(context)!;
   try {
@@ -214,6 +216,7 @@ Future<DashboardAccountOption?> pickDashboardAccountForEntry(
         );
       },
       initialCursor: first.nextCursor,
+      scope: scope,
     );
     return context.mounted && isCurrent() ? choice?.account : null;
   } catch (_) {
@@ -234,6 +237,7 @@ Future<_DashboardAccountSelection?> _showDashboardAccountDialog(
   required DashboardAccountLoader loadAccounts,
   required Map<String, dynamic>? initialCursor,
   String? selectedId,
+  RouteViewScope? scope,
 }) async {
   void showError() {
     if (context.mounted) {
@@ -250,8 +254,9 @@ Future<_DashboardAccountSelection?> _showDashboardAccountDialog(
   var searchRevision = 0;
   Timer? debounce;
   final searchController = TextEditingController();
-  final result = await showDialog<_DashboardAccountSelection>(
+  final route = protectedDialogRoute<_DashboardAccountSelection>(
     context: context,
+    scope: scope,
     builder: (dialogContext) {
       return StatefulBuilder(
         builder: (dialogContext, update) {
@@ -422,7 +427,9 @@ Future<_DashboardAccountSelection?> _showDashboardAccountDialog(
       );
     },
   );
+  final result = await Navigator.of(context, rootNavigator: true).push(route);
   debounce?.cancel();
+  await route.completed;
   searchController.dispose();
   return result;
 }

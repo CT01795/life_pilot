@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/widgets/widgets_load_error.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 class AccountImageTile extends StatefulWidget {
   const AccountImageTile({
@@ -11,6 +12,7 @@ class AccountImageTile extends StatefulWidget {
     this.changeImage,
     this.loadThumbnail,
     this.imageBytes,
+    this.previewScope,
     super.key,
   });
   final String name;
@@ -18,13 +20,13 @@ class AccountImageTile extends StatefulWidget {
   final Future<Uint8List?> Function() loadImage;
   final Future<void> Function()? changeImage;
   final Future<Uint8List?> Function()? loadThumbnail;
+  final RouteViewScope? previewScope;
 
   @override
   State<AccountImageTile> createState() => _AccountImageTileState();
 }
 
 class _AccountImageTileState extends State<AccountImageTile> {
-  Future<Uint8List?>? _original;
   late Future<Uint8List?> _cover = _loadCover();
   bool _changing = false;
 
@@ -45,30 +47,38 @@ class _AccountImageTileState extends State<AccountImageTile> {
     }
   }
 
-  Future<Uint8List?> _loadOriginal() async {
-    if (widget.imageBytes case final bytes?) return bytes;
-    final request = _original ??= Future.sync(widget.loadImage);
-    try {
-      return await request;
-    } catch (_) {
-      if (identical(_original, request)) _original = null;
-      rethrow;
-    }
-  }
-
   Future<Uint8List?> _loadCover() async {
     if (widget.imageBytes case final bytes?) return bytes;
-    final thumbnail = await widget.loadThumbnail?.call();
-    if (thumbnail != null || !mounted) return thumbnail;
-    // Older accounts may only have an original. Reuse it in the preview.
-    return _loadOriginal();
+    return await widget.loadThumbnail?.call();
+  }
+
+  void _openPreview() {
+    final scope = widget.previewScope;
+    if (scope?.isCurrent() == false) return;
+    final name = widget.name;
+    final cached = widget.imageBytes;
+    final read = widget.loadImage;
+    final navigator = Navigator.of(context, rootNavigator: true);
+    navigator.push(
+      protectedDialogRoute<void>(
+        context: context,
+        scope: scope,
+        builder: (_) => _AccountImagePreview(
+          name: name,
+          loadImage: () async {
+            if (scope?.isCurrent() == false) return null;
+            final bytes = cached ?? await read();
+            return scope?.isCurrent() == false ? null : bytes;
+          },
+        ),
+      ),
+    );
   }
 
   @override
   void didUpdateWidget(covariant AccountImageTile oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.imageBytes, widget.imageBytes)) {
-      _original = null;
       _cover = _loadCover();
     }
   }
@@ -92,13 +102,7 @@ class _AccountImageTileState extends State<AccountImageTile> {
             Tooltip(
               message: loc.previewAccountImage,
               child: InkWell(
-                onTap: () => showDialog<void>(
-                  context: context,
-                  builder: (_) => _AccountImagePreview(
-                    name: widget.name,
-                    loadImage: _loadOriginal,
-                  ),
-                ),
+                onTap: _openPreview,
                 child: FutureBuilder<Uint8List?>(
                   future: _cover,
                   builder: (context, snapshot) {

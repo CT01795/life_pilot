@@ -10,6 +10,7 @@ import 'package:life_pilot/accounting/model_accounting_preview.dart';
 import 'package:life_pilot/accounting/widgets_accounting_record_dialog.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/auth/model_auth_view.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/pages/home/controller_dashboard.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_account_selector.dart';
@@ -41,6 +42,11 @@ class _HomeRecordScope {
   final bool points;
   final Object dataScope;
   final (String?, String?) selection;
+
+  RouteViewScope get routeScope => (
+    changes: Listenable.merge([auth, dashboard]),
+    isCurrent: () => isCurrent,
+  );
 
   bool get isCurrent =>
       !auth.notifierDisposed &&
@@ -103,7 +109,12 @@ Future<(bool, String)?> _readEntryDefaults(
   }
 }
 
-Future<void> openHomeAccountingQuickAdd(BuildContext context) async {
+Future<void> openHomeAccountingQuickAdd(BuildContext context) => context
+    .read<ControllerDashboard>()
+    .quickEntry
+    .run(() => _openHomeAccountingQuickAdd(context));
+
+Future<void> _openHomeAccountingQuickAdd(BuildContext context) async {
   final shared = context.read<ControllerDashboard>().sharedLedger(
     points: false,
   );
@@ -129,6 +140,7 @@ Future<void> openHomeAccountingQuickAdd(BuildContext context) async {
       ? await pickDashboardAccountForEntry(
           context,
           isCurrent: () => scope.isCurrent,
+          scope: scope.routeScope,
           loadAccounts: ({required search, cursor, selectedId}) async =>
               _accountOptions(
                 await service.fetchAccountOptionPage(
@@ -191,6 +203,7 @@ Future<void> openHomeAccountingQuickAdd(BuildContext context) async {
       ),
       defaultCurrency: account.currency,
       isNew: true,
+      scope: scope.routeScope,
       onSave: (record) {
         if (!context.mounted || !scope.isCurrent) {
           throw StateError('Account selection changed');
@@ -251,7 +264,12 @@ Future<void> openHomeAccountingDetails(BuildContext context) async {
   }
 }
 
-Future<void> openHomePointQuickAdd(BuildContext context) async {
+Future<void> openHomePointQuickAdd(BuildContext context) => context
+    .read<ControllerDashboard>()
+    .quickEntry
+    .run(() => _openHomePointQuickAdd(context));
+
+Future<void> _openHomePointQuickAdd(BuildContext context) async {
   final shared = context.read<ControllerDashboard>().sharedLedger(points: true);
   if (shared != null) {
     await openSharedLedger(
@@ -275,6 +293,7 @@ Future<void> openHomePointQuickAdd(BuildContext context) async {
       ? await pickDashboardAccountForEntry(
           context,
           isCurrent: () => scope.isCurrent,
+          scope: scope.routeScope,
           loadAccounts: ({required search, cursor, selectedId}) async =>
               _accountOptions(
                 await service.fetchAccountOptionPage(
@@ -334,6 +353,7 @@ Future<void> openHomePointQuickAdd(BuildContext context) async {
         date: DateTime.now(),
       ),
       isNew: true,
+      scope: scope.routeScope,
       onSave: (record) {
         if (!context.mounted || !scope.isCurrent) {
           throw StateError('Account selection changed');
