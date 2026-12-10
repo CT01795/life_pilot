@@ -52,15 +52,22 @@ class _OfflineProfilePickerState extends State<_OfflineProfilePicker> {
       }
       return AlertDialog(
         title: Text(loc.offlineUseDevice),
+        scrollable: true,
         content: snapshot.connectionState != ConnectionState.done
             ? const SizedBox.square(
                 dimension: 36,
                 child: Center(child: CircularProgressIndicator()),
               )
-            : Text(
-                snapshot.hasError
-                    ? loc.unknownError
-                    : loc.offlineNoEligibleAccounts,
+            : snapshot.hasError
+            ? Text(loc.unknownError)
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(loc.offlineNoEligibleAccounts),
+                  const SizedBox(height: 12),
+                  Text(loc.offlinePinSetupDirections),
+                ],
               ),
         actions: [
           if (snapshot.hasError)
@@ -234,6 +241,10 @@ class _OfflinePinDialogState extends State<_OfflinePinDialog> {
                       ? loc.offlineReconnectHint
                       : loc.offlineUnlockFailed,
                 ),
+              if (!_setup) ...[
+                const SizedBox(height: 12),
+                Text(loc.offlinePinSetupDirections),
+              ],
             ],
           ),
         ),

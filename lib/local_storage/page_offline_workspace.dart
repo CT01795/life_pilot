@@ -9,7 +9,6 @@ import 'package:life_pilot/utils/widgets/widgets_ledger_list_viewport.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_actions.dart';
 import 'package:life_pilot/accounting/widgets_linked_ledger_picker.dart';
 import 'package:life_pilot/accounting/widgets_linked_ledger_navigation.dart';
-import 'package:intl/intl.dart';
 import 'package:life_pilot/accounting/widgets_account_image_tile.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_card.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_category_bar.dart';
@@ -434,29 +433,31 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                   ? () => _quickAdd(OfflineRecordKind.points, data.points)
                   : null,
             ),
-          _homeSection(
-            OfflineHomeSection.schedule,
-            data == null
-                ? null
-                : () => TodayScheduleCard(
-                    showPoints: _pointsAllowed,
-                    key: _homeScheduleKey,
-                    isExpanded: _homeScheduleExpanded,
-                    onExpansionChanged: (value) {
-                      setState(() => _homeScheduleExpanded = value);
-                    },
-                    offlineEvents: data.events,
-                    offlineAccountingAvailable: data.accounting != null,
-                    offlinePointsAvailable: data.points != null,
-                    offlineMemoryAvailable: widget.profile.allowsResource(
-                      OfflineRecordKind.memories.resource,
-                    ),
-                    onOfflineComplete: (event) =>
-                        _completeHomeEvent(event, data),
-                    onOpenOfflineCalendar: () =>
-                        _openPage(PageType.personalEvent),
-                  ),
-          ),
+          if (data != null &&
+              _home.revisionOf(OfflineHomeSection.schedule) != null)
+            TodayScheduleCard(
+              showPoints: _pointsAllowed,
+              key: _homeScheduleKey,
+              isExpanded: _homeScheduleExpanded,
+              onExpansionChanged: (value) {
+                setState(() => _homeScheduleExpanded = value);
+              },
+              offlineEvents: data.events,
+              offlineStatus: (
+                loading: _home.loading(OfflineHomeSection.schedule),
+                failed: _home.failed(OfflineHomeSection.schedule),
+                onRetry: () => _home.refresh(OfflineHomeSection.schedule),
+              ),
+              offlineAccountingAvailable: data.accounting != null,
+              offlinePointsAvailable: data.points != null,
+              offlineMemoryAvailable: widget.profile.allowsResource(
+                OfflineRecordKind.memories.resource,
+              ),
+              onOfflineComplete: (event) => _completeHomeEvent(event, data),
+              onOpenOfflineCalendar: () => _openPage(PageType.personalEvent),
+            )
+          else
+            _homeSection(OfflineHomeSection.schedule, null),
           _homeSection(
             OfflineHomeSection.accounting,
             data == null
@@ -1281,10 +1282,8 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     EventItem? source,
   }) async {
     final loc = AppLocalizations.of(context)!;
-    bool isCurrent() =>
-        mounted &&
-        _kind == sourceKind &&
-        identical(widget.access.active, widget.profile);
+    final scope = _ledgerRouteScope(() => _kind == sourceKind);
+    final isCurrent = scope.isCurrent;
     try {
       final result = await runEventCopyFlow(
         context: context,
@@ -1297,7 +1296,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
             if (widget.profile.allowsResource(destination.tableName))
               destination,
         ],
-        isCurrent: isCurrent,
+        scope: scope,
         loadSource: () async =>
             source ??
             EventItem.fromJson(
@@ -1548,7 +1547,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     );
   }
 
-  Widget _ledgerEntryTile(Map<String, dynamic> row, NumberFormat formatter) {
+  Widget _ledgerEntryTile(Map<String, dynamic> row) {
     final date = tryParseDateTimeValue(row['date'], toLocal: true);
     final id = row['id'] as String;
     return WidgetsLedgerRecordTile(
@@ -1560,7 +1559,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         fallback: RecordCategories.uncategorized,
       ),
       value: tryParseNumValue(row['value']),
-      formatter: formatter,
+      points: _kind == OfflineRecordKind.pointsEntry,
       currency: parseOptionalStringValue(row['currency']),
       onEdit: () => _edit(row),
       onDelete: () => _delete(id),
@@ -1891,10 +1890,6 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                             _ledgerAccountCard(loc, rows[index]),
                       );
                     }
-                    final ledgerFormatter = NumberFormat(
-                      _kind.needsCurrency ? '#,##0.####' : '#,##0',
-                      loc.localeName,
-                    );
                     final header = <Widget>[
                       if (_kind.isEntry && _parent != null)
                         Padding(
@@ -1929,7 +1924,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                         buildLedgerRecordSliver(
                           recordCount: rows.length,
                           recordBuilder: (_, index) =>
-                              _ledgerEntryTile(rows[index], ledgerFormatter),
+                              _ledgerEntryTile(rows[index]),
                           footer: footer,
                           onLoadMore: _ledgerPages.loadMore,
                         ),

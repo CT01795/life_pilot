@@ -23,6 +23,8 @@ class TodayScheduleCard extends StatelessWidget {
   final ValueChanged<bool> onExpansionChanged;
   final bool showPoints;
   final List<CalendarEvent>? offlineEvents;
+  final ({bool loading, bool failed, Future<void> Function() onRetry})?
+  offlineStatus;
   final Future<void> Function(CalendarEvent)? onOfflineComplete;
   final VoidCallback? onOpenOfflineCalendar;
   final bool offlineAccountingAvailable, offlinePointsAvailable;
@@ -34,6 +36,7 @@ class TodayScheduleCard extends StatelessWidget {
     required this.onExpansionChanged,
     this.showPoints = true,
     this.offlineEvents,
+    this.offlineStatus,
     this.onOfflineComplete,
     this.onOpenOfflineCalendar,
     this.offlineAccountingAvailable = false,
@@ -64,16 +67,16 @@ class TodayScheduleCard extends StatelessWidget {
     final rows = [...review.reversed, ...upcoming.take(5)];
     final firstReview = review.lastOrNull;
     final firstUpcoming = upcoming.firstOrNull;
-    final hasLoadFailed =
-        !offline &&
-        context.select<ControllerDashboard, bool>(
-          (m) => m.hasFailed(DashboardSection.todaySchedule),
-        );
-    final isLoading =
-        !offline &&
-        context.select<ControllerDashboard, bool>(
-          (m) => m.isLoading(DashboardSection.todaySchedule),
-        );
+    final hasLoadFailed = offline
+        ? offlineStatus?.failed ?? false
+        : context.select<ControllerDashboard, bool>(
+            (m) => m.hasFailed(DashboardSection.todaySchedule),
+          );
+    final isLoading = offline
+        ? offlineStatus?.loading ?? false
+        : context.select<ControllerDashboard, bool>(
+            (m) => m.isLoading(DashboardSection.todaySchedule),
+          );
     final accountingAccountId = offline
         ? null
         : context.select<ControllerDashboard, String?>(
@@ -136,6 +139,18 @@ class TodayScheduleCard extends StatelessWidget {
                 ],
               ),
             ),
+            if (hasLoadFailed)
+              DashboardLoadFailure(
+                onRetry: offline
+                    ? offlineStatus!.onRetry
+                    : () async {
+                        if (account == null) return;
+                        await context.read<ControllerDashboard>().retrySection(
+                          section: DashboardSection.todaySchedule,
+                          account: account,
+                        );
+                      },
+              ),
             if (isExpanded) ...[
               if (events.any((event) => !event.isShared) &&
                   (!offline ||
@@ -194,22 +209,14 @@ class TodayScheduleCard extends StatelessWidget {
               Gaps.h16,
               if (isLoading && events.isNotEmpty)
                 const LinearProgressIndicator(),
-              if (hasLoadFailed)
-                DashboardLoadFailure(
-                  onRetry: () =>
-                      context.read<ControllerDashboard>().retrySection(
-                        section: DashboardSection.todaySchedule,
-                        account: account!,
-                      ),
-                )
-              else if (isLoading && events.isEmpty)
+              if (isLoading && events.isEmpty && !hasLoadFailed)
                 const DashboardSectionLoading()
-              else if (events.isEmpty)
+              else if (events.isEmpty && !hasLoadFailed)
                 ListTile(
                   leading: Icon(Icons.info_outline),
                   title: Text(loc.noInfoAvailable),
                 )
-              else
+              else if (events.isNotEmpty)
                 for (final e in rows) ...[
                   if (identical(e, firstReview))
                     ListTile(

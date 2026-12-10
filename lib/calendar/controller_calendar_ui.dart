@@ -264,7 +264,6 @@ Future<void> openDayDialog(
   DateTime date, {
   VoidCallback? onMonthChanged,
 }) async {
-  final loc = AppLocalizations.of(context)!;
   final dateOnly = DateTimeFormatter.dateOnly(date);
 
   final isCurrent = controller.captureCalendarMemoryScope();
@@ -310,7 +309,6 @@ Future<void> openDayDialog(
     builder: (_) => CalendarEventsDialog(
       controllerCalendar: controller,
       date: date,
-      loc: loc,
       onMonthChanged: onMonthChanged,
     ),
   );

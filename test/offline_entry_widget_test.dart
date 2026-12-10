@@ -121,6 +121,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text(account), findsOneWidget);
         expect(find.text(loc.offlinePin), findsOneWidget);
+        expect(find.text(loc.offlinePinSetupDirections), findsOneWidget);
         expect(find.text('protected content'), findsNothing);
         await tester.tap(find.text(loc.cancel));
         await tester.pumpAndSettle();
@@ -136,6 +137,9 @@ void main() {
     await tester.tap(find.text(loc.offlineUseDevice));
     await tester.pumpAndSettle();
     expect(find.text(loc.offlineNoEligibleAccounts), findsOneWidget);
+    expect(find.text(loc.offlinePinSetupDirections), findsOneWidget);
+    expect(loc.offlinePinSetupDirections, contains('使用者選單 → 儲存位置'));
+    expect(loc.offlinePinSetupDirections, contains(loc.offlineSetPin));
     expect(find.text(loc.offlinePin), findsNothing);
   });
 
@@ -497,6 +501,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(completed, event.id);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('schedule retry retains the last successfully loaded events', (
+    tester,
+  ) async {
+    var retries = 0;
+    final event = CalendarEvent(
+      id: 'cached',
+      name: 'Cached schedule',
+      startDate: DateTime.now().add(const Duration(days: 1)),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('zh'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(
+          body: TodayScheduleCard(
+            isExpanded: true,
+            onExpansionChanged: (_) {},
+            offlineEvents: [event],
+            offlineStatus: (
+              loading: false,
+              failed: true,
+              onRetry: () async {
+                retries++;
+              },
+            ),
+            onOpenOfflineCalendar: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Cached schedule'), findsOneWidget);
+    await tester.tap(find.text(loc.retry));
+    expect(retries, 1);
+    expect(find.textContaining('Cached schedule'), findsOneWidget);
   });
 
   testWidgets('shared dashboard retry calls only the injected action', (

@@ -61,6 +61,8 @@ void main() {
     tester,
   ) async {
     final loc = lookupAppLocalizations(const Locale('en'));
+    final access = ValueNotifier(true);
+    addTearDown(access.dispose);
     final results = <EventCopyResult?>[];
     var released = 0;
     await tester.pumpWidget(
@@ -79,7 +81,7 @@ void main() {
                     EventCopyDestination.calendar,
                     EventCopyDestination.memory,
                   ],
-                  isCurrent: () => true,
+                  scope: (changes: access, isCurrent: () => access.value),
                   loadSource: () async => EventItem(id: 'source', name: 'Trip'),
                   editorFor: (destination, template) => (
                     builder: (editor) => Scaffold(
@@ -133,6 +135,8 @@ void main() {
     tester,
   ) async {
     final loc = lookupAppLocalizations(const Locale('en'));
+    final access = ValueNotifier(true);
+    addTearDown(access.dispose);
     await tester.pumpWidget(
       MaterialApp(
         locale: const Locale('en'),
@@ -155,7 +159,10 @@ void main() {
                           context: dialog,
                           account: 'local',
                           destinations: const [EventCopyDestination.memory],
-                          isCurrent: () => true,
+                          scope: (
+                            changes: access,
+                            isCurrent: () => access.value,
+                          ),
                           loadSource: () async =>
                               EventItem(id: 'source', name: 'Trip'),
                           editorFor: (_, template) => (
@@ -200,4 +207,75 @@ void main() {
       );
     }
   });
+
+  for (final editorOpen in [false, true]) {
+    testWidgets('scope loss removes the copy route only (editor=$editorOpen)', (
+      tester,
+    ) async {
+      final loc = lookupAppLocalizations(const Locale('en'));
+      final access = ValueNotifier(true);
+      addTearDown(access.dispose);
+      final navigator = GlobalKey<NavigatorState>();
+      final results = <EventCopyResult?>[];
+      var loads = 0;
+      var releases = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigator,
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                child: const Text('Copy selection'),
+                onPressed: () async => results.add(
+                  await runEventCopyFlow(
+                    context: context,
+                    account: 'local',
+                    destinations: const [EventCopyDestination.memory],
+                    scope: (changes: access, isCurrent: () => access.value),
+                    loadSource: () async {
+                      loads++;
+                      return EventItem(id: 'source', name: 'Private memory');
+                    },
+                    editorFor: (_, template) => (
+                      builder: (_) => Scaffold(body: Text(template.name)),
+                      dispose: () => releases++,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Copy selection'));
+      await tester.pumpAndSettle();
+      expect(find.text(loc.copyToPage), findsOneWidget);
+      if (editorOpen) {
+        await tester.tap(find.text(loc.memoryTrace));
+        await tester.pumpAndSettle();
+        expect(find.text('Private memory'), findsOneWidget);
+      }
+      navigator.currentState!.push<void>(
+        DialogRoute<void>(
+          context: navigator.currentContext!,
+          builder: (_) => const AlertDialog(title: Text('Sign in again')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      access.value = false;
+      await tester.pumpAndSettle();
+      expect(find.text('Sign in again'), findsOneWidget);
+      expect(results, [null]);
+      navigator.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(find.text('Copy selection'), findsOneWidget);
+      expect(find.text(loc.copyToPage), findsNothing);
+      expect(find.text('Private memory'), findsNothing);
+      expect(loads, editorOpen ? 1 : 0);
+      expect(releases, editorOpen ? 1 : 0);
+    });
+  }
 }

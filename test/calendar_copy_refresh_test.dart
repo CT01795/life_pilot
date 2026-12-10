@@ -19,6 +19,7 @@ import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/provider_locale.dart';
 import 'package:life_pilot/utils/service/service_weather.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:provider/provider.dart';
 
 class _Auth extends ControllerAuth {
@@ -29,6 +30,9 @@ class _Auth extends ControllerAuth {
 
   @override
   String? get currentAccount => 'viewer@example.com';
+
+  @override
+  bool get accountVerificationBlocked => false;
 
   @override
   Future<void> refreshSubscriptionUsage({bool notify = true}) async {}
@@ -89,7 +93,10 @@ class _SavedEditor extends NavigatorObserver {
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
     if (route is! MaterialPageRoute) return;
-    final page = route.builder(navigator!.context);
+    final routeContent = route.builder(navigator!.context);
+    final page = routeContent is WidgetsRouteScope
+        ? routeContent.child
+        : routeContent;
     if (page is! PageCalendarAdd) return;
     scheduleMicrotask(() {
       final copy = page.templateEvent!;

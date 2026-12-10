@@ -51,7 +51,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get offlinePinSaved => '離線 PIN 已儲存在這台裝置。一般登出或切換儲存位置不會清除 PIN；只有使用「此裝置」且離線資格仍有效時才能解鎖。';
 
   @override
-  String get offlineNoEligibleAccounts => '這台裝置目前沒有可離線解鎖的帳號。請在同一瀏覽器或 App 連網登入，確認使用「此裝置」及離線資格；忘記 PIN 可在資料儲存位置重設。';
+  String get offlineNoEligibleAccounts => '這台裝置目前沒有可離線解鎖的帳號。';
+
+  @override
+  String get offlinePinSetupDirections => '請先在同一個 App 或瀏覽器連網登入。到「使用者選單 → 儲存位置」，選擇「此裝置」，再點「設定／重設離線 PIN」。忘記 PIN 也可在這裡重設。';
 
   @override
   String get offlineLockSwitch => '鎖定並切換帳號';

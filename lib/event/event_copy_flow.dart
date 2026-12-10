@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/page_calendar_add.dart';
 import 'package:life_pilot/event/controller_event.dart';
@@ -11,6 +12,7 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/memory_trace/page_memory_add.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/service/service_weather.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 
@@ -60,38 +62,43 @@ EventItem buildEventCopyTemplate(
   return clone(source);
 }
 
-Future<EventCopyDestination?> showEventCopyDestinationSheet(
+Future<EventCopyDestination?> _showEventCopyDestinationSheet(
   BuildContext context,
   Iterable<EventCopyDestination> destinations,
+  RouteViewScope scope,
 ) {
   final loc = AppLocalizations.of(context)!;
   return showModalBottomSheet<EventCopyDestination>(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
-    builder: (sheetContext) => SafeArea(
-      child: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ListTile(
-                title: Text(
-                  loc.copyToPage,
-                  style: Theme.of(sheetContext).textTheme.titleLarge,
-                ),
-                subtitle: Text(loc.copyContentHint),
-              ),
-              for (final item in destinations)
+    builder: (sheetContext) => WidgetsRouteScope(
+      changes: scope.changes,
+      isCurrent: scope.isCurrent,
+      child: SafeArea(
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 ListTile(
-                  leading: Icon(item.icon),
-                  title: Text(item.label(loc)),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.pop(sheetContext, item),
+                  title: Text(
+                    loc.copyToPage,
+                    style: Theme.of(sheetContext).textTheme.titleLarge,
+                  ),
+                  subtitle: Text(loc.copyContentHint),
                 ),
-            ],
+                for (final item in destinations)
+                  ListTile(
+                    leading: Icon(item.icon),
+                    title: Text(item.label(loc)),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.pop(sheetContext, item),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -120,26 +127,38 @@ Future<EventCopyResult?> runEventCopyFlow({
   required BuildContext context,
   required String account,
   required Iterable<EventCopyDestination> destinations,
-  required bool Function() isCurrent,
+  required RouteViewScope scope,
   required Future<EventItem> Function() loadSource,
   required EventCopyEditor Function(EventCopyDestination, EventItem) editorFor,
 }) async {
   final options = destinations.toList(growable: false);
-  if (options.isEmpty || !context.mounted || !isCurrent()) return null;
-  final destination = await showEventCopyDestinationSheet(context, options);
-  if (destination == null || !context.mounted || !isCurrent()) return null;
+  bool current() => context.mounted && scope.isCurrent();
+  if (options.isEmpty || !current()) return null;
+  final protectedScope = (changes: scope.changes, isCurrent: current);
+  final destination = await _showEventCopyDestinationSheet(
+    context,
+    options,
+    protectedScope,
+  );
+  if (destination == null || !current()) return null;
   final source = await loadSource();
-  if (!context.mounted || !isCurrent()) return null;
+  if (!current()) return null;
 
   final editor = editorFor(
     destination,
     buildEventCopyTemplate(source, currentAccount: account),
   );
   try {
-    final event = await Navigator.of(
-      context,
-    ).push<EventItem>(MaterialPageRoute(builder: editor.builder));
-    return event == null || !context.mounted || !isCurrent()
+    final event = await Navigator.of(context).push<EventItem>(
+      MaterialPageRoute(
+        builder: (context) => WidgetsRouteScope(
+          changes: protectedScope.changes,
+          isCurrent: protectedScope.isCurrent,
+          child: editor.builder(context),
+        ),
+      ),
+    );
+    return event == null || !current()
         ? null
         : (destination: destination, event: event);
   } finally {
@@ -158,18 +177,13 @@ Future<EventItem?> copyEventToAnotherPage({
   final currentAccount = auth.currentAccount ?? '';
   if (currentAccount.isEmpty) return null;
 
-  final revision = auth.personalDataRevision;
-  final storage = auth.preferredStorage;
-  bool isCurrent() =>
-      context.mounted &&
-      auth.currentAccount == currentAccount &&
-      auth.preferredStorage == storage &&
-      auth.personalDataRevision == revision;
+  final scope = capturePersonalDataRouteScope(auth);
+  bool isCurrent() => context.mounted && scope.isCurrent();
   final result = await runEventCopyFlow(
     context: context,
     account: currentAccount,
     destinations: availableEventCopyDestinations(),
-    isCurrent: isCurrent,
+    scope: scope,
     loadSource: loadSource ?? () async => event,
     editorFor: (destination, template) {
       if (destination == EventCopyDestination.calendar) {

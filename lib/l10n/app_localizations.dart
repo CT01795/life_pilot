@@ -186,8 +186,14 @@ abstract class AppLocalizations {
   /// Shown when no accounts are eligible for offline access
   ///
   /// In en, this message translates to:
-  /// **'No account can currently be unlocked offline. Sign in online in the same browser or app and check that This Device storage and offline access are active. You can reset a forgotten PIN in Data Storage.'**
+  /// **'No account can currently be unlocked offline.'**
   String get offlineNoEligibleAccounts;
+
+  /// Where to set or reset a PIN before using offline mode
+  ///
+  /// In en, this message translates to:
+  /// **'To set or reset your PIN, first sign in online in this app or browser. Open User Menu → Storage, choose This device, then select Set or reset offline PIN.'**
+  String get offlinePinSetupDirections;
 
   /// Label for locking and switching account
   ///

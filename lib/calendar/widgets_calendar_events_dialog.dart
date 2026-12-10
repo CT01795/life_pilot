@@ -23,14 +23,12 @@ import 'package:provider/provider.dart';
 class CalendarEventsDialog extends StatefulWidget {
   final ControllerCalendar controllerCalendar;
   final DateTime date;
-  final AppLocalizations loc;
   final VoidCallback? onMonthChanged;
 
   const CalendarEventsDialog({
     super.key,
     required this.controllerCalendar,
     required this.date,
-    required this.loc,
     this.onMonthChanged,
   });
 
@@ -100,7 +98,7 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
 
   Widget _buildDay(BuildContext context) {
     final date = widget.date;
-    final loc = widget.loc;
+    final loc = AppLocalizations.of(context)!;
     final tableName = TableNames.calendarEvents;
     final dateOnly = DateTimeFormatter.dateOnly(date);
     // 每次build時都重新抓當天事件，確保資料最新

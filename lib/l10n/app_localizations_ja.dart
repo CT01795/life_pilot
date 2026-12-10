@@ -51,7 +51,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get offlinePinSaved => 'オフライン PIN をこの端末に保存しました。ログアウトや保存先の切り替えで PIN は消えません。解除には「この端末」と有効なオフライン利用権限が必要です。';
 
   @override
-  String get offlineNoEligibleAccounts => '現在この端末でオフライン解除できるアカウントはありません。同じブラウザーまたはアプリでオンラインログインし、保存先とオフライン利用権限を確認してください。PIN はデータ保存設定で再設定できます。';
+  String get offlineNoEligibleAccounts => '現在この端末でオフライン解除できるアカウントはありません。';
+
+  @override
+  String get offlinePinSetupDirections => 'PIN の設定や再設定は、同じアプリまたはブラウザーでオンラインでログインしてから、「ユーザー選択 → 保存先」で「このデバイス」を選び、「オフライン PIN の設定・再設定」を開いてください。';
 
   @override
   String get offlineLockSwitch => 'ロックしてアカウントを切り替える';

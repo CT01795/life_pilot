@@ -10,7 +10,7 @@ class WidgetsLedgerRecordTile extends StatelessWidget {
     required this.date,
     required this.primaryCategory,
     required this.value,
-    required this.formatter,
+    required this.points,
     this.currency,
     this.onEdit,
     this.onDelete,
@@ -21,7 +21,8 @@ class WidgetsLedgerRecordTile extends StatelessWidget {
   final DateTime? date;
   final String primaryCategory;
   final num? value;
-  final NumberFormat formatter;
+  final bool points;
+  static final _formatters = <(String, bool), NumberFormat>{};
   final String? currency;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
@@ -29,6 +30,10 @@ class WidgetsLedgerRecordTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
+    final formatter = _formatters.putIfAbsent((
+      loc.localeName,
+      points,
+    ), () => NumberFormat(points ? '#,##0' : '#,##0.####', loc.localeName));
     final amount = value;
     final formatted = amount == null
         ? '—'
