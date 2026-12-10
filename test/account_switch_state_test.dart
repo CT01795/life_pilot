@@ -334,6 +334,46 @@ void main() {
   );
 
   test(
+    'manual entry waits for the first page and reuses its defaults',
+    () async {
+      final auth = _FakeAuth('owner@example.com');
+      final service = _DelayedAccountingDetailService();
+      final controller = ControllerAccountingDetail(
+        service: service,
+        auth: auth,
+        accountId: 'ledger',
+      );
+      addTearDown(auth.dispose);
+      addTearDown(controller.dispose);
+      final load = controller.loadToday();
+      var finished = false;
+      final draft = controller.readManualEntryDefaults().then((result) {
+        finished = true;
+        return result;
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(finished, isFalse);
+      final history = ModelAccountingDetail(
+        id: 'latest',
+        accountId: 'ledger',
+        createdAt: DateTime(2026),
+        date: DateTime(2026),
+        primaryCategory: 'food',
+        description: 'Do not copy this description',
+        type: 'balance',
+        value: -12.5,
+        currency: 'USD',
+      );
+      service.response.complete(
+        LedgerExplorerPage(rows: [], nextOffset: null, latest: history),
+      );
+      await load;
+      expect(await draft, same(history));
+      expect(await controller.readManualEntryDefaults(), same(history));
+    },
+  );
+
+  test(
     'old accounting detail request is discarded after account switch',
     () async {
       final auth = _FakeAuth('old@example.com');
@@ -345,6 +385,7 @@ void main() {
       );
 
       final request = controller.loadToday();
+      final defaults = controller.readManualEntryDefaults();
       auth.account = 'new@example.com';
       controller.updateAuth(auth, notify: false);
       service.response.complete(
@@ -368,6 +409,7 @@ void main() {
       );
       await request;
 
+      expect(await defaults, isNull);
       expect(controller.todayRecords, isEmpty);
       expect(controller.isLoading, isFalse);
       controller.dispose();

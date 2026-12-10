@@ -249,6 +249,7 @@ class ControllerDashboard extends SafeChangeNotifier {
   List<DashboardCity> get placeCities => _placeCities;
 
   void switchAccount(String? account, {bool includeCloudShares = true}) {
+    quickEntry.resetSelections();
     _includeCloudShares = includeCloudShares;
     _sharedLedgers.clear();
     _sharedSummaries.clear();
@@ -279,6 +280,15 @@ class ControllerDashboard extends SafeChangeNotifier {
     _failedSections.clear();
     notifyListeners();
   }
+
+  Future<void> changeHomeLedgerSelection({
+    required bool points,
+    required Future<void> Function() save,
+  }) => quickEntry.runSelection(
+    points: points,
+    onChanged: notifyListeners,
+    save: save,
+  );
 
   bool _isCurrentRequest(String account, int generation) =>
       !notifierDisposed &&

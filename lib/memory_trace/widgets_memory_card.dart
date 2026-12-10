@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:life_pilot/event/widgets_offline_event_reference.dart';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
-import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/date_time.dart';
 import 'package:life_pilot/utils/widgets/widgets_weather_icon.dart';
@@ -14,8 +13,13 @@ import 'package:life_pilot/event/widgets_event_utils.dart';
 import 'package:life_pilot/utils/weather_localization.dart';
 import 'package:life_pilot/utils/model_event_weather.dart';
 
+typedef MemoryForecastSource = ({
+  Listenable changes,
+  List<EventWeather>? Function({required String locationDisplay}) read,
+});
+
 class WidgetsMemoryCard extends StatelessWidget {
-  final ControllerEvent? controllerEvent;
+  final MemoryForecastSource? weather;
   final EventViewModel eventViewModel;
   final VoidCallback? onTap;
   final VoidCallback? onDelete;
@@ -32,7 +36,7 @@ class WidgetsMemoryCard extends StatelessWidget {
 
   const WidgetsMemoryCard({
     super.key,
-    required this.controllerEvent,
+    this.weather,
     required this.eventViewModel,
     this.onTap,
     this.onDelete,
@@ -51,7 +55,7 @@ class WidgetsMemoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _WidgetsMemoryCardBody(
-      controllerEvent: controllerEvent,
+      weather: offline ? null : weather,
       eventViewModel: eventViewModel,
       onTap: onTap,
       onDelete: onDelete,
@@ -68,7 +72,7 @@ class WidgetsMemoryCard extends StatelessWidget {
     );
   }
 
-  static Widget tags({
+  static Widget _tags({
     required BuildContext context,
     required List<String>? typeList,
   }) {
@@ -101,7 +105,7 @@ class WidgetsMemoryCard extends StatelessWidget {
 }
 
 class _WidgetsMemoryCardBody extends StatefulWidget {
-  final ControllerEvent? controllerEvent;
+  final MemoryForecastSource? weather;
   final EventViewModel eventViewModel;
   final VoidCallback? onTap;
   final VoidCallback? onDelete;
@@ -117,7 +121,7 @@ class _WidgetsMemoryCardBody extends StatefulWidget {
   final bool offline;
 
   const _WidgetsMemoryCardBody({
-    required this.controllerEvent,
+    required this.weather,
     required this.eventViewModel,
     this.onTap,
     this.onDelete,
@@ -142,7 +146,7 @@ class _WidgetsMemoryCardBodyState extends State<_WidgetsMemoryCardBody> {
   DateTime _weatherDay = DateTimeFormatter.dateOnly(DateTime.now());
 
   void _readForecast() {
-    final forecast = widget.controllerEvent?.getForecast(
+    final forecast = widget.weather?.read(
       locationDisplay: widget.eventViewModel.locationDisplay,
     );
     // Snapshot membership so an in-place weather-list update is detected too.
@@ -151,7 +155,7 @@ class _WidgetsMemoryCardBodyState extends State<_WidgetsMemoryCardBody> {
   }
 
   void _onControllerChanged() {
-    final forecast = widget.controllerEvent?.getForecast(
+    final forecast = widget.weather?.read(
       locationDisplay: widget.eventViewModel.locationDisplay,
     );
     if (_weatherDay == DateTimeFormatter.dateOnly(DateTime.now()) &&
@@ -165,22 +169,22 @@ class _WidgetsMemoryCardBodyState extends State<_WidgetsMemoryCardBody> {
   void initState() {
     super.initState();
     _readForecast();
-    widget.controllerEvent?.addListener(_onControllerChanged);
+    widget.weather?.changes.addListener(_onControllerChanged);
   }
 
   @override
   void didUpdateWidget(covariant _WidgetsMemoryCardBody oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.controllerEvent, widget.controllerEvent)) {
-      oldWidget.controllerEvent?.removeListener(_onControllerChanged);
-      widget.controllerEvent?.addListener(_onControllerChanged);
+    if (!identical(oldWidget.weather?.changes, widget.weather?.changes)) {
+      oldWidget.weather?.changes.removeListener(_onControllerChanged);
+      widget.weather?.changes.addListener(_onControllerChanged);
     }
     _readForecast();
   }
 
   @override
   void dispose() {
-    widget.controllerEvent?.removeListener(_onControllerChanged);
+    widget.weather?.changes.removeListener(_onControllerChanged);
     super.dispose();
   }
 
@@ -378,12 +382,17 @@ class _WidgetsMemoryCardBodyState extends State<_WidgetsMemoryCardBody> {
             infoRow(
               Icons.place_rounded,
               widget.eventViewModel.locationDisplay,
-              onTap: widget.onOpenMap,
+              onTap: widget.offline ? null : widget.onOpenMap,
+            ),
+          if (widget.offline && widget.eventViewModel.hasLocation)
+            WidgetsOfflineEventReference.schedule(
+              city: widget.eventViewModel.event.city,
+              location: widget.eventViewModel.event.location,
             ),
           if (widget.eventViewModel.tags.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 7),
-              child: WidgetsMemoryCard.tags(
+              child: WidgetsMemoryCard._tags(
                 context: context,
                 typeList: widget.eventViewModel.tags,
               ),
@@ -403,7 +412,8 @@ class _WidgetsMemoryCardBodyState extends State<_WidgetsMemoryCardBody> {
                 ),
               ),
             ),
-          if (widget.onOpenLink != null &&
+          if (!widget.offline &&
+              widget.onOpenLink != null &&
               widget.eventViewModel.masterUrl?.isNotEmpty == true)
             Padding(
               padding: const EdgeInsets.only(top: 7),
@@ -413,8 +423,11 @@ class _WidgetsMemoryCardBodyState extends State<_WidgetsMemoryCardBody> {
                 label: Text(loc.clickHereToSeeMore),
               ),
             ),
-          if (widget.offline)
-            WidgetsOfflineEventReference(event: widget.eventViewModel),
+          if (widget.offline &&
+              widget.eventViewModel.masterUrl?.trim().isNotEmpty == true)
+            WidgetsOfflineEventReference.schedule(
+              url: widget.eventViewModel.masterUrl,
+            ),
           if (widget.showSubEvents &&
               widget.eventViewModel.subEvents.isNotEmpty)
             Column(

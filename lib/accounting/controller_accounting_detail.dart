@@ -41,6 +41,20 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
   int? _explorerOffset;
   LedgerExplorerTotals? explorerTotals;
   ModelAccountingDetail? explorerLatest;
+  bool _hasManualDefaults = false;
+
+  Future<ModelAccountingDetail?> readManualEntryDefaults() async {
+    final current = captureWriteScope();
+    if (!current()) return null;
+    final pending = _loads.pending;
+    if (pending != null) {
+      await pending;
+    } else if (!_hasManualDefaults) {
+      await loadToday();
+    }
+    return current() ? explorerLatest : null;
+  }
+
   Object? explorerError;
   Object? appendError;
   bool _requestedMore = false;
@@ -120,6 +134,7 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
     appendError = null;
     _requestedMore = false;
     explorerLatest = null;
+    _hasManualDefaults = false;
     if (notify) notifyListeners();
   }
 
@@ -164,6 +179,7 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
       hasMore = _explorerOffset != null;
       explorerTotals = page.totals;
       explorerLatest = page.latest;
+      _hasManualDefaults = true;
       total = page.accountTotal;
     } catch (error) {
       if (_isCurrent(generation, request)) {

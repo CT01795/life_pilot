@@ -34,9 +34,12 @@ class PointSelectorButton extends StatelessWidget {
       captureScope: controller == null
           ? null
           : () => capturePersonalDataRouteScope(controller),
-      onSharedChanged: (option) => dashboard.selectSharedLedger(
+      onSharedChanged: (option) => dashboard.changeHomeLedgerSelection(
         points: true,
-        selection: (id: option.id, name: option.name),
+        save: () => dashboard.selectSharedLedger(
+          points: true,
+          selection: (id: option.id, name: option.name),
+        ),
       ),
       icon: Icons.stars,
       selectedAccountId: shared?.id ?? accountId,
@@ -69,22 +72,25 @@ class PointSelectorButton extends StatelessWidget {
           nextCursor: page.nextCursor,
         );
       },
-      onChanged: (selected) async {
-        final user = auth.account;
-        final scope = auth.dataScope;
-        if (user == null) return;
-        await dashboard.selectSharedLedger(points: true, selection: null);
-        if (!context.mounted ||
-            auth.dataScope != scope ||
-            controller?.accountVerificationBlocked == true) {
-          return;
-        }
-        await dashboard.changePointAccount(
-          account: user,
-          accountId: selected?.id,
-          accountName: selected?.name,
-        );
-      },
+      onChanged: (selected) => dashboard.changeHomeLedgerSelection(
+        points: true,
+        save: () async {
+          final user = auth.account;
+          final scope = auth.dataScope;
+          if (user == null) return;
+          await dashboard.changePointAccount(
+            account: user,
+            accountId: selected?.id,
+            accountName: selected?.name,
+          );
+          if (!context.mounted ||
+              auth.dataScope != scope ||
+              controller?.accountVerificationBlocked == true) {
+            return;
+          }
+          await dashboard.selectSharedLedger(points: true, selection: null);
+        },
+      ),
       onOpenAccountPage: () =>
           context.read<ControllerPageMain>().changePage(PageType.pointsRecord),
     );

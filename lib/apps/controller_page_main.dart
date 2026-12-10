@@ -71,7 +71,6 @@ class ControllerPageMain extends SafeChangeNotifier {
   AppLocalizations get loc => _loc;
   Locale get locale => _locale;
   PageType get selectedPage => _selectedPage;
-  Set<String> get moduleKeys => Set.unmodifiable(_moduleKeys);
 
   List<PageType> get availablePages {
     if (auth.isVendor) return vendorPages;

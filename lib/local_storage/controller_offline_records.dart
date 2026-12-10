@@ -516,13 +516,19 @@ final class ControllerOfflineRecords {
       throw StateError('offline_entry_account_required');
     }
     if (id != null) return readDetail(kind, id, parentId: accountId);
-    final row = await RepositoryLocalRecordHistory(store: _store).latestRecord(
-      owner: profile.account,
-      resource: kind.resource,
-      accountId: accountId,
-      type: kind == OfflineRecordKind.accountingEntry ? 'balance' : 'points',
-      excludedCategory: RecordCategories.reserved,
-    );
+    Map<String, dynamic>? row;
+    try {
+      row = await RepositoryLocalRecordHistory(store: _store).latestRecord(
+        owner: profile.account,
+        resource: kind.resource,
+        accountId: accountId,
+        type: kind == OfflineRecordKind.accountingEntry ? 'balance' : 'points',
+        excludedCategory: RecordCategories.reserved,
+      );
+    } catch (_) {
+      await access.confirmActive(profile);
+      throw const ManualEntryDefaultsUnavailable();
+    }
     await access.confirmActive(profile);
     if (row == null) return null;
     // Use the last direction, category and currency, but start with a fresh

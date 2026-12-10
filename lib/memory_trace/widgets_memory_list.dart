@@ -77,7 +77,10 @@ class WidgetsMemoryList extends StatelessWidget {
         };
         return WidgetsMemoryCard(
           key: ValueKey(eventViewModel.id),
-          controllerEvent: controllerEvent,
+          weather: (
+            changes: controllerEvent,
+            read: controllerEvent.getForecast,
+          ),
           eventViewModel: eventViewModel,
           onTap: scoped(
             () => _showEventDialog(
@@ -241,8 +244,20 @@ class WidgetsMemoryList extends StatelessWidget {
             );
             bool canModify() => current() && eventViewModel.canDelete;
             return WidgetsMemoryDialog(
-              controllerEvent: controllerEvent,
+              weather: (
+                changes: controllerEvent,
+                read: controllerEvent.getForecast,
+              ),
               eventViewModel: eventViewModel,
+              onOpenLink: () {
+                if (current()) controllerEvent.onOpenLink(eventViewModel);
+              },
+              onOpenSubLink: (sub) {
+                if (current()) controllerEvent.onOpenLink(sub);
+              },
+              onOpenMap: () {
+                if (current()) controllerEvent.onOpenMap(eventViewModel);
+              },
               onEdit: canModify()
                   ? () {
                       if (!canModify()) return;

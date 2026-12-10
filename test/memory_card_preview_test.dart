@@ -87,7 +87,7 @@ void main() {
       home: Scaffold(
         body: SingleChildScrollView(
           child: WidgetsMemoryCard(
-            controllerEvent: controller,
+            weather: (changes: controller, read: controller.getForecast),
             eventViewModel: model,
             showSubEvents: showSubEvents,
             onOpenMap: () {},
@@ -127,7 +127,6 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
           body: WidgetsMemoryCard(
-            controllerEvent: null,
             eventViewModel: model,
             onOpenMap: null,
             onOpenLink: () => fail('The parent link must not open'),

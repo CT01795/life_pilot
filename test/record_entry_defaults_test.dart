@@ -2,6 +2,30 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/utils/model_record_entry_defaults.dart';
 
 void main() {
+  test('manual drafts share blank defaults and preserve the selected date', () {
+    final date = DateTime(2026, 8, 28, 13, 30);
+    final expense = ModelRecordEntryDefaults.accountingDraft(
+      date: date,
+      currency: 'JPY',
+    );
+    expect(expense.value, -1);
+    expect(expense.currency, 'JPY');
+    expect(expense.date, date);
+    expect(expense.primaryCategory, 'uncategorized');
+    final points = ModelRecordEntryDefaults.pointDraft(
+      date: date,
+      description: 'Linked event',
+      eventId: 'event',
+      value: -3,
+      primaryCategory: 'custom',
+      secondaryCategory: 'group',
+    );
+    expect(points.value, -3);
+    expect(points.primaryCategory, 'custom');
+    expect(points.secondaryCategory, 'group');
+    expect(points.date, date);
+    expect(points.eventId, 'event');
+  });
   test('no latest detail leaves the caller default untouched', () {
     expect(
       ModelRecordEntryDefaults.accountingDirectionAndCategory(null),

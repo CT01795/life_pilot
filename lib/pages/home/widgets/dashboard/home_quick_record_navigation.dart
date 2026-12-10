@@ -29,9 +29,12 @@ class _HomeRecordScope {
   _HomeRecordScope(this.auth, this.dashboard, {required this.points}) {
     final dataScope = auth.dataScope;
     _isCurrent = ControllerHomeQuickEntry.captureSelection(
-      readSelection: () => points
-          ? dashboard.setting.pointAccountId
-          : dashboard.setting.accountingAccountId,
+      readSelection: () => (
+        points
+            ? dashboard.setting.pointAccountId
+            : dashboard.setting.accountingAccountId,
+        dashboard.quickEntry.selectionRevision(points: points),
+      ),
       isSessionCurrent: () =>
           !auth.notifierDisposed &&
           !dashboard.notifierDisposed &&
@@ -97,10 +100,11 @@ Future<(bool, String)?> _readEntryDefaults(
   }
 }
 
-Future<void> openHomeAccountingQuickAdd(BuildContext context) => context
-    .read<ControllerDashboard>()
-    .quickEntry
-    .run(() => _openHomeAccountingQuickAdd(context));
+Future<void> openHomeAccountingQuickAdd(BuildContext context) =>
+    context.read<ControllerDashboard>().quickEntry.runForLedger(
+      points: false,
+      open: () => _openHomeAccountingQuickAdd(context),
+    );
 
 Future<void> _openHomeAccountingQuickAdd(BuildContext context) async {
   final shared = context.read<ControllerDashboard>().sharedLedger(
@@ -255,7 +259,7 @@ Future<void> openHomeAccountingDetails(BuildContext context) async {
 Future<void> openHomePointQuickAdd(BuildContext context) => context
     .read<ControllerDashboard>()
     .quickEntry
-    .run(() => _openHomePointQuickAdd(context));
+    .runForLedger(points: true, open: () => _openHomePointQuickAdd(context));
 
 Future<void> _openHomePointQuickAdd(BuildContext context) async {
   final shared = context.read<ControllerDashboard>().sharedLedger(points: true);

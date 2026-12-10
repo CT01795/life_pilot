@@ -6,9 +6,9 @@ import 'package:life_pilot/utils/safe_change_notifier.dart';
 
 /// Loads the catalog; play history belongs to ControllerGameProgress.
 class ControllerGameList extends SafeChangeNotifier {
-  ControllerGameList({required this.serviceGame});
+  ControllerGameList({required this._serviceGame});
 
-  final ServiceGame serviceGame;
+  final ServiceGame _serviceGame;
   ModelGameCatalog _catalog = ModelGameCatalog(const []);
   final _loads = RefreshRequestCoordinator();
   int _revision = 0;
@@ -17,7 +17,6 @@ class ControllerGameList extends SafeChangeNotifier {
 
   bool get isLoading => _isLoading;
   Object? get loadError => _loadError;
-  List<String> get categories => _catalog.categories;
   Map<String, Map<String, List<ModelGameItem>>> get gamesByCategory =>
       _catalog.gamesByCategory;
   ModelGameItem? get firstGame => _catalog.firstGame;
@@ -42,7 +41,7 @@ class ControllerGameList extends SafeChangeNotifier {
     try {
       // A listener may close the page before the service read starts.
       if (!current()) return;
-      final games = await serviceGame.fetchGames(force: force);
+      final games = await _serviceGame.fetchGames(force: force);
       if (!current()) return;
       _catalog = ModelGameCatalog(games);
     } catch (error) {

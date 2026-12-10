@@ -24,6 +24,7 @@ import 'package:life_pilot/point_record/model_point_record_preview.dart';
 import 'package:life_pilot/utils/service/service_speech.dart';
 import 'package:life_pilot/point_record/service_point_record.dart';
 import 'package:life_pilot/utils/record_categories.dart';
+import 'package:life_pilot/utils/model_record_entry_defaults.dart';
 import 'package:life_pilot/point_record/widgets_point_record_record_dialog.dart';
 import 'package:life_pilot/utils/widgets/widgets_record_explorer.dart';
 import 'package:life_pilot/utils/widgets/widgets_record_input.dart';
@@ -97,6 +98,7 @@ class _PagePointRecordDetailViewState
   final TextEditingController _recordSearchController = TextEditingController();
   final numberFormatter = NumberFormat('#,###');
   final _newRecordDate = ModelLedgerEntryDate();
+  bool _openingManualEntry = false;
   final _filters = ControllerLedgerFilters();
 
   @override
@@ -239,7 +241,9 @@ class _PagePointRecordDetailViewState
                 _buildSummary(context, account, controller),
                 _buildNewRecordDatePicker(context),
                 WidgetsLedgerManualEntryButton(
-                  onPressed: () => _addManualRecord(context, controller),
+                  onPressed: _openingManualEntry
+                      ? null
+                      : () => _addManualRecord(context, controller),
                 ),
                 _buildMicButton(context, controller),
                 _buildRecordExplorer(context, controller),
@@ -525,28 +529,45 @@ class _PagePointRecordDetailViewState
     BuildContext context,
     ControllerPointRecordDetail controller,
   ) async {
-    final latest = controller.explorerLatest;
-    final draft = PointRecordPreview(
-      description: widget.linkedEvent?.name ?? '',
-      value: latest?.value ?? 1,
-      eventId: widget.linkedEvent?.id,
-      date: _newRecordDate.value,
-      primaryCategory:
-          latest?.primaryCategory ?? RecordCategories.uncategorized,
-      secondaryCategory: latest?.secondaryCategory,
-    );
+    if (_openingManualEntry) return;
     final isCurrent = controller.captureWriteScope();
-    final record = await _showEditDetailDialog(
-      context,
-      draft,
-      isNew: true,
-      onSave: (record) async {
-        if (!isCurrent()) throw StateError('Record scope changed');
-        await controller.commitRecords([record]);
-      },
-    );
-    if (record == null || !mounted || !isCurrent()) return;
-    setState(() => _newRecordDate.didSave(created: true));
+    final date = _newRecordDate.value;
+    setState(() => _openingManualEntry = true);
+    try {
+      ModelPointRecordDetail? latest;
+      try {
+        latest = await controller.readManualEntryDefaults();
+      } catch (_) {
+        if (!context.mounted || !isCurrent()) return;
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.dashboardLoadFailed),
+          ),
+        );
+      }
+      if (!context.mounted || !isCurrent()) return;
+      final draft = ModelRecordEntryDefaults.pointDraft(
+        description: widget.linkedEvent?.name ?? '',
+        value: latest?.value,
+        eventId: widget.linkedEvent?.id,
+        date: date,
+        primaryCategory: latest?.primaryCategory,
+        secondaryCategory: latest?.secondaryCategory,
+      );
+      final record = await _showEditDetailDialog(
+        context,
+        draft,
+        isNew: true,
+        onSave: (record) async {
+          if (!isCurrent()) throw StateError('Record scope changed');
+          await controller.commitRecords([record]);
+        },
+      );
+      if (record == null || !mounted || !isCurrent()) return;
+      setState(() => _newRecordDate.didSave(created: true));
+    } finally {
+      if (mounted) setState(() => _openingManualEntry = false);
+    }
   }
 
   Future<PointRecordPreview?> _showEditDetailDialog(

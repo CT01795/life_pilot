@@ -288,6 +288,12 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
               weekdayHeader: WeekDayHeader(isCurrentMonth: current),
               loading: _controller.loading,
               holidaysUnavailable: _controller.visibleHolidaysUnavailable,
+              onRetryHolidays:
+                  !_controller.canAdd ||
+                      _controller.loading ||
+                      _controller.retryingVisibleHolidays
+                  ? null
+                  : _controller.retryVisibleHolidays,
               onRetry: _controller.error == null
                   ? null
                   : () => unawaited(_controller.goTo(month)),

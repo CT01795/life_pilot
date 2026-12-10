@@ -34,9 +34,12 @@ class AccountSelectorButton extends StatelessWidget {
       captureScope: controller == null
           ? null
           : () => capturePersonalDataRouteScope(controller),
-      onSharedChanged: (option) => dashboard.selectSharedLedger(
+      onSharedChanged: (option) => dashboard.changeHomeLedgerSelection(
         points: false,
-        selection: (id: option.id, name: option.name),
+        save: () => dashboard.selectSharedLedger(
+          points: false,
+          selection: (id: option.id, name: option.name),
+        ),
       ),
       icon: Icons.account_balance_wallet,
       selectedAccountId: shared?.id ?? accountId,
@@ -69,22 +72,25 @@ class AccountSelectorButton extends StatelessWidget {
           nextCursor: page.nextCursor,
         );
       },
-      onChanged: (selected) async {
-        final user = auth.account;
-        final scope = auth.dataScope;
-        if (user == null) return;
-        await dashboard.selectSharedLedger(points: false, selection: null);
-        if (!context.mounted ||
-            auth.dataScope != scope ||
-            controller?.accountVerificationBlocked == true) {
-          return;
-        }
-        await dashboard.changeAccountingAccount(
-          account: user,
-          accountId: selected?.id,
-          accountName: selected?.name,
-        );
-      },
+      onChanged: (selected) => dashboard.changeHomeLedgerSelection(
+        points: false,
+        save: () async {
+          final user = auth.account;
+          final scope = auth.dataScope;
+          if (user == null) return;
+          await dashboard.changeAccountingAccount(
+            account: user,
+            accountId: selected?.id,
+            accountName: selected?.name,
+          );
+          if (!context.mounted ||
+              auth.dataScope != scope ||
+              controller?.accountVerificationBlocked == true) {
+            return;
+          }
+          await dashboard.selectSharedLedger(points: false, selection: null);
+        },
+      ),
       onOpenAccountPage: () => context.read<ControllerPageMain>().changePage(
         PageType.accountRecords,
       ),

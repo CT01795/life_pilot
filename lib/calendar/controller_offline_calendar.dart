@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:life_pilot/calendar/model_calendar.dart';
+import 'package:life_pilot/calendar/model_calendar_holidays.dart';
 import 'package:life_pilot/calendar/model_calendar_event_ordering.dart';
 import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
 import 'package:life_pilot/calendar/service_calendar.dart';
@@ -28,6 +29,8 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
   final _missingHolidays = <String>{};
   bool get visibleHolidaysUnavailable =>
       _missingHolidays.contains(month.toMonthKey());
+  Object? _holidayRetry;
+  bool get retryingVisibleHolidays => _holidayRetry != null;
   static const _maxMonthSnapshots = 3;
   final _completing = <String>{};
   bool isCompleting(String id) => _completing.contains(id);
@@ -57,6 +60,7 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
   void _clearSnapshots() {
     _revision++;
     _visibleRead = null;
+    _holidayRetry = null;
     loading = false;
     error = null;
     _recentMonths.clear();
@@ -160,17 +164,60 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     final end = weeks.last.last;
     final (rows, holidays) = await (
       records.readCalendarWindow(start, end),
-      ServiceCalendar.readDeviceHolidays(
-        records.access.profiles.store,
-        start,
-        DateTime(end.year, end.month, end.day + 1),
-        locale,
-      ),
+      _readHolidays(start, end),
     ).wait;
     return (
       rows: ModelCalendarEventOrdering.ordered([...rows, ...holidays.events]),
       holidaysAvailable: holidays.available,
     );
+  }
+
+  Future<CalendarHolidaySnapshot> _readHolidays(DateTime start, DateTime end) =>
+      ServiceCalendar.readDeviceHolidays(
+        records.access.profiles.store,
+        start,
+        DateTime(end.year, end.month, end.day + 1),
+        locale,
+      );
+
+  Future<void> retryVisibleHolidays() async {
+    if (notifierDisposed ||
+        !canAdd ||
+        loading ||
+        !visibleHolidaysUnavailable ||
+        retryingVisibleHolidays) {
+      return;
+    }
+    final target = month;
+    final revision = _revision;
+    final retry = Object();
+    _holidayRetry = retry;
+    notifyListeners();
+    try {
+      await records.access.confirmActive(records.profile);
+      if (notifierDisposed || !canAdd || revision != _revision) return;
+      final weeks = grid.getWeeks(target);
+      final result = await _readHolidays(weeks.first.first, weeks.last.last);
+      if (notifierDisposed ||
+          !canAdd ||
+          revision != _revision ||
+          !result.available) {
+        return;
+      }
+      grid.replaceMonthHolidays(target, result.events);
+      _missingHolidays.remove(target.toMonthKey());
+    } catch (error, stackTrace) {
+      logger.w(
+        'Could not retry device holidays',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    } finally {
+      if (identical(_holidayRetry, retry)) {
+        _holidayRetry = null;
+        if (!notifierDisposed) notifyListeners();
+      }
+    }
   }
 
   Future<void> _loadVisibleMonth(
@@ -179,6 +226,7 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
   }) async {
     if (notifierDisposed || !canAdd) return;
     final revision = ++_revision;
+    _holidayRetry = null;
     final month = DateTime(date.year, date.month);
     grid.currentMonth = month;
     final key = month.toMonthKey();

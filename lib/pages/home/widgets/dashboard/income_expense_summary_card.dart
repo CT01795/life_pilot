@@ -131,6 +131,11 @@ class IncomeExpenseSummaryCard extends StatelessWidget {
                       tooltip: loc.addAccountingDetail,
                       onPressed: local
                           ? localQuickAdd
+                          : context.select<ControllerDashboard, bool>(
+                              (c) =>
+                                  c.quickEntry.switchingLedger(points: false),
+                            )
+                          ? null
                           : () => openHomeAccountingQuickAdd(context),
                       icon: const Icon(Icons.add_circle_outline),
                     ),

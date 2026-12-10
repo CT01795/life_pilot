@@ -138,7 +138,7 @@ void main() {
             home: Scaffold(
               body: Builder(
                 builder: (context) => WidgetsMemoryDialog(
-                  controllerEvent: null,
+                  offline: true,
                   eventViewModel: EventViewModel.buildEventViewModel(
                     event: EventItem(id: 'm1', name: 'Shared view sample'),
                     parentLocation: '',
