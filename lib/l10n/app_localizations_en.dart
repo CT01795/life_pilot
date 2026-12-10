@@ -84,7 +84,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get subscriptionLocalFreeFeature => 'You can add or edit device data for free. It does not automatically sync to other devices.';
 
   @override
-  String get registrationLocalFreeExplanation => 'New personal accounts start on the free device plan. Personal records stay on this device and do not sync. Cloud storage supports access on other devices; cloud features follow your cloud plan limits.';
+  String get registrationStorageExplanation => 'An administrator sets the default storage location for new personal accounts. After signing in, go to Settings → Data Storage to view or change it.';
 
   @override
   String get homeUnfinishedPastSchedules => 'Unfinished events from the past 3 days';

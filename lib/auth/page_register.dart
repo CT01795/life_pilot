@@ -220,7 +220,7 @@ class _PageRegisterState extends State<PageRegister> {
                     Text(loc.registrationAdminApprovalDescription),
                     if (_authView.registrationAccountType != 'vendor') ...[
                       Gaps.h8,
-                      Text(loc.registrationLocalFreeExplanation),
+                      Text(loc.registrationStorageExplanation),
                     ],
                     Gaps.h16,
                     Row(
