@@ -9,6 +9,15 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get adminNewAccountStorageDefault => 'Default storage for new personal accounts';
+
+  @override
+  String get adminNewAccountStorageGuide => 'Save a default for future personal accounts. Existing accounts, saved choices and vendor accounts will not change.';
+
+  @override
+  String get newAccountStorageGuide => 'To move from Cloud to This Device, choose This Device in Data Storage and confirm. To move back, choose Cloud and confirm. The move requires a connection; the destination plan and its limits apply. Device data does not sync automatically.';
+
+  @override
   String get offlineModeLabel => 'Offline';
 
   @override

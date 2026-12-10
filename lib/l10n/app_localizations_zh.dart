@@ -9,6 +9,15 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get adminNewAccountStorageDefault => '新個人帳號預設儲存位置';
+
+  @override
+  String get adminNewAccountStorageGuide => '儲存後只影響之後新增的個人帳號，不影響既有帳號、已選擇的儲存位置或廠商帳號。';
+
+  @override
+  String get newAccountStorageGuide => '在「使用者選單 → 資料儲存位置」操作：雲端轉本機，選「此裝置」並確認；本機轉雲端，選「雲端」並確認。搬移需連網，並符合目的地的方案與額度。本機資料不會自動同步。';
+
+  @override
   String get offlineModeLabel => '離線';
 
   @override

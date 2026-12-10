@@ -26,6 +26,10 @@ Map<String, Object?> _usage(int used) => {
   'status': {'plan': 'free', 'status': 'active'},
   'entitlements': [],
   'cumulative_quotas': {'recommended_events': 5, 'recommended_attractions': 2},
+  'cloud_recommendation_quotas': {
+    'recommended_events': 5,
+    'recommended_attractions': 2,
+  },
   'recommendation_counts': [0, 0],
 };
 
@@ -39,6 +43,7 @@ void main() {
   late List<Completer<bool>> checks;
   late List<Completer<({int status, Object body})>> usages;
   late List<Completer<int>> focusedUsages;
+  var databaseId = 0;
 
   setUp(() async {
     checks = [];
@@ -90,13 +95,15 @@ void main() {
         'user': _user,
       }),
     );
-    final db = await databaseFactoryMemory.openDatabase('auth-refresh');
+    final databasePath = 'auth-refresh-${databaseId++}';
+    final db = await databaseFactoryMemory.openDatabase(databasePath);
     store = LocalDataStore.withDatabase(db);
     auth = ControllerAuth(localStore: store);
     addTearDown(() async {
       auth.dispose();
       await client.dispose();
       await db.close();
+      await databaseFactoryMemory.deleteDatabase(databasePath);
     });
   });
 
@@ -137,6 +144,51 @@ void main() {
         await until(() => usages.isNotEmpty);
         usages.single.complete((status: 200, body: _usage(1)));
         await _flush();
+      },
+    );
+  }
+
+  for (final existingLocal in [false, true]) {
+    test(
+      'new cloud default respects saved storage and shows guide once ($existingLocal)',
+      () async {
+        final email = _user['email']!;
+        if (existingLocal) {
+          await store.setPreferredLocation(email, DataStorageLocation.local);
+        }
+        await client.auth.setInitialSession(
+          jsonEncode({
+            'access_token': 'cloud-default',
+            'token_type': 'bearer',
+            'user': {
+              ..._user,
+              'app_metadata': {
+                'default_storage': 'cloud',
+                'storage_setup_guide': 1,
+              },
+            },
+          }),
+        );
+        final startup = auth.checkLoginStatus();
+        await until(() => checks.isNotEmpty);
+        expect(await auth.shouldShowStorageSetupGuide(), isFalse);
+        checks.single.complete(false);
+        await startup;
+        await until(() => usages.isNotEmpty);
+        usages.single.complete((status: 200, body: _usage(1)));
+        await until(() => auth.storageSetupGuideEligible);
+        final location = existingLocal
+            ? DataStorageLocation.local
+            : DataStorageLocation.cloud;
+        expect(auth.preferredStorage, location);
+        expect(await store.preferredLocation(email), location);
+        expect(await auth.shouldShowStorageSetupGuide(), isTrue);
+        await auth.dismissStorageSetupGuide();
+        expect(await auth.shouldShowStorageSetupGuide(), isFalse);
+        expect(
+          await store.hasSeenStorageSetupGuide('someone-else@example.com'),
+          isFalse,
+        );
       },
     );
   }

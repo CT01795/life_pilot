@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/auth/controller_registration_storage.dart';
+import 'package:life_pilot/auth/widgets_admin_registration_storage.dart';
+import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
 import 'package:life_pilot/auth/service_auth.dart';
 import 'package:life_pilot/auth/service_account_security.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
@@ -33,9 +36,22 @@ class _PageAccountSecurityState extends State<PageAccountSecurity> {
   bool _obscureConfirm = true;
   String? _temporaryPassword;
   String _adminAccountType = 'personal';
+  late final ControllerRegistrationStorage _registrationStorage;
+
+  @override
+  void initState() {
+    super.initState();
+    final auth = context.read<ControllerAuth>();
+    final scope = captureSignedInAccountRouteScope(auth);
+    _registrationStorage = ControllerRegistrationStorage(
+      _service,
+      () => scope.isCurrent() && auth.isSysAdmin,
+    );
+  }
 
   @override
   void dispose() {
+    _registrationStorage.dispose();
     _currentPassword.dispose();
     _newPassword.dispose();
     _confirmPassword.dispose();
@@ -149,7 +165,7 @@ class _PageAccountSecurityState extends State<PageAccountSecurity> {
     final loc = AppLocalizations.of(context)!;
     final auth = context.read<ControllerAuth>();
     final email = _adminUserEmail.text.trim();
-    if (_busy || !auth.isSysAdmin) return;
+    if (_busy || _registrationStorage.busy || !auth.isSysAdmin) return;
     if (email.isEmpty || !email.contains('@')) {
       AppNavigator.showErrorBar(loc.invalidEmail);
       return;
@@ -408,15 +424,25 @@ class _PageAccountSecurityState extends State<PageAccountSecurity> {
                               ),
                       ),
                       Gaps.h12,
+                      WidgetsAdminRegistrationStorage(
+                        controller: _registrationStorage,
+                        disabled: _busy,
+                      ),
+                      Gaps.h12,
                       Wrap(
                         spacing: 12,
                         runSpacing: 8,
                         children: [
-                          FilledButton.tonalIcon(
-                            onPressed: _busy ? null : _createUserAccount,
-                            icon: const Icon(Icons.person_add_alt_1_outlined),
-                            label: AdaptiveButtonLabel(
-                              loc.adminAccountCreateAction,
+                          ListenableBuilder(
+                            listenable: _registrationStorage,
+                            builder: (_, _) => FilledButton.tonalIcon(
+                              onPressed: _busy || _registrationStorage.busy
+                                  ? null
+                                  : _createUserAccount,
+                              icon: const Icon(Icons.person_add_alt_1_outlined),
+                              label: AdaptiveButtonLabel(
+                                loc.adminAccountCreateAction,
+                              ),
                             ),
                           ),
                           FilledButton.tonalIcon(

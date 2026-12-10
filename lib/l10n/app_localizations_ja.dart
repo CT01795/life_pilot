@@ -9,6 +9,15 @@ class AppLocalizationsJa extends AppLocalizations {
   AppLocalizationsJa([String locale = 'ja']) : super(locale);
 
   @override
+  String get adminNewAccountStorageDefault => '新規個人アカウントの既定の保存先';
+
+  @override
+  String get adminNewAccountStorageGuide => '保存すると今後作成する個人アカウントにのみ適用されます。既存のアカウント、選択済みの保存先、事業者アカウントは変わりません。';
+
+  @override
+  String get newAccountStorageGuide => 'ユーザーメニューのデータ保存先から、クラウドから端末へ移すには「この端末」、戻すには「クラウド」を選んで確認してください。移行には接続が必要で、移行先のプランと上限が適用されます。端末のデータは自動同期されません。';
+
+  @override
   String get offlineModeLabel => 'オフライン';
 
   @override

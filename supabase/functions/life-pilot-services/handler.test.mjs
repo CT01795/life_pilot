@@ -7,6 +7,7 @@ const values = { SUPABASE_URL: 'https://project.supabase.co', SUPABASE_ANON_KEY:
 const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
 function setup(overrides = {}) {
   const calls = [];
+  let defaultStorage = overrides.defaultStorage ?? 'local';
   const fetchImpl = async (raw, options) => {
     const url = new URL(raw), body = options.body ? JSON.parse(options.body) : null;
     calls.push({ url, options, body });
@@ -14,6 +15,11 @@ function setup(overrides = {}) {
     if (url.pathname === '/auth/v1/user') return json({ id: 'owner', email: 'admin@example.com' });
     if (url.pathname.endsWith('is_my_life_pilot_account_disabled')) return json(overrides.disabled ?? false);
     if (url.pathname.endsWith('life_pilot_is_admin')) return json(overrides.admin ?? true);
+    if (url.pathname.endsWith('life_pilot_admin_registration_storage')) {
+      assert.equal(options.headers.Authorization, 'Bearer caller');
+      if (body.p_storage !== undefined) defaultStorage = body.p_storage;
+      return json(defaultStorage);
+    }
     if (url.pathname.endsWith('life_pilot_edge_find_auth_user')) return json(overrides.existing ?? null);
     if (url.pathname.endsWith('life_pilot_edge_claim')) return json(overrides.lease ?? { cached: false, claimed: true, token: 'lease' });
     if (url.pathname.startsWith('/rest/v1/rpc/')) return json(null);
@@ -120,8 +126,28 @@ test('new personal accounts default to device storage without any added role', a
   const r = await s.run('account/admin/create-user', { email: 'a@example.com', account_type: 'personal' });
   assert.equal(r.response.status, 200);
   const write = s.calls.find(c => c.url.pathname === '/auth/v1/admin/users');
-  assert.deepEqual(write.body.app_metadata, { default_storage: 'local' });
+  assert.deepEqual(write.body.app_metadata, { default_storage: 'local', storage_setup_guide: 1 });
   assert.deepEqual(write.body.user_metadata, { account_type: 'personal' });
+});
+test('saved cloud default applies only to subsequent personal accounts', async () => {
+  const s = setup();
+  assert.deepEqual((await s.run('account/admin/registration-storage', {}, undefined, 'GET')).data, { default_storage: 'local' });
+  const update = await s.run('account/admin/registration-storage', { storage: 'cloud' });
+  assert.equal(update.response.status, 200);
+  assert.deepEqual(update.data, { default_storage: 'cloud' });
+  assert.equal((await s.run('account/admin/create-user', { email: 'new@example.com', default_storage: 'local' })).response.status, 200);
+  assert.equal((await s.run('account/admin/create-user', { email: 'vendor@example.com', account_type: 'vendor' })).response.status, 200);
+  const writes = s.calls.filter(c => c.url.pathname === '/auth/v1/admin/users');
+  assert.deepEqual(writes[0].body.app_metadata, { default_storage: 'cloud', storage_setup_guide: 1 });
+  assert.equal(writes[1].body.app_metadata, undefined);
+});
+test('registration storage rejects unauthorized and invalid updates', async () => {
+  const nonAdmin = setup({ admin: false });
+  assert.equal((await nonAdmin.run('account/admin/registration-storage', { storage: 'cloud' })).response.status, 403);
+  assert.equal(nonAdmin.calls.some(c => c.url.pathname.endsWith('life_pilot_admin_registration_storage')), false);
+  const admin = setup();
+  assert.equal((await admin.run('account/admin/registration-storage', { storage: 'bogus' })).response.status, 400);
+  assert.equal(admin.calls.some(c => c.url.pathname.endsWith('life_pilot_admin_registration_storage')), false);
 });
 test('passwords include all required classes and are generated independently', () => {
   const seen = new Set();
