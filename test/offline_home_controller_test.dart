@@ -22,6 +22,34 @@ OfflineHomeSummary summary(int amount) => (
 
 void main() {
   test(
+    'failed ledger selection unblocks quick entry without refreshing',
+    () async {
+      final access = ValueNotifier(true);
+      var reads = 0;
+      final home = ControllerOfflineHome(
+        accessChanges: access,
+        canRead: () => access.value,
+        sections: const [accounting],
+        readSection: (_, _) async {
+          reads++;
+          return summary(1);
+        },
+      );
+      addTearDown(access.dispose);
+      addTearDown(home.dispose);
+      await home.refresh(accounting);
+      await expectLater(
+        home.changeLedgerSelection(accounting, () async {
+          throw StateError('write failed');
+        }),
+        throwsStateError,
+      );
+      expect(home.quickEntry.switchingLedger(points: false), isFalse);
+      expect(home.ledgerSelection(accounting).$1, 'account');
+      expect(reads, 1);
+    },
+  );
+  test(
     'quick entry survives refresh of the same ledger, not a selection or session change',
     () async {
       final access = ValueNotifier(true);
@@ -45,8 +73,32 @@ void main() {
       await home.refresh(accounting);
       expect(home.revisionOf(accounting), isNot(revision));
       expect(current(), isTrue);
-      home.beginLedgerSelection(accounting, 'another-account');
+      final write = Completer<void>();
+      final selection = home.changeLedgerSelection(
+        accounting,
+        () => write.future,
+      );
       expect(current(), isFalse);
+      expect(home.quickEntry.switchingLedger(points: false), isTrue);
+      expect(home.quickEntry.switchingLedger(points: true), isFalse);
+      var opened = false;
+      await home.quickEntry.runForLedger(
+        points: false,
+        open: () async {
+          opened = true;
+        },
+      );
+      expect(opened, isFalse);
+      await home.quickEntry.runForLedger(
+        points: true,
+        open: () async {
+          opened = true;
+        },
+      );
+      expect(opened, isTrue);
+      write.complete();
+      await selection;
+      expect(home.quickEntry.switchingLedger(points: false), isFalse);
       final afterSelection = capture();
       access.value = false;
       expect(afterSelection(), isFalse);

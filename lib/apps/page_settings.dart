@@ -8,12 +8,12 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/local_storage/service_local_data_transfer.dart';
 import 'package:life_pilot/local_storage/widgets_data_storage_choice.dart';
+import 'package:life_pilot/local_storage/widgets_data_storage_settings.dart';
 import 'package:life_pilot/local_storage/widgets_device_data_actions.dart';
 import 'package:life_pilot/pages/home/controller_personal_export.dart';
 import 'package:life_pilot/utils/service/export/service_export_platform.dart';
 import 'package:life_pilot/utils/widgets/widgets_export_feedback.dart';
 import 'package:life_pilot/utils/app_navigator.dart';
-import 'package:life_pilot/utils/const.dart';
 import 'package:provider/provider.dart';
 import 'package:life_pilot/subscription/widgets_subscription_cleanup.dart';
 import 'package:life_pilot/subscription/widgets_quota_guidance.dart';
@@ -246,61 +246,48 @@ class _PageSettingsState extends State<PageSettings> {
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
     final auth = context.watch<ControllerAuth>();
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Text(
-          loc.dataStorageTitle,
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
-        Gaps.h16,
-        DataStorageChoice(
-          value: auth.preferredStorage,
-          localEnabled:
-              auth.preferredStorage == DataStorageLocation.local ||
-              auth.canUseLocalStorage,
-          localSubscriptionActive:
-              auth.isSysAdmin ||
-              auth.hasActiveLocalSubscription ||
-              auth.hasLocalFreePlan,
-          localPromotionAccess:
-              !auth.isSysAdmin &&
-              auth.quotaFreePeriodActive &&
-              !auth.hasActiveLocalSubscription,
-          onChanged: auth.isAnonymous
-              ? null
-              : (value) {
-                  if (value == auth.preferredStorage) return;
-                  if (value == DataStorageLocation.local &&
-                      !auth.canUseLocalStorage) {
-                    AppNavigator.showErrorBar(loc.localAccessRequired);
-                    return;
-                  }
-                  _move(upload: value == DataStorageLocation.cloud);
-                },
-        ),
-        Gaps.h16,
-        const OfflineEnrollmentTile(),
-        if (auth.preferredStorage == DataStorageLocation.local)
-          DeviceDataActions(
-            exportState: _export,
-            onExport:
-                _transferring ||
-                    !ControllerPersonalExport.canExport(
-                      auth,
-                      ControllerPersonalExport.scopeOf(auth),
-                    )
-                ? null
-                : () => _exportDevice(auth),
-            cleanup: const SubscriptionDataCleanup(),
-          )
-        else
-          const SubscriptionDataCleanup(),
-        if (_transferring) ...[
-          Gaps.h16,
-          const Center(child: CircularProgressIndicator()),
-        ],
-      ],
+    return WidgetsDataStorageSettings(
+      choice: DataStorageChoice(
+        value: auth.preferredStorage,
+        localEnabled:
+            auth.preferredStorage == DataStorageLocation.local ||
+            auth.canUseLocalStorage,
+        localSubscriptionActive:
+            auth.isSysAdmin ||
+            auth.hasActiveLocalSubscription ||
+            auth.hasLocalFreePlan,
+        localPromotionAccess:
+            !auth.isSysAdmin &&
+            auth.quotaFreePeriodActive &&
+            !auth.hasActiveLocalSubscription,
+        onChanged: auth.isAnonymous
+            ? null
+            : (value) {
+                if (value == auth.preferredStorage) return;
+                if (value == DataStorageLocation.local &&
+                    !auth.canUseLocalStorage) {
+                  AppNavigator.showErrorBar(loc.localAccessRequired);
+                  return;
+                }
+                _move(upload: value == DataStorageLocation.cloud);
+              },
+      ),
+      enrollment: const OfflineEnrollmentTile(),
+      actions: auth.preferredStorage == DataStorageLocation.local
+          ? DeviceDataActions(
+              exportState: _export,
+              onExport:
+                  _transferring ||
+                      !ControllerPersonalExport.canExport(
+                        auth,
+                        ControllerPersonalExport.scopeOf(auth),
+                      )
+                  ? null
+                  : () => _exportDevice(auth),
+              cleanup: const SubscriptionDataCleanup(),
+            )
+          : const SubscriptionDataCleanup(),
+      transferring: _transferring,
     );
   }
 }

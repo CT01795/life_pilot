@@ -1,8 +1,50 @@
+import 'package:life_pilot/accounting/model_accounting_preview.dart';
+import 'package:life_pilot/point_record/model_point_record_preview.dart';
+import 'package:life_pilot/utils/record_categories.dart';
 import 'package:life_pilot/utils/record_row_utils.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 
+/// The destination is valid, but its most recent entry could not be read.
+class ManualEntryDefaultsUnavailable implements Exception {
+  const ManualEntryDefaultsUnavailable();
+}
+
 /// Pure defaults policy. Callers own record selection, IO and UI state.
 class ModelRecordEntryDefaults {
+  static AccountingPreview accountingDraft({
+    required DateTime date,
+    String description = '',
+    String? eventId,
+    num? value,
+    String? currency,
+    String? primaryCategory,
+    String? secondaryCategory,
+  }) => AccountingPreview(
+    date: date,
+    description: description,
+    eventId: eventId,
+    value: value ?? -1,
+    currency: currency,
+    exchangeRate: null,
+    primaryCategory: primaryCategory ?? RecordCategories.uncategorized,
+    secondaryCategory: secondaryCategory,
+  );
+
+  static PointRecordPreview pointDraft({
+    required DateTime date,
+    String description = '',
+    String? eventId,
+    int? value,
+    String? primaryCategory,
+    String? secondaryCategory,
+  }) => PointRecordPreview(
+    date: date,
+    description: description,
+    eventId: eventId,
+    value: value ?? 1,
+    primaryCategory: primaryCategory ?? RecordCategories.uncategorized,
+    secondaryCategory: secondaryCategory,
+  );
   static (bool, String)? accountingDirectionAndCategory(RecordRow? row) =>
       _directionAndCategory(row, zeroIsPositive: false);
 

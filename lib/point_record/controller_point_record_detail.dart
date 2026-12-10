@@ -40,6 +40,20 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
   int? _explorerOffset;
   LedgerExplorerTotals? explorerTotals;
   ModelPointRecordDetail? explorerLatest;
+  bool _hasManualDefaults = false;
+
+  Future<ModelPointRecordDetail?> readManualEntryDefaults() async {
+    final current = captureWriteScope();
+    if (!current()) return null;
+    final pending = _loads.pending;
+    if (pending != null) {
+      await pending;
+    } else if (!_hasManualDefaults) {
+      await loadToday();
+    }
+    return current() ? explorerLatest : null;
+  }
+
   Object? explorerError;
   Object? appendError;
   bool _requestedMore = false;
@@ -118,6 +132,7 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
     appendError = null;
     _requestedMore = false;
     explorerLatest = null;
+    _hasManualDefaults = false;
     if (notify) notifyListeners();
   }
 
@@ -160,6 +175,7 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
       hasMore = _explorerOffset != null;
       explorerTotals = page.totals;
       explorerLatest = page.latest;
+      _hasManualDefaults = true;
       total = page.accountTotal?.toInt();
     } catch (error) {
       if (_isCurrent(generation, request)) {

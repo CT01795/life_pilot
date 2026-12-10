@@ -218,7 +218,7 @@ void main() {
       expect(controller.isLoading, isTrue);
       service.pending!.complete([_game('A', 'Game', 1)]);
       await Future.wait([first, second]);
-      expect(controller.categories, ['A']);
+      expect(controller.gamesByCategory.keys, ['A']);
       expect(controller.isLoading, isFalse);
       controller.dispose();
     },
@@ -238,7 +238,7 @@ void main() {
     service.games = [_game('B', 'New', 1)];
     await controller.loadGames();
     expect(controller.loadError, isNull);
-    expect(controller.categories, ['B']);
+    expect(controller.gamesByCategory.keys, ['B']);
     expect(service.loads, 3);
     controller.dispose();
   });
@@ -264,7 +264,7 @@ void main() {
         expect(service.loads, 1);
         service.pending!.complete([_game('A', 'Game', 1)]);
         await first;
-        expect(controller.categories, ['A']);
+        expect(controller.gamesByCategory.keys, ['A']);
         expect(controller.isLoading, isFalse);
         controller.dispose();
       },
@@ -293,7 +293,7 @@ void main() {
       controller.dispose();
       service.pending!.complete([_game('A', 'Game', 1)]);
       await load;
-      expect(controller.categories, isEmpty);
+      expect(controller.gamesByCategory.keys, isEmpty);
       expect(notifications, 1);
       await controller.loadGames();
       expect(service.loads, 1);

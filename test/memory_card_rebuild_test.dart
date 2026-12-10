@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/l10n/app_localizations_en.dart';
@@ -8,16 +7,12 @@ import 'package:life_pilot/memory_trace/widgets_memory_card.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/model_event_weather.dart';
 
-class _Controller extends ChangeNotifier implements ControllerEvent {
+class _Controller extends ChangeNotifier {
   final forecasts = <String, List<EventWeather>>{};
   bool get isObserved => hasListeners;
 
-  @override
   List<EventWeather>? getForecast({required String locationDisplay}) =>
       forecasts[locationDisplay];
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 EventWeather _weather(double temp) => EventWeather.fromJson({
@@ -53,7 +48,7 @@ Widget _screen(
     home: Scaffold(
       body: SingleChildScrollView(
         child: WidgetsMemoryCard(
-          controllerEvent: controller,
+          weather: (changes: controller, read: controller.getForecast),
           eventViewModel: model,
           onOpenMap: () {},
           onOpenLink: () {},

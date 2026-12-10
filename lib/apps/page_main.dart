@@ -30,9 +30,6 @@ class PageMain extends StatefulWidget {
 }
 
 class _PageMainState extends State<PageMain> with WidgetsBindingObserver {
-  final Map<PageType, Widget> _pageMap = {};
-  String? _pageAccount;
-
   @override
   void initState() {
     super.initState();
@@ -50,10 +47,6 @@ class _PageMainState extends State<PageMain> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       context.read<ControllerPageMain>().refreshModules();
     }
-  }
-
-  Widget _getPage(PageType type) {
-    return _pageMap.putIfAbsent(type, () => _buildPage(type));
   }
 
   Widget _buildPage(PageType type) => switch (type) {
@@ -83,11 +76,6 @@ class _PageMainState extends State<PageMain> with WidgetsBindingObserver {
       (controller) => controller.selectedPage,
     );
 
-    if (_pageAccount != account) {
-      _pageAccount = account;
-      _pageMap.clear();
-    }
-
     final modulesFailed = context.select<ControllerPageMain, bool>(
       (controller) => controller.modulesError != null,
     );
@@ -108,7 +96,7 @@ class _PageMainState extends State<PageMain> with WidgetsBindingObserver {
               '${account.isEmpty ? 'signed-out' : account}:'
               '${selectedPage.name}',
             ),
-            child: _getPage(selectedPage),
+            child: _buildPage(selectedPage),
           ),
         ),
       ],

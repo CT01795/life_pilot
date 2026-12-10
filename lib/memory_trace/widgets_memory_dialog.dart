@@ -1,34 +1,40 @@
 import 'package:flutter/material.dart';
-import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_card.dart';
 
 class WidgetsMemoryDialog extends StatelessWidget {
-  final ControllerEvent? controllerEvent;
+  final MemoryForecastSource? weather;
+  final bool offline;
   final EventViewModel eventViewModel;
   final VoidCallback? onAccounting;
   final VoidCallback? onPoints;
   final VoidCallback? onCopy;
   final VoidCallback? onEdit, onDelete;
+  final VoidCallback? onOpenLink, onOpenMap;
+  final ValueChanged<EventViewModel>? onOpenSubLink;
   const WidgetsMemoryDialog({
     super.key,
-    required this.controllerEvent,
+    this.weather,
+    this.offline = false,
     required this.eventViewModel,
     this.onAccounting,
     this.onPoints,
     this.onCopy,
     this.onEdit,
     this.onDelete,
+    this.onOpenLink,
+    this.onOpenMap,
+    this.onOpenSubLink,
   });
 
   @override
   Widget build(BuildContext context) => _MemoryDialogFrame(
     child: WidgetsMemoryCard(
-      controllerEvent: controllerEvent,
+      weather: weather,
       eventViewModel: eventViewModel,
-      offline: controllerEvent == null,
+      offline: offline,
       showFullDescription: true,
       showSubEvents: true,
       onAccounting: onAccounting,
@@ -36,13 +42,9 @@ class WidgetsMemoryDialog extends StatelessWidget {
       onCopy: onCopy,
       onEdit: onEdit,
       onDelete: onDelete,
-      onOpenLink: controllerEvent == null
-          ? null
-          : () => controllerEvent!.onOpenLink(eventViewModel),
-      onOpenSubLink: controllerEvent?.onOpenLink,
-      onOpenMap: controllerEvent == null
-          ? null
-          : () => controllerEvent!.onOpenMap(eventViewModel),
+      onOpenLink: onOpenLink,
+      onOpenSubLink: onOpenSubLink,
+      onOpenMap: onOpenMap,
     ),
   );
 }

@@ -6,7 +6,7 @@ import 'package:life_pilot/utils/record_date_time.dart';
 class WidgetsLedgerManualEntryButton extends StatelessWidget {
   const WidgetsLedgerManualEntryButton({super.key, required this.onPressed});
 
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) => Padding(

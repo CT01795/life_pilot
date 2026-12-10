@@ -23,6 +23,7 @@ import 'package:life_pilot/accounting/model_accounting_account.dart';
 import 'package:life_pilot/accounting/model_accounting_preview.dart';
 import 'package:life_pilot/utils/service/service_speech.dart';
 import 'package:life_pilot/utils/record_categories.dart';
+import 'package:life_pilot/utils/model_record_entry_defaults.dart';
 import 'package:life_pilot/accounting/widgets_accounting_record_dialog.dart';
 import 'package:life_pilot/accounting/service_accounting.dart';
 import 'package:life_pilot/utils/widgets/widgets_record_explorer.dart';
@@ -95,6 +96,7 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
   final TextEditingController _recordSearchController = TextEditingController();
   final numberFormatter = NumberFormat('#,##0.####');
   final _newRecordDate = ModelLedgerEntryDate();
+  bool _openingManualEntry = false;
   final _filters = ControllerLedgerFilters();
 
   @override
@@ -244,7 +246,9 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
                 _buildSummary(context, account, controller),
                 _buildNewRecordDatePicker(context),
                 WidgetsLedgerManualEntryButton(
-                  onPressed: () => _addManualRecord(context, controller),
+                  onPressed: _openingManualEntry
+                      ? null
+                      : () => _addManualRecord(context, controller),
                 ),
                 _buildMicButton(context, controller),
                 _buildRecordExplorer(context, account, controller),
@@ -540,33 +544,49 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
     BuildContext context,
     ControllerAccountingDetail controller,
   ) async {
-    final latest = controller.explorerLatest;
-    final draft = AccountingPreview(
-      description: widget.linkedEvent?.name ?? '',
-      value: latest?.value ?? -1,
-      currency:
-          latest?.currency ??
-          controller.currentCurrency ??
-          widget.account.currency,
-      exchangeRate: null,
-      eventId: widget.linkedEvent?.id,
-      date: _newRecordDate.value,
-      primaryCategory:
-          latest?.primaryCategory ?? RecordCategories.uncategorized,
-      secondaryCategory: latest?.secondaryCategory,
-    );
+    if (_openingManualEntry) return;
     final isCurrent = controller.captureWriteScope();
-    final record = await _showEditDetailDialog(
-      context,
-      draft,
-      isNew: true,
-      onSave: (record) async {
-        if (!isCurrent()) throw StateError('Record scope changed');
-        await controller.commitRecords([record]);
-      },
-    );
-    if (record == null || !mounted || !isCurrent()) return;
-    setState(() => _newRecordDate.didSave(created: true));
+    final date = _newRecordDate.value;
+    setState(() => _openingManualEntry = true);
+    try {
+      ModelAccountingDetail? latest;
+      try {
+        latest = await controller.readManualEntryDefaults();
+      } catch (_) {
+        if (!context.mounted || !isCurrent()) return;
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.dashboardLoadFailed),
+          ),
+        );
+      }
+      if (!context.mounted || !isCurrent()) return;
+      final draft = ModelRecordEntryDefaults.accountingDraft(
+        description: widget.linkedEvent?.name ?? '',
+        value: latest?.value,
+        currency:
+            latest?.currency ??
+            controller.currentCurrency ??
+            widget.account.currency,
+        eventId: widget.linkedEvent?.id,
+        date: date,
+        primaryCategory: latest?.primaryCategory,
+        secondaryCategory: latest?.secondaryCategory,
+      );
+      final record = await _showEditDetailDialog(
+        context,
+        draft,
+        isNew: true,
+        onSave: (record) async {
+          if (!isCurrent()) throw StateError('Record scope changed');
+          await controller.commitRecords([record]);
+        },
+      );
+      if (record == null || !mounted || !isCurrent()) return;
+      setState(() => _newRecordDate.didSave(created: true));
+    } finally {
+      if (mounted) setState(() => _openingManualEntry = false);
+    }
   }
 
   // 回傳修改後的 AccountingPreview，取消則回傳 null

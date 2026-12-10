@@ -35,6 +35,30 @@ class _Auth extends ControllerAuth {
   bool get accountVerificationFailed => blocked;
 }
 
+class _CountingStore extends LocalDataStore {
+  _CountingStore(super.database) : super.withDatabase();
+
+  int calendarReads = 0;
+
+  @override
+  Future<List<Map<String, dynamic>>> calendarRowsInRange({
+    required String owner,
+    required String resource,
+    required DateTime start,
+    required DateTime end,
+    bool includeCompleted = false,
+  }) {
+    calendarReads++;
+    return super.calendarRowsInRange(
+      owner: owner,
+      resource: resource,
+      start: start,
+      end: end,
+      includeCompleted: includeCompleted,
+    );
+  }
+}
+
 void main() {
   late Database db;
   late LocalDataStore store;
@@ -198,6 +222,68 @@ void main() {
       expect(controller.eventsOfDay(movedDay), isEmpty);
       await late;
       expect(controller.grid.hasMonthSnapshot('2026-10'), isFalse);
+    },
+  );
+
+  test(
+    'offline holiday retry replaces only the visible holiday records',
+    () async {
+      final store = _CountingStore(db);
+      final access = ControllerOfflineAccess(RepositoryOfflineProfiles(store));
+      addTearDown(access.dispose);
+      await store.setPreferredLocation(account, DataStorageLocation.local);
+      await access.profiles.enroll(
+        account: account,
+        userId: 'offline-holidays-user',
+        pin: '12345678',
+        planEnd: null,
+        isCurrent: () => true,
+      );
+      expect(await access.unlock(account, '12345678'), isTrue);
+      final records = ControllerOfflineRecords(
+        access,
+        access.active!,
+        store: store,
+      );
+      final controller = ControllerOfflineCalendar(records);
+      addTearDown(controller.dispose);
+      final day = DateTime(2026, 9, 15);
+      await controller.save(
+        EventItem(
+          id: 'plan',
+          name: 'Personal plan',
+          account: account,
+          startDate: day,
+        ),
+        isNew: true,
+      );
+      await controller.goTo(day);
+      final reads = store.calendarReads;
+      expect(controller.visibleHolidaysUnavailable, isTrue);
+      await controller.retryVisibleHolidays();
+      expect(controller.visibleHolidaysUnavailable, isTrue);
+      expect(store.calendarReads, reads);
+      await store.writeDeviceHolidayYear('zh', 2026, [
+        {'date': '2026-09-15', 'summary': 'Device holiday'},
+      ]);
+      final retry = controller.retryVisibleHolidays();
+      expect(controller.retryingVisibleHolidays, isTrue);
+      await Future.wait([retry, controller.retryVisibleHolidays()]);
+      expect(controller.visibleHolidaysUnavailable, isFalse);
+      expect(controller.retryingVisibleHolidays, isFalse);
+      expect(store.calendarReads, reads);
+      expect(
+        controller.eventsOfDay(day).map((event) => event.name),
+        unorderedEquals(['Personal plan', 'Device holiday']),
+      );
+
+      await controller.goTo(DateTime(2027, 9));
+      expect(controller.visibleHolidaysUnavailable, isTrue);
+      final late = controller.retryVisibleHolidays();
+      access.lock();
+      await late;
+      expect(controller.retryingVisibleHolidays, isFalse);
+      expect(controller.grid.hasMonthSnapshot('2027-09'), isFalse);
     },
   );
 

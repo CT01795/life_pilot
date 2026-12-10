@@ -181,6 +181,12 @@ class _PageHomeState extends State<PageHome> {
       },
       sections: [
         TodayLifeOverviewCard(
+          accountingQuickAddEnabled: !context.select<ControllerDashboard, bool>(
+            (c) => c.quickEntry.switchingLedger(points: false),
+          ),
+          pointsQuickAddEnabled: !context.select<ControllerDashboard, bool>(
+            (c) => c.quickEntry.switchingLedger(points: true),
+          ),
           showPoints: pointsEnabled,
           onSchedulePressed: () =>
               _openSection(_scheduleKey, () => _todayScheduleExpanded = true),

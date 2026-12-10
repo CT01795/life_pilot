@@ -82,7 +82,6 @@ class ControllerOfflineHome extends SafeChangeNotifier {
   final _pending = <OfflineHomeSection, Object>{};
   final _failed = <OfflineHomeSection>{};
   final _revisions = <OfflineHomeSection, int>{};
-  final _selectionRevisions = <OfflineHomeSection, int>{};
   OfflineHomeSummary _data = _empty;
   int _revision = 0;
 
@@ -98,16 +97,23 @@ class ControllerOfflineHome extends SafeChangeNotifier {
         : summary?.accounting;
     return (
       parseOptionalStringValue(row?['id']),
-      _selectionRevisions[section] ?? 0,
+      quickEntry.selectionRevision(
+        points: section == OfflineHomeSection.points,
+      ),
     );
   }
 
-  void beginLedgerSelection(OfflineHomeSection section, String? id) {
-    final (currentId, revision) = ledgerSelection(section);
-    if (currentId == id) return;
-    _selectionRevisions[section] = revision + 1;
-    notifyListeners();
-  }
+  Future<void> changeLedgerSelection(
+    OfflineHomeSection section,
+    Future<void> Function() save,
+  ) => quickEntry.runSelection(
+    points: section == OfflineHomeSection.points,
+    onChanged: notifyListeners,
+    save: () async {
+      await save();
+      await refresh(section);
+    },
+  );
 
   Future<void> refreshAll() async {
     final now = _now();
@@ -170,6 +176,7 @@ class ControllerOfflineHome extends SafeChangeNotifier {
 
   void _accessChanged() {
     if (_canRead()) return;
+    quickEntry.resetSelections();
     _data = _empty;
     _pending.clear();
     _failed.clear();

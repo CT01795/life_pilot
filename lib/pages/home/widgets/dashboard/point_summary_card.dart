@@ -122,6 +122,10 @@ class PointSummaryCard extends StatelessWidget {
                       tooltip: loc.addPointDetail,
                       onPressed: local
                           ? localQuickAdd
+                          : context.select<ControllerDashboard, bool>(
+                              (c) => c.quickEntry.switchingLedger(points: true),
+                            )
+                          ? null
                           : () => openHomePointQuickAdd(context),
                       icon: const Icon(Icons.add_circle_outline),
                     ),

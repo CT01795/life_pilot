@@ -17,6 +17,8 @@ class TodayLifeOverviewCard extends StatelessWidget {
     required this.onPointsPressed,
     required this.onAccountingQuickAdd,
     required this.onPointsQuickAdd,
+    this.accountingQuickAddEnabled = true,
+    this.pointsQuickAddEnabled = true,
     this.onDiscoverEvents,
     this.onDiscoverPlaces,
     this.offlineSummary,
@@ -31,6 +33,8 @@ class TodayLifeOverviewCard extends StatelessWidget {
   final VoidCallback onPointsPressed;
   final VoidCallback? onAccountingQuickAdd;
   final VoidCallback? onPointsQuickAdd;
+  final bool accountingQuickAddEnabled;
+  final bool pointsQuickAddEnabled;
   final VoidCallback? onDiscoverEvents;
   final VoidCallback? onDiscoverPlaces;
   final OfflineHomeSummary? offlineSummary;
@@ -419,13 +423,17 @@ class TodayLifeOverviewCard extends StatelessWidget {
                     _OverviewAction(
                       icon: Icons.add_card_outlined,
                       label: loc.quickAddAccounting,
-                      onPressed: quickAccounting,
+                      onPressed: accountingQuickAddEnabled
+                          ? quickAccounting
+                          : null,
                     ),
                   if (showPoints && onPointsQuickAdd != null)
                     _OverviewAction(
                       icon: Icons.add_circle_outline,
                       label: loc.quickAddPoints,
-                      onPressed: onPointsQuickAdd!,
+                      onPressed: pointsQuickAddEnabled
+                          ? onPointsQuickAdd
+                          : null,
                     ),
                 ],
               ),
@@ -535,7 +543,7 @@ class _OverviewAction extends StatelessWidget {
 
   final IconData icon;
   final String label;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
