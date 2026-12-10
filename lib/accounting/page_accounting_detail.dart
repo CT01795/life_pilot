@@ -94,7 +94,6 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
   late ServiceSpeech _speechService;
   final TextEditingController _speechTextController = TextEditingController();
   final TextEditingController _recordSearchController = TextEditingController();
-  final numberFormatter = NumberFormat('#,##0.####');
   final _newRecordDate = ModelLedgerEntryDate();
   bool _openingManualEntry = false;
   final _filters = ControllerLedgerFilters();
@@ -351,7 +350,7 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
           date: record.date,
           primaryCategory: record.primaryCategory,
           value: record.value,
-          formatter: numberFormatter,
+          points: false,
           currency: record.currency,
           onDelete: () => _deleteRecord(controller, record.id),
           onEdit: () async {

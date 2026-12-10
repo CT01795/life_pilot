@@ -51,7 +51,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get offlinePinSaved => 'Offline PIN saved on this device. Signing out or switching storage does not erase it. Offline unlock requires an active offline authorization and This Device storage.';
 
   @override
-  String get offlineNoEligibleAccounts => 'No account can currently be unlocked offline. Sign in online in the same browser or app and check that This Device storage and offline access are active. You can reset a forgotten PIN in Data Storage.';
+  String get offlineNoEligibleAccounts => 'No account can currently be unlocked offline.';
+
+  @override
+  String get offlinePinSetupDirections => 'To set or reset your PIN, first sign in online in this app or browser. Open User Menu → Storage, choose This device, then select Set or reset offline PIN.';
 
   @override
   String get offlineLockSwitch => 'Lock and switch account';

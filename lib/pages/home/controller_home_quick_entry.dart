@@ -37,7 +37,7 @@ final class ControllerHomeQuickEntry {
   Future<void> runForLedger({
     required bool points,
     required Future<void> Function() open,
-  }) => switchingLedger(points: points) ? Future<void>.value() : run(open);
+  }) => switchingLedger(points: points) ? Future<void>.value() : _run(open);
 
   /// Capture selection identity, not the version of its displayed summary.
   static bool Function() captureSelection<T>({
@@ -48,7 +48,7 @@ final class ControllerHomeQuickEntry {
     return () => isSessionCurrent() && selection == readSelection();
   }
 
-  Future<void> run(Future<void> Function() open) async {
+  Future<void> _run(Future<void> Function() open) async {
     if (_running) return;
     _running = true;
     try {

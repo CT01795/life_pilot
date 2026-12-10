@@ -1025,9 +1025,6 @@ class _SharedLedgerEntriesPage extends StatefulWidget {
 }
 
 class _SharedLedgerEntriesPageState extends State<_SharedLedgerEntriesPage> {
-  late final _formatter = NumberFormat(
-    widget.kind == LedgerKind.accounting ? '#,##0.####' : '#,###',
-  );
   late Future<bool> _capability;
   late Future<Map<String, dynamic>> _summary;
   Future<List<Map<String, dynamic>>>? _firstEntries;
@@ -1252,7 +1249,7 @@ class _SharedLedgerEntriesPageState extends State<_SharedLedgerEntriesPage> {
                     entry['primary_category']?.toString() ??
                     RecordCategories.uncategorized,
                 value: num.tryParse(entry['value']?.toString() ?? ''),
-                formatter: _formatter,
+                points: widget.kind == LedgerKind.points,
                 currency: widget.kind == LedgerKind.accounting
                     ? entry['currency']?.toString()
                     : null,

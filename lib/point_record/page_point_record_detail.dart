@@ -96,7 +96,6 @@ class _PagePointRecordDetailViewState
   late ServiceSpeech _speechService;
   final TextEditingController _speechTextController = TextEditingController();
   final TextEditingController _recordSearchController = TextEditingController();
-  final numberFormatter = NumberFormat('#,###');
   final _newRecordDate = ModelLedgerEntryDate();
   bool _openingManualEntry = false;
   final _filters = ControllerLedgerFilters();
@@ -342,7 +341,7 @@ class _PagePointRecordDetailViewState
           date: record.date,
           primaryCategory: record.primaryCategory,
           value: record.value,
-          formatter: numberFormatter,
+          points: true,
           onDelete: () => _deleteRecord(controller, record.id),
           onEdit: () async {
             final isCurrent = controller.captureWriteScope();
