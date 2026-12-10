@@ -84,7 +84,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get subscriptionLocalFreeFeature => '기기 데이터를 무료로 추가하거나 수정할 수 있으며, 다른 기기로 자동 동기화되지는 않습니다.';
 
   @override
-  String get registrationLocalFreeExplanation => '새 개인 계정은 기기 저장 무료 요금제로 시작합니다. 개인 데이터는 이 기기에만 저장되며 동기화되지 않습니다. 클라우드 저장은 다른 기기에서도 이용할 수 있으며 클라우드 기능은 해당 요금제의 한도를 따릅니다.';
+  String get registrationStorageExplanation => '새 개인 계정의 기본 저장 위치는 관리자가 설정합니다. 로그인한 후 ‘설정 → 데이터 저장 위치’에서 확인하거나 변경할 수 있습니다.';
 
   @override
   String get homeUnfinishedPastSchedules => '지난 3일간의 미완료 일정';

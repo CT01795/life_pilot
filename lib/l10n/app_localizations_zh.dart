@@ -84,7 +84,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get subscriptionLocalFreeFeature => '可免費新增或修改本機資料，資料不會自動同步到其他裝置。';
 
   @override
-  String get registrationLocalFreeExplanation => '新個人帳號預設使用本機免費版。個人資料只存在此裝置，不會同步；雲端儲存可跨裝置使用，雲端功能依雲端方案額度提供。';
+  String get registrationStorageExplanation => '新個人帳號的預設儲存位置由管理員設定。登入後，可到「設定 → 資料儲存位置」查看或切換。';
 
   @override
   String get homeUnfinishedPastSchedules => '前三天未完成的行程';

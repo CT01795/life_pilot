@@ -84,7 +84,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get subscriptionLocalFreeFeature => '端末のデータは無料で追加・編集できます。他の端末には自動で同期されません。';
 
   @override
-  String get registrationLocalFreeExplanation => '新規の個人アカウントは端末無料プランから始まります。個人データはこの端末にのみ保存され、同期されません。クラウドでは他の端末からも利用でき、機能はクラウドプランの利用上限に従います。';
+  String get registrationStorageExplanation => '新しい個人アカウントの既定の保存先は管理者が設定します。ログイン後、「設定 → データの保存先」で確認または変更できます。';
 
   @override
   String get homeUnfinishedPastSchedules => '過去3日間の未完了の予定';

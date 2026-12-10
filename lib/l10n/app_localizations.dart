@@ -249,11 +249,11 @@ abstract class AppLocalizations {
   /// **'You can add or edit device data for free. It does not automatically sync to other devices.'**
   String get subscriptionLocalFreeFeature;
 
-  /// Explanation of the free device plan for new personal accounts
+  /// Storage location instructions shown on the personal account registration page
   ///
   /// In en, this message translates to:
-  /// **'New personal accounts start on the free device plan. Personal records stay on this device and do not sync. Cloud storage supports access on other devices; cloud features follow your cloud plan limits.'**
-  String get registrationLocalFreeExplanation;
+  /// **'An administrator sets the default storage location for new personal accounts. After signing in, go to Settings → Data Storage to view or change it.'**
+  String get registrationStorageExplanation;
 
   /// Label for homeUnfinishedPastSchedules
   ///
