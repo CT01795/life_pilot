@@ -712,6 +712,18 @@ class LocalDataStore {
     });
   }
 
+  Future<bool> hasSeenStorageSetupGuide(String owner) async =>
+      (await _settings
+          .record('${owner.toLowerCase()}::storage_setup_guide_v1')
+          .get(await _db))?['seen'] ==
+      true;
+
+  Future<void> markStorageSetupGuideSeen(String owner) async {
+    await _settings
+        .record('${owner.toLowerCase()}::storage_setup_guide_v1')
+        .put(await _db, {'seen': true});
+  }
+
   Future<void> setPreferredLocation(
     String owner,
     DataStorageLocation location, {

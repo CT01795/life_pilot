@@ -64,6 +64,28 @@ class ControllerAuth extends SafeChangeNotifier {
   int _loginStateRevision = 0;
   int _accountScopeRevision = 0;
   int get accountScopeRevision => _accountScopeRevision;
+  bool _storageSetupGuideEligible = false;
+
+  bool get storageSetupGuideEligible =>
+      _storageSetupGuideEligible &&
+      isLoggedIn &&
+      !isAnonymous &&
+      !accountVerificationBlocked;
+
+  Future<bool> shouldShowStorageSetupGuide() async {
+    final account = _currentAccount;
+    final scope = _accountScopeRevision;
+    if (!storageSetupGuideEligible || account == null) return false;
+    final seen = await _localStore.hasSeenStorageSetupGuide(account);
+    return !seen && storageSetupGuideEligible && scope == _accountScopeRevision;
+  }
+
+  Future<void> dismissStorageSetupGuide() async {
+    final account = _currentAccount;
+    if (!storageSetupGuideEligible || account == null) return;
+    await _localStore.markStorageSetupGuideSeen(account);
+  }
+
   int _storageChangeRevision = 0;
   bool _calendarStartupPending = false;
   Future<void>? _invalidAccountSignOutInFlight;
@@ -999,6 +1021,7 @@ class ControllerAuth extends SafeChangeNotifier {
       _isLoggedIn = false;
       _isAnonymous = false;
       _accountScopeRevision++;
+      _storageSetupGuideEligible = false;
       _currentAccount = null;
       _accountType = 'personal';
       _subscription = SubscriptionSnapshot.free;
@@ -1325,12 +1348,17 @@ class ControllerAuth extends SafeChangeNotifier {
           : 'personal';
       var location = DataStorageLocation.cloud;
       if (!anonymous && account != null) {
-        location =
-            accountType == 'personal' &&
-                user?.appMetadata['default_storage'] == 'local'
+        final initialStorage = accountType == 'personal'
+            ? switch (user?.appMetadata['default_storage']) {
+                'local' => DataStorageLocation.local,
+                'cloud' => DataStorageLocation.cloud,
+                _ => null,
+              }
+            : null;
+        location = initialStorage != null
             ? await _localStore.initializePreferredLocation(
                 account,
-                DataStorageLocation.local,
+                initialStorage,
                 isCurrent: () =>
                     current() && storageRevision == _storageChangeRevision,
               )
@@ -1357,6 +1385,10 @@ class ControllerAuth extends SafeChangeNotifier {
           _subscriptionRequest++;
         }
         _accountType = accountType;
+        _storageSetupGuideEligible =
+            !anonymous &&
+            accountType == 'personal' &&
+            user?.appMetadata['storage_setup_guide'] == 1;
         if (accountChanged || storageRevision == _storageChangeRevision) {
           _preferredStorage = location;
         }

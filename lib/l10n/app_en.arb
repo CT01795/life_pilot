@@ -1,4 +1,10 @@
 {
+  "adminNewAccountStorageDefault": "Default storage for new personal accounts",
+  "@adminNewAccountStorageDefault": {"description": "Default storage choice for new personal accounts"},
+  "adminNewAccountStorageGuide": "Save a default for future personal accounts. Existing accounts, saved choices and vendor accounts will not change.",
+  "@adminNewAccountStorageGuide": {"description": "Explains the scope of the default storage setting"},
+  "newAccountStorageGuide": "To move from Cloud to This Device, choose This Device in Data Storage and confirm. To move back, choose Cloud and confirm. The move requires a connection; the destination plan and its limits apply. Device data does not sync automatically.",
+  "@newAccountStorageGuide": {"description": "First sign-in instructions for switching between device and cloud storage"},
   "offlineModeLabel": "Offline",
   "@offlineModeLabel": {"description": "Compact label for the offline workspace"},
   "offlineCopyAddress": "Copy address",

@@ -9,6 +9,15 @@ class AppLocalizationsKo extends AppLocalizations {
   AppLocalizationsKo([String locale = 'ko']) : super(locale);
 
   @override
+  String get adminNewAccountStorageDefault => '새 개인 계정의 기본 저장 위치';
+
+  @override
+  String get adminNewAccountStorageGuide => '저장 후 새로 생성하는 개인 계정에만 적용됩니다. 기존 계정, 이미 선택한 저장 위치 및 업체 계정은 변경되지 않습니다.';
+
+  @override
+  String get newAccountStorageGuide => '사용자 메뉴의 데이터 저장 위치에서 클라우드에서 기기로 옮기려면 ‘이 기기’를, 다시 옮기려면 ‘클라우드’를 선택하고 확인하세요. 이전에는 연결이 필요하며 대상 요금제와 한도가 적용됩니다. 기기 데이터는 자동 동기화되지 않습니다.';
+
+  @override
   String get offlineModeLabel => '오프라인';
 
   @override

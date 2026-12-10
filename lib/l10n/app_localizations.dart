@@ -99,6 +99,24 @@ abstract class AppLocalizations {
     Locale('zh')
   ];
 
+  /// Default storage choice for new personal accounts
+  ///
+  /// In en, this message translates to:
+  /// **'Default storage for new personal accounts'**
+  String get adminNewAccountStorageDefault;
+
+  /// Explains the scope of the default storage setting
+  ///
+  /// In en, this message translates to:
+  /// **'Save a default for future personal accounts. Existing accounts, saved choices and vendor accounts will not change.'**
+  String get adminNewAccountStorageGuide;
+
+  /// First sign-in instructions for switching between device and cloud storage
+  ///
+  /// In en, this message translates to:
+  /// **'To move from Cloud to This Device, choose This Device in Data Storage and confirm. To move back, choose Cloud and confirm. The move requires a connection; the destination plan and its limits apply. Device data does not sync automatically.'**
+  String get newAccountStorageGuide;
+
   /// Compact label for the offline workspace
   ///
   /// In en, this message translates to:

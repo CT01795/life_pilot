@@ -209,7 +209,7 @@ export function createHandler({ env, fetchImpl = fetch, now = Date.now }) {
           return { payload: { items, expires_at: expires }, expires };
         }, 300);
       }
-      if (method !== 'POST') fail(405, 'method_not_allowed');
+      if (method !== 'POST' && route !== 'account/admin/registration-storage') fail(405, 'method_not_allowed');
       if (route === 'event/get_public_event_url_data') {
         if ((body.method ?? 'GET') !== 'GET' || body.data_type === 'audio') fail(400, 'public_event_method_not_allowed');
         const url = publicEventTarget(body.url);
@@ -329,6 +329,14 @@ export function createHandler({ env, fetchImpl = fetch, now = Date.now }) {
         if (typeof completed !== 'boolean') fail(502, 'invalid_account_storage_purge_result');
         return respond({ completed });
       }
+      if (route === 'account/admin/registration-storage') {
+        await requireAdmin();
+        if (method === 'POST' && !['local', 'cloud'].includes(body.storage)) fail(400, 'invalid_default_storage');
+        const storage = await rpc('life_pilot_admin_registration_storage',
+          method === 'POST' ? { p_storage: body.storage } : {});
+        if (!['local', 'cloud'].includes(storage)) fail(502, 'registration_storage_unavailable');
+        return respond({ default_storage: storage });
+      }
       if (['account/admin/create-user', 'account/admin/reset-password'].includes(route)) {
         await requireAdmin();
         const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
@@ -340,15 +348,19 @@ export function createHandler({ env, fetchImpl = fetch, now = Date.now }) {
         if (creating && existing?.confirmed === true) fail(409, 'user_already_exists');
         if (!creating && !existing?.id) fail(404, 'account_not_found');
         const password = temporaryPassword(), accountType = body.account_type === 'vendor' ? 'vendor' : 'personal';
+        const personal = creating && accountType === 'personal';
+        const storage = personal ? await rpc('life_pilot_admin_registration_storage') : null;
+        if (personal && !['local', 'cloud'].includes(storage)) fail(502, 'registration_storage_unavailable');
         const key = env('LIFE_PILOT_SERVICE_ROLE_KEY') || required('SUPABASE_SERVICE_ROLE_KEY');
         const target = existing?.id ? `/auth/v1/admin/users/${encodeURIComponent(existing.id)}` : '/auth/v1/admin/users';
         await jsonFetch(`${base}${target}`, { method: existing?.id ? 'PUT' : 'POST', headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({
           password, ...(creating ? {
             email, email_confirm: true, user_metadata: { account_type: accountType },
-            ...(accountType === 'personal' ? { app_metadata: { default_storage: 'local' } } : {}),
+            ...(personal ? { app_metadata: { default_storage: storage, storage_setup_guide: 1 } } : {}),
           } : {}),
         }) });
-        return respond({ email, temporary_password: password, ...(creating ? { account_type: accountType } : {}) });
+        return respond({ email, temporary_password: password, ...(creating ? { account_type: accountType } : {}),
+          ...(personal ? { default_storage: storage } : {}) });
       }
       fail(404, 'route_not_found');
     } catch (error) {

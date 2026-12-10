@@ -1,4 +1,5 @@
 import 'package:life_pilot/utils/api.dart';
+import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/utils/supabase.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -132,6 +133,28 @@ class ServiceAccountSecurity {
       throw const FormatException('Temporary password is missing');
     }
     return password;
+  }
+
+  Future<DataStorageLocation> readNewAccountStorage() async =>
+      _registrationStorage(
+        await apiCloud.get('/account/admin/registration-storage'),
+      );
+
+  Future<DataStorageLocation> saveNewAccountStorage(
+    DataStorageLocation value,
+  ) async => _registrationStorage(
+    await apiCloud.post('/account/admin/registration-storage', {
+      'storage': value.name,
+    }),
+  );
+
+  DataStorageLocation _registrationStorage(dynamic response) {
+    final storage = response is Map ? response['default_storage'] : null;
+    return switch (storage) {
+      'local' => DataStorageLocation.local,
+      'cloud' => DataStorageLocation.cloud,
+      _ => throw const FormatException('Missing registration storage policy'),
+    };
   }
 
   Future<bool> contactAdministrator({

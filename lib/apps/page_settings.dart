@@ -29,6 +29,20 @@ class PageSettings extends StatefulWidget {
   State<PageSettings> createState() => _PageSettingsState();
 }
 
+Future<void> showDataStorageSettings(
+  BuildContext context,
+  ControllerAuth auth,
+) => showProtectedDialog<void>(
+  context: context,
+  scope: captureSignedInAccountRouteScope(auth),
+  builder: (_) => Dialog(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 560, maxHeight: 680),
+      child: const PageSettings(closeOnStorageChange: true),
+    ),
+  ),
+);
+
 class _PageSettingsState extends State<PageSettings> {
   bool _transferring = false;
   final _export = ControllerPersonalExport();

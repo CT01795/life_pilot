@@ -14,6 +14,7 @@
 
 1. 在 Supabase SQL Editor 執行本機 `tool/supabase_edge_services_20261102.sql`。這是安裝腳本，**不要執行** `tool/test_edge_services_20261102.sql`；後者只用於獨立測試資料庫。
    現行版本另須套用 `supabase/migrations/20261119000100_external_cache_batches.sql`，再部署 Edge Function 與 App。
+   啟用新個人帳號的預設儲存設定前，先套用 `supabase/migrations/20261209000400_new_personal_account_storage_default.sql`，再部署本 Function、最後發布 App。預設為「此裝置」，不回填舊帳號。
 2. 確認既有快取資料表：`weather_forecast_cache`、`geocode_cache`、`public_holidays`、`holiday_sync_runs`。腳本沿用它們的既有欄位，不遷移原資料。
 3. 確認之前的 RPC 已部署：`life_pilot_cached_weather`、`life_pilot_cached_holidays`、`life_pilot_cached_geocode`、`life_pilot_cached_map_coordinates`、`life_pilot_backfill_cached_map_coordinates`、`life_pilot_public_event_refresh`、`life_pilot_import_public_events`、`life_pilot_run_daily_cleanup`。Edge 不會繞過未安裝的資料庫權限流程。
 4. 到 Supabase Dashboard → Edge Functions → Secrets 設定下列值；**不要貼到 App、`--dart-define`、Git、SQL 資料表或聊天內容**。

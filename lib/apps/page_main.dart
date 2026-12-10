@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/apps/controller_page_main.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/auth/widgets_new_account_storage_guide.dart';
 import 'package:life_pilot/business_plan/page_business_plan.dart';
 import 'package:life_pilot/accounting/page_accounting_list.dart';
 import 'package:life_pilot/pages/home/page_home.dart';
@@ -90,8 +91,13 @@ class _PageMainState extends State<PageMain> with WidgetsBindingObserver {
     final modulesFailed = context.select<ControllerPageMain, bool>(
       (controller) => controller.modulesError != null,
     );
+    final storageGuide = context.select<ControllerAuth, (bool, int)>(
+      (auth) => (auth.storageSetupGuideEligible, auth.accountScopeRevision),
+    );
     return Column(
       children: [
+        if (storageGuide.$1)
+          WidgetsNewAccountStorageGuide(key: ValueKey(storageGuide.$2)),
         if (modulesFailed)
           WidgetsLoadError(
             onRetry: () => context.read<ControllerPageMain>().refreshModules(),
