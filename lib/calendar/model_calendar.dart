@@ -1,6 +1,7 @@
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
 import 'package:life_pilot/utils/date_time.dart';
+import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/extension.dart';
 import 'package:life_pilot/calendar/model_calendar_week_layout.dart';
 import 'package:life_pilot/calendar/model_calendar_day_grouping.dart';
@@ -194,6 +195,11 @@ class ModelCalendar {
           newRepeatOptions: settings.repeat,
         ),
       );
+
+  Set<String> stopRecurrence(String id) => _updateEvent(
+    id,
+    (event) => event.copyWith(newRepeatOptions: CalendarRepeatRule.once),
+  );
 
   Set<String> _updateEvent(String id, EventItem Function(EventItem) change) {
     List<EventItem> update(List<EventItem> rows) => [

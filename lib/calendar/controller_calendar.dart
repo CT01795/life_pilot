@@ -63,7 +63,7 @@ class ControllerCalendar extends SafeChangeNotifier {
   int _dataGeneration = 0;
   String? _dataScopeKey;
   RefreshRequestCoordinator _monthLoads = RefreshRequestCoordinator();
-  ({DateTime month, bool notify})? _requestedMonth;
+  DateTime? _requestedMonth;
 
   late ServiceEventTransfer _serviceEventTransfer;
 
@@ -246,8 +246,8 @@ class ControllerCalendar extends SafeChangeNotifier {
       scope == _currentDataScopeKey(auth);
 
   Future<void> init() async {
-    await goToMonth(month: currentMonth, notify: true);
-    await _checkAndGenerateNextEvents();
+    await goToMonth(month: currentMonth);
+    unawaited(checkRecurringEvents());
     notifyListeners();
   }
 
@@ -436,7 +436,7 @@ class ControllerCalendar extends SafeChangeNotifier {
   // 月份操作
   // ------------------------
   // 跳轉月並同步資料（若有快取則不重新拉）
-  Future<void> goToMonth({required DateTime month, bool notify = true}) async {
+  Future<void> goToMonth({required DateTime month}) async {
     if (notifierDisposed) return;
     final target = DateTimeFormatter.monthOnly(month);
     final loads = _monthLoads;
@@ -447,17 +447,14 @@ class ControllerCalendar extends SafeChangeNotifier {
       await loads.pending;
       return;
     }
-    _requestedMonth = (
-      month: target,
-      notify: notify || (requested?.notify ?? false),
-    );
+    _requestedMonth = target;
     try {
       await loads.run(() async {
         if (notifierDisposed || !identical(loads, _monthLoads)) return;
         final latest = _requestedMonth;
         _requestedMonth = null;
         if (latest != null) {
-          await _goToMonth(latest.month, notify: latest.notify);
+          await _goToMonth(latest);
         }
       }, force: true);
     } catch (_) {
@@ -473,7 +470,7 @@ class ControllerCalendar extends SafeChangeNotifier {
     }
   }
 
-  Future<void> _goToMonth(DateTime targetMonth, {required bool notify}) async {
+  Future<void> _goToMonth(DateTime targetMonth) async {
     final generation = _dataGeneration;
     final scope = _currentDataScopeKey(auth);
     final key = targetMonth.toMonthKey();
@@ -483,12 +480,11 @@ class ControllerCalendar extends SafeChangeNotifier {
         !visibleMonthLoad.failed) {
       // ✅ 同步更新 events
       _modelCalendar.setMonthFromCache(key);
-      if (notify) notifyListeners();
+      notifyListeners();
     } else {
       try {
-        await reloadEvents(month: targetMonth, notify: notify);
+        await reloadEvents(month: targetMonth);
       } catch (_) {
-        if (!notify) rethrow;
         // Keep the visible month selected with its retry state and old rows.
         return;
       }
@@ -527,7 +523,7 @@ class ControllerCalendar extends SafeChangeNotifier {
   }
 
   Future<void> _goToOffsetMonth({required int offset}) async {
-    final current = _requestedMonth?.month ?? _modelCalendar.currentMonth;
+    final current = _requestedMonth ?? _modelCalendar.currentMonth;
     await goToMonth(month: DateTime(current.year, current.month + offset));
   }
 
@@ -544,7 +540,38 @@ class ControllerCalendar extends SafeChangeNotifier {
   // ------------------------
   // 重複事件生成
   // ------------------------
-  Future<void> _checkAndGenerateNextEvents() async {
+  var _recurrenceRequests = RefreshRequestCoordinator();
+  DateTime? _checkedRecurrenceDay;
+
+  Future<void> checkRecurringEvents({bool force = false}) async {
+    if (notifierDisposed) return;
+    final isCurrent = captureCalendarMemoryScope();
+    await _recurrenceRequests.run(() async {
+      if (!isCurrent()) return;
+      final today = DateUtils.dateOnly(DateTime.now());
+      if (!force && _checkedRecurrenceDay == today) return;
+      try {
+        if (await _advanceRecurringEvents(today, isCurrent, readFresh: force) &&
+            isCurrent()) {
+          _checkedRecurrenceDay = today;
+        }
+      } catch (error, stack) {
+        if (isCurrent()) {
+          logger.w(
+            'Could not check calendar recurrences',
+            error: error,
+            stackTrace: stack,
+          );
+        }
+      }
+    }, force: force);
+  }
+
+  Future<bool> _advanceRecurringEvents(
+    DateTime today,
+    bool Function() calendarScope, {
+    required bool readFresh,
+  }) async {
     final session = auth;
     final owner = session?.currentAccount;
     if (session == null ||
@@ -552,30 +579,37 @@ class ControllerCalendar extends SafeChangeNotifier {
         owner.isEmpty ||
         session.isAnonymous ||
         _tableName != TableNames.calendarEvents) {
-      return;
+      return false;
     }
-    final today = DateTime.now();
-    final candidates = events
-        .where(
-          (event) =>
-              isOwnEvent(event) && ModelCalendarRecurrence.isDue(event, today),
-        )
-        .toList();
-    if (candidates.isEmpty) return;
-    final calendarScope = captureCalendarMemoryScope();
     final dataRevision = session.personalDataRevision;
     bool isCurrent() =>
         calendarScope() &&
         !session.accountVerificationBlocked &&
         session.personalDataRevision == dataRevision;
+    if (!isCurrent()) return false;
+    final cached = readFresh
+        ? null
+        : _modelCalendar.cachedEventsOfDay(
+            today,
+            acceptsMonth: (month) =>
+                !_previewMonths.contains(month.toMonthKey()),
+          );
+    final candidates = (cached ?? await readEventsForConflict(today))
+        .where(
+          (event) =>
+              isOwnEvent(event) && ModelCalendarRecurrence.isDue(event, today),
+        )
+        .toList();
+    if (!isCurrent()) return false;
+    if (candidates.isEmpty) return true;
     final repository = RepositoryCalendarRecurrence(
       LocalDataStore.instance,
       supabase,
     );
     final storage = session.preferredStorage;
-    var changed = false;
+    var succeeded = true;
     for (final event in candidates) {
-      if (!isCurrent()) return;
+      if (!isCurrent()) return false;
       try {
         final next = await repository.advance(
           source: event,
@@ -585,9 +619,26 @@ class ControllerCalendar extends SafeChangeNotifier {
           isCurrent: isCurrent,
         );
         if (next == null || !isCurrent()) continue;
-        changed = true;
+        final affected = {
+          ...ModelCalendar.affectedMonthKeys(
+            startDate: event.startDate,
+            endDate: event.endDate,
+          ),
+          ..._modelCalendar.stopRecurrence(event.id),
+          ..._modelCalendar.publishCopiedEvent(next),
+        };
+        final visible = currentMonth.toMonthKey();
+        final reloadVisible =
+            affected.contains(visible) &&
+            (!_modelCalendar.hasMonthSnapshot(visible) ||
+                _previewMonths.contains(visible) ||
+                visibleMonthLoad.loading);
+        _invalidateMonthReads(affected);
+        notifyListeners();
+        if (reloadVisible) unawaited(retryVisibleMonth());
         await _controllerNotification.scheduleEventReminders(event: next);
       } catch (error, stack) {
+        succeeded = false;
         if (isCurrent()) {
           logger.w(
             'Could not advance calendar recurrence',
@@ -597,9 +648,12 @@ class ControllerCalendar extends SafeChangeNotifier {
         }
       }
     }
-    if (changed && isCurrent()) {
-      clearAll();
-      await goToMonth(month: _modelCalendar.currentMonth, notify: true);
+    return succeeded;
+  }
+
+  void _checkSavedRecurrence(EventItem event) {
+    if (ModelCalendarRecurrence.isDue(event, DateTime.now())) {
+      unawaited(checkRecurringEvents(force: true));
     }
   }
 
@@ -610,6 +664,7 @@ class ControllerCalendar extends SafeChangeNotifier {
     EventItem newEvent, {
     bool stayOnCurrentMonth = true,
   }) async {
+    _checkSavedRecurrence(newEvent);
     invalidateEventCache(
       startDate: newEvent.startDate,
       endDate: newEvent.endDate,
@@ -626,6 +681,7 @@ class ControllerCalendar extends SafeChangeNotifier {
   }
 
   Future<void> publishCopiedEvent(EventItem event) async {
+    _checkSavedRecurrence(event);
     final affected = _modelCalendar.publishCopiedEvent(event);
     final month = DateTimeFormatter.monthOnly(currentMonth);
     final key = month.toMonthKey();
@@ -644,6 +700,7 @@ class ControllerCalendar extends SafeChangeNotifier {
     required EventItem? updatedEvent,
   }) async {
     if (updatedEvent == null) return;
+    _checkSavedRecurrence(updatedEvent);
     final generation = _dataGeneration;
     final scope = _currentDataScopeKey(auth);
     // 移除快取
@@ -792,7 +849,7 @@ class ControllerCalendar extends SafeChangeNotifier {
         start != null &&
         DateTimeCompare.isSameDay(DateTime.now(), start)) {
       try {
-        await _checkAndGenerateNextEvents();
+        unawaited(checkRecurringEvents(force: true));
       } catch (error, stackTrace) {
         logger.w(
           'Check recurring reminders failed',
@@ -1059,6 +1116,8 @@ class ControllerCalendar extends SafeChangeNotifier {
     _monthFeedback = null;
     _dataGeneration++;
     _monthLoads = RefreshRequestCoordinator();
+    _recurrenceRequests = RefreshRequestCoordinator();
+    _checkedRecurrenceDay = null;
     _requestedMonth = null;
     _reloadTokensByMonth.clear();
     _modelCalendar.clearAll();

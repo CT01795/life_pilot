@@ -53,7 +53,7 @@ class _Calendar extends ControllerCalendar {
   @override
   Future<void> showTodayNotifications() async {}
   @override
-  Future<void> goToMonth({required DateTime month, bool notify = true}) async {
+  Future<void> goToMonth({required DateTime month}) async {
     currentMonth = month;
   }
 

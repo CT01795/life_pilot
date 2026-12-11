@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/apps/config_app.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
+import 'package:life_pilot/calendar/calendar_day_rollover.dart';
 import 'package:life_pilot/calendar/model_calendar_creation_date.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/calendar/controller_calendar_ui.dart';
@@ -23,12 +24,16 @@ class _PageCalendarState extends State<PageCalendar> {
   late final ControllerCalendar controller;
   late final CalendarMonthPageController pageController;
   bool _isInitialized = false;
+  CalendarDayRollover? _rollover;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_isInitialized) return; // 避免重複初始化
     controller = context.read<ControllerCalendar>();
+    _rollover = CalendarDayRollover(
+      () => unawaited(controller.checkRecurringEvents(force: true)),
+    );
 
     pageController = CalendarMonthPageController(
       initialPage: controller.pageIndex,
@@ -46,6 +51,7 @@ class _PageCalendarState extends State<PageCalendar> {
 
   @override
   void dispose() {
+    _rollover?.dispose();
     pageController.dispose();
     super.dispose();
   }

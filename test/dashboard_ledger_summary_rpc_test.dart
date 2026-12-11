@@ -18,6 +18,44 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('ledger preview uses its own bounded RPC in both modes', () async {
+    final kinds = <String>[];
+    final client = SupabaseClient(
+      'https://example.supabase.co',
+      'test-key',
+      httpClient: MockClient((request) async {
+        expect(request.url.path, endsWith('/get_my_dashboard_ledger_preview'));
+        final params = jsonDecode(request.body) as Map<String, dynamic>;
+        final kind = params['p_kind'] as String;
+        kinds.add(kind);
+        expect(
+          params['p_account_id'],
+          kind == 'points' ? 'points-id' : 'cash-id',
+        );
+        expect(
+          DateTime.parse(
+            params['p_day_end'] as String,
+          ).isAfter(DateTime.parse(params['p_day_start'] as String)),
+          isTrue,
+        );
+        return http.Response(
+          jsonEncode([
+            {'description': 'preview only', 'value': 8},
+          ]),
+          200,
+          headers: {'content-type': 'application/json'},
+          request: request,
+        );
+      }),
+    );
+    supabase = client;
+    addTearDown(client.dispose);
+    final repository = DashboardRepository();
+    expect((await repository.loadAccountingPreview('cash-id')).single.value, 8);
+    expect((await repository.loadPointsPreview('points-id')).single.value, 8);
+    expect(kinds, ['accounting', 'points']);
+  });
+
   test(
     'dashboard only confirms the row returned by the conditional update',
     () async {

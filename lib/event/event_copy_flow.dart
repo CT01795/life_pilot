@@ -35,9 +35,6 @@ enum EventCopyDestination {
   };
 }
 
-List<EventCopyDestination> availableEventCopyDestinations() =>
-    List.unmodifiable(EventCopyDestination.values);
-
 EventItem buildEventCopyTemplate(
   EventItem source, {
   required String currentAccount,
@@ -126,7 +123,7 @@ Future<void> copyFromEventDetails<T>(
 Future<EventCopyResult?> runEventCopyFlow({
   required BuildContext context,
   required String account,
-  required Iterable<EventCopyDestination> destinations,
+  Iterable<EventCopyDestination> destinations = EventCopyDestination.values,
   required RouteViewScope scope,
   required Future<EventItem> Function() loadSource,
   required EventCopyEditor Function(EventCopyDestination, EventItem) editorFor,
@@ -182,7 +179,6 @@ Future<EventItem?> copyEventToAnotherPage({
   final result = await runEventCopyFlow(
     context: context,
     account: currentAccount,
-    destinations: availableEventCopyDestinations(),
     scope: scope,
     loadSource: loadSource ?? () async => event,
     editorFor: (destination, template) {
@@ -231,7 +227,11 @@ Future<EventItem?> copyEventToAnotherPage({
   } else if (destination.tableName == sourceTableName &&
       sourceController != null &&
       !sourceController.notifierDisposed) {
-    await sourceController.loadEvents(force: true);
+    if (destination == EventCopyDestination.memory) {
+      await sourceController.refreshMemory();
+    } else {
+      await sourceController.loadEvents(force: true);
+    }
   }
   if (isCurrent()) await auth.refreshSubscriptionUsage();
   return isCurrent() ? created : null;

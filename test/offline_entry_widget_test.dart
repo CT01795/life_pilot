@@ -291,6 +291,48 @@ void main() {
     },
   );
 
+  test('offline month loading does not process due repeats', () async {
+    final access = ControllerOfflineAccess(RepositoryOfflineProfiles(store));
+    addTearDown(access.dispose);
+    await store.setPreferredLocation(account, DataStorageLocation.local);
+    await access.profiles.enroll(
+      account: account,
+      userId: 'offline-repeat-test',
+      pin: '12345678',
+      planEnd: null,
+      isCurrent: () => true,
+    );
+    expect(await access.unlock(account, '12345678'), isTrue);
+    final records = ControllerOfflineRecords(
+      access,
+      access.active!,
+      store: store,
+    );
+    final controller = ControllerOfflineCalendar(records);
+    addTearDown(controller.dispose);
+    final today = DateUtils.dateOnly(DateTime.now());
+    final tomorrow = DateTime(today.year, today.month, today.day + 1);
+    await records.saveCalendarEvent(
+      EventItem.fromJson(
+        json: {
+          'id': 'due',
+          'name': 'Due repeat',
+          'start_date': today.toIso8601String(),
+          'repeat_options': 'every_day',
+        },
+      ),
+      isNew: true,
+    );
+    await controller.goTo(tomorrow);
+    expect(controller.eventsOfDay(tomorrow), isEmpty);
+    final visible = controller.month;
+    await controller.checkRecurringEvents();
+    expect(controller.month, visible);
+    expect(controller.eventsOfDay(tomorrow).single.name, 'Due repeat');
+    await controller.checkRecurringEvents();
+    expect(controller.eventsOfDay(tomorrow), hasLength(1));
+  });
+
   testWidgets(
     'offline day offers only memory selection and stays open after deletion',
     (tester) async {

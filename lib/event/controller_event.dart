@@ -311,7 +311,7 @@ class ControllerEvent extends SafeChangeNotifier {
     _invalidateViewModel(event.id);
     if (!_disposed) notifyListeners();
     if (_tableName == TableNames.memoryTrace) {
-      await loadEvents(force: true);
+      await refreshMemory();
     }
   }
 

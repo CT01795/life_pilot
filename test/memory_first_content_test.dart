@@ -356,6 +356,18 @@ void main() {
       ]);
       expect(controller.memoryCityCounts, {'台北': 2, '台中': 15});
       expect(controller.memoryMatchCount, 17);
+
+      final refreshed = controller.refreshMemory();
+      expect(service.browserReads.last.city, '台中');
+      service.browserReads.last.result.complete((
+        events: <EventItem>[],
+        cities: <String, int>{'台北': 2},
+        total: 2,
+        hasMore: false,
+      ));
+      await refreshed;
+      expect(controller.memoryCity, '台中');
+      expect(controller.memoryBrowserEvents, isEmpty);
     },
   );
 }

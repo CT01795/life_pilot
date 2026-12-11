@@ -817,10 +817,12 @@ final class ControllerOfflineRecords {
   }
 
   (DateTime, int)? _repeatChecked;
-  Future<List<EventItem>>? _repeatCheckInFlight;
+  Future<List<({EventItem source, EventItem next})>>? _repeatCheckInFlight;
   (DateTime, int)? _repeatChecking;
 
-  Future<List<EventItem>> generateDueCalendarRepeats(DateTime date) async {
+  Future<List<({EventItem source, EventItem next})>> generateDueCalendarRepeats(
+    DateTime date,
+  ) async {
     await access.confirmActive(profile);
     final today = DateTime(date.year, date.month, date.day);
     final key = (today, _store.calendarRevision(profile.account));
@@ -849,14 +851,15 @@ final class ControllerOfflineRecords {
     }
   }
 
-  Future<List<EventItem>> _generateDueCalendarRepeats(DateTime date) async {
+  Future<List<({EventItem source, EventItem next})>>
+  _generateDueCalendarRepeats(DateTime date) async {
     final today = DateTime(date.year, date.month, date.day);
     final events = await readCalendarWindow(today, today);
     final due = events
         .where((event) => ModelCalendarRecurrence.isDue(event, today))
         .toList(growable: false);
     if (due.isEmpty) return const [];
-    final created = <EventItem>[];
+    final created = <({EventItem source, EventItem next})>[];
     await _store.writeOfflineAtomically(
       profile: profile,
       assertActive: _ensureCurrent,
@@ -881,7 +884,7 @@ final class ControllerOfflineRecords {
             ...row,
             EventFields.repeatOptions: CalendarRepeatRule.once.key,
           }, exists: true);
-          created.add(next);
+          created.add((source: source, next: next));
         }
       },
     );
