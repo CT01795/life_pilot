@@ -15,12 +15,17 @@ final class OfflineProfile {
   final DateTime expiresAt;
   final String credentialId;
   final Map<String, DateTime?> modules;
+  static const familyHandbook = 'familyHandbook';
+  static const familyHandbookOnly = 'familyHandbookOnly';
+  bool get isFamilyHandbookOnly =>
+      allowsModule(familyHandbook) && allowsModule(familyHandbookOnly);
 
   bool allowsModule(String key, [DateTime? now]) =>
       modules.containsKey(key) &&
       (modules[key]?.isAfter(now ?? DateTime.now()) ?? true);
 
   bool allowsResource(String resource) {
+    if (isFamilyHandbookOnly) return false;
     final module = resource.startsWith('point_record_')
         ? 'pointsRecord'
         : resource.startsWith('game_') || resource == 'local_game_list_cache'
@@ -49,7 +54,12 @@ final class OfflineProfile {
 
   static Map<String, DateTime?> decodeModules(Object? value) => {
     if (value is Map)
-      for (final key in const ['pointsRecord', 'game'])
+      for (final key in const [
+        'pointsRecord',
+        'game',
+        familyHandbook,
+        familyHandbookOnly,
+      ])
         if (value.containsKey(key) &&
             (value[key] == null || DateTime.tryParse('${value[key]}') != null))
           key: DateTime.tryParse('${value[key] ?? ''}'),

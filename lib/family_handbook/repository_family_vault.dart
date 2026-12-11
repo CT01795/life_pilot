@@ -1,0 +1,625 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:pointycastle/export.dart';
+import 'package:uuid/uuid.dart';
+
+import 'model_family_handbook.dart';
+
+typedef FamilyJson = Map<String, dynamic>;
+typedef FamilyGuard = void Function();
+
+enum FamilyStorage { device, cloud }
+
+enum FamilyVaultError {
+  password,
+  missing,
+  conflict,
+  unavailable,
+  empty,
+  cleanup,
+}
+
+typedef FamilyMove = ({
+  String vault,
+  String sourceVersion,
+  String destinationVersion,
+});
+typedef FamilyStoragePreference = ({
+  FamilyStorage storage,
+  String? receipt,
+  FamilyMove? pending,
+});
+
+class FamilyVaultException implements Exception {
+  const FamilyVaultException(this.reason);
+  final FamilyVaultError reason;
+}
+
+abstract interface class FamilyVaultStore {
+  Future<FamilyJson?> header();
+  Future<List<FamilyJson>> index(FamilyGuard guard);
+  Future<FamilyJson?> record(String id);
+  Future<FamilyJson?> snapshot();
+  Future<bool> replace(
+    String? expected,
+    FamilyJson snapshot,
+    FamilyGuard guard,
+  );
+  Future<bool> removeVault({
+    required String vault,
+    required String version,
+    required FamilyGuard guard,
+  });
+  Future<bool> mutate({
+    required String vault,
+    required String id,
+    required String? expected,
+    required FamilyJson? entry,
+    required FamilyGuard guard,
+  });
+}
+
+abstract interface class FamilyVaultPreferences {
+  Future<FamilyStoragePreference> read();
+  Future<void> write(
+    FamilyStorage storage,
+    FamilyGuard guard, {
+    FamilyMove? pending,
+  });
+}
+
+/// Only ciphertext crosses a storage adapter. Authentication and encryption
+/// are independent of the device database and the Life Pilot host.
+final class RepositoryFamilyVault {
+  RepositoryFamilyVault(
+    this.owner,
+    this.device,
+    this.preferences, {
+    this.cloud,
+  });
+  final String owner;
+  final FamilyVaultStore device;
+  final FamilyVaultStore? cloud;
+  final FamilyVaultPreferences preferences;
+  bool get supportsCloud => cloud != null;
+  _FamilySessionKey? _sessionKey;
+  Timer? _keyExpiry;
+  int _keyEpoch = 0;
+  int _keyDerivations = 0;
+
+  @visibleForTesting
+  int get keyDerivations => _keyDerivations;
+
+  /// Clear process-local material when leaving or locking the handbook.
+  void clearSessionKey() {
+    _keyEpoch++;
+    _keyExpiry?.cancel();
+    _keyExpiry = null;
+    _sessionKey?.wipe();
+    _sessionKey = null;
+  }
+
+  Future<Uint8List> _deriveForVault(String password, Uint8List salt) {
+    _keyDerivations++;
+    return _derive(password, salt);
+  }
+
+  void _rememberKey(FamilyJson header, String password, Uint8List key) {
+    _keyExpiry?.cancel();
+    _sessionKey?.wipe();
+    _sessionKey = _FamilySessionKey(header, password, key);
+    _keyExpiry = Timer(const Duration(minutes: 3), clearSessionKey);
+  }
+
+  FamilyVaultStore _store(FamilyStorage location) => switch (location) {
+    FamilyStorage.device => device,
+    FamilyStorage.cloud =>
+      cloud ?? (throw const FamilyVaultException(FamilyVaultError.unavailable)),
+  };
+
+  Future<bool> exists(FamilyStorage location) async =>
+      await _store(location).header() != null;
+
+  Future<void> create(
+    FamilyStorage location,
+    String password,
+    FamilyGuard guard,
+  ) async {
+    if (password.runes.length < 12 || password.trim().isEmpty) {
+      throw const FamilyVaultException(FamilyVaultError.password);
+    }
+    final store = _store(location);
+    final id = const Uuid().v4();
+    final salt = _randomBytes(24);
+    final epoch = _keyEpoch;
+    final key = await _deriveForVault(password, salt);
+    try {
+      guard();
+      final header = {
+        'vault': id,
+        'version': const Uuid().v4(),
+        'salt': base64Encode(salt),
+        'proof': _seal(key, '$id/proof', {'schema': 1}),
+      };
+      if (!await store.replace(null, {
+        'header': header,
+        'entries': <FamilyJson>[],
+      }, guard)) {
+        throw const FamilyVaultException(FamilyVaultError.conflict);
+      }
+      guard();
+      if (epoch == _keyEpoch) _rememberKey(header, password, key);
+    } finally {
+      _wipe(key);
+    }
+  }
+
+  Future<T> _readWithKey<T>(
+    FamilyJson? header,
+    String password,
+    FamilyGuard guard,
+    Future<T> Function(String vault, Uint8List key) read,
+  ) async {
+    guard();
+    if (header == null) {
+      throw const FamilyVaultException(FamilyVaultError.missing);
+    }
+    final vault = header['vault'] as String;
+    final epoch = _keyEpoch;
+    // Only a matching password can take the fast path. Wrong attempts still
+    // pay the full derivation cost, just as they would in a locked session.
+    final cached = _sessionKey?.matchingKey(header, password);
+    final key =
+        cached ??
+        await _deriveForVault(password, base64Decode(header['salt'] as String));
+    try {
+      guard();
+      try {
+        if (_open(key, '$vault/proof', header['proof'] as String)['schema'] !=
+            1) {
+          throw const FormatException('Unsupported vault version');
+        }
+      } catch (_) {
+        throw const FamilyVaultException(FamilyVaultError.password);
+      }
+      final value = await read(vault, key);
+      guard();
+      if (cached == null && epoch == _keyEpoch) {
+        _rememberKey(header, password, key);
+      }
+      return value;
+    } finally {
+      _wipe(key);
+    }
+  }
+
+  Future<List<FamilyRecordIndex>> list(
+    FamilyStorage location,
+    String password,
+    FamilyGuard guard,
+  ) async {
+    final store = _store(location);
+    return _readWithKey(await store.header(), password, guard, (
+      vault,
+      key,
+    ) async {
+      final records = await store.index(guard);
+      guard();
+      final result = <FamilyRecordIndex>[];
+      final frame = Stopwatch()..start();
+      for (final entry in records) {
+        result.add(_index(entry, _openEntry(key, vault, entry, 'index')));
+        if (frame.elapsedMilliseconds >= 8) {
+          await Future<void>.delayed(Duration.zero);
+          guard();
+          frame.reset();
+        }
+      }
+      return result..sort(compareFamilyRecords);
+    });
+  }
+
+  Future<FamilyRecord> read(
+    FamilyStorage location,
+    String password,
+    FamilyRecordIndex entry,
+    FamilyGuard guard,
+  ) async {
+    final store = _store(location);
+    return _readWithKey(await store.header(), password, guard, (
+      vault,
+      key,
+    ) async {
+      final row = await store.record(entry.id);
+      guard();
+      if (row == null || row['version'] != entry.version) {
+        throw const FamilyVaultException(FamilyVaultError.conflict);
+      }
+      return FamilyRecord.fromJson(_openEntry(key, vault, row, 'body'));
+    });
+  }
+
+  Future<FamilyRecordIndex> save(
+    FamilyStorage location,
+    String password,
+    FamilyRecord record,
+    String? expected,
+    FamilyGuard guard,
+  ) async {
+    final store = _store(location);
+    return _readWithKey(await store.header(), password, guard, (
+      vault,
+      key,
+    ) async {
+      final version = const Uuid().v4();
+      final aad = '$vault/${record.id}/$version';
+      final body = record.toJson();
+      final row = <String, dynamic>{
+        'id': record.id,
+        'version': version,
+        'index': _seal(key, '$aad/index', {...body}..remove('values')),
+        'body': _seal(key, '$aad/body', body),
+      };
+      if (!await store.mutate(
+        vault: vault,
+        id: record.id,
+        expected: expected,
+        entry: row,
+        guard: guard,
+      )) {
+        throw const FamilyVaultException(FamilyVaultError.conflict);
+      }
+      return _index(row, body);
+    });
+  }
+
+  Future<void> delete(
+    FamilyStorage location,
+    String password,
+    FamilyRecordIndex entry,
+    FamilyGuard guard,
+  ) async {
+    final store = _store(location);
+    await _readWithKey(await store.header(), password, guard, (vault, _) async {
+      if (!await store.mutate(
+        vault: vault,
+        id: entry.id,
+        expected: entry.version,
+        entry: null,
+        guard: guard,
+      )) {
+        throw const FamilyVaultException(FamilyVaultError.conflict);
+      }
+    });
+  }
+
+  Future<List<FamilyRecord>> exportRecords(
+    FamilyStorage location,
+    String password,
+    FamilyGuard guard, {
+    String? id,
+    bool Function(FamilyRecordIndex)? includes,
+  }) async {
+    final store = _store(location);
+    if (id != null) {
+      return _readWithKey(await store.header(), password, guard, (
+        vault,
+        key,
+      ) async {
+        final row = await store.record(id);
+        guard();
+        return row == null
+            ? []
+            : [FamilyRecord.fromJson(_openEntry(key, vault, row, 'body'))];
+      });
+    }
+    final snapshot = await store.snapshot();
+    return _readWithKey(_header(snapshot), password, guard, (vault, key) async {
+      final records = <FamilyRecord>[];
+      for (final raw in snapshot!['entries'] as List) {
+        final row = Map<String, dynamic>.from(raw as Map);
+        if (includes != null &&
+            !includes(_index(row, _openEntry(key, vault, row, 'index')))) {
+          continue;
+        }
+        records.add(FamilyRecord.fromJson(_openEntry(key, vault, row, 'body')));
+      }
+      return records;
+    });
+  }
+
+  /// First verifies a complete destination snapshot, then records the switch
+  /// before attempting any source cleanup. Cleanup is conditional on the exact
+  /// source revision and can be retried if the app is interrupted.
+  Future<void> switchStorage(
+    FamilyStorage target,
+    String password,
+    FamilyGuard guard,
+  ) async {
+    guard();
+    final preference = await preferences.read();
+    if (preference.pending != null) {
+      throw const FamilyVaultException(FamilyVaultError.cleanup);
+    }
+    if (preference.storage == target) return;
+    final destination = _store(target);
+    final source = _store(preference.storage);
+    final copy = await source.snapshot();
+    guard();
+    final previousCopy = await destination.snapshot();
+    final existing = _header(previousCopy);
+    guard();
+    final header = _header(copy);
+    if (header == null) {
+      if (existing != null) {
+        await _readWithKey(existing, password, guard, (_, _) async {});
+      }
+      await preferences.write(target, guard);
+      return;
+    }
+    final version = header['version'] as String;
+    await _readWithKey(header, password, guard, (vault, _) async {
+      if (existing != null &&
+          (existing['vault'] != vault ||
+              (existing['version'] != preference.receipt &&
+                  !_sameContents(copy!, previousCopy!)))) {
+        throw const FamilyVaultException(FamilyVaultError.conflict);
+      }
+      // Rotate even for an identical copy: simultaneous moves in opposite
+      // directions cannot both delete the revision originally read.
+      final destinationVersion = const Uuid().v4();
+      final moved = <String, dynamic>{
+        'header': {...header, 'version': destinationVersion},
+        'entries': copy!['entries'],
+      };
+      if (!await destination.replace(
+        existing?['version'] as String?,
+        moved,
+        guard,
+      )) {
+        throw const FamilyVaultException(FamilyVaultError.conflict);
+      }
+      final confirmed = await destination.snapshot();
+      final original = await source.header();
+      if (confirmed == null ||
+          _header(confirmed)?['version'] != destinationVersion ||
+          !_sameContents(moved, confirmed) ||
+          original?['vault'] != vault ||
+          original?['version'] != version) {
+        throw const FamilyVaultException(FamilyVaultError.conflict);
+      }
+      final pending = (
+        vault: vault,
+        sourceVersion: version,
+        destinationVersion: destinationVersion,
+      );
+      await preferences.write(target, guard, pending: pending);
+      await _finishCleanup(target, pending, guard);
+    });
+  }
+
+  Future<void> retryCleanup(String password, FamilyGuard guard) async {
+    guard();
+    final preference = await preferences.read();
+    final pending = preference.pending;
+    if (pending == null) return;
+    final destination = await _store(preference.storage).header();
+    await _readWithKey(destination, password, guard, (vault, _) async {
+      if (vault != pending.vault) {
+        throw const FamilyVaultException(FamilyVaultError.conflict);
+      }
+      await _finishCleanup(preference.storage, pending, guard);
+    });
+  }
+
+  Future<void> keepOldCopy(FamilyGuard guard) async {
+    guard();
+    final preference = await preferences.read();
+    if (preference.pending != null) {
+      await preferences.write(preference.storage, guard);
+    }
+  }
+
+  Future<void> _finishCleanup(
+    FamilyStorage target,
+    FamilyMove pending,
+    FamilyGuard guard,
+  ) async {
+    try {
+      final preference = await preferences.read();
+      if (preference.storage != target || preference.pending != pending) return;
+      final destination = await _store(target).header();
+      final source = _store(
+        target == FamilyStorage.device
+            ? FamilyStorage.cloud
+            : FamilyStorage.device,
+      );
+      final original = await source.header();
+      guard();
+      if (destination?['vault'] != pending.vault ||
+          (original != null &&
+              (destination?['version'] != pending.destinationVersion ||
+                  original['vault'] != pending.vault ||
+                  original['version'] != pending.sourceVersion ||
+                  !await source.removeVault(
+                    vault: pending.vault,
+                    version: pending.sourceVersion,
+                    guard: guard,
+                  )))) {
+        return; // Keep both copies when either side changed.
+      }
+      await preferences.write(target, guard);
+    } catch (_) {
+      // The verified destination is already selected. Leave the cleanup ticket
+      // intact on network errors or interruption; never retry a mismatched row.
+      guard();
+    }
+  }
+
+  static bool _sameContents(FamilyJson left, FamilyJson right) {
+    final a = _header(left)!;
+    final b = _header(right)!;
+    for (final field in ['vault', 'salt', 'proof']) {
+      if (a[field] != b[field]) return false;
+    }
+    final expected = {
+      for (final entry in left['entries'] as List) (entry as Map)['id']: entry,
+    };
+    final received = right['entries'] as List;
+    if (expected.length != received.length) return false;
+    for (final entry in received.cast<Map>()) {
+      final original = expected.remove(entry['id']);
+      if (original == null) return false;
+      for (final field in ['version', 'index', 'body']) {
+        if (original[field] != entry[field]) return false;
+      }
+    }
+    return expected.isEmpty;
+  }
+
+  static FamilyJson? _header(FamilyJson? snapshot) => snapshot == null
+      ? null
+      : Map<String, dynamic>.from(snapshot['header'] as Map);
+
+  FamilyRecordIndex _index(FamilyJson entry, FamilyJson meta) => (
+    id: entry['id'] as String,
+    templateId: meta['template'] as String,
+    recordDate: DateTime.parse(meta['recordDate'] as String),
+    recordMinute: meta['recordMinute'] as int?,
+    dateUncertain: meta['dateUncertain'] == true,
+    createdAt: DateTime.parse(meta['createdAt'] as String),
+    updatedAt: DateTime.parse(meta['updatedAt'] as String),
+    version: entry['version'] as String,
+  );
+
+  FamilyJson _openEntry(
+    Uint8List key,
+    String vault,
+    FamilyJson entry,
+    String kind,
+  ) => _open(
+    key,
+    '$vault/${entry['id']}/${entry['version']}/$kind',
+    entry[kind] as String,
+  );
+
+  String _seal(Uint8List key, String scope, FamilyJson body) {
+    final nonce = _randomBytes(12);
+    final input = Uint8List.fromList(utf8.encode(jsonEncode(body)));
+    try {
+      final cipher = GCMBlockCipher(
+        AESEngine(),
+      )..init(true, AEADParameters(KeyParameter(key), 128, nonce, _aad(scope)));
+      return base64Encode([...nonce, ...cipher.process(input)]);
+    } finally {
+      _wipe(input);
+    }
+  }
+
+  FamilyJson _open(Uint8List key, String scope, String sealed) {
+    final bytes = base64Decode(sealed);
+    if (bytes.length < 28) throw const FormatException('Invalid vault record');
+    final cipher = GCMBlockCipher(AESEngine())
+      ..init(
+        false,
+        AEADParameters(
+          KeyParameter(key),
+          128,
+          bytes.sublist(0, 12),
+          _aad(scope),
+        ),
+      );
+    final plain = cipher.process(bytes.sublist(12));
+    try {
+      return Map<String, dynamic>.from(jsonDecode(utf8.decode(plain)) as Map);
+    } finally {
+      _wipe(plain);
+    }
+  }
+
+  Uint8List _aad(String scope) =>
+      Uint8List.fromList(utf8.encode('family-handbook-v1/$owner/$scope'));
+}
+
+/// Kept only in this repository's live session, never written to storage.
+/// The tag compares what the user just typed; it does not retain the password.
+final class _FamilySessionKey {
+  _FamilySessionKey(FamilyJson header, String password, Uint8List key)
+    : _vault = header['vault'] as String,
+      _salt = header['salt'] as String,
+      _proof = header['proof'] as String,
+      _key = Uint8List.fromList(key) {
+    _tag = _passwordTag(password);
+  }
+
+  final String _vault, _salt, _proof;
+  final Uint8List _key;
+  final Uint8List _verifierKey = _randomBytes(32);
+  late final Uint8List _tag;
+
+  Uint8List? matchingKey(FamilyJson header, String password) {
+    if (_vault != header['vault'] ||
+        _salt != header['salt'] ||
+        _proof != header['proof'] ||
+        password.isEmpty ||
+        password.runes.length > 256) {
+      return null;
+    }
+    final candidate = _passwordTag(password);
+    try {
+      var diff = 0;
+      for (var i = 0; i < _tag.length; i++) {
+        diff |= _tag[i] ^ candidate[i];
+      }
+      return diff == 0 ? Uint8List.fromList(_key) : null;
+    } finally {
+      _wipe(candidate);
+    }
+  }
+
+  Uint8List _passwordTag(String password) {
+    final input = Uint8List.fromList(utf8.encode(password));
+    try {
+      return (HMac(
+        SHA256Digest(),
+        64,
+      )..init(KeyParameter(_verifierKey))).process(input);
+    } finally {
+      _wipe(input);
+    }
+  }
+
+  void wipe() {
+    _wipe(_key);
+    _wipe(_verifierKey);
+    _wipe(_tag);
+  }
+}
+
+Uint8List _randomBytes(int count) {
+  final random = Random.secure();
+  return Uint8List.fromList(List.generate(count, (_) => random.nextInt(256)));
+}
+
+void _wipe(Uint8List data) => data.fillRange(0, data.length, 0);
+
+Future<Uint8List> _derive(String password, Uint8List salt) {
+  if (password.isEmpty || password.runes.length > 256) {
+    throw const FamilyVaultException(FamilyVaultError.password);
+  }
+  return compute(_deriveKey, (password, salt));
+}
+
+Uint8List _deriveKey((String, Uint8List) input) {
+  final passphrase = Uint8List.fromList(utf8.encode(input.$1));
+  try {
+    return (PBKDF2KeyDerivator(
+      HMac(SHA256Digest(), 64),
+    )..init(Pbkdf2Parameters(input.$2, 600000, 32))).process(passphrase);
+  } finally {
+    _wipe(passphrase);
+  }
+}

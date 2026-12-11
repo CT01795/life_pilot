@@ -46,6 +46,7 @@ dependencies:
 
   cupertino_icons: ^1.0.8
   crypto: ^3.0.7
+  pointycastle: ^4.0.0
   supabase_flutter: 2.12.4
   app_links: ^6.4.0
   flutter_gen: ^5.10.0

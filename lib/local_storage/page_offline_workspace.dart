@@ -63,6 +63,7 @@ import 'package:life_pilot/pages/home/widgets/dashboard/today_life_overview_card
 import 'package:life_pilot/pages/home/widgets/dashboard/today_schedule_card.dart';
 import 'package:life_pilot/pages/home/widgets/page_selector_dropdown.dart';
 import 'package:life_pilot/pages/home/widgets/user_menu_button.dart';
+import 'package:life_pilot/apps/family_handbook_entry.dart';
 import 'package:life_pilot/point_record/widgets_point_record_record_dialog.dart';
 import 'package:life_pilot/record_statistics/model_record_statistics.dart';
 import 'package:life_pilot/record_statistics/controller_ledger_filters.dart';
@@ -1814,6 +1815,14 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                 offlineLock: widget.access.lock,
                 offlineStorageSettings: _openOfflineStorageSettings,
                 offlineAccount: widget.profile.account,
+                offlineFamilyHandbook:
+                    widget.profile.allowsModule(OfflineProfile.familyHandbook)
+                    ? () => openOfflineFamilyHandbook(
+                        context,
+                        widget.access,
+                        widget.profile,
+                      )
+                    : null,
               ),
             ),
       body: Column(

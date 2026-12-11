@@ -4,6 +4,7 @@ import 'package:app_links/app_links.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/apps/config_app.dart';
+import 'package:life_pilot/apps/family_handbook_entry.dart';
 import 'package:life_pilot/auth/service_auth.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/subscription/widgets_subscription_read_only.dart';
@@ -353,6 +354,13 @@ class _AppHome extends StatelessWidget {
       (auth) => auth.offline.active,
     );
     if (profile != null) {
+      if (profile.isFamilyHandbookOnly) {
+        return OfflineFamilyHandbook(
+          key: ObjectKey(profile),
+          access: context.read<ControllerAuth>().offline,
+          profile: profile,
+        );
+      }
       return PageOfflineWorkspace(
         key: ObjectKey(profile),
         access: context.read<ControllerAuth>().offline,

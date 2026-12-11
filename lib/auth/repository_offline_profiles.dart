@@ -84,7 +84,9 @@ final class RepositoryOfflineProfiles {
       if (!profile.validAt(now) ||
           (blockedUntil != null && now.isBefore(blockedUntil)) ||
           profile.account != account ||
-          await store.preferredLocation(account) != DataStorageLocation.local) {
+          (!profile.isFamilyHandbookOnly &&
+              await store.preferredLocation(account) !=
+                  DataStorageLocation.local)) {
         return null;
       }
       final proof = await compute(_derive, (
@@ -126,8 +128,9 @@ final class RepositoryOfflineProfiles {
         ) &&
         end != null &&
         _clock().isBefore(end) &&
-        await store.preferredLocation(profile.account) ==
-            DataStorageLocation.local;
+        (profile.isFamilyHandbookOnly ||
+            await store.preferredLocation(profile.account) ==
+                DataStorageLocation.local);
   }
 
   Future<void> renew(
