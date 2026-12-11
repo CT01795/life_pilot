@@ -43,7 +43,7 @@ _flutter.buildConfig = {"engineRevision":"06a2e2a110089dff50fe635cffd2a61e1b24fb
 
 // Flutter's generated worker no longer provides offline caching. Use the
 // build's version only to select our worker/cache, not the generated worker.
-const offlineVersion = "232856167" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */;
+const offlineVersion = "729848318" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */;
 if (offlineVersion && "serviceWorker" in navigator) {
   const worker = new URL("offline_app_worker.js", document.baseURI);
   worker.searchParams.set("v", offlineVersion);
