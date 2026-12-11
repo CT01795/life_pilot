@@ -101,7 +101,11 @@ class OfflineEnrollmentTile extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.lock_outline),
             title: Text(loc.offlineSetPin),
-            subtitle: Text(loc.offlineSetupHint),
+            subtitle: Text(
+              auth.canUseOfflinePin && !auth.canEnrollOffline
+                  ? '可在斷網時使用此裝置的 Mina手冊；其他雲端模組不會開放。'
+                  : loc.offlineSetupHint,
+            ),
             onTap: () async {
               final saved = await showDialog<bool>(
                 context: context,
@@ -120,7 +124,7 @@ class OfflineEnrollmentTile extends StatelessWidget {
               }
             },
           ),
-          if (auth.canEnrollOffline)
+          if (auth.canUseOfflinePin)
             ListTile(
               leading: const Icon(Icons.switch_account_outlined),
               title: Text(loc.offlineOnlineSwitch),

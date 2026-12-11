@@ -4,6 +4,8 @@ import 'package:life_pilot/auth/model_auth_view.dart';
 import 'package:life_pilot/auth/page_account_security.dart';
 import 'package:life_pilot/apps/page_module_authorization.dart';
 import 'package:life_pilot/apps/page_settings.dart';
+import 'package:life_pilot/apps/family_handbook_entry.dart';
+import 'package:life_pilot/family_handbook/model_family_handbook.dart';
 import 'package:life_pilot/pages/home/widgets/dialogs/draggable_resizable_dialog.dart';
 import 'package:life_pilot/pages/home/widgets/dialogs/legal_document_dialog.dart';
 import 'package:life_pilot/feedback/controller_feedback.dart';
@@ -27,11 +29,13 @@ class UserMenuButton extends StatefulWidget {
     this.offlineLock,
     this.offlineStorageSettings,
     this.offlineAccount,
+    this.offlineFamilyHandbook,
   });
 
   final VoidCallback? offlineLock;
   final VoidCallback? offlineStorageSettings;
   final String? offlineAccount;
+  final VoidCallback? offlineFamilyHandbook;
 
   @override
   State<UserMenuButton> createState() => _UserMenuButtonState();
@@ -56,6 +60,8 @@ class _UserMenuButtonState extends State<UserMenuButton> {
           switch (value) {
             case 'storageSettings':
               widget.offlineStorageSettings?.call();
+            case 'familyHandbook':
+              widget.offlineFamilyHandbook?.call();
             case 'privacyPolicy':
               _openLegalDocument(context, assetPath: 'web/privacy.html');
             case 'termsOfService':
@@ -71,6 +77,12 @@ class _UserMenuButtonState extends State<UserMenuButton> {
                 '${loc.offlineWorkspaceHint}\n${loc.offlineReconnectHint}',
           ),
           const PopupMenuDivider(),
+          if (widget.offlineFamilyHandbook != null)
+            _entry(
+              'familyHandbook',
+              Icons.folder_special_outlined,
+              familyHandbookTitle,
+            ),
           if (widget.offlineStorageSettings != null)
             _entry(
               'storageSettings',
@@ -149,6 +161,9 @@ class _UserMenuButtonState extends State<UserMenuButton> {
           case 'dataExport':
             await _requestDataExport(context, controller, exportScope, loc);
             break;
+          case 'familyHandbook':
+            await openAdminFamilyHandbook(context, controller);
+            break;
           case "logout":
             final confirmed = await showDialog<bool>(
               context: context,
@@ -185,6 +200,12 @@ class _UserMenuButtonState extends State<UserMenuButton> {
         ),
         const PopupMenuDivider(),
         _entry('accountSecurity', Icons.security_outlined, loc.accountSecurity),
+        if (isSysAdmin)
+          _entry(
+            'familyHandbook',
+            Icons.folder_special_outlined,
+            familyHandbookTitle,
+          ),
         if (isSysAdmin && isCloudStorage)
           _entry(
             'moduleAuthorization',

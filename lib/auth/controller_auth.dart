@@ -118,6 +118,12 @@ class ControllerAuth extends SafeChangeNotifier {
       !subscriptionConfigurationMissing &&
       (hasLocalFreePlan || hasActiveLocalSubscription);
 
+  bool get canUseOfflinePin =>
+      canEnrollOffline || (canConfigureOfflinePin && isSysAdmin);
+
+  DateTime? _offlinePinExpiry() =>
+      !canEnrollOffline && isSysAdmin ? null : _offlinePlanEnd();
+
   Future<void> enrollOffline(String pin) async {
     final user = supabase.auth.currentUser;
     final actor = _currentAccount;
@@ -142,11 +148,11 @@ class ControllerAuth extends SafeChangeNotifier {
     }
     await refreshSubscriptionUsage(notify: false);
     if (!isCurrent()) throw StateError('offline_not_eligible');
-    final eligible = canEnrollOffline;
+    final eligible = canUseOfflinePin;
     final grants = eligible
         ? await _loadOfflineGrants(actor)
         : <String, DateTime?>{};
-    if (!isCurrent() || eligible != canEnrollOffline) {
+    if (!isCurrent() || eligible != canUseOfflinePin) {
       throw StateError('offline_not_eligible');
     }
     await offline.profiles.enroll(
@@ -155,14 +161,21 @@ class ControllerAuth extends SafeChangeNotifier {
       pin: pin,
       eligible: eligible,
       modules: grants,
-      planEnd: _offlinePlanEnd(),
+      planEnd: _offlinePinExpiry(),
       isCurrent: isCurrent,
     );
   }
 
   Future<Map<String, DateTime?>> _loadOfflineGrants(String actor) async =>
       isSysAdmin
-      ? {'pointsRecord': null, 'game': null}
+      ? {
+          OfflineProfile.familyHandbook: null,
+          if (canEnrollOffline) ...{
+            'pointsRecord': null,
+            'game': null,
+          } else
+            OfflineProfile.familyHandbookOnly: null,
+        }
       : ServiceModule().loadOfflineGrants(
           actor,
           verification: moduleGrantVerification,
@@ -186,16 +199,16 @@ class ControllerAuth extends SafeChangeNotifier {
         !isCurrent()) {
       return;
     }
-    final eligible = canEnrollOffline;
+    final eligible = canUseOfflinePin;
     final grants = eligible
         ? await _loadOfflineGrants(email)
         : <String, DateTime?>{};
-    if (!isCurrent() || eligible != canEnrollOffline) return;
+    if (!isCurrent() || eligible != canUseOfflinePin) return;
     await offline.profiles.renew(
       email,
       userId,
       eligible: eligible,
-      planEnd: _offlinePlanEnd(),
+      planEnd: _offlinePinExpiry(),
       isCurrent: isCurrent,
       modules: grants,
     );
@@ -282,7 +295,7 @@ class ControllerAuth extends SafeChangeNotifier {
   }
 
   Future<void> switchOnlineAccount() async {
-    if (!canEnrollOffline) {
+    if (!canUseOfflinePin) {
       throw StateError('offline_online_verification_required');
     }
     await supabase.auth.signOut(scope: SignOutScope.local);
@@ -466,7 +479,7 @@ class ControllerAuth extends SafeChangeNotifier {
       if (owner != null &&
           userId != null &&
           !accountVerificationBlocked &&
-          !loaded.snapshot.configurationMissing) {
+          (!loaded.snapshot.configurationMissing || isSysAdmin)) {
         unawaited(
           _renewOfflineAccess(
             owner,

@@ -568,7 +568,13 @@ class LocalDataStore {
             .get(txn);
         return [
           for (var i = 0; i < profiles.length; i++)
-            if (_storedLocation(locations[i]) == DataStorageLocation.local)
+            if (_storedLocation(locations[i]) == DataStorageLocation.local ||
+                (OfflineProfile.decodeModules(
+                      profiles[i].value['offline_modules'],
+                    ).containsKey(OfflineProfile.familyHandbookOnly) &&
+                    OfflineProfile.decodeModules(
+                      profiles[i].value['offline_modules'],
+                    ).containsKey(OfflineProfile.familyHandbook)))
               profiles[i].value,
         ];
       });
