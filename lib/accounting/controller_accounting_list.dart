@@ -90,6 +90,7 @@ class ControllerAccountingList extends SafeChangeNotifier {
     );
   }
 
+  /*依據條件尋找記帳的帳戶*/
   Future<void> applySearchQuery(String value) async {
     _searchDebounce?.cancel();
     _searchDebounce = null;
@@ -105,6 +106,7 @@ class ControllerAccountingList extends SafeChangeNotifier {
       _dataScopeKey == _scopeKey(auth);
 
   /// After a detail write, reload only the account already in this list.
+  /*更新記帳帳戶*/
   Future<void> refreshAccount(
     String accountId, {
     bool onlyThisAccount = false,
@@ -293,6 +295,7 @@ class ControllerAccountingList extends SafeChangeNotifier {
       ? AccountCategory.personal.name
       : _currentCategory!;
 
+  /*依照類型載入記帳帳戶*/
   Future<void> setCategory(String category) async {
     if (notifierDisposed || _currentCategory == category) return;
     _currentCategory = category;
@@ -305,6 +308,7 @@ class ControllerAccountingList extends SafeChangeNotifier {
   }
 
   /// Resolves the currency without owning dialogs or a BuildContext.
+  /*取得帳戶的主要幣別*/
   Future<void> loadMainCurrency() async {
     if (notifierDisposed) return;
     final generation = _accountGeneration;
@@ -328,6 +332,7 @@ class ControllerAccountingList extends SafeChangeNotifier {
     notifyListeners();
   }
 
+  /*載入更多帳戶*/
   Future<void> loadMoreAccounts() async {
     if (notifierDisposed ||
         isLoading ||
@@ -378,6 +383,7 @@ class ControllerAccountingList extends SafeChangeNotifier {
     }
   }
 
+  /*載入可連結的帳戶*/
   Future<List<ModelAccountingAccount>> loadLinkableAccounts(
     AccountCategory kind,
     String search,
@@ -402,6 +408,7 @@ class ControllerAccountingList extends SafeChangeNotifier {
     return rows;
   }
 
+  /*建立新的記帳帳戶*/
   Future<ModelAccountingAccount> createLinkedAccount(
     AccountCategory kind,
     String name, {
@@ -425,6 +432,7 @@ class ControllerAccountingList extends SafeChangeNotifier {
     return created;
   }
 
+  /*建立新的記帳帳戶*/
   Future<ModelAccountingAccount> createAccount({
     required String name,
     String? eventId,
@@ -466,6 +474,7 @@ class ControllerAccountingList extends SafeChangeNotifier {
     return modelAccountingAccount;
   }
 
+  /*編輯記帳帳戶*/
   Future<void> editAccount({
     required String accountId,
     required String name,
@@ -496,6 +505,7 @@ class ControllerAccountingList extends SafeChangeNotifier {
     }
   }
 
+  /*刪除記帳帳戶*/
   Future<void> deleteAccount({required String accountId}) async {
     if (notifierDisposed) return;
     final generation = _accountGeneration;
@@ -505,6 +515,7 @@ class ControllerAccountingList extends SafeChangeNotifier {
     }
   }
 
+  /*更新記帳帳戶的圖片*/
   Future<void> updateAccountImage(String accountId, XFile pickedFile) async {
     if (notifierDisposed) return;
     final generation = _accountGeneration;
@@ -529,10 +540,12 @@ class ControllerAccountingList extends SafeChangeNotifier {
     notifyListeners();
   }
 
+  /*依照帳戶 ID 取得記帳帳戶*/
   ModelAccountingAccount? getAccountById(String id) {
     return accounts.firstWhereOrNull((a) => a.id == id);
   }
 
+  /*依照事件 ID 取得記帳帳戶*/
   Future<ModelAccountingAccount?> findAccountByEventId({
     required String eventId,
   }) async {
@@ -542,6 +555,7 @@ class ControllerAccountingList extends SafeChangeNotifier {
     );
   }
 
+  /*更新記帳帳戶的餘額*/
   void updateAccountTotals({
     required String accountId,
     required int deltaBalance,
@@ -563,6 +577,7 @@ class ControllerAccountingList extends SafeChangeNotifier {
     notifyListeners();
   }
 
+  /*更改記帳帳戶的主要幣別*/
   Future<bool> changeMainCurrency({
     required String accountId,
     required String currency,

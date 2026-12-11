@@ -95,6 +95,19 @@ void main() {
       final loc = lookupAppLocalizations(const Locale('en'));
       expect(find.widgetWithText(AppBar, loc.game), findsOneWidget);
       await settle();
+      final practiceCategory = find
+          .byType(DropdownButtonFormField<String>)
+          .first;
+      await tester.ensureVisible(practiceCategory);
+      await tester.tap(practiceCategory);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('STEAM').last);
+      await settle();
+      final practicePicker = find.byType(DropdownButtonFormField<String>).at(1);
+      await tester.tap(practicePicker);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Monomino').last);
+      await settle();
       final start = find.text(loc.gameStart);
       await tester.ensureVisible(start);
       await tester.tap(start);
