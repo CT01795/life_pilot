@@ -29,6 +29,7 @@ class _Repository extends DashboardRepository
   final settings = <Completer<DashboardSetting>>[];
   final pending = <({void Function() succeed, void Function() fail})>[];
   final calls = <DashboardSection, int>{};
+  final previews = <Completer<List<IncomeExpenseItem>>>[];
 
   Future<T> load<T>(DashboardSection section, T result) {
     calls.update(section, (value) => value + 1, ifAbsent: () => 1);
@@ -70,6 +71,14 @@ class _Repository extends DashboardRepository
   @override
   Future<PointDashboardSummary> loadPointSummary({required String accountId}) =>
       load(DashboardSection.points, const PointDashboardSummary.empty());
+
+  @override
+  Future<List<IncomeExpenseItem>> loadAccountingPreview(String accountId) {
+    expect(accountId, 'cash');
+    final pending = Completer<List<IncomeExpenseItem>>();
+    previews.add(pending);
+    return pending.future;
+  }
 }
 
 void main() {
@@ -88,6 +97,36 @@ void main() {
     controller.dispose();
     locale.dispose();
   });
+
+  test(
+    'preview retry keeps totals and ignores a late old-account result',
+    () async {
+      await controller.refreshCore(account: 'user');
+      final before = Map.of(repository.calls);
+      final totals = controller.state.accountingTotal;
+      final first = controller.retryLedgerPreview(points: false);
+      expect(controller.ledgerPreviewStatus(false).loading, isTrue);
+      repository.previews.single.completeError(
+        StateError('preview unavailable'),
+      );
+      await first;
+      expect(controller.ledgerPreviewStatus(false).failed, isTrue);
+      expect(controller.state.accountingTotal, totals);
+      final second = controller.retryLedgerPreview(points: false);
+      expect(repository.calls, before);
+      controller.switchAccount('other');
+      repository.previews.last.complete([
+        IncomeExpenseItem.fromJson({
+          'id': 'old',
+          'description': 'old',
+          'value': 1,
+        }),
+      ]);
+      await second;
+      expect(controller.state.todayIncomeExpense, isEmpty);
+      expect(controller.ledgerPreviewStatus(false).failed, isFalse);
+    },
+  );
 
   {
     test(

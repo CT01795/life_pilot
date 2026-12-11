@@ -6,6 +6,7 @@ import 'package:life_pilot/calendar/model_calendar.dart';
 import 'package:life_pilot/calendar/model_calendar_holidays.dart';
 import 'package:life_pilot/calendar/model_calendar_event_ordering.dart';
 import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
+import 'package:life_pilot/calendar/model_calendar_recurrence.dart';
 import 'package:life_pilot/calendar/service_calendar.dart';
 import 'package:life_pilot/calendar/controller_notification.dart';
 import 'package:life_pilot/event/model_event_item.dart';
@@ -13,8 +14,6 @@ import 'package:life_pilot/local_storage/controller_offline_records.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/utils/logger.dart';
-import 'package:life_pilot/utils/date_time.dart';
-import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/extension.dart';
 
 class ControllerOfflineCalendar extends SafeChangeNotifier {
@@ -71,7 +70,7 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
 
   Future<bool> refreshAfterCleanup({required bool visible}) async {
     _clearSnapshots();
-    if (visible) await _loadVisibleMonth(month, generateRepeats: false);
+    if (visible) await goTo(month);
     return !visible || error == null;
   }
 
@@ -148,10 +147,8 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
 
   Future<void>? _visibleRead;
 
-  Future<void> goTo(DateTime date) => _readVisibleMonth(date);
-
-  Future<void> _readVisibleMonth(DateTime date, {bool generateRepeats = true}) {
-    final read = _loadVisibleMonth(date, generateRepeats: generateRepeats);
+  Future<void> goTo(DateTime date) {
+    final read = _loadVisibleMonth(date);
     _visibleRead = read;
     return read.whenComplete(() {
       if (identical(_visibleRead, read)) _visibleRead = null;
@@ -222,10 +219,7 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     }
   }
 
-  Future<void> _loadVisibleMonth(
-    DateTime date, {
-    bool generateRepeats = true,
-  }) async {
+  Future<void> _loadVisibleMonth(DateTime date) async {
     if (notifierDisposed || !canAdd) return;
     final revision = ++_revision;
     _holidayRetry = null;
@@ -237,15 +231,6 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      final nextEvents = generateRepeats
-          ? await records.generateDueCalendarRepeats(DateTime.now())
-          : const <EventItem>[];
-      for (final event in nextEvents) {
-        if (notifierDisposed || !canAdd) return;
-        _noteMonthMutation(grid.publishCopiedEvent(event));
-        await _syncReminder(event, cancelled: false);
-      }
-      if (notifierDisposed || !canAdd || revision != _revision) return;
       final rows = await _readMonth(month);
       if (notifierDisposed || !canAdd || revision != _revision) return;
       _cacheMonth(month, rows);
@@ -256,6 +241,37 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
         loading = false;
         notifyListeners();
       }
+    }
+  }
+
+  Future<void> checkRecurringEvents() async {
+    if (notifierDisposed || !canAdd) return;
+    try {
+      final advances = await records.generateDueCalendarRepeats(DateTime.now());
+      if (notifierDisposed || !canAdd || advances.isEmpty) return;
+      final affected = <String>{
+        for (final advance in advances) ..._monthKeys(advance.source),
+        for (final advance in advances)
+          ...grid.stopRecurrence(advance.source.id),
+        for (final advance in advances)
+          ...grid.publishCopiedEvent(advance.next),
+      };
+      _noteMonthMutation(affected);
+      if (loading && affected.contains(month.toMonthKey())) {
+        unawaited(goTo(month));
+      } else {
+        notifyListeners();
+      }
+      for (final advance in advances) {
+        if (notifierDisposed || !canAdd) return;
+        await _syncReminder(advance.next, cancelled: false);
+      }
+    } catch (error, stackTrace) {
+      logger.w(
+        'Could not check local recurrences',
+        error: error,
+        stackTrace: stackTrace,
+      );
     }
   }
 
@@ -309,6 +325,9 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
 
   Future<void> publishSavedEvent(EventItem event, {EventItem? previous}) async {
     if (notifierDisposed || !canAdd) return;
+    if (ModelCalendarRecurrence.isDue(event, DateTime.now())) {
+      unawaited(checkRecurringEvents());
+    }
     if (previous != null) grid.removeEvent(previous);
     final affected = {
       if (previous != null) ..._monthKeys(previous),
@@ -387,13 +406,12 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
           );
         }
       }
-      final start = updated.startDate;
-      if (isCurrent() &&
-          (replaceVisibleRead ||
-              (settings.repeat != CalendarRepeatRule.once &&
-                  start != null &&
-                  DateTimeCompare.isSameDay(DateTime.now(), start)))) {
+      if (isCurrent() && replaceVisibleRead) {
         unawaited(goTo(month));
+      }
+      if (isCurrent() &&
+          ModelCalendarRecurrence.isDue(updated, DateTime.now())) {
+        unawaited(checkRecurringEvents());
       }
     }
     return CalendarReminderSaveResult(
@@ -411,7 +429,7 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     };
     _noteMonthMutation(affected);
     if (loading && affected.contains(month.toMonthKey())) {
-      unawaited(_readVisibleMonth(month, generateRepeats: false));
+      unawaited(goTo(month));
     } else {
       notifyListeners();
     }

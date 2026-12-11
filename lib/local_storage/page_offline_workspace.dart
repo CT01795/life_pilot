@@ -311,10 +311,6 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   }
 
   void _reloadFirstPage({String? deletedAccountId}) {
-    if (_kind == OfflineRecordKind.memories) {
-      _memory.reload();
-      return;
-    }
     setState(() {
       _filters.applyKeyword(_ledgerSearch.text);
       _loadLedger(deletedAccountId: deletedAccountId);
@@ -1237,7 +1233,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       isCurrent: current,
       remove: () => _controller.delete(OfflineRecordKind.memories, id),
     );
-    if (deleted && current()) _reloadFirstPage();
+    if (deleted && current()) await _memory.refresh();
     return deleted;
   }
 
@@ -1339,7 +1335,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       } else if (result?.destination == EventCopyDestination.memory &&
           sourceKind == OfflineRecordKind.memories &&
           isCurrent()) {
-        await _memory.reload();
+        await _memory.refresh();
       }
       return result;
     } catch (_) {

@@ -65,15 +65,18 @@ class PointSummaryCard extends StatelessWidget {
         : context.select<ControllerDashboard, List<PointRecordItem>>(
             (m) => m.state.todayPoints,
           );
-    final hasLoadFailed = local
-        ? localRetry != null
-        : context.select<ControllerDashboard, bool>(
-            (m) => m.hasFailed(DashboardSection.points),
+    final preview = local
+        ? (loading: localLoading, failed: localRetry != null)
+        : context.select(
+            (ControllerDashboard c) => c.ledgerPreviewStatus(true),
           );
-    final isLoading = local
-        ? localLoading
-        : context.select<ControllerDashboard, bool>(
-            (m) => m.isLoading(DashboardSection.points),
+    final summary = local
+        ? (loading: false, failed: false)
+        : context.select(
+            (ControllerDashboard c) => (
+              loading: c.isLoading(DashboardSection.points),
+              failed: c.hasFailed(DashboardSection.points),
+            ),
           );
     final hasSelectedAccount = local
         ? localAccountId != null
@@ -142,7 +145,7 @@ class PointSummaryCard extends StatelessWidget {
                     DashboardHeaderSummary(
                       value: formatter.format(todayTotal),
                       tooltip: loc.todayPoints,
-                      isLoading: isLoading,
+                      isLoading: summary.loading,
                     ),
                   IconButton(
                     tooltip: isExpanded
@@ -188,21 +191,34 @@ class PointSummaryCard extends StatelessWidget {
                   showStatistics: false,
                   offline: offline,
                 ),
+                if (summary.failed)
+                  TextButton.icon(
+                    onPressed: () {
+                      final account = context.read<ModelAuthView>().account;
+                      if (account != null) {
+                        context.read<ControllerDashboard>().retrySection(
+                          section: DashboardSection.points,
+                          account: account,
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.refresh),
+                    label: Text('${loc.retry} · ${loc.todayPoints}'),
+                  ),
                 const Divider(),
-                if (isLoading && records.isNotEmpty)
+                if (preview.loading && records.isNotEmpty)
                   const LinearProgressIndicator(),
-                if (hasLoadFailed)
+                if (preview.failed)
                   DashboardLoadFailure(
                     onRetry:
                         localRetry ??
-                        () => context.read<ControllerDashboard>().retrySection(
-                          section: DashboardSection.points,
-                          account: context.read<ModelAuthView>().account!,
-                        ),
+                        () => context
+                            .read<ControllerDashboard>()
+                            .retryLedgerPreview(points: true),
                   ),
-                if (isLoading && records.isEmpty)
+                if (preview.loading && records.isEmpty)
                   const DashboardSectionLoading()
-                else if (!hasLoadFailed && records.isEmpty)
+                else if (!preview.failed && records.isEmpty)
                   ListTile(
                     leading: const Icon(Icons.info_outline),
                     title: Text(loc.noInfoAvailable),

@@ -7,6 +7,7 @@ import 'package:life_pilot/calendar/widgets_calendar_day_frame.dart';
 import 'package:life_pilot/calendar/widgets_calendar_memory_flow.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/calendar/controller_offline_calendar.dart';
+import 'package:life_pilot/calendar/calendar_day_rollover.dart';
 import 'package:life_pilot/calendar/controller_calendar_memory_selection.dart';
 import 'package:life_pilot/calendar/controller_calendar_ui.dart'
     show editCalendarReminderSettings, loadCalendarDayOrShowRetry;
@@ -39,6 +40,7 @@ class PageOfflineCalendar extends StatefulWidget {
 
 class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
   ControllerOfflineCalendar get _controller => widget.controller;
+  CalendarDayRollover? _rollover;
   static const _baseYear = 1900;
   int _pageOf(DateTime date) => (date.year - _baseYear) * 12 + date.month - 1;
   DateTime _monthOf(int page) => DateTime(_baseYear, page + 1);
@@ -54,8 +56,17 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
     final firstOpen = _loadedLocale == null;
     _loadedLocale = locale;
     _controller.locale = locale;
-    unawaited(_controller.goTo(_controller.month));
+    final visibleRead = _controller.goTo(_controller.month);
+    unawaited(visibleRead);
     if (firstOpen) {
+      _rollover = CalendarDayRollover(
+        () => unawaited(_controller.checkRecurringEvents()),
+      );
+      unawaited(
+        visibleRead.then((_) async {
+          if (mounted) await _controller.checkRecurringEvents();
+        }),
+      );
       unawaited(
         _controller.checkTodayReminders(AppLocalizations.of(context)!.close),
       );
@@ -66,6 +77,7 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
 
   @override
   void dispose() {
+    _rollover?.dispose();
     _pager.dispose();
     super.dispose();
   }

@@ -2237,8 +2237,8 @@ void main() {
         isNull,
       );
       final next = await records.generateDueCalendarRepeats(day);
-      expect(next.single.startDate, DateTime(2026, 12, 3));
-      expect(next.single.isCompleted, isFalse);
+      expect(next.single.next.startDate, DateTime(2026, 12, 3));
+      expect(next.single.next.isCompleted, isFalse);
       expect(await records.generateDueCalendarRepeats(day), isEmpty);
       await records.saveCalendarEvent(
         EventItem.fromJson(
@@ -2252,7 +2252,7 @@ void main() {
         isNew: true,
       );
       expect(
-        (await records.generateDueCalendarRepeats(day)).single.name,
+        (await records.generateDueCalendarRepeats(day)).single.next.name,
         'Added after checking',
       );
       final profile = access.active!;

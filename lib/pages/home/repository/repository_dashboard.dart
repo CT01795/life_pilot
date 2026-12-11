@@ -484,6 +484,70 @@ class DashboardRepository {
     return _decodePointSummary(result);
   }
 
+  Future<List<IncomeExpenseItem>> loadAccountingPreview(
+    String accountId,
+  ) async => (await _loadLedgerPreview(
+    accountId,
+    points: false,
+  )).map(IncomeExpenseItem.fromJson).toList(growable: false);
+
+  Future<List<PointRecordItem>> loadPointsPreview(String accountId) async =>
+      (await _loadLedgerPreview(
+        accountId,
+        points: true,
+      )).map(PointRecordItem.fromJson).toList(growable: false);
+
+  Future<List<Map<String, dynamic>>> _loadLedgerPreview(
+    String accountId, {
+    required bool points,
+  }) async {
+    if (accountId.isEmpty) return const [];
+    final owner = _localOwner;
+    if (owner != null && await _storesLocally) {
+      final account = await _localStore.readOnlyRow(
+        owner: owner,
+        resource: points
+            ? TableNames.pointRecordAccount
+            : TableNames.accountingAccount,
+        id: accountId,
+      );
+      if (account == null || account[Fields.isValid] != true) return const [];
+      final result = await _localStore.ledgerDaySummary(
+        owner: owner,
+        resource: points
+            ? TableNames.pointRecordDetail
+            : TableNames.accountingDetail,
+        accountId: accountId,
+        currency: points
+            ? null
+            : parseStringValue(account['main_currency'], fallback: 'TWD'),
+        day: DateTime.now(),
+      );
+      return result.rows;
+    }
+    final now = DateTime.now();
+    final result = await supabase.rpc(
+      'get_my_dashboard_ledger_preview',
+      params: {
+        'p_kind': points ? 'points' : 'accounting',
+        'p_account_id': accountId,
+        'p_day_start': DateTime(
+          now.year,
+          now.month,
+          now.day,
+        ).toUtc().toIso8601String(),
+        'p_day_end': DateTime(
+          now.year,
+          now.month,
+          now.day + 1,
+        ).toUtc().toIso8601String(),
+      },
+    );
+    return [
+      for (final row in result as List) Map<String, dynamic>.from(row as Map),
+    ];
+  }
+
   PointDashboardSummary _decodePointSummary(Object? result) {
     if (result == null) return const PointDashboardSummary.empty();
     final row = Map<String, dynamic>.from(result as Map);

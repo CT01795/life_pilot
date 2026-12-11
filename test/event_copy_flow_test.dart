@@ -5,15 +5,43 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 
 void main() {
-  group('event copy destinations', () {
-    for (final destination in EventCopyDestination.values) {
-      test('can copy into the same page: ${destination.name}', () {
-        final destinations = availableEventCopyDestinations();
-        expect(destinations, contains(destination));
-        expect(destinations, hasLength(4));
-        expect(() => destinations.clear(), throwsUnsupportedError);
-      });
+  testWidgets('the default copy menu offers every destination', (tester) async {
+    final loc = lookupAppLocalizations(const Locale('en'));
+    final access = ValueNotifier(true);
+    addTearDown(access.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => runEventCopyFlow(
+                context: context,
+                account: 'owner',
+                scope: (changes: access, isCurrent: () => access.value),
+                loadSource: () async => throw StateError('No copy selected'),
+                editorFor: (_, _) => throw StateError('No copy selected'),
+              ),
+              child: const Text('Copy'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Copy'));
+    await tester.pumpAndSettle();
+    for (final label in [
+      loc.personalEvent,
+      loc.memoryTrace,
+      loc.recommendEvent,
+      loc.recommendPlaces,
+    ]) {
+      expect(find.text(label), findsOneWidget);
     }
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
   });
 
   test('copy template is independent and resets ownership and state', () {

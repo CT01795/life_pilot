@@ -49,6 +49,11 @@ class ControllerDashboard extends SafeChangeNotifier {
   int _todayScheduleRequest = 0;
   final _eventCompletions = <(int, String), Future<CalendarCompletionStatus>>{};
   final _eventDetails = <String, Future<CalendarEvent>>{};
+  final _ledgerPreviews =
+      <
+        bool,
+        ({String id, int request, Object token, bool loading, bool failed})
+      >{};
 
   bool get loading => _sectionLoadingCounts.isNotEmpty;
 
@@ -177,6 +182,7 @@ class ControllerDashboard extends SafeChangeNotifier {
     _sharedReads.remove(points);
     _sharedReadRevisions.remove(points);
     _sharedToday.remove(points);
+    _ledgerPreviews.remove(points);
     if (selection == null) {
       _sharedLedgers.remove(points);
       _sharedSummaries.remove(points);
@@ -262,6 +268,7 @@ class ControllerDashboard extends SafeChangeNotifier {
     _accountGeneration++;
     _eventCompletions.clear();
     _eventDetails.clear();
+    _ledgerPreviews.clear();
     _activeAccount = account;
     _settingsLoad = null;
     _settingsSaveTail = null;
@@ -738,6 +745,85 @@ class ControllerDashboard extends SafeChangeNotifier {
       );
     },
   );
+
+  DashboardSection _ledgerSection(bool points) =>
+      points ? DashboardSection.points : DashboardSection.accounting;
+
+  String? _selectedLedgerId(bool points) =>
+      points ? _setting.pointAccountId : _setting.accountingAccountId;
+
+  ({bool loading, bool failed}) ledgerPreviewStatus(bool points) {
+    final section = _ledgerSection(points);
+    final preview = _ledgerPreviews[points];
+    if (preview != null &&
+        preview.id == _selectedLedgerId(points) &&
+        preview.request == _sectionRequest(section)) {
+      return (loading: preview.loading, failed: preview.failed);
+    }
+    return (loading: isLoading(section), failed: hasFailed(section));
+  }
+
+  Future<void> retryLedgerPreview({required bool points}) async {
+    final id = _selectedLedgerId(points);
+    final account = _activeAccount;
+    final section = _ledgerSection(points);
+    if (notifierDisposed ||
+        id == null ||
+        account == null ||
+        sharedLedger(points: points) != null ||
+        ledgerPreviewStatus(points).loading) {
+      return;
+    }
+    final generation = _accountGeneration;
+    final request = _sectionRequest(section);
+    final token = Object();
+    final pending = (
+      id: id,
+      request: request,
+      token: token,
+      loading: true,
+      failed: false,
+    );
+    _ledgerPreviews[points] = pending;
+    bool isCurrent() =>
+        _isCurrentRequest(account, generation) &&
+        _sectionRequest(section) == request &&
+        _selectedLedgerId(points) == id &&
+        sharedLedger(points: points) == null &&
+        identical(_ledgerPreviews[points]?.token, token);
+    notifyListeners();
+    if (!isCurrent()) return;
+    var failed = false;
+    try {
+      if (points) {
+        final rows = await repository.loadPointsPreview(id);
+        if (isCurrent()) _state = _state.copyWith(todayPoints: rows);
+      } else {
+        final rows = await repository.loadAccountingPreview(id);
+        if (isCurrent()) _state = _state.copyWith(todayIncomeExpense: rows);
+      }
+    } catch (error, stack) {
+      failed = true;
+      if (isCurrent()) {
+        logger.w(
+          'Could not read ledger preview',
+          error: error,
+          stackTrace: stack,
+        );
+      }
+    } finally {
+      if (isCurrent()) {
+        _ledgerPreviews[points] = (
+          id: id,
+          request: request,
+          token: token,
+          loading: false,
+          failed: failed,
+        );
+        notifyListeners();
+      }
+    }
+  }
 
   Future<CalendarCompletionStatus> completeEvent({
     required String id,
