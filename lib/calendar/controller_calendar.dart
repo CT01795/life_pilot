@@ -3,11 +3,14 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/calendar/controller_calendar_day_request.dart';
 import 'package:life_pilot/utils/refresh_request_coordinator.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/calendar/controller_notification.dart';
 import 'package:life_pilot/calendar/controller_page_calendar_add.dart';
 import 'package:life_pilot/calendar/model_calendar.dart';
+import 'package:life_pilot/calendar/model_calendar_recurrence.dart';
+import 'package:life_pilot/calendar/repository_calendar_recurrence.dart';
 import 'package:life_pilot/calendar/model_calendar_event_ordering.dart';
 import 'package:life_pilot/calendar/model_calendar_month_query.dart';
 import 'package:life_pilot/calendar/service_calendar_month.dart';
@@ -31,7 +34,7 @@ import 'package:life_pilot/utils/service/network_availability.dart';
 import 'package:life_pilot/utils/service/service_notification/notification_overlay.dart';
 import 'package:life_pilot/utils/service/service_weather.dart';
 import 'package:life_pilot/utils/text_normalization.dart';
-import 'package:uuid/uuid.dart';
+import 'package:life_pilot/utils/supabase.dart';
 
 class ControllerCalendar extends SafeChangeNotifier {
   final EventTrackingService _tracking;
@@ -542,63 +545,62 @@ class ControllerCalendar extends SafeChangeNotifier {
   // 重複事件生成
   // ------------------------
   Future<void> _checkAndGenerateNextEvents() async {
-    final DateTime today = DateTime.now();
-    final Set<String> dirtyMonths = {};
-
-    final eventsToGenerate = events.where((e) {
-      return e.repeatOptions != CalendarRepeatRule.once &&
-          DateTimeCompare.isSameDay(today, e.startDate!);
-    }).toList();
-
-    final futures = <Future>[];
-
-    for (final event in eventsToGenerate) {
-      final DateTime nextStart = event.repeatOptions.getNextDate(
-        event.startDate!,
-      );
-      final DateTime? nextEnd = event.endDate != null
-          ? event.repeatOptions.getNextDate(event.endDate!)
-          : null;
-
-      final newEvent = event.copyWith(
-        newId: Uuid().v4(),
-        newStartDate: nextStart,
-        newEndDate: nextEnd,
-      );
-
-      // 儲存新事件 & 安排提醒
-      futures.add(
-        _serviceEvent.saveEvent(
-          currentAccount: auth?.currentAccount ?? '',
-          event: newEvent,
-          isNew: true,
-          tableName: _tableName,
-        ),
-      );
-      futures.add(
-        _controllerNotification.scheduleEventReminders(event: newEvent),
-      );
-
-      // 更新舊事件的 repeatOption 為 'once'
-      futures.add(
-        _serviceEvent.saveEvent(
-          currentAccount: auth?.currentAccount ?? '',
-          event: event.copyWith(newRepeatOptions: CalendarRepeatRule.once),
-          isNew: false,
-          tableName: _tableName,
-        ),
-      );
-
-      dirtyMonths
-        ..add(event.startDate!.toMonthKey())
-        ..add(nextStart.toMonthKey());
+    final session = auth;
+    final owner = session?.currentAccount;
+    if (session == null ||
+        owner == null ||
+        owner.isEmpty ||
+        session.isAnonymous ||
+        _tableName != TableNames.calendarEvents) {
+      return;
     }
-
-    if (futures.isEmpty) return;
-    await Future.wait(futures);
-
-    clearAll();
-    await goToMonth(month: _modelCalendar.currentMonth, notify: true);
+    final today = DateTime.now();
+    final candidates = events
+        .where(
+          (event) =>
+              isOwnEvent(event) && ModelCalendarRecurrence.isDue(event, today),
+        )
+        .toList();
+    if (candidates.isEmpty) return;
+    final calendarScope = captureCalendarMemoryScope();
+    final dataRevision = session.personalDataRevision;
+    bool isCurrent() =>
+        calendarScope() &&
+        !session.accountVerificationBlocked &&
+        session.personalDataRevision == dataRevision;
+    final repository = RepositoryCalendarRecurrence(
+      LocalDataStore.instance,
+      supabase,
+    );
+    final storage = session.preferredStorage;
+    var changed = false;
+    for (final event in candidates) {
+      if (!isCurrent()) return;
+      try {
+        final next = await repository.advance(
+          source: event,
+          day: today,
+          owner: owner,
+          storage: storage,
+          isCurrent: isCurrent,
+        );
+        if (next == null || !isCurrent()) continue;
+        changed = true;
+        await _controllerNotification.scheduleEventReminders(event: next);
+      } catch (error, stack) {
+        if (isCurrent()) {
+          logger.w(
+            'Could not advance calendar recurrence',
+            error: error,
+            stackTrace: stack,
+          );
+        }
+      }
+    }
+    if (changed && isCurrent()) {
+      clearAll();
+      await goToMonth(month: _modelCalendar.currentMonth, notify: true);
+    }
   }
 
   // ------------------------
@@ -851,58 +853,32 @@ class ControllerCalendar extends SafeChangeNotifier {
     return rows;
   }
 
-  Future<bool> setCompleted(EventItem event, bool completed) async {
-    final session = auth;
-    final account = session?.currentAccount;
-    if (session == null ||
-        account == null ||
-        account.isEmpty ||
-        session.isAnonymous ||
-        !isOwnEvent(event) ||
-        event.isHoliday ||
-        _tableName != TableNames.calendarEvents ||
-        notifierDisposed) {
-      throw StateError('Calendar event unavailable');
-    }
-    final id = (_dataGeneration, event.id);
-    if (!_completing.add(id)) return true;
-    final isCurrent = captureCalendarMemoryScope();
+  /// Reflects a confirmed home write without writing or scheduling again.
+  void publishCompletedEvent(String id, {DateTime? start, DateTime? end}) {
+    if (notifierDisposed || _tableName != TableNames.calendarEvents) return;
+    final affected = {
+      ...ModelCalendar.affectedMonthKeys(startDate: start, endDate: end),
+      ..._modelCalendar.updateCompletion(id, ownsEvent: isOwnEvent),
+    };
+    final visible = currentMonth.toMonthKey();
+    final replaceRead =
+        affected.contains(visible) &&
+        (!_modelCalendar.hasMonthSnapshot(visible) ||
+            _previewMonths.contains(visible));
+    _invalidateMonthReads(affected);
     notifyListeners();
-    try {
-      await _serviceEvent.setCalendarCompletion(
-        account: account,
-        id: event.id,
-        completed: completed,
-        storage: session.preferredStorage,
-        isCurrent: isCurrent,
-      );
-      final updated = event.copyWith(newIsCompleted: completed);
-      if (isCurrent()) {
-        _invalidateMonthReads(
-          ModelCalendar.affectedMonthKeys(
-            startDate: event.startDate,
-            endDate: event.endDate,
-          ),
-        );
-        _modelCalendar.updateCompletion(event.id, completed);
-        notifyListeners();
-      }
-      if (completed || isCurrent()) {
-        final deviceUpdated = await _controllerNotification.syncEventReminder(
-          event: updated,
-          previousEventId: event.id,
-        );
-        return deviceUpdated || event.reminderOptions.isEmpty;
-      }
-      return true;
-    } finally {
-      _completing.remove(id);
-      if (!notifierDisposed && _dataGeneration == id.$1) notifyListeners();
-    }
+    if (replaceRead) unawaited(retryVisibleMonth());
   }
 
-  final _completing = <(int, String)>{};
-  bool isCompleting(String id) => _completing.contains((_dataGeneration, id));
+  final _dayRequests = ControllerCalendarDayRequest();
+
+  bool Function() beginDayOpen() {
+    final isCurrent = captureCalendarMemoryScope();
+    final visible = currentMonth.toMonthKey();
+    return _dayRequests.begin(
+      () => isCurrent() && currentMonth.toMonthKey() == visible,
+    );
+  }
 
   // ---------------------------------------------------------------------------
   // 🔔 通知管理

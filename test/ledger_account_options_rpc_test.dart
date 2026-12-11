@@ -1,8 +1,55 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:life_pilot/accounting/repository_ledger_account_options.dart';
+import 'package:life_pilot/local_storage/local_data_store.dart';
+import 'package:sembast/sembast_memory.dart';
 
 void main() {
+  test(
+    'device account picker only pins active accounts owned by the viewer',
+    () async {
+      final db = await newDatabaseFactoryMemory().openDatabase(
+        'account-options',
+      );
+      addTearDown(db.close);
+      final store = LocalDataStore.withDatabase(db);
+      const owner = 'owner@example.test';
+      const resource = 'accounting_account';
+      for (final (id, name, active, account) in [
+        ('a', 'Alpha', true, owner),
+        ('z', 'Zulu', true, owner),
+        ('disabled', 'Inactive', false, owner),
+        ('other', 'Other', true, 'other@example.test'),
+      ]) {
+        await store.put(
+          owner: account,
+          resource: resource,
+          id: id,
+          data: {
+            'id': id,
+            'account': name,
+            'is_valid': active,
+            'category': 'personal',
+          },
+        );
+      }
+      Future<List<String>> visible(String selectedId) async =>
+          (await RepositoryLedgerAccountOptions.readLocalPage(
+            store: store,
+            resource: resource,
+            owner: owner,
+            search: '',
+            cursor: null,
+            selectedId: selectedId,
+            limit: 1,
+          )).rows.map((row) => row.id).toList();
+      expect(await visible('z'), ['z', 'a']);
+      expect(await visible('disabled'), ['a']);
+      expect(await visible('other'), ['a']);
+      expect(await visible('deleted'), ['a']);
+    },
+  );
   test('dashboard account selectors use lightweight option services', () {
     final accounting = File(
       'lib/accounting/service_accounting.dart',

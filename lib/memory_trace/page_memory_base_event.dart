@@ -112,7 +112,7 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
 
     if (newEvent != null) {
       await widget.auth.refreshSubscriptionUsage();
-      await _controller.loadEvents(force: true);
+      await _controller.refreshMemory();
     }
   }
 

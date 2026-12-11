@@ -623,6 +623,13 @@ void main() {
       );
       expect(games.any((game) => service.isPracticeId(game.id)), isTrue);
       expect(games.map((g) => g.gameName), isNot(contains('Speaking')));
+      final practice = {
+        for (final game in games.where((game) => service.isPracticeId(game.id)))
+          game.gameName: game.gameType,
+      };
+      expect(practice['Mario Translation'], 'Flame');
+      expect(practice['English RPG Adventure'], 'Matching Game');
+      expect(practice['Scratch (Maze)'], 'STEAM');
     },
   );
 

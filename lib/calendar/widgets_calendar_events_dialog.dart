@@ -11,7 +11,6 @@ import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/controller_calendar_memory_selection.dart';
 import 'package:life_pilot/calendar/controller_calendar_ui.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
-import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/event_copy_flow.dart';
 import 'package:life_pilot/calendar/widgets_calendar_day_card.dart';
 import 'package:life_pilot/calendar/widgets_calendar_trailing.dart';
@@ -89,12 +88,6 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
             child: day,
           );
   }
-
-  Future<void> _complete(EventItem event, bool value) => runCalendarCompletion(
-    context: context,
-    isCurrent: () => mounted && _isCurrent(),
-    save: () => controllerCalendar.setCompleted(event, value),
-  );
 
   Widget _buildDay(BuildContext context) {
     final date = widget.date;
@@ -203,13 +196,6 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
                     event: event,
                   )
                 : null,
-            complete:
-                isOwnEvent &&
-                    !event.isHoliday &&
-                    controllerCalendar.auth?.isAnonymous == false
-                ? (value) => unawaited(_complete(event, value))
-                : null,
-            completing: controllerCalendar.isCompleting(event.id),
           ),
         );
       },

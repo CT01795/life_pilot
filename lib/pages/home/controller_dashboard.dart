@@ -742,6 +742,7 @@ class ControllerDashboard extends SafeChangeNotifier {
   Future<CalendarCompletionStatus> completeEvent({
     required String id,
     required String account,
+    void Function()? onConfirmed,
   }) {
     if (_state.todayEvents.any((event) => event.id == id && event.isShared)) {
       return Future.error(StateError('Shared calendar events are read-only'));
@@ -771,7 +772,7 @@ class ControllerDashboard extends SafeChangeNotifier {
     }
 
     unawaited(
-      _completeEvent(id, account, generation).then<void>(
+      _completeEvent(id, account, generation, onConfirmed).then<void>(
         (status) {
           release();
           completion.complete(status);
@@ -789,6 +790,7 @@ class ControllerDashboard extends SafeChangeNotifier {
     String id,
     String account,
     int generation,
+    void Function()? onConfirmed,
   ) async {
     final status = await repository.completeEvent(id: id, account: account);
 
@@ -801,6 +803,7 @@ class ControllerDashboard extends SafeChangeNotifier {
           .where((event) => event.id != id)
           .toList(growable: false),
     );
+    if (status != CalendarCompletionStatus.notFound) onConfirmed?.call();
     notifyListeners();
     return status;
   }

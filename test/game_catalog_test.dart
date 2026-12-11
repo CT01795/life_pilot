@@ -141,7 +141,7 @@ void main() {
       _game('B', 'Other', 2),
     ];
     final catalog = ModelGameCatalog(rows);
-    expect(catalog.categories, ['B', 'A']);
+    expect(catalog.gamesByCategory.keys, ['B', 'A']);
     expect(catalog.gamesByCategory['B']!.keys, ['Second', 'Other']);
     expect(catalog.gamesByCategory['B']!['Second']!.map((g) => g.level), [
       3,
@@ -157,7 +157,6 @@ void main() {
       final catalog = ModelGameCatalog(rows);
       rows.clear();
       expect(catalog.firstGame, isNotNull);
-      expect(() => catalog.categories.clear(), throwsUnsupportedError);
       expect(() => catalog.gamesByCategory.clear(), throwsUnsupportedError);
       expect(
         () => catalog.gamesByCategory['A']!.clear(),
@@ -201,7 +200,7 @@ void main() {
 
   test('empty catalog safely exposes no first game', () {
     final catalog = ModelGameCatalog([]);
-    expect(catalog.categories, isEmpty);
+    expect(catalog.gamesByCategory, isEmpty);
     expect(catalog.firstGame, isNull);
     expect(catalog.findGame(gameType: 'A', gameName: 'Game', level: 1), isNull);
   });

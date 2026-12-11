@@ -291,155 +291,150 @@ void main() {
     },
   );
 
-  testWidgets('offline day stays open while completing and deleting events', (
-    tester,
-  ) async {
-    final access = ControllerOfflineAccess(RepositoryOfflineProfiles(store));
-    var copyAttempts = 0;
-    addTearDown(access.dispose);
-    final now = DateTime.now();
-    final day = DateTime(now.year, now.month, 15);
-    await tester.runAsync(() async {
-      await store.setPreferredLocation(account, DataStorageLocation.local);
-      await access.profiles.enroll(
-        account: account,
-        userId: 'offline-calendar-user',
-        pin: '12345678',
-        planEnd: null,
-        isCurrent: () => true,
-      );
-      expect(await access.unlock(account, '12345678'), isTrue);
-      for (final id in ['first', 'second']) {
-        await store.put(
-          owner: account,
-          resource: 'calendar_events',
-          id: id,
-          data: {
-            'id': id,
-            'name': id,
-            'account': account,
-            'start_date': day.toIso8601String(),
-            'end_date': day.toIso8601String(),
-            if (id == 'first')
-              'sub_events': [
-                {'id': 'sub', 'name': 'Local sub-event'},
-              ],
-          },
+  testWidgets(
+    'offline day offers only memory selection and stays open after deletion',
+    (tester) async {
+      final access = ControllerOfflineAccess(RepositoryOfflineProfiles(store));
+      var copyAttempts = 0;
+      addTearDown(access.dispose);
+      final now = DateTime.now();
+      final day = DateTime(now.year, now.month, 15);
+      await tester.runAsync(() async {
+        await store.setPreferredLocation(account, DataStorageLocation.local);
+        await access.profiles.enroll(
+          account: account,
+          userId: 'offline-calendar-user',
+          pin: '12345678',
+          planEnd: null,
+          isCurrent: () => true,
         );
-      }
-    });
-    final calendar = ControllerOfflineCalendar(
-      ControllerOfflineRecords(access, access.active!, store: store),
-    );
-    addTearDown(calendar.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        navigatorKey: navigatorKey,
-        scaffoldMessengerKey: scaffoldMessengerKey,
-        locale: const Locale('zh'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(
-          body: PageOfflineCalendar(
-            controller: calendar,
-            onCopy: (_) async {
-              copyAttempts++;
-              return null;
+        expect(await access.unlock(account, '12345678'), isTrue);
+        for (final id in ['first', 'second']) {
+          await store.put(
+            owner: account,
+            resource: 'calendar_events',
+            id: id,
+            data: {
+              'id': id,
+              'name': id,
+              'account': account,
+              'start_date': day.toIso8601String(),
+              'end_date': day.toIso8601String(),
+              if (id == 'first')
+                'sub_events': [
+                  {'id': 'sub', 'name': 'Local sub-event'},
+                ],
             },
-            onAccounting: (_, dayContext) async {
-              await showDialog<void>(
-                context: dayContext,
-                builder: (dialog) => AlertDialog(
-                  title: const Text('Pick an account'),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(dialog),
-                      child: Text(loc.cancel),
-                    ),
-                  ],
-                ),
-              );
-            },
+          );
+        }
+      });
+      final calendar = ControllerOfflineCalendar(
+        ControllerOfflineRecords(access, access.active!, store: store),
+      );
+      addTearDown(calendar.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigatorKey,
+          scaffoldMessengerKey: scaffoldMessengerKey,
+          locale: const Locale('zh'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: PageOfflineCalendar(
+              controller: calendar,
+              onCopy: (_) async {
+                copyAttempts++;
+                return null;
+              },
+              onAccounting: (_, dayContext) async {
+                await showDialog<void>(
+                  context: dayContext,
+                  builder: (dialog) => AlertDialog(
+                    title: const Text('Pick an account'),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(dialog),
+                        child: Text(loc.cancel),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('15').first);
-    await tester.pumpAndSettle();
-    final dayDialog = find.byType(CalendarDayDialogFrame);
-    expect(dayDialog, findsOneWidget);
-    expect(find.textContaining('Local sub-event'), findsOneWidget);
-    await tester.tap(
-      find.descendant(of: dayDialog, matching: find.text('first')),
-    );
-    await tester.pumpAndSettle();
-    expect(dayDialog, findsOneWidget);
-    await tester.tap(find.byTooltip(loc.copyContent).first);
-    await tester.pumpAndSettle();
-    expect(copyAttempts, 1);
-    expect(dayDialog, findsOneWidget);
-    await tester.tap(find.byTooltip(loc.accountRecords).first);
-    await tester.pumpAndSettle();
-    expect(find.text('Pick an account'), findsOneWidget);
-    await tester.tap(find.text(loc.cancel));
-    await tester.pumpAndSettle();
-    expect(dayDialog, findsOneWidget);
-    Finder completionAt(int index) => find
-        .descendant(
-          of: find.byType(CalendarDayActions).at(index),
-          matching: find.byType(Checkbox),
-        )
-        .first;
-    for (var i = 0; i < 2; i++) {
-      await tester.tap(completionAt(i));
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('15').first);
+      await tester.pumpAndSettle();
+      final dayDialog = find.byType(CalendarDayDialogFrame);
+      expect(dayDialog, findsOneWidget);
+      expect(find.textContaining('Local sub-event'), findsOneWidget);
+      await tester.tap(
+        find.descendant(of: dayDialog, matching: find.text('first')),
+      );
       await tester.pumpAndSettle();
       expect(dayDialog, findsOneWidget);
-      expect(tester.widget<Checkbox>(completionAt(i)).value, isTrue);
-    }
+      await tester.tap(find.byTooltip(loc.copyContent).first);
+      await tester.pumpAndSettle();
+      expect(copyAttempts, 1);
+      expect(dayDialog, findsOneWidget);
+      await tester.tap(find.byTooltip(loc.accountRecords).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Pick an account'), findsOneWidget);
+      await tester.tap(find.text(loc.cancel));
+      await tester.pumpAndSettle();
+      expect(dayDialog, findsOneWidget);
+      expect(
+        find.descendant(of: dayDialog, matching: find.byType(Checkbox)),
+        findsNWidgets(2),
+      );
+      expect(find.byTooltip(loc.addToMemoryHint), findsNWidgets(2));
+      expect(find.byTooltip(loc.eventCompleted), findsNothing);
 
-    await tester.tap(find.byTooltip(loc.delete).first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, loc.delete));
-    await tester.pumpAndSettle();
-    expect(dayDialog, findsOneWidget);
-    expect(find.byType(CalendarDayActions), findsOneWidget);
+      await tester.tap(find.byTooltip(loc.delete).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, loc.delete));
+      await tester.pumpAndSettle();
+      expect(dayDialog, findsOneWidget);
+      expect(find.byType(CalendarDayActions), findsOneWidget);
 
-    scaffoldMessengerKey.currentState!.clearSnackBars();
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip(loc.setAlarm).first);
-    await tester.pumpAndSettle();
-    expect(find.text(loc.repeatOptions), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, loc.confirm));
-    await tester.pumpAndSettle();
-    expect(dayDialog, findsOneWidget);
-    expect(find.text(loc.alarmSettingsSavedDeviceNotUpdated), findsOneWidget);
-    expect(tester.widget<Checkbox>(completionAt(0)).value, isTrue);
-    await tester.tap(find.byTooltip(loc.setAlarm).first);
-    await tester.pumpAndSettle();
-    expect(find.text(loc.repeatOptions), findsOneWidget);
-    final dayContext = tester.element(dayDialog);
-    final navigator = Navigator.of(dayContext);
-    unawaited(
-      navigator.push<void>(
-        DialogRoute(
-          context: dayContext,
-          builder: (_) => const AlertDialog(content: Text('Sign-in prompt')),
+      scaffoldMessengerKey.currentState!.clearSnackBars();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(loc.setAlarm).first);
+      await tester.pumpAndSettle();
+      expect(find.text(loc.repeatOptions), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, loc.confirm));
+      await tester.pumpAndSettle();
+      expect(dayDialog, findsOneWidget);
+      expect(find.text(loc.alarmSettingsSavedDeviceNotUpdated), findsOneWidget);
+      expect(find.byTooltip(loc.addToMemoryHint), findsOneWidget);
+      await tester.tap(find.byTooltip(loc.setAlarm).first);
+      await tester.pumpAndSettle();
+      expect(find.text(loc.repeatOptions), findsOneWidget);
+      final dayContext = tester.element(dayDialog);
+      final navigator = Navigator.of(dayContext);
+      unawaited(
+        navigator.push<void>(
+          DialogRoute(
+            context: dayContext,
+            builder: (_) => const AlertDialog(content: Text('Sign-in prompt')),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    access.lock();
-    await tester.pumpAndSettle();
-    expect(
-      find.byType(CalendarDayDialogFrame, skipOffstage: false),
-      findsNothing,
-    );
-    expect(find.text(loc.repeatOptions, skipOffstage: false), findsNothing);
-    expect(find.text('Sign-in prompt'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+      );
+      await tester.pumpAndSettle();
+      access.lock();
+      await tester.pumpAndSettle();
+      expect(
+        find.byType(CalendarDayDialogFrame, skipOffstage: false),
+        findsNothing,
+      );
+      expect(find.text(loc.repeatOptions, skipOffstage: false), findsNothing);
+      expect(find.text('Sign-in prompt'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('offline home cards do not need the cloud dashboard', (
     tester,

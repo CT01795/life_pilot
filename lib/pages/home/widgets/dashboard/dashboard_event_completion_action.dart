@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:life_pilot/apps/controller_page_main.dart';
 import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
+import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/pages/home/controller_dashboard_event_completion.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/pages/home/controller_dashboard.dart';
@@ -78,6 +79,8 @@ Future<void> completeDashboardEvent(
     return;
   }
   final notifications = context.read<ControllerNotification?>();
+  final calendarView = context.read<ControllerCalendar?>();
+  final isCalendarCurrent = calendarView?.captureCalendarMemoryScope();
   final calendar = choice.addToMemory ? context.read<CalendarService>() : null;
   final accountingRecords = buildEventAccountingRecords(
     eventName: e.name,
@@ -91,7 +94,19 @@ Future<void> completeDashboardEvent(
   );
   final result = await const ControllerDashboardEventCompletion().complete(
     isCurrent: isCurrent,
-    completeSchedule: () => dashboard.completeEvent(id: e.id, account: account),
+    completeSchedule: () => dashboard.completeEvent(
+      id: e.id,
+      account: account,
+      onConfirmed: () {
+        if (routeScope.isCurrent() && isCalendarCurrent?.call() == true) {
+          calendarView?.publishCompletedEvent(
+            e.id,
+            start: e.startDate,
+            end: e.endDate,
+          );
+        }
+      },
+    ),
     cancelReminder: () async =>
         (await notifications?.cancelAllEventReminders(
           eventId: e.id,

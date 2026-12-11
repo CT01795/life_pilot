@@ -671,36 +671,6 @@ class ServiceEvent {
     }
   }
 
-  Future<void> setCalendarCompletion({
-    required String account,
-    required String id,
-    required bool completed,
-    required DataStorageLocation storage,
-    required bool Function() isCurrent,
-  }) async {
-    if (!isCurrent()) throw StateError('Calendar account changed');
-    if (storage == DataStorageLocation.local) {
-      await LocalDataStore.instance.updateCalendarCompletion(
-        owner: account,
-        id: id,
-        completed: completed,
-        assertCurrent: () {
-          if (!isCurrent()) throw StateError('Calendar account changed');
-        },
-      );
-      return;
-    }
-    final rows = await supabase
-        .from(TableNames.calendarEvents)
-        .update({'is_completed': completed})
-        .eq(Fields.id, id)
-        .eq(Fields.account, account)
-        .select(Fields.id);
-    if (rows.isEmpty) {
-      throw const EventSaveException(EventSaveError.permissionDenied);
-    }
-  }
-
   Future<void> setCalendarReminders({
     required String account,
     required String id,

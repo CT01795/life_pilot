@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui';
 
+import 'package:life_pilot/calendar/controller_calendar_day_request.dart';
 import 'package:life_pilot/calendar/model_calendar.dart';
 import 'package:life_pilot/calendar/model_calendar_holidays.dart';
 import 'package:life_pilot/calendar/model_calendar_event_ordering.dart';
@@ -32,8 +33,7 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
   Object? _holidayRetry;
   bool get retryingVisibleHolidays => _holidayRetry != null;
   static const _maxMonthSnapshots = 3;
-  final _completing = <String>{};
-  bool isCompleting(String id) => _completing.contains(id);
+  final _dayRequests = ControllerCalendarDayRequest();
   bool loading = false;
   Object? error;
   Locale _locale = const Locale('zh');
@@ -148,8 +148,10 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
 
   Future<void>? _visibleRead;
 
-  Future<void> goTo(DateTime date) {
-    final read = _loadVisibleMonth(date);
+  Future<void> goTo(DateTime date) => _readVisibleMonth(date);
+
+  Future<void> _readVisibleMonth(DateTime date, {bool generateRepeats = true}) {
+    final read = _loadVisibleMonth(date, generateRepeats: generateRepeats);
     _visibleRead = read;
     return read.whenComplete(() {
       if (identical(_visibleRead, read)) _visibleRead = null;
@@ -259,6 +261,13 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
 
   // A day from a filler week is still part of the visible month's projection.
   List<EventItem> eventsOfDay(DateTime day) => grid.getEventsOfDay(day);
+
+  bool Function() beginDayOpen() {
+    final visible = month;
+    return _dayRequests.begin(
+      () => !notifierDisposed && canAdd && month == visible,
+    );
+  }
 
   Future<List<EventItem>?> readDayForOpen(DateTime day) async {
     bool active() => !notifierDisposed && canAdd;
@@ -393,29 +402,18 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     );
   }
 
-  Future<bool> complete(EventItem event, bool completed) async {
-    if (notifierDisposed || !_completing.add(event.id)) return true;
-    notifyListeners();
-    try {
-      await records.save(OfflineRecordKind.calendar, {
-        'is_completed': completed,
-      }, id: event.id);
-      final updated = event.copyWith(newIsCompleted: completed);
-      if (!notifierDisposed && canAdd) {
-        grid.updateCompletion(event.id, completed);
-        _noteMonthMutation(_monthKeys(event));
-        // A read already in flight may have captured data before the write.
-        if (loading && _monthKeys(event).contains(month.toMonthKey())) {
-          unawaited(goTo(month));
-        } else {
-          notifyListeners();
-        }
-      }
-      final deviceUpdated = await _syncReminder(updated, cancelled: completed);
-      return deviceUpdated || event.reminderOptions.isEmpty;
-    } finally {
-      _completing.remove(event.id);
-      if (!notifierDisposed) notifyListeners();
+  /// Reflects the committed local transaction without another write.
+  void publishCompletedEvent(String id, {DateTime? start, DateTime? end}) {
+    if (notifierDisposed || !canAdd) return;
+    final affected = {
+      ...ModelCalendar.affectedMonthKeys(startDate: start, endDate: end),
+      ...grid.updateCompletion(id),
+    };
+    _noteMonthMutation(affected);
+    if (loading && affected.contains(month.toMonthKey())) {
+      unawaited(_readVisibleMonth(month, generateRepeats: false));
+    } else {
+      notifyListeners();
     }
   }
 

@@ -161,7 +161,9 @@ class DashboardRepository {
         .update({'is_completed': true})
         .eq(Fields.id, id)
         .eq(Fields.account, account)
-        .or('is_completed.is.false,is_completed.is.null')
+        // IS NOT TRUE includes older rows with NULL. Keep this as a direct
+        // filter: the hosted PATCH fails to resolve this column in an OR group.
+        .not('is_completed', 'is', true)
         .select(Fields.id);
     assertCurrent();
     if (updated.length == 1 && updated.single[Fields.id] == id) {

@@ -7,9 +7,6 @@ import 'package:life_pilot/calendar/controller_calendar_memory_selection.dart';
 class CalendarDayActions extends StatelessWidget {
   const CalendarDayActions({
     super.key,
-    this.complete,
-    this.completed = false,
-    this.completing = false,
     this.memory,
     this.memorySelected = false,
     this.savingMemory = false,
@@ -18,9 +15,9 @@ class CalendarDayActions extends StatelessWidget {
     this.edit,
   });
 
-  final ValueChanged<bool>? complete, memory;
+  final ValueChanged<bool>? memory;
   final VoidCallback? alarm, edit;
-  final bool completed, completing, memorySelected, savingMemory, hasAlarm;
+  final bool memorySelected, savingMemory, hasAlarm;
 
   @override
   Widget build(BuildContext context) {
@@ -28,16 +25,6 @@ class CalendarDayActions extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (complete != null)
-          Tooltip(
-            message: loc.eventCompleted,
-            child: Checkbox(
-              value: completed,
-              onChanged: completing
-                  ? null
-                  : (value) => complete!(value ?? false),
-            ),
-          ),
         if (memory != null)
           Tooltip(
             message: loc.addToMemoryHint,
@@ -73,9 +60,7 @@ class CalendarDayActionBinding extends StatelessWidget {
     super.key,
     required this.event,
     required this.memories,
-    required this.completing,
     required this.isCurrent,
-    this.complete,
     this.saveMemory,
     this.alarm,
     this.edit,
@@ -83,9 +68,7 @@ class CalendarDayActionBinding extends StatelessWidget {
 
   final EventItem event;
   final ControllerCalendarMemorySelection memories;
-  final bool completing;
   final bool Function() isCurrent;
-  final ValueChanged<bool>? complete;
   final Future<bool> Function()? saveMemory;
   final VoidCallback? alarm, edit;
 
@@ -93,9 +76,6 @@ class CalendarDayActionBinding extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: memories,
     builder: (_, _) => CalendarDayActions(
-      completed: event.isCompleted,
-      completing: completing,
-      complete: complete,
       memorySelected: memories.added(event.id),
       savingMemory: memories.busy(event.id),
       memory: saveMemory == null

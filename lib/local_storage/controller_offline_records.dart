@@ -7,6 +7,9 @@ import 'package:life_pilot/auth/model_offline_profile.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
 import 'package:life_pilot/calendar/model_calendar_completion_status.dart';
+import 'package:life_pilot/calendar/model_calendar_recurrence.dart';
+import 'package:life_pilot/accounting/model_ledger_account_option.dart';
+import 'package:life_pilot/accounting/repository_ledger_account_options.dart';
 import 'package:life_pilot/event/event_date_range.dart';
 import 'package:life_pilot/event/event_save_exception.dart';
 import 'package:life_pilot/event/service_event_transfer.dart';
@@ -226,6 +229,28 @@ final class ControllerOfflineRecords {
         return eventOwner.isEmpty || eventOwner == owner;
       }),
     );
+  }
+
+  Future<ModelLedgerAccountOptionPage> readHomeAccountOptions(
+    OfflineRecordKind kind, {
+    required String search,
+    required Map<String, dynamic>? cursor,
+    required String? selectedId,
+  }) async {
+    if (!kind.isLedger) throw ArgumentError.value(kind);
+    profile.requireResource(kind.resource);
+    await access.confirmActive(profile);
+    final page = await RepositoryLedgerAccountOptions.readLocalPage(
+      store: _store,
+      owner: profile.account,
+      resource: kind.resource,
+      search: search,
+      cursor: cursor,
+      selectedId: selectedId,
+      limit: pageSize,
+    );
+    await access.confirmActive(profile);
+    return page;
   }
 
   Future<List<Map<String, dynamic>>> readLedgerRows(
@@ -828,12 +853,7 @@ final class ControllerOfflineRecords {
     final today = DateTime(date.year, date.month, date.day);
     final events = await readCalendarWindow(today, today);
     final due = events
-        .where((event) {
-          final start = event.startDate;
-          return event.repeatOptions != CalendarRepeatRule.once &&
-              start != null &&
-              DateTime(start.year, start.month, start.day) == today;
-        })
+        .where((event) => ModelCalendarRecurrence.isDue(event, today))
         .toList(growable: false);
     if (due.isEmpty) return const [];
     final created = <EventItem>[];
@@ -846,47 +866,12 @@ final class ControllerOfflineRecords {
           final row = await read(resource, candidate.id);
           if (row == null) continue;
           final source = EventItem.fromJson(json: row);
-          final start = source.startDate;
-          final repeat = source.repeatOptions;
-          if (repeat == CalendarRepeatRule.once ||
-              start == null ||
-              DateTime(start.year, start.month, start.day) != today) {
-            continue;
-          }
-          final end = source.endDate;
-          final nextStart = repeat.getNextDate(start);
-          final days = DateTime.utc(
-            nextStart.year,
-            nextStart.month,
-            nextStart.day,
-          ).difference(DateTime.utc(start.year, start.month, start.day)).inDays;
-          DateTime? shift(DateTime? value) => value == null
-              ? null
-              : DateTime(
-                  value.year,
-                  value.month,
-                  value.day + days,
-                  value.hour,
-                  value.minute,
-                );
-          EventItem nextChild(EventItem child) => child.copyWith(
-            newId: const Uuid().v4(),
-            newStartDate: shift(child.startDate),
-            newEndDate: shift(child.endDate),
-            newIsCompleted: false,
-            newSubEvents: child.subEvents
-                .map(nextChild)
-                .toList(growable: false),
+          final next = ModelCalendarRecurrence.next(
+            source,
+            today,
+            const Uuid().v4,
           );
-          final next = source.copyWith(
-            newId: const Uuid().v4(),
-            newStartDate: nextStart,
-            newEndDate: end == null ? null : repeat.getNextDate(end),
-            newIsCompleted: false,
-            newSubEvents: source.subEvents
-                .map(nextChild)
-                .toList(growable: false),
-          );
+          if (next == null) continue;
           await write(resource, next.id, {
             ...next.toJson(),
             Fields.account: profile.account,

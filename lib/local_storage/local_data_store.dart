@@ -10,6 +10,8 @@ import 'package:life_pilot/local_storage/repository_local_offline_record_index.d
 import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/enum.dart';
+import 'package:life_pilot/utils/extension.dart'
+    show CalendarRepeatRuleExtension;
 import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
 import 'package:life_pilot/subscription/model_personal_date_cleanup.dart';
 
@@ -859,17 +861,52 @@ class LocalDataStore {
     return status;
   }
 
-  Future<void> updateCalendarCompletion({
+  Future<bool> advanceCalendarRecurrence({
     required String owner,
     required String id,
-    required bool completed,
+    required Map<String, Object?>? Function(Map<String, dynamic>) buildNext,
     required void Function() assertCurrent,
-  }) => _updateCalendarFields(
-    owner: owner,
-    id: id,
-    fields: {'is_completed': completed},
-    assertCurrent: assertCurrent,
-  );
+  }) async {
+    const resource = TableNames.calendarEvents;
+    final database = await _db;
+    final saved = await database.transaction((txn) async {
+      assertCurrent();
+      _assertDeleteAllowed(owner);
+      final previous = await _records
+          .record(_recordKey(owner, resource, id))
+          .get(txn);
+      final data = previous?['data'];
+      if (data is! Map) return false;
+      final row = Map<String, dynamic>.from(data);
+      final next = buildNext(row);
+      if (next == null) return false;
+      await _putInTransaction(
+        txn,
+        owner: owner,
+        resource: resource,
+        id: next[Fields.id] as String,
+        data: next,
+        syncState: LocalSyncState.localOnly,
+        assertActive: assertCurrent,
+        expectedExisting: false,
+      );
+      await _putInTransaction(
+        txn,
+        owner: owner,
+        resource: resource,
+        id: id,
+        data: {...row, 'repeat_options': CalendarRepeatRule.once.key},
+        syncState: LocalSyncState.modifiedLocally,
+        originalCloudId: previous?['original_cloud_id'] as String?,
+        assertActive: assertCurrent,
+        expectedExisting: true,
+      );
+      assertCurrent();
+      return true;
+    });
+    if (saved) _invalidateResource(owner, resource);
+    return saved;
+  }
 
   Future<void> updateCalendarReminders({
     required String owner,
