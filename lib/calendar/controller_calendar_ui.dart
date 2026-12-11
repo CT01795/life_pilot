@@ -94,26 +94,6 @@ Future<void> editCalendarReminderSettings({
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
 }
 
-Future<void> runCalendarCompletion({
-  required BuildContext context,
-  required bool Function() isCurrent,
-  required Future<bool> Function() save,
-}) async {
-  if (!isCurrent() || !context.mounted) return;
-  final loc = AppLocalizations.of(context)!;
-  String? message;
-  try {
-    if (!await save()) message = loc.calendarCompletionReminderNotUpdated;
-  } catch (_) {
-    message = loc.eventSaveFailed;
-  }
-  if (message != null && context.mounted && isCurrent()) {
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(SnackBar(content: Text(message)));
-  }
-}
-
 Future<CalendarReminderSettings?> _showAlarmSettingsDialog(
   BuildContext context,
   EventItem event,
@@ -266,11 +246,7 @@ Future<void> openDayDialog(
 }) async {
   final dateOnly = DateTimeFormatter.dateOnly(date);
 
-  final isCurrent = controller.captureCalendarMemoryScope();
-  final visible = DateTimeFormatter.monthOnly(controller.currentMonth);
-  bool active() =>
-      isCurrent() &&
-      DateTimeFormatter.monthOnly(controller.currentMonth) == visible;
+  final active = controller.beginDayOpen();
   final eventsOfDay = await loadCalendarDayOrShowRetry(
     context: context,
     isCurrent: active,
@@ -288,7 +264,7 @@ Future<void> openDayDialog(
       }
     },
   );
-  if (!context.mounted || eventsOfDay == null) return;
+  if (!context.mounted || !active() || eventsOfDay == null) return;
 
   /// ✅ ① 如果沒有事件 → 直接跳新增頁
   if (eventsOfDay.isEmpty) {

@@ -44,24 +44,6 @@ final class ServiceOfflineGame extends ServiceGame {
   bool isPracticeId(String id) => id.startsWith(_practiceIdPrefix);
   String puzzleChallengePracticeId(String gameId) =>
       '${_practiceIdPrefix}puzzle-challenge:$gameId';
-  static const _games = [
-    'Translation (CH-EN)',
-    'Translation (CH-JP)',
-    'Translation (CH-KR)',
-    'Mario Translation',
-    'Word Searching',
-    'Word and Sentence Builder',
-    'English RPG Adventure',
-    'Social',
-    ..._builtInGames,
-  ];
-  static const _builtInGames = [
-    'Puzzle Map',
-    'Monomino',
-    'Polyomino',
-    'Scratch',
-    'Scratch (Maze)',
-  ];
 
   Future<void> _checkUser(String user) async {
     if (user != profile.account) throw StateError('offline_session_locked');
@@ -85,7 +67,7 @@ final class ServiceOfflineGame extends ServiceGame {
     await _checkUser(profile.account);
     final result = [
       for (final row in rows)
-        if (_games.any(
+        if (ModelGameCatalog.offlinePracticeCategories.keys.any(
           (name) =>
               name.toLowerCase() == row['game_name']?.toString().toLowerCase(),
         ))
@@ -95,26 +77,14 @@ final class ServiceOfflineGame extends ServiceGame {
     // become progress records or appear in cloud transfers.
     return [
       ...result,
-      for (final game in _games)
+      for (final entry in ModelGameCatalog.offlinePracticeCategories.entries)
         if (!result.any(
-          (row) => row.gameName.toLowerCase() == game.toLowerCase(),
+          (row) => row.gameName.toLowerCase() == entry.key.toLowerCase(),
         ))
           ModelGameItem(
-            id: '$_practiceIdPrefix$game',
-            gameType: _builtInGames.contains(game)
-                ? 'STEAM'
-                : result
-                          .where(
-                            (row) => !_builtInGames.any(
-                              (name) =>
-                                  name.toLowerCase() ==
-                                  row.gameName.toLowerCase(),
-                            ),
-                          )
-                          .firstOrNull
-                          ?.gameType ??
-                      'Translation',
-            gameName: game,
+            id: '$_practiceIdPrefix${entry.key}',
+            gameType: entry.value,
+            gameName: entry.key,
             level: 1,
           ),
     ]..sort(ModelGameCatalog.compareItems);

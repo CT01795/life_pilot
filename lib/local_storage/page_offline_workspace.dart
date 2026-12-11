@@ -21,6 +21,7 @@ import 'package:life_pilot/auth/page_auth_check.dart';
 import 'package:life_pilot/calendar/page_offline_calendar.dart';
 import 'package:life_pilot/calendar/controller_notification.dart';
 import 'package:life_pilot/calendar/controller_offline_calendar.dart';
+import 'package:life_pilot/calendar/model_calendar_completion_status.dart';
 import 'package:life_pilot/calendar/page_calendar_add.dart';
 import 'package:life_pilot/event/event_copy_flow.dart';
 import 'package:life_pilot/event/model_event_item.dart';
@@ -547,7 +548,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       selectedAccountName: _homeAccountName(account),
       accountPageLabel: points ? loc.pointsRecord : loc.accountRecords,
       onOpenAccountPage: () => _section(kind),
-      loadAccounts: _deviceAccountLoader(kind, selected: account),
+      loadAccounts: _deviceAccountLoader(kind),
       onChanged: (option) => _home.changeLedgerSelection(
         _homeLedgerSection(kind),
         () => _controller.selectHomeLedger(kind, option?.id),
@@ -694,6 +695,14 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         );
       }
       return;
+    }
+    if (result.scheduleSaved ||
+        result.skippedStatus == CalendarCompletionStatus.alreadyCompleted) {
+      _calendar?.publishCompletedEvent(
+        event.id,
+        start: event.startDate,
+        end: event.endDate,
+      );
     }
     if (scope.isCurrent()) {
       unawaited(_home.refreshAfterCompletion(result));
@@ -1061,7 +1070,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         closeSource: detailDialog == null
             ? null
             : () => Navigator.of(detailDialog).pop(),
-        onSaved: (_) async => _reloadFirstPage(),
+        onSaved: (_) => _memory.refresh(),
       );
     } catch (_) {
       if (!mounted) return;
@@ -1349,42 +1358,26 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         notifications: context.read<ControllerNotification?>(),
       );
 
-  DashboardAccountLoader _deviceAccountLoader(
-    OfflineRecordKind kind, {
-    Map<String, dynamic>? selected,
-  }) => ({required search, cursor, selectedId}) async {
-    final id = parseOptionalStringValue(selected?['id']);
-    final offset = parseIntValue(cursor?['offset']);
-    final rows = await _controller.readLedgerRows(
-      kind,
-      offset: offset,
-      ledgerSearch: search,
-    );
-    final options = [
-      if (offset == 0 &&
-          search.isEmpty &&
-          id == selectedId &&
-          selected != null &&
-          !rows
-              .take(ControllerOfflineRecords.pageSize)
-              .any((row) => row['id'] == id))
-        selected,
-      ...rows.take(ControllerOfflineRecords.pageSize),
-    ];
-    return DashboardAccountOptionPage(
-      rows: [
-        for (final row in options)
-          DashboardAccountOption(
-            id: parseStringValue(row['id']),
-            name: _homeAccountName(row) ?? '',
-            category: parseStringValue(row['category']),
-          ),
-      ],
-      nextCursor: rows.length > ControllerOfflineRecords.pageSize
-          ? {'offset': offset + ControllerOfflineRecords.pageSize}
-          : null,
-    );
-  };
+  DashboardAccountLoader _deviceAccountLoader(OfflineRecordKind kind) =>
+      ({required search, cursor, selectedId}) async {
+        final page = await _controller.readHomeAccountOptions(
+          kind,
+          search: search,
+          cursor: cursor,
+          selectedId: selectedId,
+        );
+        return DashboardAccountOptionPage(
+          rows: [
+            for (final row in page.rows)
+              DashboardAccountOption(
+                id: row.id,
+                name: _homeAccountName({'account': row.name}) ?? '',
+                category: row.category,
+              ),
+          ],
+          nextCursor: page.nextCursor,
+        );
+      };
 
   Future<void> _openLinkedLedger(
     OfflineRecordKind sourceKind,

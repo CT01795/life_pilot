@@ -1,4 +1,5 @@
 import 'package:life_pilot/accounting/model_ledger_account_option.dart';
+import 'package:life_pilot/accounting/model_ledger_account_category.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -8,6 +9,54 @@ class RepositoryLedgerAccountOptions {
   RepositoryLedgerAccountOptions(this._client);
 
   final SupabaseClient _client;
+
+  static Future<ModelLedgerAccountOptionPage> readLocalPage({
+    required LocalDataStore store,
+    required String resource,
+    required String owner,
+    required String search,
+    required Map<String, dynamic>? cursor,
+    required String? selectedId,
+    required int limit,
+  }) async {
+    final keyword = search.trim().toLowerCase();
+    final rows = await store.readOnlyMatchingRows(
+      owner: owner,
+      resource: resource,
+      matches: (row) =>
+          ModelLedgerAccountCategory.isActive(row) &&
+          (keyword.isEmpty ||
+              (row[Fields.account]?.toString().toLowerCase().contains(
+                    keyword,
+                  ) ??
+                  false)),
+    );
+    final options = ModelLedgerAccountOption.selectLocal(
+      rows.map(
+        (row) => {
+          ...row,
+          Fields.isValid: true,
+          'category': ModelLedgerAccountCategory.normalize(
+            row['category'],
+          ).name,
+        },
+      ),
+      projectLimit: rows.length,
+    );
+    final offset = int.tryParse(cursor?['offset']?.toString() ?? '') ?? 0;
+    final page = options.skip(offset).take(limit).toList(growable: false);
+    final selected = cursor == null && keyword.isEmpty && selectedId != null
+        ? options.where((option) => option.id == selectedId).firstOrNull
+        : null;
+    final nextOffset = offset + page.length;
+    return ModelLedgerAccountOptionPage(
+      rows: List.unmodifiable([
+        if (selected != null && !page.contains(selected)) selected,
+        ...page,
+      ]),
+      nextCursor: nextOffset < options.length ? {'offset': nextOffset} : null,
+    );
+  }
 
   Future<ModelLedgerAccountOptionPage> readPage({
     required String kind,
@@ -30,37 +79,16 @@ class RepositoryLedgerAccountOptions {
 
     final location = await LocalDataStore.instance.preferredLocation(owner);
     if (location == DataStorageLocation.local) {
-      final rows = await LocalDataStore.instance.readOnlyRows(
+      return readLocalPage(
+        store: LocalDataStore.instance,
         owner: owner,
         resource: kind == 'accounting'
             ? TableNames.accountingAccount
             : TableNames.pointRecordAccount,
-      );
-      final normalizedSearch = search.trim().toLowerCase();
-      final options = ModelLedgerAccountOption.selectLocal(
-        rows.where(
-          (row) =>
-              normalizedSearch.isEmpty ||
-              (row[Fields.account]?.toString().toLowerCase().contains(
-                    normalizedSearch,
-                  ) ??
-                  false),
-        ),
-        projectLimit: rows.length,
-      );
-      final offset = int.tryParse(cursor?['offset']?.toString() ?? '') ?? 0;
-      final page = options.skip(offset).take(limit).toList(growable: false);
-      final selected = selectedId == null
-          ? null
-          : options.where((option) => option.id == selectedId).firstOrNull;
-      final visible =
-          cursor == null && selected != null && !page.contains(selected)
-          ? [selected, ...page]
-          : page;
-      final nextOffset = offset + page.length;
-      return ModelLedgerAccountOptionPage(
-        rows: List.unmodifiable(visible),
-        nextCursor: nextOffset < options.length ? {'offset': nextOffset} : null,
+        search: search,
+        cursor: cursor,
+        selectedId: selectedId,
+        limit: limit,
       );
     }
 

@@ -9,10 +9,7 @@ import 'package:intl/intl.dart';
 import 'package:life_pilot/calendar/controller_offline_calendar.dart';
 import 'package:life_pilot/calendar/controller_calendar_memory_selection.dart';
 import 'package:life_pilot/calendar/controller_calendar_ui.dart'
-    show
-        editCalendarReminderSettings,
-        loadCalendarDayOrShowRetry,
-        runCalendarCompletion;
+    show editCalendarReminderSettings, loadCalendarDayOrShowRetry;
 import 'package:life_pilot/calendar/page_calendar_add.dart';
 import 'package:life_pilot/event/widgets_event_editor_flow.dart';
 import 'package:life_pilot/calendar/widgets_calendar.dart';
@@ -103,13 +100,13 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
     if (!mounted) return;
     final access = _controller.records.access;
     final profile = _controller.records.profile;
-    final openedMonth = _controller.month;
     bool isCurrent() =>
         mounted &&
         identical(access.active, profile) &&
         profile.validAt(DateTime.now());
     if (!isCurrent()) return;
-    bool active() => isCurrent() && _controller.month == openedMonth;
+    final dayRequest = _controller.beginDayOpen();
+    bool active() => isCurrent() && dayRequest();
     final events = await loadCalendarDayOrShowRetry(
       context: context,
       isCurrent: active,
@@ -118,7 +115,7 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
         if (active()) unawaited(_openDay(day));
       },
     );
-    if (!mounted || events == null) return;
+    if (!active() || events == null) return;
     if (events.isEmpty) {
       await _edit(day);
       return;
@@ -176,13 +173,6 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
                             event: event,
                             memories: memories,
                             isCurrent: () => dialog.mounted && isCurrent(),
-                            completing: _controller.isCompleting(event.id),
-                            complete: (value) => runCalendarCompletion(
-                              context: dialog,
-                              isCurrent: () =>
-                                  mounted && dialog.mounted && isCurrent(),
-                              save: () => _controller.complete(event, value),
-                            ),
                             saveMemory: () => runCalendarMemorySave(
                               dialog,
                               eventName: event.name,

@@ -52,9 +52,19 @@ void main() {
   test('concurrent completion shares persistence and publishes once', () async {
     var notifications = 0;
     controller.addListener(() => notifications++);
-    final first = controller.completeEvent(id: 'event', account: 'a');
-    final second = controller.completeEvent(id: 'event', account: 'a');
+    var confirmed = 0;
+    final first = controller.completeEvent(
+      id: 'event',
+      account: 'a',
+      onConfirmed: () => confirmed++,
+    );
+    final second = controller.completeEvent(
+      id: 'event',
+      account: 'a',
+      onConfirmed: () => confirmed++,
+    );
     expect(repository.writes.length, 1);
+    expect(confirmed, 0);
     repository.writes.single.done.complete(
       CalendarCompletionStatus.completedNow,
     );
@@ -62,6 +72,7 @@ void main() {
     expect(await second, CalendarCompletionStatus.alreadyCompleted);
     expect(controller.state.todayEvents, isEmpty);
     expect(notifications, 1);
+    expect(confirmed, 1);
   });
   test('synchronous repository callback joins registered completion', () async {
     Future<CalendarCompletionStatus>? joined;
@@ -76,7 +87,11 @@ void main() {
     expect(await joined, CalendarCompletionStatus.alreadyCompleted);
   });
   test('failure preserves event and allows a new retry', () async {
-    final first = controller.completeEvent(id: 'event', account: 'a');
+    final first = controller.completeEvent(
+      id: 'event',
+      account: 'a',
+      onConfirmed: () => fail('A failed write must not publish completion'),
+    );
     final checked = expectLater(first, throwsStateError);
     repository.writes.single.done.completeError(StateError('offline'));
     await checked;
@@ -97,7 +112,11 @@ void main() {
     await Future.wait([first, second]);
   });
   test('account round trip cannot join or publish old completion', () async {
-    final old = controller.completeEvent(id: 'event', account: 'a');
+    final old = controller.completeEvent(
+      id: 'event',
+      account: 'a',
+      onConfirmed: () => fail('An old account scope must not publish'),
+    );
     controller.switchAccount('b');
     controller.switchAccount('a');
     controller.addUpcomingEvent(
@@ -122,5 +141,18 @@ void main() {
     controller.dispose();
     await controller.completeEvent(id: 'event', account: 'a');
     expect(repository.writes, isEmpty);
+  });
+
+  test('disposing while saving suppresses late calendar updates', () async {
+    final pending = controller.completeEvent(
+      id: 'event',
+      account: 'a',
+      onConfirmed: () => fail('A disposed dashboard must not publish'),
+    );
+    controller.dispose();
+    repository.writes.single.done.complete(
+      CalendarCompletionStatus.completedNow,
+    );
+    expect(await pending, CalendarCompletionStatus.notFound);
   });
 }

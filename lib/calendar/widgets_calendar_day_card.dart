@@ -69,6 +69,14 @@ class CalendarDayCard extends StatelessWidget {
                 ],
               ),
             ),
+          if (!event.isHoliday && event.isCompleted)
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 8, 0),
+              child: Text(
+                loc.eventCompleted,
+                style: Theme.of(context).textTheme.labelMedium,
+              ),
+            ),
           WidgetsCalendarCard(
             eventViewModel: view,
             offline: offline,

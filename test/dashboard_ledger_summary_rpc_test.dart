@@ -23,7 +23,7 @@ void main() {
     () async {
       const email = 'person@example.com';
       final requests = <http.Request>[];
-      final completed = <String>{};
+      final completion = <String, bool?>{'event': false, 'legacy': null};
       final client = SupabaseClient(
         'https://example.supabase.co',
         'test-key',
@@ -33,12 +33,12 @@ void main() {
           expect(params['account'], 'eq.$email');
           final id = params['id']!.substring(3);
           if (request.method == 'PATCH') {
-            expect(
-              params['or'],
-              '(is_completed.is.false,is_completed.is.null)',
-            );
+            expect(params['is_completed'], 'not.is.true');
+            expect(params['or'], isNull);
             expect(params['select'], 'id');
-            final changed = id == 'event' && completed.add(id);
+            final changed =
+                completion.containsKey(id) && completion[id] != true;
+            if (changed) completion[id] = true;
             return http.Response(
               jsonEncode(
                 changed
@@ -55,9 +55,9 @@ void main() {
           expect(params['select'], 'is_completed');
           return http.Response(
             jsonEncode(
-              completed.contains(id)
+              completion.containsKey(id)
                   ? [
-                      {'is_completed': true},
+                      {'is_completed': completion[id]},
                     ]
                   : [],
             ),
@@ -103,7 +103,11 @@ void main() {
         await repository.completeEvent(id: 'deleted', account: email),
         CalendarCompletionStatus.notFound,
       );
-      expect(requests, hasLength(5));
+      expect(
+        await repository.completeEvent(id: 'legacy', account: email),
+        CalendarCompletionStatus.completedNow,
+      );
+      expect(requests, hasLength(6));
     },
   );
 

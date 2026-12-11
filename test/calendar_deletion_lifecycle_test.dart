@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/controller_notification.dart';
@@ -10,9 +11,11 @@ import 'package:life_pilot/calendar/model_calendar.dart';
 import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
 import 'package:life_pilot/calendar/model_calendar_month_query.dart';
 import 'package:life_pilot/calendar/service_calendar_month.dart';
+import 'package:life_pilot/calendar/widgets_calendar_day_card.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/service_event.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
+import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/provider_locale.dart';
@@ -30,7 +33,6 @@ class _Auth extends ControllerAuth {
 class _Service extends ServiceEvent {
   final dayReads = <(DateTime?, DateTime?)>[];
   final dayRows = Completer<List<EventItem>?>();
-  final completion = Completer<void>();
   final deleted = Completer<void>();
   int calls = 0;
   String? owner;
@@ -67,15 +69,6 @@ class _Service extends ServiceEvent {
   }
 
   @override
-  Future<void> setCalendarCompletion({
-    required String account,
-    required String id,
-    required bool completed,
-    required DataStorageLocation storage,
-    required bool Function() isCurrent,
-  }) => completion.future;
-
-  @override
   Future<List<String>> getCompletedCalendarEventIds({
     required String account,
     Set<String>? pendingEventIds,
@@ -102,7 +95,6 @@ class _Notifications implements ControllerNotification {
   final cancelled = <String>[];
   Completer<void>? pending;
   Set<String>? reminderIds;
-  final completed = <bool>[];
   bool failDeviceUpdate = false;
   bool deviceUpdated = true;
   @override
@@ -112,7 +104,6 @@ class _Notifications implements ControllerNotification {
     bool initializeFirst = false,
     bool cancelOnly = false,
   }) async {
-    completed.add(event.isCompleted);
     if (failDeviceUpdate) throw StateError('Scheduling failed');
     return deviceUpdated;
   }
@@ -197,7 +188,7 @@ void main() {
       notifications.failDeviceUpdate = true;
       model.currentMonth = DateTime(2026, 10);
       model.cacheMonthEvents(model.currentMonth, [event]);
-      model.updateCompletion(event.id, true);
+      model.updateCompletion(event.id);
       const settings = (
         repeat: CalendarRepeatRule.once,
         reminders: <CalendarReminderOption>[],
@@ -251,48 +242,50 @@ void main() {
     expect(await read, [conflict]);
   });
 
-  test(
-    'completion changes cached rows only after a successful write',
-    () async {
-      final month = DateTime(2026, 10);
-      model.cacheMonthEvents(month, [event]);
-      final pending = controller.setCompleted(event, true);
-      expect(model.events.single.isCompleted, isFalse);
-      expect(notifications.completed, isEmpty);
-      service.completion.complete();
-      await pending;
-      expect(model.getEventsOfDay(event.startDate!).single.isCompleted, isTrue);
-      expect(notifications.completed, [true]);
-    },
-  );
-
-  test(
-    'completion failure neither changes the row nor its reminders',
-    () async {
-      final pending = controller.setCompleted(event, true);
-      final assertion = expectLater(pending, throwsStateError);
-      service.completion.completeError(StateError('denied'));
-      await assertion;
-      expect(model.events.single.isCompleted, isFalse);
-      expect(notifications.completed, isEmpty);
-    },
-  );
-
-  test('saved completion stays checked when device reminders fail', () async {
-    notifications.deviceUpdated = false;
-    final withReminder = EventItem(
-      id: event.id,
-      name: event.name,
-      account: event.account,
-      startDate: event.startDate,
-      reminderOptions: [CalendarReminderOption.fifteenMin],
-    );
-    model.cacheMonthEvents(DateTime(2026, 10), [withReminder]);
-    final pending = controller.setCompleted(withReminder, true);
-    service.completion.complete();
-    expect(await pending, isFalse);
+  test('confirmed home completion updates cache without writing again', () {
+    model.cacheMonthEvents(DateTime(2026, 10), [event]);
+    controller.publishCompletedEvent(event.id, start: event.startDate);
     expect(model.getEventsOfDay(event.startDate!).single.isCompleted, isTrue);
-    expect(notifications.completed, [true]);
+    expect(service.dayReads, isEmpty);
+    expect(notifications.cancelled, isEmpty);
+  });
+
+  for (final offline in [false, true]) {
+    testWidgets('day completion is a read-only label (offline=$offline)', (
+      tester,
+    ) async {
+      final loc = lookupAppLocalizations(const Locale('en'));
+      Widget screen(EventItem event) => ChangeNotifierProvider.value(
+        value: controller,
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: CalendarDayCard(
+              event: event,
+              canDelete: false,
+              offline: offline,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(screen(event));
+      expect(find.text(loc.eventCompleted), findsNothing);
+      await tester.pumpWidget(screen(event.copyWith(newIsCompleted: true)));
+      expect(find.text(loc.eventCompleted), findsOneWidget);
+      expect(find.byType(Checkbox), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  test('the newest day open wins within the same calendar month', () {
+    final first = controller.beginDayOpen();
+    final last = controller.beginDayOpen();
+    expect(first(), isFalse);
+    expect(last(), isTrue);
+    auth.account = 'other@example.com';
+    expect(last(), isFalse);
   });
 
   test('only confirmed deletion cancels reminder and updates model', () async {

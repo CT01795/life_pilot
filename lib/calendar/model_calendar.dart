@@ -176,9 +176,15 @@ class ModelCalendar {
     }
   }
 
-  // 清除該事件相關月份的快取
-  void updateCompletion(String id, bool completed) =>
-      _updateEvent(id, (event) => event.copyWith(newIsCompleted: completed));
+  Set<String> updateCompletion(
+    String id, {
+    bool Function(EventItem)? ownsEvent,
+  }) => _updateEvent(
+    id,
+    (event) => event.isHoliday || ownsEvent?.call(event) == false
+        ? event
+        : event.copyWith(newIsCompleted: true),
+  );
 
   void updateReminderSettings(String id, CalendarReminderSettings settings) =>
       _updateEvent(
@@ -189,19 +195,22 @@ class ModelCalendar {
         ),
       );
 
-  void _updateEvent(String id, EventItem Function(EventItem) change) {
+  Set<String> _updateEvent(String id, EventItem Function(EventItem) change) {
     List<EventItem> update(List<EventItem> rows) => [
       for (final event in rows) event.id == id ? change(event) : event,
     ];
     _events = update(_events);
+    final months = <String>{};
     for (final entry in _flatMonthEventsCache.entries.toList()) {
       if (!entry.value.any((event) => event.id == id)) continue;
+      months.add(entry.key);
       final parts = entry.key.split('-');
       cacheMonthEvents(
         DateTime(int.parse(parts[0]), int.parse(parts[1])),
         update(entry.value),
       );
     }
+    return months;
   }
 
   void invalidateEventRange({required DateTime? startDate, DateTime? endDate}) {

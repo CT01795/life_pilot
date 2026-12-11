@@ -162,6 +162,8 @@ void main() {
       expect(day, findsOneWidget);
       final context = tester.element(day);
       final loc = AppLocalizations.of(context)!;
+      expect(find.byTooltip(loc.addToMemoryHint), findsOneWidget);
+      expect(find.byTooltip(loc.eventCompleted), findsNothing);
       await tester.tap(find.byTooltip(loc.setAlarm));
       await tester.pumpAndSettle();
       expect(find.text(loc.repeatOptions), findsOneWidget);

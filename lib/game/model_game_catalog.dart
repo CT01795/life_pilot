@@ -2,6 +2,22 @@ import 'package:life_pilot/game/model_game_item.dart';
 
 /// Immutable menu snapshot and the canonical order for both catalog sources.
 class ModelGameCatalog {
+  /// Keys retain the previous offline practice names and IDs.
+  static const offlinePracticeCategories = {
+    'Translation (CH-EN)': 'Matching Game',
+    'Translation (CH-JP)': 'Matching Game',
+    'Translation (CH-KR)': 'Matching Game',
+    'Mario Translation': 'Flame',
+    'Word Searching': 'Matching Game',
+    'Word and Sentence Builder': 'Matching Game',
+    'English RPG Adventure': 'Matching Game',
+    'Social': 'Social',
+    'Puzzle Map': 'STEAM',
+    'Monomino': 'STEAM',
+    'Polyomino': 'STEAM',
+    'Scratch': 'STEAM',
+    'Scratch (Maze)': 'STEAM',
+  };
   static int compareItems(ModelGameItem a, ModelGameItem b) {
     final type = a.gameType.compareTo(b.gameType);
     if (type != 0) return type;
@@ -31,12 +47,10 @@ class ModelGameCatalog {
             game.key: List<ModelGameItem>.unmodifiable(game.value),
         }),
     });
-    categories = List.unmodifiable(grouped.keys);
     _byLevel = Map.unmodifiable(index);
   }
 
   late final Map<String, Map<String, List<ModelGameItem>>> gamesByCategory;
-  late final List<String> categories;
   late final ModelGameItem? firstGame;
   late final Map<(String, String, int), ModelGameItem> _byLevel;
 
