@@ -603,8 +603,9 @@ class ControllerAuth extends SafeChangeNotifier {
       presented = _withCloudPresentation(base);
     } else {
       try {
-        presented = await _withLocalUsage(base);
+        presented = await _withLocalUsage(base, current);
       } catch (error, stackTrace) {
+        if (!current()) rethrow;
         // Usage counts are presentation data. A local counting failure must
         // not discard a successfully verified subscription entitlement.
         logger.e(
@@ -728,9 +729,10 @@ class ControllerAuth extends SafeChangeNotifier {
 
   Future<SubscriptionSnapshot> _withLocalUsage(
     SubscriptionSnapshot base,
+    bool Function() current,
   ) async {
     final account = _currentAccount;
-    if (account == null) return base;
+    if (account == null || !current()) return base;
 
     final resources = [
       TableNames.calendarEvents,
@@ -746,6 +748,7 @@ class ControllerAuth extends SafeChangeNotifier {
       owner: account,
       resources: resources,
     );
+    if (!current()) return base;
     int count(String resource) => counts[resource] ?? 0;
     final recommendedEventUsage = base['recommended_events'];
     final recommendedAttractionUsage = base['recommended_attractions'];

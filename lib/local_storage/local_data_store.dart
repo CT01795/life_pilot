@@ -2082,13 +2082,33 @@ class LocalDataStore {
   }) async {
     final requested = resources.toSet().toList(growable: false);
     if (requested.isEmpty) return const {};
-    final values = await Future.wait(
-      requested.map((resource) => count(owner: owner, resource: resource)),
-    );
-    return {
-      for (var index = 0; index < requested.length; index++)
-        requested[index]: values[index],
-    };
+    final database = await _db;
+    return database.transaction((tx) async {
+      final cached = await _settings
+          .records([
+            for (final resource in requested) _countKey(owner, resource),
+          ])
+          .get(tx);
+      final counts = <String, int>{};
+      for (var i = 0; i < requested.length; i++) {
+        final resource = requested[i];
+        final known = tryParseIntValue(cached[i]?['value']);
+        if (known != null) {
+          counts[resource] = known;
+          continue;
+        }
+        final value = await _records.count(
+          tx,
+          filter: Filter.and([
+            Filter.equals('owner', owner.toLowerCase()),
+            Filter.equals('resource', resource),
+          ]),
+        );
+        await _setCount(tx, owner, resource, value);
+        counts[resource] = value;
+      }
+      return counts;
+    });
   }
 
   /// Reads only one account/type detail scope. Existing installs build the
