@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/local_storage/widgets_data_storage_choice.dart';
 
 /// Shared presentation; the signed-in and PIN routes supply their own actions.
 class WidgetsDataStorageSettings extends StatelessWidget {
@@ -7,15 +8,13 @@ class WidgetsDataStorageSettings extends StatelessWidget {
     super.key,
     required this.choice,
     required this.actions,
-    this.notice,
     this.enrollment,
     this.transferring = false,
     this.titleInAppBar = false,
   });
 
-  final Widget choice;
+  final DataStorageChoice choice;
   final Widget actions;
-  final String? notice;
   final Widget? enrollment;
   final bool transferring;
   final bool titleInAppBar;
@@ -33,8 +32,8 @@ class WidgetsDataStorageSettings extends StatelessWidget {
       ],
       choice,
       const SizedBox(height: 16),
-      if (notice case final message?) ...[
-        Text(message),
+      if (choice.deviceOnly) ...[
+        Text(AppLocalizations.of(context)!.offlineReconnectHint),
         const SizedBox(height: 16),
       ],
       ?enrollment,

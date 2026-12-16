@@ -79,7 +79,7 @@ class ControllerStock extends SafeChangeNotifier {
   Future<void>? _dashboardLoad;
   Future<void>? _activeLoad;
   final RefreshRequestCoordinator _dateLoads = RefreshRequestCoordinator();
-  DateTime? _forcedDate;
+  DateTime? _requestedHistoryDate;
 
   ControllerStock(
     this.service, {
@@ -310,18 +310,19 @@ class ControllerStock extends SafeChangeNotifier {
   Future<void> loadDate(DateTime date, {bool force = false}) {
     if (_isDisposed) return Future<void>.value();
     if (!force && _canReuseSelectedDate(date)) return Future<void>.value();
-    if (force) {
-      _forcedDate = date;
-      if (_dateLoads.isRunning) _dataRequestId++;
-    }
+    final reading = _dateLoads.isRunning;
+    final changedDate =
+        reading && !DateTimeCompare.isSameDay(_requestedHistoryDate, date);
+    if (reading && !force && !changedDate) return _dateLoads.pending!;
+    _requestedHistoryDate = date;
+    if (reading) _dataRequestId++;
     return _dateLoads.run(() {
-      final target = force ? _forcedDate ?? date : date;
-      if (force) {
-        _forcedDate = null;
+      final target = _requestedHistoryDate ?? date;
+      if (force || changedDate) {
         _invalidateDashboardReads();
       }
       return _loadDate(target);
-    }, force: force);
+    }, force: force || changedDate);
   }
 
   Future<void> _loadDate(DateTime date) async {

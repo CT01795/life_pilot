@@ -397,28 +397,41 @@ class ServicePointRecord {
   }) async {
     final now = DateTime.now();
     try {
-      if (await _storesLocally) {
-        final owner = _localOwner!;
-        for (final record in records) {
-          final id = const Uuid().v4();
-          await LocalDataStore.instance.put(
-            owner: owner,
-            resource: TableNames.pointRecordDetail,
-            id: id,
-            data: {
-              Fields.id: id,
-              'account_id': accountId,
-              'type': type,
-              'description': record.description,
-              'value': record.value,
-              'primary_category': record.primaryCategory,
-              'group': parseStringValue(record.secondaryCategory).trim(),
-              'event_id': record.eventId,
-              'date': (record.date ?? now).toUtc().toIso8601String(),
-              Fields.createdAt: now.toUtc().toIso8601String(),
-            },
-          );
+      final session = supabase.auth.currentSession;
+      final owner = session?.user.email?.toLowerCase();
+      void assertCurrent() {
+        if (session == null ||
+            supabase.auth.currentSession?.accessToken != session.accessToken) {
+          throw StateError('Ledger write account changed');
         }
+      }
+
+      final local =
+          owner != null &&
+          await LocalDataStore.instance.preferredLocation(owner) ==
+              DataStorageLocation.local;
+      assertCurrent();
+      if (local) {
+        await LocalDataStore.instance.insertLedgerDetails(
+          owner: owner,
+          resource: TableNames.pointRecordDetail,
+          rows: [
+            for (final record in records)
+              {
+                Fields.id: const Uuid().v4(),
+                'account_id': accountId,
+                'type': type,
+                'description': record.description,
+                'value': record.value,
+                'primary_category': record.primaryCategory,
+                'group': parseStringValue(record.secondaryCategory).trim(),
+                'event_id': record.eventId,
+                'date': (record.date ?? now).toUtc().toIso8601String(),
+                Fields.createdAt: now.toUtc().toIso8601String(),
+              },
+          ],
+          assertCurrent: assertCurrent,
+        );
         return;
       }
       await _writeHistory(

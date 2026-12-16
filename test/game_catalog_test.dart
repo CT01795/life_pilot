@@ -332,12 +332,45 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(loc.retry), findsNothing);
     expect(service.loads, 2);
+    expect(service.forcedReads, [false, true]);
     expect(service.historyLoads, 1);
     expect(find.byType(DropdownButtonFormField<String>), findsWidgets);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     auth.dispose();
   });
+
+  testWidgets(
+    'catalog refresh failure and retry preserve the selected game and level',
+    (tester) async {
+      final service = _Service()
+        ..games = [
+          ...[1, 2].map((level) => _game('Language', 'Translation', level)),
+        ]
+        ..highestPassedLevel = 1;
+      final auth = _Auth();
+      addTearDown(auth.dispose);
+      final loc = lookupAppLocalizations(const Locale('en'));
+      await tester.pumpWidget(_app(service, auth));
+      await tester.pumpAndSettle();
+      final level = find.text('${loc.gameLevel} 2');
+      expect(level, findsOneWidget);
+      final pending = service.pending = Completer<List<ModelGameItem>>();
+      await tester.tap(find.byTooltip(loc.refreshList));
+      await tester.pump();
+      expect(level, findsOneWidget);
+      pending.completeError(StateError('network'));
+      await tester.pumpAndSettle();
+      expect(level, findsOneWidget);
+
+      service.pending = null;
+      service.games = [_game('Language', 'Grammar', 1), ...service.games];
+      await tester.tap(find.text(loc.retry));
+      await tester.pumpAndSettle();
+      expect(find.text('Translation'), findsOneWidget);
+      expect(level, findsOneWidget);
+    },
+  );
 
   testWidgets(
     'leaving game page before response does not notify a disposed view',

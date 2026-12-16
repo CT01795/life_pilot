@@ -70,12 +70,10 @@ void main() {
 
   test('category search works without matching the raw category text', () {
     const filter = LedgerExplorerFilter(keyword: '餐飲', categoryKeys: {'food'});
+    final matches = filter.prepareMatcher();
+    expect(matches({'description': 'Tea', 'primary_category': 'food'}), isTrue);
     expect(
-      filter.matches({'description': 'Tea', 'primary_category': 'food'}),
-      isTrue,
-    );
-    expect(
-      filter.matches({'description': 'Tea', 'primary_category': 'other'}),
+      matches({'description': 'Tea', 'primary_category': 'other'}),
       isFalse,
     );
   });

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:life_pilot/memory_trace/model_memory_paging.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
@@ -225,11 +226,13 @@ class ControllerEvent extends SafeChangeNotifier {
   bool get hasLoadedEventsSuccessfully => _hasLoadedEventsSuccessfully;
   bool get hasLoadEventsError => _loadEventsError != null;
   int get filterRevision => _filterRevision;
-  bool get isLoadingMoreMemory =>
-      _isLoadingMoreMemory ||
-      (_tableName == TableNames.memoryTrace && _isLoadingEvents);
   bool get hasMoreMemory => _hasMoreMemory;
-  Object? get memoryLoadMoreError => _memoryLoadMoreError;
+  MemoryPaging get memoryPaging => (
+    hasMore: _hasMoreMemory,
+    loading: _isLoadingMoreMemory,
+    enabled: !_isLoadingEvents && _loadEventsError == null,
+    failed: _memoryLoadMoreError != null,
+  );
   bool get isLoadingMoreEvents => _isLoadingMoreEvents;
   bool get hasMoreEvents => _hasMoreEvents;
   bool get hasActiveSearchFilters {
@@ -445,7 +448,7 @@ class ControllerEvent extends SafeChangeNotifier {
       _invalidateViewModel(updatedEvent.id);
     }
     if (!_disposed) notifyListeners();
-    if (_eventLoads.isRunning || _isLoadingMoreEvents || isLoadingMoreMemory) {
+    if (_eventLoads.isRunning || _isLoadingMoreEvents || _isLoadingMoreMemory) {
       await loadEvents(force: true);
     }
   }

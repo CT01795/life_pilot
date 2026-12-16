@@ -414,7 +414,7 @@ void main() {
     },
   );
 
-  test('home recommendations use one combined RPC', () async {
+  test('each home recommendation section requests only its own city', () async {
     final requests = <http.Request>[];
     final client = SupabaseClient(
       'https://example.supabase.co',
@@ -439,13 +439,8 @@ void main() {
     addTearDown(client.dispose);
     supabase = client;
 
-    final result = await DashboardRepository().loadRecommendations(
-      eventCity: '台北',
-      placeCity: '台中',
-    );
-
-    expect(result.events.single.id, 'event');
-    expect(result.places.single.id, 'place');
+    final repository = DashboardRepository();
+    expect((await repository.loadRecommendEvents('台北')).single.id, 'event');
     expect(requests, hasLength(1));
     expect(
       requests.single.url.path,
@@ -453,6 +448,17 @@ void main() {
     );
     expect(jsonDecode(requests.single.body), {
       'p_event_city': '台北',
+      'p_place_city': null,
+      'p_limit': 5,
+    });
+    expect((await repository.loadRecommendPlaces('台中')).single.id, 'place');
+    expect(requests, hasLength(2));
+    expect(
+      requests.last.url.path,
+      endsWith('/rpc/get_home_recommendation_cards'),
+    );
+    expect(jsonDecode(requests.last.body), {
+      'p_event_city': null,
       'p_place_city': '台中',
       'p_limit': 5,
     });

@@ -17,6 +17,10 @@ typedef _CityResult = ({
 class _Repository extends DashboardRepository
     with DashboardRecommendationTestMixin {
   final requests = <Completer<_CityResult>>[];
+  int invalidations = 0;
+
+  @override
+  void invalidateRecommendationCityCounts() => invalidations++;
 
   @override
   Future<_CityResult> loadRecommendationCityCounts() {
@@ -67,10 +71,14 @@ void main() {
     final initial = load();
     final forces = List.generate(8, (_) => load(force: true));
     expect(repository.requests, hasLength(1));
+    expect(repository.invalidations, 0);
     repository.requests.first.complete(data('old'));
     await initial;
     await flush();
     expect(repository.requests, hasLength(2));
+    expect(repository.invalidations, 1);
+    expect(model.eventCities, isEmpty);
+    expect(model.placeCities, isEmpty);
     repository.requests.last.complete(data('updated'));
     await Future.wait(forces);
     expect(model.eventCities.single.name, 'updated-event');
@@ -87,6 +95,7 @@ void main() {
     repository.requests[0].complete(data('stale'));
     await Future.wait([old, queued]);
     expect(repository.requests, hasLength(2));
+    expect(repository.invalidations, 0);
     expect(model.eventCities.single.name, 'current-event');
     expect(model.placeCities.single.name, 'current-place');
   });

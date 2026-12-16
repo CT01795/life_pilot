@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
 
 import 'controller_family_handbook.dart';
 import 'model_family_handbook.dart';
@@ -38,10 +39,14 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
   ControllerFamilyHandbook get _controller => widget.controller;
   int? _section;
   DateTime? _date;
-  ({FamilyTemplate template, FamilyRecord? record, FamilyRecordIndex? entry})?
+  ({
+    FamilyTemplate template,
+    FamilyRecord? record,
+    FamilyRecordIndex? entry,
+    String? draftId,
+  })?
   _editor;
   ({FamilyRecord record, FamilyRecordIndex entry})? _detail;
-  String? _loadError;
   String? _workingLabel;
   List<FamilyRecordIndex>? _filteredSource;
   (int?, DateTime?)? _filteredScope;
@@ -104,6 +109,7 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
 
   static String _message(Object error) => switch (error) {
     FamilyVaultException(reason: FamilyVaultError.password) => '文件密碼不正確。',
+    FamilyVaultException(reason: FamilyVaultError.locked) => '請重新解鎖手冊。',
     FamilyVaultException(reason: FamilyVaultError.missing) => '此位置沒有手冊。',
     FamilyVaultException(reason: FamilyVaultError.conflict) =>
       '資料已在別處變更，或目的地有不同版本。未覆蓋資料，請重新解鎖後再確認。',
@@ -122,15 +128,7 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
     }
   }
 
-  Future<void> _load() async {
-    final epoch = _visibility.value;
-    try {
-      await _controller.load();
-      if (_current(epoch)) setState(() => _loadError = null);
-    } catch (error) {
-      if (_current(epoch)) setState(() => _loadError = _message(error));
-    }
-  }
+  Future<void> _load() => _perform(_controller.load);
 
   Future<T?> _dialog<T>(WidgetBuilder builder) async {
     final epoch = _visibility.value;
@@ -191,12 +189,37 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
       ),
     );
     if (password == null || !_current(epoch)) return;
+    await _perform(
+      () => action(password),
+      progress: progress,
+      onSuccess: onSuccess,
+    );
+  }
+
+  Future<void> _perform<T>(
+    Future<T> Function() action, {
+    String? progress,
+    void Function(T)? onSuccess,
+  }) async {
+    final epoch = _visibility.value;
+    if (!_current(epoch) || _controller.busy) return;
+    if (_controller.index != null) _touchSensitiveView();
     if (progress != null) setState(() => _workingLabel = progress);
     try {
-      final value = await action(password);
-      if (_current(epoch)) onSuccess?.call(value);
+      final value = await action();
+      if (_current(epoch)) {
+        if (_controller.index != null) _touchSensitiveView();
+        onSuccess?.call(value);
+      }
     } catch (error) {
-      if (_current(epoch)) _notice(_message(error));
+      if (_current(epoch)) {
+        if (error is FamilyVaultException &&
+            (error.reason == FamilyVaultError.locked ||
+                error.reason == FamilyVaultError.missing)) {
+          _lock();
+        }
+        _notice(_message(error));
+      }
     } finally {
       if (progress != null && _current(epoch)) {
         setState(() => _workingLabel = null);
@@ -204,30 +227,43 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
     }
   }
 
-  Future<void> _open(FamilyRecordIndex entry, {required bool edit}) =>
-      _withPassword(
-        edit ? '編輯前請輸入文件密碼' : '閱覽前請再次輸入文件密碼',
-        (password) => _controller.read(entry, password),
-        progress: '正在驗證文件密碼與讀取紀錄…',
-        onSuccess: (record) {
-          final template = familyTemplatesById[record.templateId];
-          if (template == null) return;
-          _touchSensitiveView();
-          setState(() {
-            if (edit) {
-              _detail = null;
-              _editor = (template: template, record: record, entry: entry);
-            } else {
-              _detail = (record: record, entry: entry);
-            }
-          });
-        },
-      );
+  Future<void> _open(FamilyRecordIndex entry, {required bool edit}) => _perform(
+    () async {
+      final detail = _detail;
+      if (edit &&
+          detail != null &&
+          detail.entry.id == entry.id &&
+          detail.entry.version == entry.version) {
+        return detail.record;
+      }
+      return _controller.read(entry);
+    },
+    progress: '正在讀取紀錄…',
+    onSuccess: (record) {
+      final template = familyTemplatesById[record.templateId];
+      if (template == null) return;
+      _touchSensitiveView();
+      setState(() {
+        if (edit) {
+          _detail = null;
+          _editor = (
+            template: template,
+            record: record,
+            entry: entry,
+            draftId: null,
+          );
+        } else {
+          _detail = (record: record, entry: entry);
+        }
+      });
+    },
+  );
 
   Future<void> _add() async {
     if (!widget.isAuthorized() ||
         _controller.busy ||
         _controller.cleanupPending ||
+        _controller.index == null ||
         _controller.hasVault != true) {
       return;
     }
@@ -272,7 +308,14 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
       return;
     }
     _touchSensitiveView();
-    setState(() => _editor = (template: template, record: null, entry: null));
+    setState(
+      () => _editor = (
+        template: template,
+        record: null,
+        entry: null,
+        draftId: const Uuid().v4(),
+      ),
+    );
   }
 
   Future<void> _delete(FamilyRecordIndex entry) async {
@@ -282,9 +325,8 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
     )) {
       return;
     }
-    await _withPassword<void>(
-      '刪除前請輸入文件密碼',
-      (password) => _controller.delete(entry, password),
+    await _perform<void>(
+      () => _controller.delete(entry),
       onSuccess: (_) {
         setState(() => _detail = null);
         _notice('已刪除紀錄');
@@ -303,32 +345,54 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
     )) {
       return;
     }
-    await _withPassword<void>(
-      _controller.hasVault == false ? '若目的地已有手冊，請輸入其文件密碼' : '切換儲存位置前請輸入文件密碼',
-      (password) => _controller.switchStorage(next, password),
-      progress: '正在搬移並核對手冊…',
-      allowEmpty: _controller.hasVault == false,
-      onSuccess: (_) {
-        setState(() => _loadError = null);
-        _notice(
-          _controller.cleanupPending
-              ? '已切換至$target；舊位置尚未確認刪除。'
-              : '手冊已切換至$target',
-        );
-      },
-    );
+    void moved(void _) {
+      _notice(
+        _controller.cleanupPending ? '已切換至$target；舊位置尚未確認刪除。' : '手冊已切換至$target',
+      );
+    }
+
+    if (_controller.hasVault == false) {
+      await _withPassword<void>(
+        '若目的地已有手冊，請輸入其文件密碼',
+        (password) => _controller.switchStorage(next, password),
+        progress: '正在搬移並核對手冊…',
+        allowEmpty: true,
+        onSuccess: moved,
+      );
+    } else {
+      await _perform<void>(
+        () => _controller.switchStorage(next),
+        progress: '正在搬移並核對手冊…',
+        onSuccess: moved,
+      );
+    }
   }
 
-  Future<void> _retryCleanup() => _withPassword<void>(
-    '刪除舊位置前請輸入文件密碼',
-    _controller.retryCleanup,
-    progress: '正在核對並清理舊資料…',
-    onSuccess: (_) => _notice(
+  Future<void> _retryCleanup() async {
+    const progress = '正在核對並清理舊資料…';
+    void cleaned(void _) => _notice(
       _controller.cleanupPending
           ? '無法安全刪除舊位置：連線未完成，或兩邊的資料已有異動。'
           : '已確認舊位置不再保留手冊',
-    ),
-  );
+    );
+    if (_controller.index == null) {
+      await _withPassword<void>(
+        '刪除舊位置前請輸入文件密碼',
+        (password) async {
+          await _controller.unlockIndex(password);
+          if (_controller.index != null) await _controller.retryCleanup();
+        },
+        progress: progress,
+        onSuccess: cleaned,
+      );
+    } else {
+      await _perform<void>(
+        () => _controller.retryCleanup(),
+        progress: progress,
+        onSuccess: cleaned,
+      );
+    }
+  }
 
   Future<void> _keepOldCopy() async {
     if (!await _confirm('暫時保留舊位置？', '取消此次清理，不刪除舊位置。你仍可繼續在新位置記錄。')) return;
@@ -364,10 +428,8 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
       ),
     );
     if (format == null) return;
-    await _withPassword(
-      '匯出前請輸入文件密碼',
-      (password) => _controller.export(
-        password: password,
+    await _perform(
+      () => _controller.export(
         format: format,
         id: entry?.id,
         section: entry == null ? _section : null,
@@ -383,7 +445,6 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
   Future<void> _closeSensitive() async {
     if (_editor != null && !await _confirm('離開編輯？', '未儲存的內容不會保留。')) return;
     if (!mounted) return;
-    _veil?.cancel();
     setState(() {
       _editor = null;
       _detail = null;
@@ -409,15 +470,21 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
             leading: home ? null : BackButton(onPressed: _closeSensitive),
             title: const Text(familyHandbookTitle),
             actions: [
-              if (home && _controller.repository.supportsCloud)
+              if (home && _controller.supportsCloud)
                 IconButton(
                   tooltip: '手冊儲存位置',
-                  onPressed: busy || _controller.cleanupPending
+                  onPressed:
+                      busy ||
+                          _controller.cleanupPending ||
+                          (_controller.index == null &&
+                              _controller.hasVault != false)
                       ? null
                       : _switchStorage,
                   icon: const Icon(Icons.storage),
                 ),
-              if (home)
+              if (home &&
+                  _controller.storageStatus !=
+                      FamilyHandbookStorageStatus.cloudSignInRequired)
                 IconButton(
                   tooltip: '重新讀取儲存狀態',
                   onPressed: busy ? null : _load,
@@ -467,24 +534,21 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
                     enabled: !busy,
                     pickDate: _pickDate,
                     onChange: _touchSensitiveView,
-                    onSave: (date, minute, uncertain, values) =>
-                        _withPassword<void>(
-                          '儲存前請輸入文件密碼',
-                          (password) => _controller.save(
-                            password: password,
-                            template: editing.template,
-                            date: date,
-                            minute: minute,
-                            dateUncertain: uncertain,
-                            input: values,
-                            previous: editing.entry,
-                          ),
-                          onSuccess: (_) {
-                            _veil?.cancel();
-                            setState(() => _editor = null);
-                            _notice('已儲存紀錄');
-                          },
-                        ),
+                    onSave: (date, minute, uncertain, values) => _perform<void>(
+                      () => _controller.save(
+                        draftId: editing.draftId,
+                        template: editing.template,
+                        date: date,
+                        minute: minute,
+                        dateUncertain: uncertain,
+                        input: values,
+                        previous: editing.entry,
+                      ),
+                      onSuccess: (_) {
+                        setState(() => _editor = null);
+                        _notice('已儲存紀錄');
+                      },
+                    ),
                   ),
                 )
               : detail != null
@@ -492,7 +556,12 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
                   onPointerDown: (_) => _touchSensitiveView(),
                   child: _buildDetail(detail.record, detail.entry, busy),
                 )
-              : _buildList(busy),
+              : Listener(
+                  onPointerDown: (_) {
+                    if (_controller.index != null) _touchSensitiveView();
+                  },
+                  child: _buildList(busy),
+                ),
         ),
       );
     },
@@ -523,12 +592,11 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
         const SizedBox(height: 8),
         if (_controller.cleanupPending) ...[
           const Text('手冊已切到新位置，但尚未確認刪除舊位置。請處理舊資料後再新增、修改或刪除紀錄。'),
-          if (!_controller.repository.supportsCloud)
-            const Text('請重新連線並登入，再按「繼續清理舊資料」。'),
+          if (!_controller.supportsCloud) const Text('請重新連線並登入，再按「繼續清理舊資料」。'),
           Wrap(
             children: [
               TextButton(
-                onPressed: busy || !_controller.repository.supportsCloud
+                onPressed: busy || !_controller.supportsCloud
                     ? null
                     : _retryCleanup,
                 child: const Text('繼續清理舊資料'),
@@ -540,12 +608,12 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
             ],
           ),
         ],
-        if (_loadError case final error?) ...[
-          Text(
-            cloud && !_controller.repository.supportsCloud
-                ? '這本手冊目前在雲端，請連線登入後開啟或切換至此裝置。離線不會開啟舊副本。'
-                : error,
-          ),
+        if (_controller.storageStatus ==
+            FamilyHandbookStorageStatus.cloudSignInRequired)
+          const Text('這本手冊目前在雲端，請連線登入後開啟或切換至此裝置。離線不會開啟舊副本。')
+        else if (_controller.storageStatus ==
+            FamilyHandbookStorageStatus.readFailed) ...[
+          const Text('目前無法讀取手冊的儲存狀態，請重新讀取。'),
           OutlinedButton(
             onPressed: busy ? null : _load,
             child: const Text('重新讀取'),
@@ -563,25 +631,15 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
             child: const Text('建立手冊'),
           ),
         ] else if (list == null && _controller.hasVault == true)
-          Wrap(
-            spacing: 12,
-            children: [
-              FilledButton(
-                onPressed: busy
-                    ? null
-                    : () => _withPassword<void>(
-                        '請輸入文件密碼',
-                        _controller.unlockIndex,
-                        progress: '正在讀取紀錄清單…',
-                      ),
-                child: const Text('解鎖紀錄清單'),
-              ),
-              OutlinedButton.icon(
-                onPressed: busy || _controller.cleanupPending ? null : _add,
-                icon: const Icon(Icons.add),
-                label: const Text('新增紀錄'),
-              ),
-            ],
+          FilledButton(
+            onPressed: busy
+                ? null
+                : () => _withPassword<void>(
+                    '請輸入文件密碼',
+                    _controller.unlockIndex,
+                    progress: '正在讀取紀錄清單…',
+                  ),
+            child: const Text('解鎖手冊'),
           )
         else if (list != null) ...[
           Wrap(
@@ -601,9 +659,8 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
               TextButton(
                 onPressed: busy
                     ? null
-                    : () => _withPassword<void>(
-                        '請輸入文件密碼',
-                        _controller.unlockIndex,
+                    : () => _perform<void>(
+                        _controller.refreshIndex,
                         progress: '正在讀取紀錄清單…',
                       ),
                 child: const Text('更新清單'),
@@ -645,7 +702,8 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
           const Divider(),
           if (filtered.isEmpty) const ListTile(title: Text('這個範圍目前沒有紀錄')),
         ],
-        if (!busy && _controller.hasVault == null && _loadError == null)
+        if (!busy &&
+            _controller.storageStatus == FamilyHandbookStorageStatus.checking)
           OutlinedButton(onPressed: _load, child: const Text('重新讀取')),
       ],
     );

@@ -69,6 +69,7 @@ import 'package:life_pilot/record_statistics/model_record_statistics.dart';
 import 'package:life_pilot/record_statistics/controller_ledger_filters.dart';
 import 'package:life_pilot/record_statistics/controller_ledger_pagination.dart';
 import 'package:life_pilot/record_statistics/widgets_ledger_record_sliver.dart';
+import 'package:life_pilot/record_statistics/widgets_ledger_detail_header.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 import 'package:life_pilot/record_statistics/model_ledger_entry_date.dart';
 import 'package:life_pilot/record_statistics/model_linked_entry_draft.dart';
@@ -85,7 +86,7 @@ import 'package:life_pilot/utils/model_record_entry_defaults.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_record_tile.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_detail_app_bar.dart';
-import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
+import 'package:life_pilot/memory_trace/widgets_memory_paging.dart';
 import 'package:life_pilot/utils/widgets/widgets_search_panel.dart';
 import 'package:life_pilot/utils/widgets/widgets_account_search_field.dart';
 import 'package:life_pilot/utils/widgets/widgets_record_explorer.dart';
@@ -248,6 +249,12 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
 
   void _section(OfflineRecordKind kind, [Map<String, dynamic>? parent]) {
     if (!widget.profile.allowsResource(kind.resource)) return;
+    if (kind.isEntry) {
+      _controller.selectLedgerDraftAccount(
+        kind.parent!,
+        parseOptionalStringValue(parent?['id']),
+      );
+    }
     final previous = !_atHome && _kind.isLedger && kind.isEntry
         ? (
             kind: _kind,
@@ -365,6 +372,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     _deviceExport.dispose();
     _ledgerPages.dispose();
     _home.dispose();
+    _controller.dispose();
     _homePreviews.clear();
     super.dispose();
   }
@@ -793,50 +801,28 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
 
   void _searchLedger(String text) => _filters.debounce(text, _reloadFirstPage);
 
-  Widget _recordExplorer(AppLocalizations loc) {
+  Widget _recordExplorer() {
     final points = !_kind.needsCurrency;
     final currency = points
         ? ''
         : parseOptionalStringValue(_parent?['main_currency']) ??
               currencyList.first;
-    return Column(
-      children: [
-        WidgetsRecordExplorer(
-          searchController: _ledgerSearch,
-          searchHint: loc.recordSearchHint,
-          clearTooltip: loc.clear,
-          categories: [
-            RecordCategoryFilterOption(
-              value: null,
-              label: loc.recordAllCategories,
-            ),
-            for (final key in _entryCategories)
-              RecordCategoryFilterOption(
-                value: key,
-                label: RecordCategories.label(loc, key),
-              ),
-          ],
-          selectedCategory: _filters.category,
-          selectedDirection: _filters.positive,
-          positiveLabel: points ? loc.eventPointIncrease : loc.eventIncome,
-          negativeLabel: points ? loc.eventPointDecrease : loc.eventExpense,
-          onDirectionSelected: (value) {
-            _filters.positive = value;
-            _reloadFirstPage();
-          },
-          onSearchChanged: _searchLedger,
-          onCategorySelected: (value) {
-            _filters.category = value;
-            _reloadFirstPage();
-          },
-          metrics: buildLedgerExplorerMetrics(
-            context,
-            points: points,
-            totals: _ledgerPages.page?.totals,
-            currency: currency,
-          ),
-        ),
-      ],
+    return WidgetsLedgerRecordFilters(
+      searchController: _ledgerSearch,
+      points: points,
+      category: _filters.category,
+      direction: _filters.positive,
+      onDirectionSelected: (value) {
+        _filters.positive = value;
+        _reloadFirstPage();
+      },
+      onSearchChanged: _searchLedger,
+      onCategorySelected: (value) {
+        _filters.category = value;
+        _reloadFirstPage();
+      },
+      totals: _ledgerPages.page?.totals,
+      currency: currency,
     );
   }
 
@@ -873,7 +859,6 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               body: WidgetsDataStorageSettings(
                 titleInAppBar: true,
                 choice: const DataStorageChoice.deviceOnly(),
-                notice: loc.offlineReconnectHint,
                 actions: DeviceDataActions(
                   exportState: _deviceExport,
                   onExport: _exportDevice,
@@ -1604,20 +1589,8 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               list: WidgetsMemoryTimelineList(
                 key: const PageStorageKey('offline-memory-timeline'),
                 events: _memory.events,
-                footer: WidgetsLoadMore(
-                  owner: _memory,
-                  hasMore: _memory.hasMore,
-                  enabled: !_memory.loading && _memory.error == null,
-                  loading: _memory.loadingMore,
-                  error: _memory.loadMoreError,
-                  scope: (
-                    filter.keywords,
-                    filter.startDate,
-                    filter.endDate,
-                    _memory.selectedCity,
-                    _memory.refreshRevision,
-                  ),
-                  count: _memory.events.length,
+                footer: WidgetsMemoryPaging(
+                  state: _memory.paging,
                   onLoadMore: _memory.loadMore,
                 ),
                 cardBuilder: (_, event) => _memoryCard(loc, event),
@@ -1724,16 +1697,17 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   }
 
   Future<void> _changeLedgerImage(OfflineRecordKind kind, String id) async {
-    bool current() =>
-        mounted &&
-        _kind == kind &&
-        identical(widget.access.active, widget.profile);
-    final picked = await pickLedgerAccountImage();
-    if (picked == null || !current()) return;
-    final bytes = await picked.readAsBytes();
-    if (!current()) return;
-    await _controller.saveLedgerImage(kind, id, bytes);
-    if (current()) {
+    final current = _ledgerRouteScope(
+      () => !_atHome && _kind == kind,
+    ).isCurrent;
+    final changed = await runLedgerAccountImageChange(
+      isCurrent: current,
+      save: (picked) async {
+        final bytes = await picked.readAsBytes();
+        if (current()) await _controller.saveLedgerImage(kind, id, bytes);
+      },
+    );
+    if (changed && current()) {
       setState(
         () =>
             _imageRevisions.update((kind, id), (v) => v + 1, ifAbsent: () => 1),
@@ -1888,37 +1862,26 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                             _ledgerAccountCard(loc, rows[index]),
                       );
                     }
-                    final header = <Widget>[
-                      if (_kind.isEntry && _parent != null)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: _ledgerTotals(_kind.parent!, _parent!),
-                        ),
-                      if (_kind.isEntry) ...[
-                        WidgetsRecordDateTimePicker(
-                          value: _newEntryDate.value,
-                          onChanged: (value) =>
-                              setState(() => _newEntryDate.select(value)),
-                        ),
-                        WidgetsLedgerManualEntryButton(
-                          onPressed: () => _edit(),
-                        ),
-                        _recordExplorer(loc),
-                      ],
-                      if (waiting || failed || rows.isEmpty)
-                        WidgetsLedgerResultStatus(
-                          loading: waiting,
-                          failed: failed,
-                          empty: rows.isEmpty,
-                          retryLabel: loc.retry,
-                          emptyLabel: loc.noData,
-                          onRetry: _reloadFirstPage,
-                        ),
-                    ];
+                    final header = WidgetsLedgerDetailHeader(
+                      summary: _parent == null
+                          ? null
+                          : _ledgerTotals(_kind.parent!, _parent!),
+                      datePicker: WidgetsRecordDateTimePicker(
+                        value: _newEntryDate.value,
+                        onChanged: (value) =>
+                            setState(() => _newEntryDate.select(value)),
+                      ),
+                      onManualEntry: () => _edit(),
+                      filters: _recordExplorer(),
+                      loading: waiting,
+                      failed: failed,
+                      empty: rows.isEmpty,
+                      onRetry: _reloadFirstPage,
+                    );
                     return WidgetsLedgerListViewport(
                       key: viewportKey,
                       slivers: [
-                        SliverToBoxAdapter(child: Column(children: header)),
+                        SliverToBoxAdapter(child: header),
                         buildLedgerRecordSliver(
                           recordCount: rows.length,
                           recordBuilder: (_, index) =>

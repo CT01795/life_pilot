@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/record_statistics/model_ledger_account_footer.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
@@ -46,10 +48,12 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
   Future<ModelAccountingDetail?> readManualEntryDefaults() async {
     final current = captureWriteScope();
     if (!current()) return null;
+    // Defaults do not depend on keyword, category or direction filters.
+    if (_hasManualDefaults) return explorerLatest;
     final pending = _loads.pending;
     if (pending != null) {
       await pending;
-    } else if (!_hasManualDefaults) {
+    } else {
       await loadToday();
     }
     return current() ? explorerLatest : null;
@@ -67,16 +71,26 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
     appendFailed: appendError != null,
   );
   int recordsRevision = 0;
+  Object _viewportRevision = Object();
+  Object get viewportRevision => _viewportRevision;
+
+  Future<void> retryExplorer() => explore(_explorerFilter);
 
   Future<void> explore(LedgerExplorerFilter filter) async {
     if (notifierDisposed) return;
+    final changed = !_explorerFilter.sameQueryAs(filter);
     _explorerFilter = filter;
-    _explorerOffset = null;
-    explorerTotals = null;
-    explorerError = null;
-    todayRecords = [];
-    hasMore = false;
-    isLoadingMore = false;
+    if (changed) {
+      _requestId++;
+      _viewportRevision = Object();
+      _explorerOffset = null;
+      explorerTotals = null;
+      explorerError = null;
+      todayRecords = [];
+      hasMore = false;
+      isLoadingMore = false;
+      notifyListeners();
+    }
     try {
       await loadToday(force: true);
     } catch (_) {
@@ -121,6 +135,7 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
     _accountKey = nextAccount;
     _accountGeneration++;
     _requestId++;
+    _viewportRevision = Object();
     _loads = RefreshRequestCoordinator();
     todayRecords = [];
     total = null;
@@ -306,13 +321,15 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
     );
 
     if (!_isCurrent(generation)) return;
+    _hasManualDefaults = false;
     recordsRevision++;
     onRecordsChanged?.call();
-    await auth?.refreshSubscriptionResource('accounting_detail');
     if (!_isCurrent(generation)) return;
 
+    final usageRefresh = auth?.refreshSubscriptionResource('accounting_detail');
+    if (usageRefresh != null) unawaited(usageRefresh);
     if (reloadDetails) {
-      await _refreshAfterSave();
+      unawaited(_refreshAfterSave());
     }
   }
 
@@ -335,9 +352,10 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
       newSecondaryCategory: preview.secondaryCategory,
     );
     if (!_isCurrent(generation)) return;
+    _hasManualDefaults = false;
     recordsRevision++;
     onRecordsChanged?.call();
-    await _refreshAfterSave();
+    if (_isCurrent(generation)) unawaited(_refreshAfterSave());
   }
 
   /*刪除單筆 accounting_detail*/
@@ -346,6 +364,7 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
     if (!_isCurrent(generation)) return;
     await _service.deleteAccountingDetail(detailId: detailId);
     if (!_isCurrent(generation)) return;
+    _hasManualDefaults = false;
     recordsRevision++;
     onRecordsChanged?.call();
     await auth?.refreshSubscriptionResource('accounting_detail');

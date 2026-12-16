@@ -12,7 +12,7 @@ import 'package:life_pilot/calendar/controller_calendar_memory_selection.dart';
 import 'package:life_pilot/calendar/controller_calendar_ui.dart'
     show editCalendarReminderSettings, loadCalendarDayOrShowRetry;
 import 'package:life_pilot/calendar/page_calendar_add.dart';
-import 'package:life_pilot/event/widgets_event_editor_flow.dart';
+import 'package:life_pilot/calendar/widgets_calendar_editor_flow.dart';
 import 'package:life_pilot/calendar/widgets_calendar.dart';
 import 'package:life_pilot/calendar/widgets_calendar_day_card.dart';
 import 'package:life_pilot/calendar/widgets_calendar_trailing.dart';
@@ -82,31 +82,35 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
     super.dispose();
   }
 
-  Future<void> _edit(DateTime day, {EventItem? event, BuildContext? dialog}) =>
-      openEventEditor(
-        dialog ?? context,
-        isCurrent: () => identical(
-          _controller.records.access.active,
-          _controller.records.profile,
-        ),
-        builder: (_) => PageCalendarAdd.offline(
-          offlineAccount: _controller.account,
-          loadOfflineEventsOfDay: _controller.readEventsForConflict,
-          saveOffline: _controller.save,
-          existingEvent: event,
-          initialDate: day,
-        ),
-        onSaved: (saved) async {
-          if (!mounted) return;
-          await _controller.publishSavedEvent(saved, previous: event);
-          if (!mounted || event != null) return;
-          final target = saved.startDate ?? day;
-          if (_pageOf(target) != _pageOf(_controller.month)) {
-            await _goTo(target);
-          }
-        },
-        closeSource: dialog == null ? null : () => Navigator.pop(dialog),
-      );
+  Future<void> _edit(DateTime day, {EventItem? event, BuildContext? dialog}) {
+    final controller = _controller;
+    final profile = controller.records.profile;
+    bool current() =>
+        mounted &&
+        identical(controller, _controller) &&
+        identical(controller.records.access.active, profile) &&
+        profile.validAt(DateTime.now());
+    return openCalendarEditor(
+      dialog ?? context,
+      isCurrent: current,
+      isNew: event == null,
+      visibleMonth: () => controller.month,
+      builder: (_) => PageCalendarAdd.offline(
+        offlineAccount: _controller.account,
+        loadOfflineEventsOfDay: _controller.readEventsForConflict,
+        saveOffline: _controller.save,
+        existingEvent: event,
+        initialDate: day,
+      ),
+      onSaved: (saved, destination) async {
+        await controller.publishSavedEvent(saved, previous: event);
+        if (current() && destination != null) {
+          await _goTo(destination);
+        }
+      },
+      fromDayDialog: dialog != null,
+    );
+  }
 
   Future<void> _openDay(DateTime day) async {
     if (!mounted) return;
@@ -133,21 +137,13 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
       return;
     }
     final loc = AppLocalizations.of(context)!;
-    final memories = ControllerCalendarMemorySelection(
-      _controller.records.calendarMemoryIds,
+    final controller = _controller;
+    final memories = ControllerCalendarMemorySelection.forDay(
+      controller.records.calendarMemoryIds,
+      changes: controller,
+      events: () => controller.eventsOfDay(day),
+      isCurrent: isCurrent,
     );
-    void loadMemoryStatus() {
-      if (!isCurrent()) return;
-      unawaited(
-        memories.load({
-          for (final event in _controller.eventsOfDay(day))
-            if (!event.isHoliday) event.id,
-        }),
-      );
-    }
-
-    _controller.addListener(loadMemoryStatus);
-    loadMemoryStatus();
     try {
       await showDialog<void>(
         context: context,
@@ -228,7 +224,6 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
         ),
       );
     } finally {
-      _controller.removeListener(loadMemoryStatus);
       memories.dispose();
     }
   }

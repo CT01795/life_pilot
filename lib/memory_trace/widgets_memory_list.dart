@@ -1,4 +1,5 @@
-import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
+import 'package:life_pilot/memory_trace/model_memory_paging.dart';
+import 'package:life_pilot/memory_trace/widgets_memory_paging.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/accounting/accounting_account_navigation.dart';
@@ -40,29 +41,10 @@ class WidgetsMemoryList extends StatelessWidget {
       key: PageStorageKey(controllerEvent.fromTableName),
       events: filteredEvents,
       scrollController: controllerEvent.scrollController,
-      footer: Selector<ControllerEvent, (bool, bool, bool, Object?)>(
-        selector: (_, c) => (
-          c.hasMoreMemory,
-          c.isLoadingMoreMemory,
-          !c.isLoadingEvents && !c.hasLoadEventsError,
-          c.memoryLoadMoreError,
-        ),
-        builder: (_, state, _) => WidgetsLoadMore(
-          owner: controllerEvent,
-          hasMore: state.$1,
-          loading: state.$2,
-          enabled: state.$3,
-          error: state.$4,
-          count: filteredEvents.length,
-          scope: (
-            auth.currentAccount,
-            auth.preferredStorage,
-            controllerEvent.fromTableName,
-            controllerEvent.memoryCity,
-            controllerEvent.modelEvent.searchFilter.keywords,
-            controllerEvent.modelEvent.searchFilter.startDate,
-            controllerEvent.modelEvent.searchFilter.endDate,
-          ),
+      footer: Selector<ControllerEvent, MemoryPaging>(
+        selector: (_, c) => c.memoryPaging,
+        builder: (_, state, _) => WidgetsMemoryPaging(
+          state: state,
           onLoadMore: controllerEvent.loadMoreMemoryEvents,
         ),
       ),

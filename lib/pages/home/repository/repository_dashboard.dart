@@ -304,10 +304,6 @@ class DashboardRepository {
       (await _loadRecommendationCards(eventCity: city)).events;
 
   Future<({List<RecommendedEvent> events, List<RecommendedPlace> places})>
-  loadRecommendations({required String eventCity, required String placeCity}) =>
-      _loadRecommendationCards(eventCity: eventCity, placeCity: placeCity);
-
-  Future<({List<RecommendedEvent> events, List<RecommendedPlace> places})>
   _loadRecommendationCards({String? eventCity, String? placeCity}) async {
     await _requireNetworkForLocalCloudContent();
     final result = await supabase.rpc(
@@ -335,18 +331,25 @@ class DashboardRepository {
 
   Future<({List<DashboardCity> events, List<DashboardCity> places})>
   loadRecommendationCityCounts() async {
-    await _requireNetworkForLocalCloudContent();
     final userId = supabase.auth.currentUser?.id;
     if (userId == null) throw StateError('Authentication required');
+    final revision = _recommendationCityRevision;
+    bool current() =>
+        supabase.auth.currentUser?.id == userId &&
+        revision == _recommendationCityRevision;
+    await _requireNetworkForLocalCloudContent();
+    if (!current()) {
+      throw StateError('Recommendation city request was invalidated');
+    }
     final cached = _recommendationCityCache[userId];
     if (cached != null && DateTime.now().isBefore(cached.expiresAt)) {
       return cached.value;
     }
-    final revision = _recommendationCityRevision;
     return _recommendationCityReads.read(userId, () async {
-      final current = _recommendationCityCache[userId];
-      if (current != null && DateTime.now().isBefore(current.expiresAt)) {
-        return current.value;
+      final cachedInside = _recommendationCityCache[userId];
+      if (cachedInside != null &&
+          DateTime.now().isBefore(cachedInside.expiresAt)) {
+        return cachedInside.value;
       }
       final result = await supabase.rpc('get_home_recommendation_city_counts');
       if (result is! Map) {
@@ -359,7 +362,7 @@ class DashboardRepository {
         events: decode(result['events']),
         places: decode(result['places']),
       );
-      if (revision != _recommendationCityRevision) {
+      if (!current()) {
         throw StateError('Recommendation city request was invalidated');
       }
       _recommendationCityCache[userId] = _RecommendationCityCacheEntry(

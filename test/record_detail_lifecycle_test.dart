@@ -75,6 +75,16 @@ class _Points extends ServicePointRecord {
   Object? saveError;
 
   @override
+  Future<void> insertRecordsBatch({
+    required String accountId,
+    required String type,
+    required List<PointRecordPreview> records,
+  }) async {
+    if (saveError case final error?) throw error;
+    saves++;
+  }
+
+  @override
   Future<void> updatePointRecordDetail({
     required String detailId,
     required int newValue,
@@ -160,10 +170,10 @@ void main() {
     expect(service.requests, isEmpty);
 
     service.saveError = null;
-    final saving = controller.commitRecords([draft]);
-    await Future<void>.delayed(Duration.zero);
+    await controller.commitRecords([draft]);
+    expect(service.requests.single.isCompleted, isFalse);
     service.requests.single.completeError(failure);
-    await saving;
+    await Future<void>.delayed(Duration.zero);
     expect(controller.explorerError, same(failure));
 
     final retry = controller.loadToday(force: true);
@@ -204,10 +214,10 @@ void main() {
     expect(service.requests, isEmpty);
 
     service.saveError = null;
-    final saving = controller.updatePointRecordDetail(draft);
-    await Future<void>.delayed(Duration.zero);
+    await controller.updatePointRecordDetail(draft);
+    expect(service.requests.single.isCompleted, isFalse);
     service.requests.single.completeError(failure);
-    await saving;
+    await Future<void>.delayed(Duration.zero);
     expect(controller.explorerError, same(failure));
 
     final retry = controller.loadToday(force: true);
@@ -224,6 +234,67 @@ void main() {
     expect(controller.explorerError, isNull);
     expect(controller.todayRecords.single.id, 'updated');
   });
+
+  test(
+    'points form defaults do not wait for an unrelated filter read',
+    () async {
+      final service = _Points();
+      final controller = ControllerPointRecordDetail(
+        service: service,
+        auth: null,
+        accountId: 'account',
+      );
+      addTearDown(controller.dispose);
+      final initial = controller.loadToday();
+      final last = _pointRow('most-recent', DateTime.now());
+      service.requests.single.complete(
+        LedgerExplorerPage(rows: [last], nextOffset: null, latest: last),
+      );
+      await initial;
+
+      final filtering = controller.explore(
+        const LedgerExplorerFilter(keyword: 'unrelated'),
+      );
+      expect((await controller.readManualEntryDefaults())?.id, last.id);
+      expect(service.requests.last.isCompleted, isFalse);
+      service.requests.last.complete(
+        LedgerExplorerPage(rows: [], nextOffset: null, latest: last),
+      );
+      await filtering;
+    },
+  );
+
+  test(
+    'saving points returns while the refreshed list is still pending',
+    () async {
+      final service = _Points();
+      var changes = 0;
+      final controller = ControllerPointRecordDetail(
+        service: service,
+        auth: null,
+        accountId: 'account',
+        onRecordsChanged: () => changes++,
+      );
+      addTearDown(controller.dispose);
+      final draft = PointRecordPreview(description: 'saved', value: 2);
+      final first = controller.commitRecords([draft]);
+      await first;
+      expect(changes, 1);
+      expect(service.saves, 1);
+      expect(service.requests.single.isCompleted, isFalse);
+      service.requests.single.complete(
+        LedgerExplorerPage(
+          rows: [_pointRow('saved', DateTime.now())],
+          nextOffset: null,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.todayRecords.single.id, 'saved');
+      await controller.commitRecords([draft], reloadDetails: false);
+      expect(changes, 2);
+      expect(service.requests, hasLength(1));
+    },
+  );
 
   test(
     'accounting delete while loading replaces the stale detail page',
@@ -466,6 +537,63 @@ void main() {
     expect(controller.todayRecords, isEmpty);
     expect(controller.isLoading, isFalse);
   });
+
+  test(
+    'point retry keeps the loaded viewport but a changed filter resets it',
+    () async {
+      final service = _Points();
+      final controller = ControllerPointRecordDetail(
+        service: service,
+        auth: null,
+        accountId: 'account',
+      );
+      addTearDown(controller.dispose);
+      final initial = controller.explore(
+        const LedgerExplorerFilter(
+          keyword: 'food',
+          categoryKeys: {'food', 'other'},
+        ),
+      );
+      final row = _pointRow('visible', DateTime.now());
+      service.requests.single.complete(
+        LedgerExplorerPage(
+          rows: [row],
+          nextOffset: null,
+          totals: (positive: 2, negative: 0),
+        ),
+      );
+      await initial;
+      final viewport = controller.viewportRevision;
+      final failed = controller.explore(
+        const LedgerExplorerFilter(
+          keyword: ' FOOD ',
+          categoryKeys: {'other', 'food'},
+        ),
+      );
+      expect(controller.viewportRevision, same(viewport));
+      expect(controller.todayRecords.single.id, row.id);
+      service.requests.last.completeError(StateError('offline'));
+      await failed;
+      expect(controller.todayRecords.single.id, row.id);
+      final retry = controller.retryExplorer();
+      expect(controller.viewportRevision, same(viewport));
+      expect(controller.todayRecords.single.id, row.id);
+      service.requests.last.complete(
+        LedgerExplorerPage(rows: [row], nextOffset: null),
+      );
+      await retry;
+
+      final changed = controller.explore(
+        const LedgerExplorerFilter(positive: false),
+      );
+      expect(controller.viewportRevision, isNot(same(viewport)));
+      expect(controller.todayRecords, isEmpty);
+      service.requests.last.complete(
+        const LedgerExplorerPage(rows: [], nextOffset: null),
+      );
+      await changed;
+    },
+  );
 
   test('failed point first page can retry', () async {
     final auth = _Auth();

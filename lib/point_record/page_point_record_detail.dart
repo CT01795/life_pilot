@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:life_pilot/record_statistics/widgets_ledger_record_sliver.dart';
+import 'package:life_pilot/record_statistics/widgets_ledger_detail_header.dart';
 import 'package:life_pilot/record_statistics/model_linked_entry_draft.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_list_viewport.dart';
@@ -223,7 +224,6 @@ class _PagePointRecordDetailViewState
   Widget build(BuildContext context) {
     final controller = context.watch<ControllerPointRecordDetail>();
     final account = widget.account;
-    final loc = AppLocalizations.of(context)!;
     final visibleRecords = controller.todayRecords;
     return Scaffold(
       appBar: WidgetsLedgerDetailAppBar(
@@ -231,31 +231,24 @@ class _PagePointRecordDetailViewState
         onBack: () => Navigator.pop(context),
       ),
       body: WidgetsLedgerListViewport(
+        key: ValueKey(controller.viewportRevision),
         slivers: [
           SliverToBoxAdapter(
-            child: Column(
-              children: [
-                Gaps.h8,
-                const SubscriptionUsageBanner(resource: 'point_record_detail'),
-                _buildSummary(context, account, controller),
-                _buildNewRecordDatePicker(context),
-                WidgetsLedgerManualEntryButton(
-                  onPressed: _openingManualEntry
-                      ? null
-                      : () => _addManualRecord(context, controller),
-                ),
-                _buildMicButton(context, controller),
-                _buildRecordExplorer(context, controller),
-                WidgetsLedgerResultStatus(
-                  loading: controller.isLoading,
-                  failed: controller.explorerError != null,
-                  empty: visibleRecords.isEmpty,
-                  retryLabel: loc.retry,
-                  emptyLabel: loc.noData,
-                  onRetry: _applyExplorer,
-                ),
-                const Divider(),
-              ],
+            child: WidgetsLedgerDetailHeader(
+              usage: const SubscriptionUsageBanner(
+                resource: 'point_record_detail',
+              ),
+              summary: _buildSummary(account, controller),
+              datePicker: _buildNewRecordDatePicker(context),
+              onManualEntry: _openingManualEntry
+                  ? null
+                  : () => _addManualRecord(context, controller),
+              voiceAction: _buildMicButton(context, controller),
+              filters: _buildRecordExplorer(controller),
+              loading: controller.isLoading,
+              failed: controller.explorerError != null,
+              empty: visibleRecords.isEmpty,
+              onRetry: controller.retryExplorer,
             ),
           ),
           _buildTodayList(controller, visibleRecords),
@@ -264,27 +257,12 @@ class _PagePointRecordDetailViewState
     );
   }
 
-  Widget _buildRecordExplorer(
-    BuildContext context,
-    ControllerPointRecordDetail controller,
-  ) {
-    final loc = AppLocalizations.of(context)!;
-    return WidgetsRecordExplorer(
+  Widget _buildRecordExplorer(ControllerPointRecordDetail controller) {
+    return WidgetsLedgerRecordFilters(
       searchController: _recordSearchController,
-      searchHint: loc.recordSearchHint,
-      clearTooltip: loc.clear,
-      categories: [
-        RecordCategoryFilterOption(value: null, label: loc.recordAllCategories),
-        for (final category in RecordCategories.points)
-          RecordCategoryFilterOption(
-            value: category,
-            label: RecordCategories.label(loc, category),
-          ),
-      ],
-      selectedCategory: _filters.category,
-      selectedDirection: _filters.positive,
-      positiveLabel: loc.eventPointIncrease,
-      negativeLabel: loc.eventPointDecrease,
+      points: true,
+      category: _filters.category,
+      direction: _filters.positive,
       onDirectionSelected: (value) {
         setState(() => _filters.positive = value);
         _applyExplorer();
@@ -294,36 +272,20 @@ class _PagePointRecordDetailViewState
         setState(() => _filters.category = value);
         _applyExplorer();
       },
-      metrics: buildLedgerExplorerMetrics(
-        context,
-        points: true,
-        totals: controller.explorerTotals,
-      ),
+      totals: controller.explorerTotals,
     );
   }
 
   Widget _buildSummary(
-    BuildContext context,
     ModelPointRecordAccount account,
     ControllerPointRecordDetail controller,
-  ) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: WidgetsRecordTotals(
-            accountId: account.id,
-            accountName: account.accountName,
-            kind: RecordStatisticsKind.points,
-
-            total: controller.total ?? account.points,
-            revision: controller.recordsRevision,
-          ),
-        ),
-      ),
-    );
-  }
+  ) => WidgetsRecordTotals(
+    accountId: account.id,
+    accountName: account.accountName,
+    kind: RecordStatisticsKind.points,
+    total: controller.total ?? account.points,
+    revision: controller.recordsRevision,
+  );
 
   Widget _buildTodayList(
     ControllerPointRecordDetail controller,

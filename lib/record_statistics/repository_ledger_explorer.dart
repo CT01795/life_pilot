@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/local_storage/repository_local_record_history.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
@@ -96,7 +97,7 @@ class RepositoryLedgerExplorer {
     required int offset,
   }) {
     num positive = 0, negative = 0, total = 0;
-    final matched = <_DatedLedgerRow>[];
+    var matchesCount = 0;
     final currency = filter.currency;
     _DatedLedgerRow? latest;
     int compare(_DatedLedgerRow a, _DatedLedgerRow b) {
@@ -109,8 +110,11 @@ class RepositoryLedgerExplorer {
             ).compareTo(parseStringValue(a.row['id']));
     }
 
+    final windowEnd = offset + pageSize;
+    final window = HeapPriorityQueue<_DatedLedgerRow>((a, b) => compare(b, a));
+    final matchesRow = filter.prepareMatcher();
     for (final row in rows) {
-      final matches = filter.matches(row);
+      final matches = matchesRow(row);
       if (!matches && offset != 0) continue;
       final entry = (
         row: row,
@@ -125,7 +129,13 @@ class RepositoryLedgerExplorer {
         }
       }
       if (!matches) continue;
-      matched.add(entry);
+      matchesCount++;
+      if (window.length < windowEnd) {
+        window.add(entry);
+      } else if (compare(entry, window.first) < 0) {
+        window.removeFirst();
+        window.add(entry);
+      }
       if (offset != 0 ||
           (currency != null &&
               currency.isNotEmpty &&
@@ -135,12 +145,12 @@ class RepositoryLedgerExplorer {
       if (value > 0) positive += value;
       if (value < 0) negative += value;
     }
-    matched.sort(compare);
+    final sortedWindow = window.toUnorderedList()..sort(compare);
     return LedgerExplorerPage(
       rows: List.unmodifiable(
-        matched.skip(offset).take(pageSize).map((entry) => entry.row),
+        sortedWindow.skip(offset).map((entry) => entry.row),
       ),
-      nextOffset: offset + pageSize < matched.length ? offset + pageSize : null,
+      nextOffset: windowEnd < matchesCount ? windowEnd : null,
       totals: offset == 0 ? (positive: positive, negative: negative) : null,
       accountTotal: offset == 0 ? total : null,
       latest: latest?.row,

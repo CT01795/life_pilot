@@ -6,6 +6,45 @@ import 'package:life_pilot/utils/widgets/widgets_record_explorer.dart';
 void main() {
   for (final points in [false, true]) {
     testWidgets(
+      'shared ledger filters dispatch the correct direction (points=$points)',
+      (tester) async {
+        final search = TextEditingController();
+        addTearDown(search.dispose);
+        final choices = <bool?>[];
+        final loc = lookupAppLocalizations(const Locale('en'));
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: WidgetsLedgerRecordFilters(
+                searchController: search,
+                points: points,
+                category: null,
+                direction: null,
+                currency: points ? null : 'TWD',
+                onSearchChanged: (_) {},
+                onCategorySelected: (_) {},
+                onDirectionSelected: choices.add,
+                totals: (positive: 2, negative: -3),
+              ),
+            ),
+          ),
+        );
+        final positive = points ? loc.eventPointIncrease : loc.eventIncome;
+        final negative = points ? loc.eventPointDecrease : loc.eventExpense;
+        await tester.tap(find.widgetWithText(FilterChip, positive));
+        await tester.tap(find.widgetWithText(FilterChip, negative));
+        expect(choices, [true, false]);
+        expect(
+          find.text('-1 ${points ? loc.pointsUnit : 'TWD'}'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
       'shared totals display units and negative net (points=$points)',
       (tester) async {
         await tester.pumpWidget(

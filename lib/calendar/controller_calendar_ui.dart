@@ -5,7 +5,7 @@ import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
 import 'package:life_pilot/calendar/page_calendar_add.dart';
 import 'package:life_pilot/calendar/widgets_calendar_events_dialog.dart';
-import 'package:life_pilot/event/widgets_event_editor_flow.dart';
+import 'package:life_pilot/calendar/widgets_calendar_editor_flow.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
@@ -21,34 +21,39 @@ Future<void> onAddEventPressed({
   required DateTime date,
   VoidCallback? onMonthChanged,
   bool closeDay = false,
-}) => openEventEditor(
+}) => openCalendarEditor(
   context,
   isCurrent: controller.captureCalendarMemoryScope(),
+  isNew: true,
+  visibleMonth: () => controller.currentMonth,
   builder: (_) => PageCalendarAdd(
     controllerCalendar: controller,
     existingEvent: null,
     initialDate: date,
   ),
-  onSaved: (saved) async {
-    await controller.addEvent(saved, stayOnCurrentMonth: false);
+  onSaved: (saved, destination) async {
+    await controller.addEvent(saved, stayOnCurrentMonth: destination == null);
     if (context.mounted) onMonthChanged?.call();
   },
-  closeSource: closeDay ? () => Navigator.pop(context) : null,
+  fromDayDialog: closeDay,
 );
 
 Future<void> onEditPressed({
   required BuildContext context,
   required ControllerCalendar controller,
   required EventItem event,
-}) => openEventEditor(
+}) => openCalendarEditor(
   context,
   isCurrent: controller.captureCalendarMemoryScope(),
+  isNew: false,
+  visibleMonth: () => controller.currentMonth,
   builder: (_) => PageCalendarAdd(
     controllerCalendar: controller,
     existingEvent: event.copyWith(),
   ),
-  onSaved: (saved) => controller.onEditEvent(event: event, updatedEvent: saved),
-  closeSource: () => Navigator.pop(context),
+  onSaved: (saved, _) =>
+      controller.onEditEvent(event: event, updatedEvent: saved),
+  fromDayDialog: true,
 );
 
 Future<void> onDeletePressed({

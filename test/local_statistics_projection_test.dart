@@ -542,7 +542,9 @@ void main() {
         final reads = source.reads;
         expect(first, 12.3456);
         expect(await records(), hasLength(1));
+        final queries = store.reads;
         await Future.wait([total(), records(), total()]);
+        expect(store.reads - queries, 1);
         expect(source.reads, reads);
       },
     );
@@ -556,6 +558,31 @@ void main() {
         store.snapshot = const [];
         expect(await total(), 0);
         expect(await records(), isEmpty);
+      },
+    );
+    test(
+      'a cancelled view does not cancel another consumer of the shared read',
+      () async {
+        store.snapshot = List.unmodifiable([row('a', 7)]);
+        final gate = store.gate = Completer<void>();
+        var active = true;
+        final changingScope = service.read(
+          owner: 'one@example.com',
+          storage: DataStorageLocation.local,
+          accountId: 'a',
+          kind: RecordStatisticsKind.accounting,
+          currency: 'TWD',
+          now: now,
+          shouldContinue: () => active,
+        );
+        final remaining = total();
+        await Future<void>.delayed(Duration.zero);
+        expect(store.reads, 1);
+        active = false;
+        gate.complete();
+        expect(await changingScope, isEmpty);
+        expect(await remaining, 7);
+        expect(store.reads, 1);
       },
     );
     test(

@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/calendar/page_calendar_add.dart';
 import 'package:life_pilot/calendar/widgets_calendar.dart';
+import 'package:life_pilot/calendar/widgets_calendar_editor_flow.dart';
 import 'package:life_pilot/event/model_event_item.dart';
-import 'package:life_pilot/event/widgets_event_editor_flow.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/app_navigator.dart' show scaffoldMessengerKey;
 
@@ -106,7 +106,11 @@ void main() {
     tester,
   ) async {
     final refreshed = <String>[];
-    final event = EventItem(id: 'edited', name: 'Edited');
+    final event = EventItem(
+      id: 'edited',
+      name: 'Edited',
+      startDate: DateTime(2027, 1, 9),
+    );
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -118,8 +122,12 @@ void main() {
                   title: const Text('Day'),
                   actions: [
                     TextButton(
-                      onPressed: () => openEventEditor(
+                      onPressed: () => openCalendarEditor(
                         day,
+                        isCurrent: () => true,
+                        isNew: false,
+                        visibleMonth: () => DateTime(2026, 12),
+                        fromDayDialog: true,
                         builder: (editor) => Scaffold(
                           body: Column(
                             children: [
@@ -134,8 +142,10 @@ void main() {
                             ],
                           ),
                         ),
-                        onSaved: (saved) async => refreshed.add(saved.id),
-                        closeSource: () => Navigator.pop(day),
+                        onSaved: (saved, destination) async {
+                          expect(destination, isNull);
+                          refreshed.add(saved.id);
+                        },
                       ),
                       child: const Text('Edit'),
                     ),
@@ -163,4 +173,45 @@ void main() {
     expect(find.text('Day'), findsNothing);
     expect(refreshed, ['edited']);
   });
+
+  for (final start in [DateTime(2026, 12, 20), DateTime(2027, 1, 3)]) {
+    testWidgets(
+      'new calendar event only navigates when its month changes: $start',
+      (tester) async {
+        final destinations = <DateTime?>[];
+        final event = EventItem(id: 'new', name: 'New', startDate: start);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => openCalendarEditor(
+                    context,
+                    isCurrent: () => true,
+                    isNew: true,
+                    visibleMonth: () => DateTime(2026, 12),
+                    builder: (editor) => Scaffold(
+                      body: TextButton(
+                        onPressed: () => Navigator.pop(editor, event),
+                        child: const Text('Save new event'),
+                      ),
+                    ),
+                    onSaved: (_, destination) async =>
+                        destinations.add(destination),
+                  ),
+                  child: const Text('Add event'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Add event'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Save new event'));
+        await tester.pumpAndSettle();
+        expect(destinations, [start.year == 2026 ? null : DateTime(2027, 1)]);
+        expect(find.text('Add event'), findsOneWidget);
+      },
+    );
+  }
 }

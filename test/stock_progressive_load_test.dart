@@ -83,10 +83,12 @@ class _Service extends ServiceStock {
 
 class _DelayedHistoryService extends _Service {
   final history = <Completer<List<ModelStock>>>[];
+  final historyDates = <DateTime>[];
 
   @override
   Future<List<ModelStock>> getSimpleStrategyForDate(DateTime date) {
     historyCalls++;
+    historyDates.add(date);
     final request = Completer<List<ModelStock>>();
     history.add(request);
     return request.future;
@@ -185,6 +187,30 @@ void main() {
       await _flush();
     },
   );
+
+  test('latest historical selection wins even without force', () async {
+    final service = _DelayedHistoryService();
+    final controller = ControllerStock(service)..loading = false;
+    addTearDown(controller.dispose);
+    final secondDate = DateTime(2026, 10, 22);
+    final lastDate = DateTime(2026, 10, 23);
+    final initial = controller.loadDate(_day);
+    final second = controller.loadDate(secondDate);
+    final last = controller.loadDate(lastDate);
+    final same = controller.loadDate(lastDate);
+    expect(service.historyDates, [_day]);
+    service.history.first.complete([_stock(_day)]);
+    await initial;
+    await _flush();
+    expect(controller.stocks, isEmpty);
+    expect(service.historyDates, [_day, lastDate]);
+    service.history.last.complete([_stock(lastDate)]);
+    await Future.wait([second, last, same]);
+    expect(controller.selectedDate, lastDate);
+    expect(controller.stocks.single.date, lastDate);
+    service.foreign[lastDate]?.complete([]);
+    service.futuresByDate[lastDate]?.complete([]);
+  });
 
   test(
     'startup notification superseded by history does not send an initial cloud read',

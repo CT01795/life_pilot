@@ -253,14 +253,12 @@ class _AccountCard extends StatelessWidget {
             ),
             changeImage: () async {
               final scope = auth.dataScope;
-              final picked = await pickLedgerAccountImage();
-              if (picked != null &&
-                  context.mounted &&
-                  auth.dataScope == scope) {
-                await context
+              await runLedgerAccountImageChange(
+                isCurrent: () => context.mounted && auth.dataScope == scope,
+                save: (picked) => context
                     .read<ControllerPointRecordList>()
-                    .updateAccountImage(account.id, picked);
-              }
+                    .updateAccountImage(account.id, picked),
+              );
             },
           ),
           totals: WidgetsRecordTotals(

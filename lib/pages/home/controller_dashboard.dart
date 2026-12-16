@@ -244,13 +244,13 @@ class ControllerDashboard extends SafeChangeNotifier {
   }
 
   List<DashboardCity> _eventCities = [];
-  bool _eventCitiesLoaded = false;
+  bool _recommendationCitiesLoaded = false;
 
   List<DashboardCity> get eventCities => _eventCities;
 
   List<DashboardCity> _placeCities = [];
-  bool _placeCitiesLoaded = false;
   RefreshRequestCoordinator _allCityRequests = RefreshRequestCoordinator();
+  int _cityRequest = 0;
 
   List<DashboardCity> get placeCities => _placeCities;
 
@@ -280,9 +280,9 @@ class ControllerDashboard extends SafeChangeNotifier {
     );
     _eventCities = [];
     _placeCities = [];
-    _eventCitiesLoaded = false;
-    _placeCitiesLoaded = false;
+    _recommendationCitiesLoaded = false;
     _allCityRequests = RefreshRequestCoordinator();
+    _cityRequest++;
     _sectionLoadingCounts.clear();
     _failedSections.clear();
     notifyListeners();
@@ -387,24 +387,28 @@ class ControllerDashboard extends SafeChangeNotifier {
   }) async {
     final generation = _accountGeneration;
     if (!_isCurrentRequest(account, generation)) return;
-    if (_eventCitiesLoaded &&
-        _placeCitiesLoaded &&
+    if (_recommendationCitiesLoaded &&
         !forceRefresh &&
         !_allCityRequests.isRunning) {
       return;
     }
-    if (forceRefresh) repository.invalidateRecommendationCityCounts();
-    await _allCityRequests.run(() async {
+    final requests = _allCityRequests;
+    if (forceRefresh && requests.isRunning) _cityRequest++;
+    await requests.run(() async {
       if (!_isCurrentRequest(account, generation)) return;
+      final request = ++_cityRequest;
+      bool current() =>
+          _isCurrentRequest(account, generation) && request == _cityRequest;
       try {
+        if (forceRefresh) repository.invalidateRecommendationCityCounts();
         final cities = await repository.loadRecommendationCityCounts();
-        if (!_isCurrentRequest(account, generation)) return;
+        if (!current()) return;
         _eventCities = cities.events;
         _placeCities = cities.places;
-        _eventCitiesLoaded = true;
-        _placeCitiesLoaded = true;
+        _recommendationCitiesLoaded = true;
         notifyListeners();
       } catch (error, stackTrace) {
+        if (!current()) return;
         logger.e(
           'Could not load recommendation cities.',
           error: error,

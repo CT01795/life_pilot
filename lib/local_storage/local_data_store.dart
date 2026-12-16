@@ -515,8 +515,22 @@ class LocalDataStore {
   final _calendarRevisions = <String, int>{};
   int calendarRevision(String owner) =>
       _calendarRevisions[owner.toLowerCase()] ?? 0;
+  int _ledgerDetailRevision = 0;
+  final _ledgerDetailRevisions = <(String, String), int>{};
+  final _ownerLedgerDetailRevisions = <String, int>{};
+
+  int ledgerDetailRevision(String owner, String resource) {
+    final account = owner.toLowerCase();
+    return _ledgerDetailRevisions[(account, resource)] ??
+        _ownerLedgerDetailRevisions[account] ??
+        0;
+  }
 
   void _invalidateResource(String owner, String resource) {
+    if (_isLedgerDetailResource(resource)) {
+      _ledgerDetailRevisions[(owner.toLowerCase(), resource)] =
+          ++_ledgerDetailRevision;
+    }
     if (_indexedQuestionBanks.contains(resource)) {
       _questionRevisions[(owner.toLowerCase(), resource)] = ++_questionRevision;
     }
@@ -532,6 +546,10 @@ class LocalDataStore {
   }
 
   void _invalidateOwner(String owner) {
+    _ledgerDetailRevisions.removeWhere(
+      (key, _) => key.$1 == owner.toLowerCase(),
+    );
+    _ownerLedgerDetailRevisions[owner.toLowerCase()] = ++_ledgerDetailRevision;
     _questionRevisions.removeWhere((key, _) => key.$1 == owner.toLowerCase());
     _ownerQuestionRevisions[owner.toLowerCase()] = ++_questionRevision;
     _calendarRevisions.update(
@@ -778,6 +796,45 @@ class LocalDataStore {
     syncState: LocalSyncState.modifiedLocally,
     expectedExisting: true,
   );
+
+  /// Commit a submitted group together and invalidate the ledger once.
+  Future<void> insertLedgerDetails({
+    required String owner,
+    required String resource,
+    required List<Map<String, Object?>> rows,
+    required void Function() assertCurrent,
+  }) async {
+    if (!_isLedgerDetailResource(resource)) {
+      throw ArgumentError.value(resource, 'resource');
+    }
+    if (rows.isEmpty) return;
+    final database = await _db;
+    await database.transaction((transaction) async {
+      final storage = await _settings
+          .record('${owner.toLowerCase()}::preferred_location')
+          .get(transaction);
+      if (_storedLocation(storage) != DataStorageLocation.local) {
+        throw StateError('Ledger storage location changed');
+      }
+      for (final row in rows) {
+        assertCurrent();
+        final id = parseStringValue(row[Fields.id]);
+        if (id.isEmpty) throw ArgumentError('Ledger detail requires an ID');
+        await _putInTransaction(
+          transaction,
+          owner: owner,
+          resource: resource,
+          id: id,
+          data: row,
+          syncState: LocalSyncState.localOnly,
+          expectedExisting: false,
+          assertActive: assertCurrent,
+        );
+      }
+      assertCurrent();
+    });
+    _invalidateResource(owner, resource);
+  }
 
   Future<bool> insertMemoryIfAbsent({
     required String owner,
@@ -2163,15 +2220,17 @@ class LocalDataStore {
     if (index == null || index['ids'] is! List) {
       throw StateError('Local ledger scope index was not created');
     }
-    final rows = <Map<String, dynamic>>[];
-    for (final id in index['ids'] as List) {
-      final snapshot = await _records
-          .record(_recordKey(owner, resource, parseStringValue(id)))
-          .get(database);
-      final data = snapshot?['data'];
-      if (data is Map) rows.add(Map<String, dynamic>.unmodifiable(data));
-    }
-    return List.unmodifiable(rows);
+    final snapshots = await _records
+        .records([
+          for (final id in index['ids'] as List)
+            _recordKey(owner, resource, parseStringValue(id)),
+        ])
+        .get(database);
+    return List.unmodifiable([
+      for (final snapshot in snapshots)
+        if (snapshot?['data'] case final Map data)
+          Map<String, dynamic>.unmodifiable(data),
+    ]);
   }
 
   /// Returns the current local calendar window without loading all events.

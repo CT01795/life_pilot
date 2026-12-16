@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/record_statistics/model_ledger_account_footer.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
@@ -11,7 +13,7 @@ import 'package:life_pilot/utils/nlp.dart';
 import 'package:life_pilot/utils/model_personal_data_scope.dart';
 
 class ControllerPointRecordDetail extends SafeChangeNotifier {
-  final ServicePointRecord service;
+  final ServicePointRecord _service;
   ControllerAuth? auth;
   ModelPersonalDataScope? _accountKey;
   int _accountGeneration = 0;
@@ -21,7 +23,7 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
   final void Function()? onRecordsChanged;
 
   ControllerPointRecordDetail({
-    required this.service,
+    required this._service,
     required this.auth,
     required this.accountId,
     this.onRecordsChanged,
@@ -45,10 +47,12 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
   Future<ModelPointRecordDetail?> readManualEntryDefaults() async {
     final current = captureWriteScope();
     if (!current()) return null;
+    // Defaults do not depend on keyword, category or direction filters.
+    if (_hasManualDefaults) return explorerLatest;
     final pending = _loads.pending;
     if (pending != null) {
       await pending;
-    } else if (!_hasManualDefaults) {
+    } else {
       await loadToday();
     }
     return current() ? explorerLatest : null;
@@ -66,16 +70,26 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
     appendFailed: appendError != null,
   );
   int recordsRevision = 0;
+  Object _viewportRevision = Object();
+  Object get viewportRevision => _viewportRevision;
+
+  Future<void> retryExplorer() => explore(_explorerFilter);
 
   Future<void> explore(LedgerExplorerFilter filter) async {
     if (notifierDisposed) return;
+    final changed = !_explorerFilter.sameQueryAs(filter);
     _explorerFilter = filter;
-    _explorerOffset = null;
-    explorerTotals = null;
-    explorerError = null;
-    todayRecords = [];
-    hasMore = false;
-    isLoadingMore = false;
+    if (changed) {
+      _requestId++;
+      _viewportRevision = Object();
+      _explorerOffset = null;
+      explorerTotals = null;
+      explorerError = null;
+      todayRecords = [];
+      hasMore = false;
+      isLoadingMore = false;
+      notifyListeners();
+    }
     try {
       await loadToday(force: true);
     } catch (_) {
@@ -119,6 +133,7 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
     _accountKey = nextAccount;
     _accountGeneration++;
     _requestId++;
+    _viewportRevision = Object();
     _loads = RefreshRequestCoordinator();
     todayRecords = [];
     total = null;
@@ -162,7 +177,7 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
       final page = await readLedgerRefreshWindow(
         keepRows: retainRows,
         isCurrent: () => _isCurrent(generation, request),
-        reader: (offset) => service.fetchExplorerPage(
+        reader: (offset) => _service.fetchExplorerPage(
           accountId: accountId,
           type: currentType,
           filter: filter,
@@ -211,7 +226,7 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
       final seen = todayRecords.map((record) => record.id).toSet();
       var offset = startOffset;
       while (_isCurrent(generation, request)) {
-        final page = await service.fetchExplorerPage(
+        final page = await _service.fetchExplorerPage(
           accountId: accountId,
           type: currentType,
           filter: filter,
@@ -275,20 +290,24 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
   }) async {
     final generation = _accountGeneration;
     if (previews.isEmpty || !_isCurrent(generation)) return;
-    await service.insertRecordsBatch(
+    await _service.insertRecordsBatch(
       accountId: accountId,
       type: currentType,
       records: previews,
     );
 
     if (!_isCurrent(generation)) return;
+    _hasManualDefaults = false;
     recordsRevision++;
     onRecordsChanged?.call();
-    await auth?.refreshSubscriptionResource('point_record_detail');
     if (!_isCurrent(generation)) return;
 
+    final usageRefresh = auth?.refreshSubscriptionResource(
+      'point_record_detail',
+    );
+    if (usageRefresh != null) unawaited(usageRefresh);
     if (reloadDetails) {
-      await _refreshAfterSave();
+      unawaited(_refreshAfterSave());
     }
   }
 
@@ -296,7 +315,7 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
     final generation = _accountGeneration;
     if (!_isCurrent(generation) || preview.id == null) return;
 
-    await service.updatePointRecordDetail(
+    await _service.updatePointRecordDetail(
       detailId: preview.id!,
       newValue: preview.value,
       newDescription: preview.description,
@@ -305,16 +324,18 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
       newSecondaryCategory: preview.secondaryCategory,
     );
     if (!_isCurrent(generation)) return;
+    _hasManualDefaults = false;
     recordsRevision++;
     onRecordsChanged?.call();
-    await _refreshAfterSave();
+    if (_isCurrent(generation)) unawaited(_refreshAfterSave());
   }
 
   Future<void> deletePointRecordDetail(String detailId) async {
     final generation = _accountGeneration;
     if (!_isCurrent(generation)) return;
-    await service.deletePointRecordDetail(detailId: detailId);
+    await _service.deletePointRecordDetail(detailId: detailId);
     if (!_isCurrent(generation)) return;
+    _hasManualDefaults = false;
     recordsRevision++;
     onRecordsChanged?.call();
     await auth?.refreshSubscriptionResource('point_record_detail');

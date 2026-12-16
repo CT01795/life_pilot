@@ -37,7 +37,9 @@ import 'package:uuid/uuid.dart';
 /// begin or finish a transaction on behalf of the next unlocked user.
 final class ControllerOfflineRecords {
   ControllerOfflineRecords(this.access, this.profile, {LocalDataStore? store})
-    : _store = store ?? access.profiles.store;
+    : _store = store ?? access.profiles.store {
+    access.addListener(_clearDraftsWhenLocked);
+  }
 
   final ControllerOfflineAccess access;
   final OfflineProfile profile;
@@ -45,19 +47,43 @@ final class ControllerOfflineRecords {
   final _ledgerThumbnailJobs = <(OfflineRecordKind, String)>{};
   final _ledgerStatisticsRevisions = <(OfflineRecordKind, String), int>{};
   final _ledgerModuleRevisions = <OfflineRecordKind, int>{};
+  final _draftTargets = <OfflineRecordKind, (String?, Object)>{};
+  final _draftDefaults = <OfflineRecordKind, (int, Map<String, dynamic>?)>{};
+
+  void _clearDraftsWhenLocked() {
+    if (!identical(access.active, profile)) {
+      _draftTargets.clear();
+      _draftDefaults.clear();
+    }
+  }
+
+  void dispose() {
+    access.removeListener(_clearDraftsWhenLocked);
+    _draftTargets.clear();
+    _draftDefaults.clear();
+  }
+
+  void selectLedgerDraftAccount(OfflineRecordKind kind, String? accountId) {
+    if (_draftTargets[kind]?.$1 == accountId) return;
+    _draftTargets[kind] = (accountId, Object());
+    _draftDefaults.remove(kind);
+  }
 
   int ledgerStatisticsRevision(OfflineRecordKind kind, String id) =>
       (_ledgerStatisticsRevisions[(kind, id)] ?? 0) +
       (_ledgerModuleRevisions[kind] ?? 0);
 
-  void invalidateLedgerModuleStatistics(OfflineRecordKind kind) =>
-      _ledgerModuleRevisions.update(
-        kind,
-        (value) => value + 1,
-        ifAbsent: () => 1,
-      );
+  void invalidateLedgerModuleStatistics(OfflineRecordKind kind) {
+    _draftDefaults.remove(kind);
+    _ledgerModuleRevisions.update(
+      kind,
+      (value) => value + 1,
+      ifAbsent: () => 1,
+    );
+  }
 
   void invalidateLedgerStatistics(OfflineRecordKind kind, String id) {
+    if (_draftTargets[kind]?.$1 == id) _draftDefaults.remove(kind);
     _ledgerStatisticsRevisions.update(
       (kind, id),
       (v) => v + 1,
@@ -124,6 +150,7 @@ final class ControllerOfflineRecords {
         }, exists: current != null);
       },
     );
+    if (identical(access.active, profile)) selectLedgerDraftAccount(kind, id);
   }
 
   Future<List<Map<String, dynamic>>> readHomeLedgerPreview(
@@ -536,32 +563,60 @@ final class ControllerOfflineRecords {
   }) async {
     final parent = kind.parent;
     if (parent == null) throw ArgumentError('offline_entry_account_required');
+    profile.requireResource(kind.resource);
+    _ensureCurrent();
+    selectLedgerDraftAccount(parent, accountId);
+    final target = _draftTargets[parent]!;
     await access.confirmActive(profile);
     if (!_usableLedger(await _row(parent, accountId))) {
       throw StateError('offline_entry_account_required');
     }
+    _ensureCurrent();
     if (id != null) return readDetail(kind, id, parentId: accountId);
-    Map<String, dynamic>? row;
-    try {
-      row = await RepositoryLocalRecordHistory(store: _store).latestRecord(
-        owner: profile.account,
-        resource: kind.resource,
-        accountId: accountId,
-        type: kind == OfflineRecordKind.accountingEntry ? 'balance' : 'points',
-        excludedCategory: RecordCategories.reserved,
-      );
-    } catch (_) {
+    int revision() =>
+        _store.ledgerDetailRevision(profile.account, kind.resource);
+    final history = RepositoryLocalRecordHistory(store: _store);
+    while (true) {
+      final version = revision();
+      final cached = _draftDefaults[parent];
+      if (cached != null &&
+          cached.$1 == version &&
+          _draftTargets[parent] == target) {
+        return cached.$2;
+      }
+      Map<String, dynamic>? row;
+      try {
+        row = await history.latestEntryDefaults(
+          owner: profile.account,
+          resource: kind.resource,
+          accountId: accountId,
+          type: kind == OfflineRecordKind.accountingEntry
+              ? 'balance'
+              : 'points',
+        );
+      } catch (_) {
+        await access.confirmActive(profile);
+        throw const ManualEntryDefaultsUnavailable();
+      }
       await access.confirmActive(profile);
-      throw const ManualEntryDefaultsUnavailable();
+      if (version != revision()) continue;
+      // Only keep prefill fields. Never reuse a previous date or description.
+      final defaults = row == null
+          ? null
+          : Map<String, dynamic>.unmodifiable({
+              for (final key in [
+                'value',
+                'currency',
+                'primary_category',
+                'group',
+              ])
+                if (row.containsKey(key)) key: row[key],
+            });
+      if (_draftTargets[parent] == target) {
+        _draftDefaults[parent] = (version, defaults);
+      }
+      return defaults;
     }
-    await access.confirmActive(profile);
-    if (row == null) return null;
-    // Use the last direction, category and currency, but start with a fresh
-    // date and blank description like the online manual entry.
-    return {
-      for (final key in ['value', 'currency', 'primary_category', 'group'])
-        if (row.containsKey(key)) key: row[key],
-    };
   }
 
   Future<({(bool, String)? accounting, (bool, String)? points})>

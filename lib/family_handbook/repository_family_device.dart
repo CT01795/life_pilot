@@ -10,13 +10,32 @@ final class RepositoryFamilyDevice
   final String owner;
   static final _headers = stringMapStoreFactory.store('vaults');
   static final _records = stringMapStoreFactory.store('entries');
+  static final _summaries = stringMapStoreFactory.store('entry_summaries_v1');
+  static final _summaryState = stringMapStoreFactory.store(
+    'entry_summary_state_v1',
+  );
   static final _preferences = stringMapStoreFactory.store(
     'independent_storage',
   );
   RecordRef<String, FamilyJson> get _header => _headers.record(owner);
   RecordRef<String, FamilyJson> _entry(String id) =>
       _records.record('$owner/$id');
+  RecordRef<String, FamilyJson> _summary(String id) =>
+      _summaries.record('$owner/$id');
+  RecordRef<String, FamilyJson> get _summaryRevision =>
+      _summaryState.record(owner);
   Finder get _own => Finder(filter: Filter.equals('owner', owner));
+  FamilyJson _project(FamilyJson row) => {
+    'owner': owner,
+    'id': row['id'],
+    'version': row['version'],
+    'index': row['index'],
+  };
+
+  Future<void> _clearSummaries(Transaction tx) async {
+    await _summaries.delete(tx, finder: _own);
+    await _summaryRevision.delete(tx);
+  }
 
   @override
   Future<FamilyJson?> header() async => _header.get(await database);
@@ -25,14 +44,36 @@ final class RepositoryFamilyDevice
   Future<List<FamilyJson>> index(FamilyGuard guard) async {
     final db = await database;
     guard();
-    final rows = await _records.find(db, finder: _own);
-    guard();
-    return [
-      for (final row in rows)
-        Map<String, dynamic>.from(row.value)
-          ..remove('owner')
-          ..remove('body'),
-    ];
+    return db.transaction((tx) async {
+      guard();
+      final current = await _header.get(tx);
+      final state = await _summaryRevision.get(tx);
+      if (current == null) {
+        if (state != null) await _clearSummaries(tx);
+        return [];
+      }
+      // Existing installations and older writers may have no current
+      // summary projection. Rebuild it once from the encrypted entries.
+      if (state?['version'] != current['version']) {
+        await _clearSummaries(tx);
+        final entries = await _records.find(tx, finder: _own);
+        final rows = <FamilyJson>[];
+        for (final entry in entries) {
+          guard();
+          final row = _project(entry.value);
+          await _summary(row['id'] as String).put(tx, row);
+          rows.add({...row}..remove('owner'));
+        }
+        await _summaryRevision.put(tx, {'version': current['version']});
+        guard();
+        return rows;
+      }
+      final rows = await _summaries.find(tx, finder: _own);
+      guard();
+      return [
+        for (final row in rows) {...row.value}..remove('owner'),
+      ];
+    });
   }
 
   @override
@@ -62,11 +103,16 @@ final class RepositoryFamilyDevice
     final current = await _header.get(tx);
     if (current?['version'] != expected) return false;
     await _records.delete(tx, finder: _own);
+    await _clearSummaries(tx);
     for (final item in snapshot['entries'] as List) {
+      guard();
       final row = Map<String, dynamic>.from(item as Map);
       await _entry(row['id'] as String).put(tx, {...row, 'owner': owner});
+      await _summary(row['id'] as String).put(tx, _project(row));
     }
-    await _header.put(tx, Map<String, dynamic>.from(snapshot['header'] as Map));
+    final header = Map<String, dynamic>.from(snapshot['header'] as Map);
+    await _header.put(tx, header);
+    await _summaryRevision.put(tx, {'version': header['version']});
     guard();
     return true;
   });
@@ -83,6 +129,7 @@ final class RepositoryFamilyDevice
       return false;
     }
     await _records.delete(tx, finder: _own);
+    await _clearSummaries(tx);
     await _header.delete(tx);
     guard();
     return true;
@@ -109,7 +156,17 @@ final class RepositoryFamilyDevice
     } else {
       await _entry(id).put(tx, {...entry, 'owner': owner});
     }
-    await _header.put(tx, {...current, 'version': const Uuid().v4()});
+    final revision = const Uuid().v4();
+    final state = await _summaryRevision.get(tx);
+    if (state?['version'] == current['version']) {
+      if (entry == null) {
+        await _summary(id).delete(tx);
+      } else {
+        await _summary(id).put(tx, _project(entry));
+      }
+      await _summaryRevision.put(tx, {'version': revision});
+    }
+    await _header.put(tx, {...current, 'version': revision});
     guard();
     return true;
   });

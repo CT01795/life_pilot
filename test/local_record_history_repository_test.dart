@@ -93,12 +93,40 @@ void main() {
             filter: const LedgerExplorerFilter(),
             offset: 0,
           );
-      Future<Map<String, dynamic>?> latestDetail() => repository.latestRecord(
-        owner: owner,
-        resource: resource,
-        accountId: 'a',
-        type: type,
-      );
+      Future<Map<String, dynamic>?> latestDetail() =>
+          repository.latestEntryDefaults(
+            owner: owner,
+            resource: resource,
+            accountId: 'a',
+            type: type,
+          );
+
+      test('ledger batch commits together and rejects stale storage', () async {
+        await store.setPreferredLocation(owner, DataStorageLocation.local);
+        Map<String, Object?> row(String id) => {
+          'id': id,
+          'account_id': 'a',
+          'type': type,
+          'value': 3,
+        };
+        Future<void> submit(List<String> ids) => store.insertLedgerDetails(
+          owner: owner,
+          resource: resource,
+          rows: ids.map(row).toList(),
+          assertCurrent: () {},
+        );
+
+        await submit(['first', 'second']);
+        expect((await page()).rows, hasLength(2));
+        expect((await page()).accountTotal, 6);
+        await expectLater(submit(['will-rollback', 'first']), throwsStateError);
+        expect((await page()).rows, hasLength(2));
+        expect((await page()).accountTotal, 6);
+        await store.setPreferredLocation(owner, DataStorageLocation.cloud);
+        await expectLater(submit(['stale']), throwsStateError);
+        expect((await page()).rows, hasLength(2));
+      });
+
       setUp(() async {
         db = await databaseFactoryMemory.openDatabase('history-${sequence++}');
         store = _Store(db);
@@ -123,12 +151,17 @@ void main() {
         expect(await latestDetail(), isNull);
       });
       test(
-        'latest defaults include reserved records without a date window',
+        'latest defaults skip reserved records but paging and totals retain them',
         () async {
           await put('old', '2026-01-01');
           await put('reserved', '2026-11-01', category: 'reserved');
           await put('other', '2026-12-01', account: 'b');
-          expect((await latestDetail())?['id'], 'reserved');
+          expect((await latestDetail())?['id'], 'old');
+          expect((await page()).rows.map((row) => row['id']), [
+            'reserved',
+            'old',
+          ]);
+          expect((await page()).accountTotal, 2);
         },
       );
       test(
