@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:intl/intl.dart';
 import 'package:life_pilot/accounting/controller_accounting_list.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/apps/controller_page_main.dart';
 import 'package:life_pilot/event/controller_event_ui.dart';
 import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
@@ -18,7 +19,6 @@ import 'package:life_pilot/memory_trace/model_memory_timeline.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_dialog.dart';
 import 'package:life_pilot/memory_trace/page_memory_add.dart';
 import 'package:life_pilot/event/widgets_event_editor_flow.dart';
-import 'package:life_pilot/point_record/controller_point_record_list.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:provider/provider.dart';
 
@@ -37,6 +37,9 @@ class WidgetsMemoryList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
+    final pointsAllowed = context.select<ControllerPageMain?, bool>(
+      canLinkPointRecord,
+    );
     return WidgetsMemoryTimelineList(
       key: PageStorageKey(controllerEvent.fromTableName),
       events: filteredEvents,
@@ -89,13 +92,9 @@ class WidgetsMemoryList extends StatelessWidget {
               eventName: event.name,
             ),
           ),
-          onPoints: scoped(
-            () => context.read<ControllerPointRecordList>().handlePointRecord(
-              context: context,
-              eventId: eventViewModel.id,
-              eventName: event.name,
-            ),
-          ),
+          onPoints: pointsAllowed
+              ? () => _openPoints(context, event, current)
+              : null,
           onCopy: scoped(() => _copyMemory(context, event, summary: true)),
           onOpenLink: scoped(() => controllerEvent.onOpenLink(eventViewModel)),
           onOpenMap: scoped(() => controllerEvent.onOpenMap(eventViewModel)),
@@ -123,6 +122,17 @@ class WidgetsMemoryList extends StatelessWidget {
             ) ==
             scope;
   }
+
+  Future<void> _openPoints(
+    BuildContext context,
+    EventItem event,
+    bool Function() isCurrent,
+  ) => openAuthorizedLinkedPointRecord(
+    context,
+    eventId: event.id,
+    eventName: event.name,
+    isCurrent: () => isCurrent() && auth.currentAccount != null,
+  );
 
   Future<void> _editMemory(
     BuildContext context,
@@ -210,78 +220,69 @@ class WidgetsMemoryList extends StatelessWidget {
     required EventViewModel eventViewModel,
   }) {
     final current = _captureScope();
-    showDialog(
+    showMemoryDetails(
       context: context,
-      barrierDismissible: true,
-      barrierColor: const Color.fromARGB(200, 128, 128, 128),
-      builder: (dialog) => WidgetsRouteScope(
-        changes: auth,
-        isCurrent: current,
-        child: WidgetsMemoryDetailLoader<EventItem>(
-          read: () => controllerEvent.readMemoryDetail(eventViewModel.id),
-          builder: (event) {
-            final eventViewModel = controllerEvent.buildViewModel(
-              event: event,
-              loc: AppLocalizations.of(dialog)!,
-            );
-            bool canModify() => current() && eventViewModel.canDelete;
-            return WidgetsMemoryDialog(
-              weather: (
-                changes: controllerEvent,
-                read: controllerEvent.getForecast,
-              ),
-              eventViewModel: eventViewModel,
-              onOpenLink: () {
-                if (current()) controllerEvent.onOpenLink(eventViewModel);
-              },
-              onOpenSubLink: (sub) {
-                if (current()) controllerEvent.onOpenLink(sub);
-              },
-              onOpenMap: () {
-                if (current()) controllerEvent.onOpenMap(eventViewModel);
-              },
-              onEdit: canModify()
-                  ? () {
-                      if (!canModify()) return;
-                      _editMemory(
-                        dialog,
-                        eventViewModel,
-                        detail: event,
-                        closeDetails: true,
-                      );
-                    }
-                  : null,
-              onDelete: canModify()
-                  ? () {
-                      if (!canModify()) return;
-                      onDeletePressed(
-                        context: dialog,
-                        controller: controllerEvent,
-                        event: eventViewModel.event,
-                        loc: AppLocalizations.of(dialog)!,
-                        isCurrent: current,
-                      );
-                    }
-                  : null,
-              onCopy: () => copyFromEventDetails(
-                dialog,
-                () => _copyMemory(context, event),
-              ),
-              onAccounting: () =>
-                  context.read<ControllerAccountingList>().handleAccounting(
-                    context: context,
-                    eventId: eventViewModel.id,
-                    eventName: event.name,
-                  ),
-              onPoints: () =>
-                  context.read<ControllerPointRecordList>().handlePointRecord(
-                    context: context,
-                    eventId: eventViewModel.id,
-                    eventName: event.name,
-                  ),
-            );
-          },
-        ),
+      scope: (changes: auth, isCurrent: current),
+      read: () => controllerEvent.readMemoryDetail(eventViewModel.id),
+      builder: (dialog, event) => Selector<ControllerPageMain?, bool>(
+        selector: (_, controller) => canLinkPointRecord(controller),
+        builder: (_, pointsAllowed, _) {
+          final eventViewModel = controllerEvent.buildViewModel(
+            event: event,
+            loc: AppLocalizations.of(dialog)!,
+          );
+          bool canModify() => current() && eventViewModel.canDelete;
+          return WidgetsMemoryDialog(
+            weather: (
+              changes: controllerEvent,
+              read: controllerEvent.getForecast,
+            ),
+            eventViewModel: eventViewModel,
+            onOpenLink: () {
+              if (current()) controllerEvent.onOpenLink(eventViewModel);
+            },
+            onOpenSubLink: (sub) {
+              if (current()) controllerEvent.onOpenLink(sub);
+            },
+            onOpenMap: () {
+              if (current()) controllerEvent.onOpenMap(eventViewModel);
+            },
+            onEdit: canModify()
+                ? () {
+                    if (!canModify()) return;
+                    _editMemory(
+                      dialog,
+                      eventViewModel,
+                      detail: event,
+                      closeDetails: true,
+                    );
+                  }
+                : null,
+            onDelete: canModify()
+                ? () {
+                    if (!canModify()) return;
+                    onDeletePressed(
+                      context: dialog,
+                      controller: controllerEvent,
+                      event: eventViewModel.event,
+                      loc: AppLocalizations.of(dialog)!,
+                      isCurrent: current,
+                    );
+                  }
+                : null,
+            onCopy: () =>
+                copyFromEventDetails(dialog, () => _copyMemory(context, event)),
+            onAccounting: () =>
+                context.read<ControllerAccountingList>().handleAccounting(
+                  context: context,
+                  eventId: eventViewModel.id,
+                  eventName: event.name,
+                ),
+            onPoints: pointsAllowed
+                ? () => _openPoints(dialog, event, current)
+                : null,
+          );
+        },
       ),
     );
   }

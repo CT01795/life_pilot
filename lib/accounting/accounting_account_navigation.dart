@@ -35,6 +35,7 @@ extension AccountingAccountNavigation on ControllerAccountingList {
     final changed = await openLinkedLedgerDetail<ModelAccountingAccount>(
       context: context,
       isCurrent: current,
+      scopeChanges: auth,
       findAccount: () => findAccountByEventId(eventId: eventId),
       pickAccount: () => showLinkedLedgerPicker<ModelAccountingAccount>(
         context,

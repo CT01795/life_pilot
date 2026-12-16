@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/auth/controller_offline_access.dart';
 import 'package:life_pilot/auth/model_offline_profile.dart';
@@ -32,6 +33,12 @@ final class ControllerPersonalDateCleanup {
   final String? account;
   final DataStorageLocation storage;
   final int revision;
+  Listenable get changes => _access ?? _auth!;
+
+  PersonalDateCleanupAttempt prepare(
+    DateTime cutoff,
+    Set<PersonalCleanupModule> modules,
+  ) => PersonalDateCleanupAttempt._(this, cutoff, Set.unmodifiable(modules));
 
   bool get sameAccountAndStorage {
     if (_profile case final profile?) {
@@ -92,5 +99,57 @@ final class ControllerPersonalDateCleanup {
       ensureCurrent: guard,
       confirmedToken: confirmedToken,
     );
+  }
+}
+
+/// A single selection survives preview retries. Each preview is a one-use
+/// confirmation, and a stale token can only lead back to preview.
+final class PersonalDateCleanupAttempt {
+  PersonalDateCleanupAttempt._(this._controller, this.cutoff, this.modules);
+
+  final ControllerPersonalDateCleanup _controller;
+  final DateTime cutoff;
+  final Set<PersonalCleanupModule> modules;
+  PersonalDateCleanupPreview? _latest;
+  int _read = 0;
+  bool _applying = false;
+
+  Future<PersonalDateCleanupPreview> preview() async {
+    if (_applying) throw StateError('Cleanup already applying');
+    final request = ++_read;
+    _latest = null;
+    final result = await _controller.run(cutoff, modules: modules);
+    if (!_controller.isCurrent || request != _read) {
+      throw StateError('Cleanup preview no longer current');
+    }
+    return _latest = result;
+  }
+
+  Future<PersonalDateCleanupPreview> confirm(
+    PersonalDateCleanupPreview preview,
+  ) async {
+    if (!_controller.isCurrent ||
+        _applying ||
+        !identical(_latest, preview) ||
+        !preview.hasChanges ||
+        preview.token.isEmpty) {
+      throw StateError('Confirm a current cleanup preview first');
+    }
+    _latest = null;
+    _applying = true;
+    try {
+      return await _controller.run(
+        cutoff,
+        modules: modules,
+        confirmedToken: preview.token,
+      );
+    } catch (error) {
+      if (error.toString().contains('personal_date_cleanup_preview_changed')) {
+        throw const PersonalDateCleanupPreviewChanged();
+      }
+      rethrow;
+    } finally {
+      _applying = false;
+    }
   }
 }

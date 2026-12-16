@@ -270,6 +270,7 @@ class ControllerDashboard extends SafeChangeNotifier {
     _eventCompletions.clear();
     _eventDetails.clear();
     _ledgerPreviews.clear();
+    _ledgerSummaryRevisions.clear();
     _activeAccount = account;
     _settingsLoad = null;
     _settingsSaveTail = null;
@@ -760,6 +761,7 @@ class ControllerDashboard extends SafeChangeNotifier {
 
   DashboardLedgerCardState ledgerCard({required bool points}) {
     final section = _ledgerSection(points);
+    final revision = _ledgerSummaryRevisions[points];
     final rows = points
         ? _ledgerCardRows[_state.todayPoints] ??= List.unmodifiable([
             for (final row in _state.todayPoints)
@@ -780,11 +782,15 @@ class ControllerDashboard extends SafeChangeNotifier {
     return (
       accountId: _selectedLedgerId(points),
       currency: points ? '' : _state.accountingCurrency,
-      today: points ? _state.todayPointsTotal : _state.todayAccountingTotal,
-      total: points ? _state.pointsTotal : _state.accountingTotal,
-      summaryRevision: _ledgerSummaryRevisions[points],
+      today: revision == null
+          ? null
+          : (points ? _state.todayPointsTotal : _state.todayAccountingTotal),
+      total: revision == null
+          ? null
+          : (points ? _state.pointsTotal : _state.accountingTotal),
+      summaryRevision: revision,
       summary: (loading: isLoading(section), failed: hasFailed(section)),
-      preview: ledgerPreviewStatus(points),
+      preview: _ledgerPreviewStatus(points),
       rows: rows,
     );
   }
@@ -795,7 +801,7 @@ class ControllerDashboard extends SafeChangeNotifier {
   String? _selectedLedgerId(bool points) =>
       points ? _setting.pointAccountId : _setting.accountingAccountId;
 
-  ({bool loading, bool failed}) ledgerPreviewStatus(bool points) {
+  ({bool loading, bool failed}) _ledgerPreviewStatus(bool points) {
     final section = _ledgerSection(points);
     final preview = _ledgerPreviews[points];
     if (preview != null &&
@@ -814,7 +820,7 @@ class ControllerDashboard extends SafeChangeNotifier {
         id == null ||
         account == null ||
         sharedLedger(points: points) != null ||
-        ledgerPreviewStatus(points).loading) {
+        _ledgerPreviewStatus(points).loading) {
       return;
     }
     final generation = _accountGeneration;
@@ -1036,6 +1042,7 @@ class ControllerDashboard extends SafeChangeNotifier {
 
     if (accountId == null) {
       _accountingRequest++;
+      _ledgerSummaryRevisions[false] = Object();
       _failedSections.remove(DashboardSection.accounting);
       _state = _state.copyWith(
         todayIncomeExpense: const [],
@@ -1046,6 +1053,7 @@ class ControllerDashboard extends SafeChangeNotifier {
       notifyListeners();
     } else {
       _failedSections.remove(DashboardSection.accounting);
+      _ledgerSummaryRevisions.remove(false);
       _state = _state.copyWith(
         todayIncomeExpense: const [],
         accountingTotal: 0,
@@ -1073,6 +1081,7 @@ class ControllerDashboard extends SafeChangeNotifier {
 
     if (accountId == null) {
       _pointsRequest++;
+      _ledgerSummaryRevisions[true] = Object();
       _failedSections.remove(DashboardSection.points);
       _state = _state.copyWith(
         todayPoints: const [],
@@ -1082,6 +1091,7 @@ class ControllerDashboard extends SafeChangeNotifier {
       notifyListeners();
     } else {
       _failedSections.remove(DashboardSection.points);
+      _ledgerSummaryRevisions.remove(true);
       _state = _state.copyWith(
         todayPoints: const [],
         pointsTotal: 0,

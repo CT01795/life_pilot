@@ -78,7 +78,7 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
       (viewport: _viewportRevision, requestedMore: _requestedMore);
   LedgerExplorerPage<T>? page;
   bool loading = false;
-  bool loadingMore = false;
+  bool _loadingMore = false;
   Object? error;
   Object? appendError;
   bool _requestedMore = false;
@@ -88,7 +88,7 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
     readingFirstPage: loading || error != null,
     hasMore: page?.nextOffset != null,
     requestedMore: _requestedMore,
-    readingMore: loadingMore,
+    readingMore: _loadingMore,
     appendFailed: appendError != null,
   );
 
@@ -111,7 +111,7 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
     if (notifierDisposed ||
         !canRead() ||
         loading ||
-        loadingMore ||
+        _loadingMore ||
         previous == null) {
       return false;
     }
@@ -133,7 +133,7 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
     _append = null;
     _reader = reader;
     page = null;
-    loading = loadingMore = false;
+    loading = _loadingMore = false;
     error = appendError = null;
     _requestedMore = false;
   }
@@ -203,7 +203,7 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
       return Future.value();
     }
     final ticket = _revision;
-    loadingMore = true;
+    _loadingMore = true;
     _requestedMore = true;
     appendError = null;
     Future<void> read() async {
@@ -225,7 +225,7 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
     final request = _append = read().whenComplete(() {
       if (_current(ticket)) {
         _append = null;
-        loadingMore = false;
+        _loadingMore = false;
         notifyListeners();
       }
     });

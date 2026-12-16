@@ -21,6 +21,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get offlineModeLabel => '오프라인';
 
   @override
+  String get offlineImageUnavailable => '이 사진은 오프라인에서 볼 수 없습니다.';
+
+  @override
   String get offlineCopyAddress => '주소 복사';
 
   @override
@@ -73,12 +76,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get offlineInvalidValue => '유효한 값을 입력하세요.';
-
-  @override
-  String get offlineDateFormat => '날짜(YYYY-MM-DD)';
-
-  @override
-  String get offlineOptions => '선택지(밑줄로 구분)';
 
   @override
   String get subscriptionLocalFreeName => '기기 저장 무료 요금제';
@@ -169,15 +166,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get accountDisabled => '이 계정은 사용할 수 없습니다.';
-
-  @override
-  String get ledgerHomeLinks => '홈 공유 계정';
-
-  @override
-  String get ledgerLinkHome => '홈에 연결';
-
-  @override
-  String get ledgerUnlinkHome => '홈 연결 해제';
 
   @override
   String get ledgerSubmitProposal => '변경 제안 제출';
@@ -1027,9 +1015,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get todayLifeOverview => '오늘의 생활 요약';
-
-  @override
-  String get todayLifeOverviewHint => '일정, 수입·지출, 포인트를 한곳에서 확인하고 항목을 눌러 자세히 볼 수 있습니다.';
 
   @override
   String get toggleView => '보기 전환';
@@ -2150,9 +2135,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get calendarInvitationPending => '대기 중';
 
   @override
-  String get calendarInvitationRevoke => '공유 중지';
-
-  @override
   String get calendarInvitationRevoked => '공유 중지됨';
 
   @override
@@ -2219,15 +2201,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get calendarStopReceiving => '보기 중지';
-
-  @override
-  String get eventReminder => '이벤트 알림';
-
-  @override
-  String get eventReminderDesc => '곧 시작될 이벤트를 알려드립니다';
-
-  @override
-  String get eventReminderToday => '오늘의 이벤트 알림';
 
   @override
   String get pagCalendar => 'pagCalendar';
@@ -2338,13 +2311,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get eventAdd => '이벤트 추가';
 
   @override
-  String get eventAdd1 => '캘린더에 새 이벤트 추가';
-
-  @override
   String get eventAddEdit => '이벤트 추가/편집';
-
-  @override
-  String get eventAddError => '이 이벤트를 반복하여 추가해도 괜찮습니까';
 
   @override
   String get eventAddOk => '✅ 이벤트가 추가되었습니다';
@@ -2922,9 +2889,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get accountingSpeechExample => '눌러서 말하세요. 예: 점심 지출 120, 급여 수입 30,000';
 
   @override
-  String get accountingUnit => '';
-
-  @override
   String get accountListEmpty => '아직 계정이 없습니다. 계정을 만든 후 선택해 주세요.';
 
   @override
@@ -2947,9 +2911,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get accountRecords => '가계부 기록';
-
-  @override
-  String get accountSetMainCurrency => '기준 통화 설정';
 
   @override
   String get accountSwitchCurrency => '통화 전환';
@@ -3046,9 +3007,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get recordTime => '시간';
-
-  @override
-  String get recordTotal => '합계';
 
   @override
   String get recordValue => '값';

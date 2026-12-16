@@ -4,9 +4,8 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/calendar/controller_calendar_memory_selection.dart';
 
 /// Presentation only: the day dialog decides what can be edited and saved.
-class CalendarDayActions extends StatelessWidget {
-  const CalendarDayActions({
-    super.key,
+class _CalendarDayActions extends StatelessWidget {
+  const _CalendarDayActions({
     this.memory,
     this.memorySelected = false,
     this.savingMemory = false,
@@ -75,7 +74,7 @@ class CalendarDayActionBinding extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: memories,
-    builder: (_, _) => CalendarDayActions(
+    builder: (_, _) => _CalendarDayActions(
       memorySelected: memories.added(event.id),
       savingMemory: memories.busy(event.id),
       memory: saveMemory == null

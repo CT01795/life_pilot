@@ -30,14 +30,14 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
   int _offset = 0;
   bool _started = false;
   bool loading = false;
-  bool loadingMore = false;
+  bool _loadingMore = false;
   bool hasMore = false;
   Object? error;
   Object? _loadMoreError;
   _MemoryScope? _publishedScope;
   MemoryPaging get paging => (
     hasMore: hasMore,
-    loading: loadingMore,
+    loading: _loadingMore,
     enabled: !loading && error == null,
     failed: _loadMoreError != null,
   );
@@ -138,7 +138,7 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
     _generation++;
     _debounce?.cancel();
     _clearSnapshot();
-    loading = loadingMore = false;
+    loading = _loadingMore = false;
     error = _loadMoreError = null;
     notifyListeners();
   }
@@ -148,7 +148,7 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
     if (labels == null ||
         notifierDisposed ||
         !_active ||
-        (append && (!hasMore || loading || loadingMore || error != null))) {
+        (append && (!hasMore || loading || _loadingMore || error != null))) {
       return;
     }
     final filter = search.searchFilter;
@@ -167,10 +167,10 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
     final ticket = ++_generation;
     _started = true;
     if (append) {
-      loadingMore = true;
+      _loadingMore = true;
     } else {
       loading = true;
-      loadingMore = false;
+      _loadingMore = false;
       if (!retain) _clearSnapshot();
     }
     error = _loadMoreError = null;
@@ -244,7 +244,7 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
     } finally {
       if (current()) {
         loading = false;
-        loadingMore = false;
+        _loadingMore = false;
         notifyListeners();
       }
     }

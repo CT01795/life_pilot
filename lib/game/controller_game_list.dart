@@ -19,7 +19,7 @@ class ControllerGameList extends SafeChangeNotifier {
   Object? get loadError => _loadError;
   Map<String, Map<String, List<ModelGameItem>>> get gamesByCategory =>
       _catalog.gamesByCategory;
-  ModelGameItem? get firstGame => _catalog.firstGame;
+  bool get hasCatalog => _catalog.firstGame != null;
 
   ModelGameItem? findGame({String? gameType, String? gameName, int? level}) =>
       _catalog.findGame(gameType: gameType, gameName: gameName, level: level);
@@ -36,7 +36,7 @@ class ControllerGameList extends SafeChangeNotifier {
           levels.first;
     }
     if (games != null && games.isNotEmpty) return games.values.first.first;
-    return firstGame;
+    return _catalog.firstGame;
   }
 
   /// Ordinary callers share the active read; a write queues a fresh read.

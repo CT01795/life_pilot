@@ -35,6 +35,72 @@ void main() {
     ),
   );
 
+  testWidgets('search and next-page failures retry only the failed request', (
+    tester,
+  ) async {
+    final calls = <(String, Object?)>[];
+    final loc = lookupAppLocalizations(const Locale('en'));
+    const first = DashboardAccountOption(
+      id: 'first',
+      name: 'First wallet',
+      category: 'personal',
+    );
+    const next = DashboardAccountOption(
+      id: 'second',
+      name: 'Second wallet',
+      category: 'personal',
+    );
+    var searchAttempts = 0, appendAttempts = 0;
+    await tester.pumpWidget(
+      buildSelector(
+        loadAccounts: ({required search, cursor, selectedId}) async {
+          calls.add((search, cursor?['id']));
+          if (search.isEmpty) {
+            return const DashboardAccountOptionPage(
+              rows: [first],
+              nextCursor: null,
+            );
+          }
+          if (cursor != null) {
+            if (++appendAttempts == 1) throw StateError('append');
+            return const DashboardAccountOptionPage(
+              rows: [next],
+              nextCursor: null,
+            );
+          }
+          if (++searchAttempts == 1) throw StateError('search');
+          return const DashboardAccountOptionPage(
+            rows: [first],
+            nextCursor: {'id': 'cursor'},
+          );
+        },
+        onChanged: (_) async {},
+      ),
+    );
+    await tester.tap(find.byType(ActionChip));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'wallet');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.text(loc.accountListLoadFailed), findsOneWidget);
+    await tester.tap(find.text(loc.retry));
+    await tester.pumpAndSettle();
+    expect(find.text('First wallet'), findsOneWidget);
+    await tester.tap(find.text(loc.clickHereToSeeMore));
+    await tester.pumpAndSettle();
+    expect(find.text('First wallet'), findsOneWidget);
+    await tester.tap(find.text(loc.retry));
+    await tester.pumpAndSettle();
+    expect(find.text('Second wallet'), findsOneWidget);
+    expect(calls, [
+      ('', null),
+      ('wallet', null),
+      ('wallet', null),
+      ('wallet', 'cursor'),
+      ('wallet', 'cursor'),
+    ]);
+  });
+
   testWidgets(
     'old account reads cannot reopen a picker after the scope changes',
     (tester) async {

@@ -45,6 +45,9 @@ class _Auth extends ControllerAuth {
 class _DateRepository extends RepositoryPersonalDateCleanup {
   final calls =
       <(DataStorageLocation, DateTime, Set<PersonalCleanupModule>, String?)>[];
+  bool failFirstPreview = false;
+  bool staleFirstApply = false;
+  int previews = 0, applies = 0;
 
   @override
   Future<PersonalDateCleanupPreview> run({
@@ -57,8 +60,15 @@ class _DateRepository extends RepositoryPersonalDateCleanup {
   }) async {
     ensureCurrent();
     calls.add((storage, cutoff, Set.of(modules), confirmedToken));
-    return const PersonalDateCleanupPreview(
-      'token',
+    if (confirmedToken == null) {
+      if (++previews == 1 && failFirstPreview) {
+        throw StateError('preview unavailable');
+      }
+    } else if (++applies == 1 && staleFirstApply) {
+      throw StateError('personal_date_cleanup_preview_changed');
+    }
+    return PersonalDateCleanupPreview(
+      staleFirstApply && previews > 2 ? 'new-token' : 'token',
       1,
       0,
       changedModules: {PersonalCleanupModule.memories},
@@ -137,6 +147,64 @@ void main() {
     DataStorageLocation.local,
     DataStorageLocation.cloud,
   ]) {
+    testWidgets(
+      '$storage preview retry retains selection and stale data needs fresh confirmation',
+      (tester) async {
+        final repository = _DateRepository()
+          ..failFirstPreview = true
+          ..staleFirstApply = true;
+        final loc = await mount(
+          tester,
+          dateRepository: repository,
+          storage: storage,
+        );
+        await tester.tap(find.text(loc.dataCleanupByDate));
+        await tester.pumpAndSettle();
+        final picker = tester.element(find.byType(DatePickerDialog));
+        await tester.tap(
+          find.text(MaterialLocalizations.of(picker).okButtonLabel),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.widgetWithText(CheckboxListTile, loc.memoryTrace),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, loc.continueLabel));
+        await tester.pumpAndSettle();
+        expect(find.text(loc.dataCleanupFailed), findsOneWidget);
+        expect(find.byType(DatePickerDialog), findsNothing);
+        expect(repository.applies, 0);
+        await tester.tap(find.widgetWithText(FilledButton, loc.retry));
+        await tester.pumpAndSettle();
+        expect(repository.applies, 0);
+        await tester.tap(find.widgetWithText(FilledButton, loc.confirm));
+        await tester.pumpAndSettle();
+        expect(repository.calls.map((call) => call.$4), [
+          null,
+          null,
+          'token',
+          null,
+        ]);
+        expect(find.text(loc.dataCleanupDateChanged), findsOneWidget);
+        expect(auth.refreshed, 0);
+        await tester.tap(find.widgetWithText(FilledButton, loc.confirm));
+        await tester.pumpAndSettle();
+        expect(repository.calls.map((call) => call.$4), [
+          null,
+          null,
+          'token',
+          null,
+          'new-token',
+        ]);
+        for (final call in repository.calls) {
+          expect(call.$1, storage);
+          expect(call.$2, repository.calls.first.$2);
+          expect(call.$3, {PersonalCleanupModule.memories});
+        }
+        expect(auth.refreshed, 1);
+      },
+    );
+
     testWidgets(
       '$storage forwards only the selected modules after choosing a date',
       (tester) async {

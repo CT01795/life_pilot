@@ -6,7 +6,7 @@ typedef DashboardLedgerStatus = ({bool loading, bool failed});
 typedef DashboardLedgerCardState = ({
   String? accountId,
   String currency,
-  num today,
+  num? today,
   num? total,
   Object? summaryRevision,
   DashboardLedgerStatus summary,

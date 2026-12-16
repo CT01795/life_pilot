@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/apps/controller_page_main.dart';
+import 'package:life_pilot/apps/service_module.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/controller_notification.dart';
 import 'package:life_pilot/utils/service/service_notification/service_notification_platform.dart';
@@ -12,6 +14,8 @@ import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
 import 'package:life_pilot/calendar/model_calendar_month_query.dart';
 import 'package:life_pilot/calendar/service_calendar_month.dart';
 import 'package:life_pilot/calendar/widgets_calendar_day_card.dart';
+import 'package:life_pilot/calendar/widgets_calendar_events_dialog.dart';
+import 'package:life_pilot/calendar/widgets_calendar.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/service_event.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
@@ -28,9 +32,18 @@ class _Auth extends ControllerAuth {
   String get currentAccount => account;
   @override
   DataStorageLocation get preferredStorage => storage;
+  @override
+  bool get isSysAdmin => false;
 }
 
 class _Service extends ServiceEvent {
+  @override
+  Future<Set<String>> calendarMemoryIds({
+    required String account,
+    required Set<String> ids,
+    DataStorageLocation? storage,
+  }) async => {};
+
   final dayReads = <(DateTime?, DateTime?)>[];
   final dayRows = Completer<List<EventItem>?>();
   final deleted = Completer<void>();
@@ -89,6 +102,16 @@ class _Service extends ServiceEvent {
     owner = currentAccount;
     return deleted.future;
   }
+}
+
+class _Modules extends ServiceModule {
+  bool pointsAllowed = false;
+
+  @override
+  Future<List<String>> loadModulesFromServer(
+    String account, {
+    bool force = false,
+  }) async => [if (pointsAllowed) 'pointsRecord'];
 }
 
 class _Notifications implements ControllerNotification {
@@ -180,6 +203,102 @@ void main() {
     if (!controller.notifierDisposed) controller.dispose();
     locale.dispose();
     auth.dispose();
+  });
+
+  testWidgets('calendar points require a live grant and event ownership', (
+    tester,
+  ) async {
+    final loc = lookupAppLocalizations(const Locale('en'));
+    final grants = _Modules();
+    final modules = ControllerPageMain(
+      auth: auth,
+      loc: loc,
+      initialLocale: const Locale('en'),
+      serviceModule: grants,
+    );
+    addTearDown(modules.dispose);
+    final date = event.startDate!;
+    final month = DateTime(date.year, date.month);
+    model.currentMonth = month;
+    model.cacheMonthEvents(month, [
+      event,
+      EventItem(
+        id: 'shared',
+        name: 'Shared',
+        account: 'other@example.com',
+        startDate: date,
+      ),
+    ]);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<ControllerPageMain>.value(value: modules),
+          ChangeNotifierProvider<ControllerCalendar>.value(value: controller),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: CalendarEventsDialog(
+              controllerCalendar: controller,
+              date: date,
+            ),
+          ),
+        ),
+      ),
+    );
+    CalendarDayCard card(String id) =>
+        tester.widget<CalendarDayCard>(find.byKey(ValueKey(id)));
+    expect(card(event.id).onPoints, isNull);
+    grants.pointsAllowed = true;
+    await modules.refreshModules();
+    await tester.pump(const Duration(milliseconds: 100));
+    final oldCallback = card(event.id).onPoints!;
+    expect(card('shared').onPoints, isNull);
+    grants.pointsAllowed = false;
+    await modules.refreshModules();
+    oldCallback(); // No point provider: reaching navigation would throw.
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(card(event.id).onPoints, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('holiday retry stays in place while the month remains visible', (
+    tester,
+  ) async {
+    var retries = 0;
+    Future<void> mount(bool busy, {bool loadingMonth = false}) =>
+        tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: CalendarViewport(
+                weekdayHeader: const SizedBox.shrink(),
+                monthView: const Text('Current month'),
+                holidaysUnavailable: true,
+                retryingHolidays: busy,
+                loading: loadingMonth,
+                onRetryHolidays: () => retries++,
+              ),
+            ),
+          ),
+        );
+    final retry = find.widgetWithText(TextButton, 'Retry');
+    await mount(false);
+    final before = tester.getCenter(retry);
+    await tester.tap(retry);
+    expect(retries, 1);
+    await mount(true);
+    expect(tester.getCenter(retry), before);
+    expect(tester.widget<TextButton>(retry).onPressed, isNull);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('Current month'), findsOneWidget);
+    await mount(false, loadingMonth: true);
+    expect(tester.widget<TextButton>(retry).onPressed, isNull);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 
   test(

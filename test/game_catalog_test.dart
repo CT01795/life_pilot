@@ -126,11 +126,12 @@ void main() {
     old.complete([_game('type', 'old', 1)]);
     await initial;
     await Future<void>.delayed(Duration.zero);
-    expect(controller.firstGame, isNull);
+    expect(controller.hasCatalog, isFalse);
     expect(service.forcedReads, [false, true]);
     fresh.complete([_game('type', 'fresh', 2)]);
     await refresh;
-    expect(controller.firstGame?.gameName, 'fresh');
+    expect(controller.hasCatalog, isTrue);
+    expect(controller.resolveCatalogSelection()?.gameName, 'fresh');
   });
 
   test('catalog preserves service category/name/level order', () {

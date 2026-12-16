@@ -57,28 +57,21 @@ class ServicePointRecord {
     required String eventId,
     required String user,
   }) async {
-    try {
-      if (await _storesLocally) {
-        final response = await _localEventAccounts.find(
-          owner: _localOwner!,
-          eventId: eventId,
-          accountResource: TableNames.pointRecordAccount,
-          detailResource: TableNames.pointRecordDetail,
-        );
-        if (response == null) return null;
-        return ModelPointRecordAccount.fromRow(response);
-      }
-      final response = await RepositoryLedgerAccountLookup(
-        supabase,
-      ).find(kind: 'points', eventId: eventId, expectedEmail: user);
-
-      if (response == null) return null;
-
-      return ModelPointRecordAccount.fromRow(response);
-    } on Exception catch (exception) {
-      logger.e(exception);
-      return null;
+    if (await _storesLocally) {
+      final response = await _localEventAccounts.find(
+        owner: _localOwner!,
+        eventId: eventId,
+        accountResource: TableNames.pointRecordAccount,
+        detailResource: TableNames.pointRecordDetail,
+      );
+      return response == null
+          ? null
+          : ModelPointRecordAccount.fromRow(response);
     }
+    final response = await RepositoryLedgerAccountLookup(
+      supabase,
+    ).find(kind: 'points', eventId: eventId, expectedEmail: user);
+    return response == null ? null : ModelPointRecordAccount.fromRow(response);
   }
 
   /// Lightweight exact lookup for home quick entry; no account images.

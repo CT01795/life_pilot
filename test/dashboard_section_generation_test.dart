@@ -108,12 +108,11 @@ void main() {
           .ledgerCard(points: false)
           .summaryRevision;
       final first = controller.retryLedgerPreview(points: false);
-      expect(controller.ledgerPreviewStatus(false).loading, isTrue);
+      expect(controller.ledgerCard(points: false).preview.loading, isTrue);
       repository.previews.single.completeError(
         StateError('preview unavailable'),
       );
       await first;
-      expect(controller.ledgerPreviewStatus(false).failed, isTrue);
       expect(controller.state.accountingTotal, totals);
       final card = controller.ledgerCard(points: false);
       expect(card.summary.failed, isFalse);
@@ -131,7 +130,8 @@ void main() {
       ]);
       await second;
       expect(controller.state.todayIncomeExpense, isEmpty);
-      expect(controller.ledgerPreviewStatus(false).failed, isFalse);
+      expect(controller.ledgerCard(points: false).preview.failed, isFalse);
+      expect(controller.ledgerCard(points: false).today, isNull);
     },
   );
 

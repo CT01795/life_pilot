@@ -21,6 +21,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get offlineModeLabel => 'Offline';
 
   @override
+  String get offlineImageUnavailable => 'This photo isn’t available offline.';
+
+  @override
   String get offlineCopyAddress => 'Copy address';
 
   @override
@@ -73,12 +76,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get offlineInvalidValue => 'Enter a valid value.';
-
-  @override
-  String get offlineDateFormat => 'Date (YYYY-MM-DD)';
-
-  @override
-  String get offlineOptions => 'Options (separated by underscores)';
 
   @override
   String get subscriptionLocalFreeName => 'Free device plan';
@@ -169,15 +166,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accountDisabled => 'This account cannot be used.';
-
-  @override
-  String get ledgerHomeLinks => 'Shared accounts on home';
-
-  @override
-  String get ledgerLinkHome => 'Link to home';
-
-  @override
-  String get ledgerUnlinkHome => 'Remove home link';
 
   @override
   String get ledgerSubmitProposal => 'Submit change proposal';
@@ -1027,9 +1015,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get todayLifeOverview => 'Today\'s Life Overview';
-
-  @override
-  String get todayLifeOverviewHint => 'See your schedule, money, and points together. Tap an item for details.';
 
   @override
   String get toggleView => 'Toggle View';
@@ -2150,9 +2135,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get calendarInvitationPending => 'Pending';
 
   @override
-  String get calendarInvitationRevoke => 'Stop sharing';
-
-  @override
   String get calendarInvitationRevoked => 'Revoked';
 
   @override
@@ -2219,15 +2201,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calendarStopReceiving => 'Stop viewing';
-
-  @override
-  String get eventReminder => 'Event reminder';
-
-  @override
-  String get eventReminderDesc => 'Remind you of upcoming events';
-
-  @override
-  String get eventReminderToday => 'Today event reminder';
 
   @override
   String get pagCalendar => 'pagCalendar';
@@ -2338,13 +2311,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get eventAdd => 'Add';
 
   @override
-  String get eventAdd1 => 'Add to calendar';
-
-  @override
   String get eventAddEdit => 'Add/Edit';
-
-  @override
-  String get eventAddError => 'Add it repeatedly';
 
   @override
   String get eventAddOk => '✅ Event added';
@@ -2922,9 +2889,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountingSpeechExample => 'Tap to speak, for example: lunch expense 120; salary income 30,000';
 
   @override
-  String get accountingUnit => '';
-
-  @override
   String get accountListEmpty => 'No account has been created yet. Create one before selecting it.';
 
   @override
@@ -2947,9 +2911,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accountRecords => 'Account Records';
-
-  @override
-  String get accountSetMainCurrency => 'Set main currency';
 
   @override
   String get accountSwitchCurrency => 'Switch currency';
@@ -3046,9 +3007,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get recordTime => 'Time';
-
-  @override
-  String get recordTotal => 'Total';
 
   @override
   String get recordValue => 'Value';

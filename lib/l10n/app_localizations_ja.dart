@@ -21,6 +21,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get offlineModeLabel => 'オフライン';
 
   @override
+  String get offlineImageUnavailable => 'この写真はオフラインでは表示できません。';
+
+  @override
   String get offlineCopyAddress => '住所をコピー';
 
   @override
@@ -73,12 +76,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get offlineInvalidValue => '有効な値を入力してください。';
-
-  @override
-  String get offlineDateFormat => '日付（YYYY-MM-DD）';
-
-  @override
-  String get offlineOptions => '選択肢（アンダースコア区切り）';
 
   @override
   String get subscriptionLocalFreeName => '端末無料プラン';
@@ -169,15 +166,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get accountDisabled => 'このアカウントは使用できません。';
-
-  @override
-  String get ledgerHomeLinks => 'ホームの共有アカウント';
-
-  @override
-  String get ledgerLinkHome => 'ホームにリンク';
-
-  @override
-  String get ledgerUnlinkHome => 'ホームのリンクを解除';
 
   @override
   String get ledgerSubmitProposal => '変更提案を送信';
@@ -1027,9 +1015,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get todayLifeOverview => '今日の生活サマリー';
-
-  @override
-  String get todayLifeOverviewHint => '予定・収支・ポイントをまとめて確認できます。項目をタップして詳細を表示します。';
 
   @override
   String get toggleView => '表示切り替え';
@@ -2150,9 +2135,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get calendarInvitationPending => '承認待ち';
 
   @override
-  String get calendarInvitationRevoke => '共有を停止';
-
-  @override
   String get calendarInvitationRevoked => '共有停止';
 
   @override
@@ -2219,15 +2201,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get calendarStopReceiving => '表示を停止';
-
-  @override
-  String get eventReminder => 'イベント通知';
-
-  @override
-  String get eventReminderDesc => '間もなく開始するイベントをお知らせします';
-
-  @override
-  String get eventReminderToday => '今日のイベント通知';
 
   @override
   String get pagCalendar => 'pagCalendar';
@@ -2338,13 +2311,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get eventAdd => 'イベントを追加';
 
   @override
-  String get eventAdd1 => 'カレンダーにイベントを追加';
-
-  @override
   String get eventAddEdit => 'イベントの追加／編集';
-
-  @override
-  String get eventAddError => 'このイベントを繰り返して追加しますか';
 
   @override
   String get eventAddOk => '✅ イベントを追加しました';
@@ -2922,9 +2889,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get accountingSpeechExample => 'タップして話します。例：昼食の支出 120、給与の収入 30,000';
 
   @override
-  String get accountingUnit => '円';
-
-  @override
   String get accountListEmpty => 'アカウントがまだ作成されていません。作成してから選択してください。';
 
   @override
@@ -2947,9 +2911,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get accountRecords => '収支記録';
-
-  @override
-  String get accountSetMainCurrency => '基準通貨を設定';
 
   @override
   String get accountSwitchCurrency => '通貨を切り替え';
@@ -3046,9 +3007,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get recordTime => '時刻';
-
-  @override
-  String get recordTotal => '合計';
 
   @override
   String get recordValue => '値';

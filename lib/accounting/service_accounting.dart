@@ -57,27 +57,19 @@ class ServiceAccounting {
     required String eventId,
     required String user,
   }) async {
-    try {
-      if (await _storesLocally) {
-        final response = await _localEventAccounts.find(
-          owner: _localOwner!,
-          eventId: eventId,
-          accountResource: TableNames.accountingAccount,
-          detailResource: TableNames.accountingDetail,
-        );
-        if (response == null) return null;
-        return ModelAccountingAccount.fromRow(response);
-      }
-      final response = await RepositoryLedgerAccountLookup(
-        supabase,
-      ).find(kind: 'accounting', eventId: eventId, expectedEmail: user);
-
-      if (response == null) return null;
-
-      return ModelAccountingAccount.fromRow(response);
-    } on Exception {
-      return null;
+    if (await _storesLocally) {
+      final response = await _localEventAccounts.find(
+        owner: _localOwner!,
+        eventId: eventId,
+        accountResource: TableNames.accountingAccount,
+        detailResource: TableNames.accountingDetail,
+      );
+      return response == null ? null : ModelAccountingAccount.fromRow(response);
     }
+    final response = await RepositoryLedgerAccountLookup(
+      supabase,
+    ).find(kind: 'accounting', eventId: eventId, expectedEmail: user);
+    return response == null ? null : ModelAccountingAccount.fromRow(response);
   }
 
   /// Lightweight exact lookup for home quick entry; no account images.

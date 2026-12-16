@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
+import 'package:life_pilot/accounting/controller_ledger_picker_paging.dart';
+import 'package:life_pilot/accounting/widgets_ledger_picker_results.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/accounting/service_ledger_sharing.dart';
@@ -113,13 +114,13 @@ class _DashboardAccountSelectorState extends State<DashboardAccountSelector> {
             textAlign: TextAlign.left,
           ),
         ),
-        onPressed: _isLoading ? null : () => _selectAccount(loc),
+        onPressed: _request != null ? null : () => _selectAccount(loc),
       ),
     );
   }
 
   Future<void> _selectAccount(AppLocalizations loc) async {
-    if (_isLoading) return;
+    if (_request != null) return;
     final action = widget;
     final scope = action.captureScope?.call();
     if (scope?.isCurrent() == false) return;
@@ -144,14 +145,20 @@ class _DashboardAccountSelectorState extends State<DashboardAccountSelector> {
     }
     setState(() => _isLoading = true);
     try {
-      final firstPage = await action.loadAccounts(
-        search: '',
-        selectedId: action.selectedAccountId,
-      );
+      DashboardAccountOptionPage? firstPage;
+      Object? firstError;
+      try {
+        firstPage = await action.loadAccounts(
+          search: '',
+          selectedId: action.selectedAccountId,
+        );
+      } catch (error) {
+        firstError = error;
+      }
       if (!current()) return;
-      final accounts = firstPage.rows.toList(growable: true);
+      setState(() => _isLoading = false);
 
-      if (accounts.isEmpty) {
+      if (firstPage?.rows.isEmpty == true) {
         await _showEmptyAccountDialog(loc, action, scope, current);
         return;
       }
@@ -159,7 +166,8 @@ class _DashboardAccountSelectorState extends State<DashboardAccountSelector> {
       final selection = await _showDashboardAccountDialog(
         context,
         loc,
-        accounts,
+        initial: firstPage,
+        initialError: firstError,
         loadAccounts: ({required search, cursor, selectedId}) async {
           const empty = DashboardAccountOptionPage(rows: [], nextCursor: null);
           if (!current()) return empty;
@@ -171,7 +179,6 @@ class _DashboardAccountSelectorState extends State<DashboardAccountSelector> {
           return current() ? result : empty;
         },
         selectedId: action.selectedAccountId,
-        initialCursor: firstPage.nextCursor,
         scope: scope,
       );
       if (!current() || selection == null) return;
@@ -247,12 +254,19 @@ Future<DashboardAccountOption?> pickDashboardAccountForEntry(
 }) async {
   final loc = AppLocalizations.of(context)!;
   try {
-    final first = await loadAccounts(search: '');
+    DashboardAccountOptionPage? first;
+    Object? firstError;
+    try {
+      first = await loadAccounts(search: '');
+    } catch (error) {
+      firstError = error;
+    }
     if (!context.mounted || !isCurrent()) return null;
     final choice = await _showDashboardAccountDialog(
       context,
       loc,
-      first.rows.toList(),
+      initial: first,
+      initialError: firstError,
       loadAccounts: ({required search, cursor, selectedId}) async {
         if (!isCurrent()) {
           return const DashboardAccountOptionPage(rows: [], nextCursor: null);
@@ -263,7 +277,6 @@ Future<DashboardAccountOption?> pickDashboardAccountForEntry(
           selectedId: selectedId,
         );
       },
-      initialCursor: first.nextCursor,
       scope: scope,
     );
     return context.mounted && isCurrent() ? choice?.account : null;
@@ -280,204 +293,101 @@ Future<DashboardAccountOption?> pickDashboardAccountForEntry(
 /// One-time choices use the same chooser without the dashboard clear action.
 Future<_DashboardAccountSelection?> _showDashboardAccountDialog(
   BuildContext context,
-  AppLocalizations loc,
-  List<DashboardAccountOption> accounts, {
+  AppLocalizations loc, {
   required DashboardAccountLoader loadAccounts,
-  required Map<String, dynamic>? initialCursor,
+  DashboardAccountOptionPage? initial,
+  Object? initialError,
   String? selectedId,
   RouteViewScope? scope,
 }) async {
-  void showError() {
-    if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(loc.accountListLoadFailed)));
-    }
-  }
-
-  var cursor = initialCursor;
-  var loadingMore = false;
-  var searchFailed = false;
-  var search = '';
-  var searchRevision = 0;
-  Timer? debounce;
   final searchController = TextEditingController();
+  final scroll = ScrollController();
+  LedgerPickerReader<DashboardAccountOption, Map<String, dynamic>> query(
+    String search,
+  ) => (cursor) async {
+    final page = await loadAccounts(
+      search: search,
+      cursor: cursor,
+      selectedId: selectedId,
+    );
+    return (rows: page.rows, next: page.nextCursor);
+  };
+  final pager =
+      ControllerLedgerPickerPaging<
+        DashboardAccountOption,
+        Map<String, dynamic>
+      >(
+        isCurrent: () => context.mounted && scope?.isCurrent() != false,
+        keyOf: (row) => (row.id, row.sharedKind),
+        read: query(''),
+        initial: initial == null
+            ? null
+            : (rows: initial.rows, next: initial.nextCursor),
+        initialError: initialError,
+      );
   final route = protectedDialogRoute<_DashboardAccountSelection>(
     context: context,
     scope: scope,
-    builder: (dialogContext) {
-      return StatefulBuilder(
-        builder: (dialogContext, update) {
-          final hasClearOption = selectedId != null;
-          final accountCount = accounts.length + (hasClearOption ? 1 : 0);
-          final itemCount = accountCount + 1;
-          final maxContentHeight =
-              MediaQuery.sizeOf(dialogContext).height * 0.6;
-          final contentHeight = (itemCount * 72.0 + 60.0)
-              .clamp(0.0, maxContentHeight)
-              .toDouble();
-
-          return AlertDialog(
-            title: Text(loc.selectAccount),
-            contentPadding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-            content: SizedBox(
-              width: MediaQuery.sizeOf(
-                dialogContext,
-              ).width.clamp(0, 420).toDouble(),
-              height: contentHeight,
-              child: Column(
-                children: [
-                  TextField(
-                    controller: searchController,
-                    decoration: InputDecoration(
-                      prefixIcon: const Icon(Icons.search),
-                      hintText: loc.search,
-                    ),
-                    onChanged: (value) {
-                      debounce?.cancel();
-                      final revision = ++searchRevision;
-                      search = value.trim();
-                      update(() {
-                        accounts.clear();
-                        cursor = null;
-                        searchFailed = false;
-                        loadingMore = true;
-                      });
-                      debounce = Timer(
-                        const Duration(milliseconds: 300),
-                        () async {
-                          if (!dialogContext.mounted ||
-                              revision != searchRevision) {
-                            return;
-                          }
-                          try {
-                            final page = await loadAccounts(
-                              search: search,
-                              selectedId: selectedId,
-                            );
-                            if (!dialogContext.mounted ||
-                                revision != searchRevision) {
-                              return;
-                            }
-                            update(() {
-                              accounts
-                                ..clear()
-                                ..addAll(page.rows);
-                              cursor = page.nextCursor;
-                            });
-                          } catch (_) {
-                            if (dialogContext.mounted &&
-                                revision == searchRevision) {
-                              update(() => searchFailed = true);
-                              showError();
-                            }
-                          } finally {
-                            if (dialogContext.mounted &&
-                                revision == searchRevision) {
-                              update(() => loadingMore = false);
-                            }
-                          }
-                        },
-                      );
-                    },
+    builder: (dialogContext) => AlertDialog(
+      title: Text(loc.selectAccount),
+      contentPadding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+      content: SizedBox(
+        width: MediaQuery.sizeOf(dialogContext).width.clamp(0, 420).toDouble(),
+        height: MediaQuery.sizeOf(dialogContext).height * 0.6,
+        child: Column(
+          children: [
+            TextField(
+              controller: searchController,
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search),
+                hintText: loc.search,
+              ),
+              onChanged: (value) {
+                if (scroll.hasClients) scroll.jumpTo(0);
+                pager.changeQuery(
+                  query(value.trim()),
+                  debounce: const Duration(milliseconds: 300),
+                );
+              },
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: WidgetsLedgerPickerResults(
+                controller: pager,
+                scrollController: scroll,
+                leading: selectedId == null
+                    ? null
+                    : ListTile(
+                        leading: const Icon(Icons.clear),
+                        title: Text(loc.clear),
+                        onTap: () => Navigator.pop(
+                          dialogContext,
+                          const _DashboardAccountSelection.clear(),
+                        ),
+                      ),
+                buildRow: (account) => ListTile(
+                  title: Text(account.name),
+                  subtitle: Text(
+                    account.sharedKind == null
+                        ? _categoryLabel(loc, account.category)
+                        : loc.ledgerSharedAccount,
                   ),
-                  const SizedBox(height: 8),
-                  if (accounts.isEmpty && !loadingMore)
-                    Text(
-                      searchFailed
-                          ? loc.accountListLoadFailed
-                          : loc.accountListEmpty,
-                    ),
-                  Expanded(
-                    child: ListView.separated(
-                      itemCount: itemCount,
-                      separatorBuilder: (_, _) => const Divider(height: 1),
-                      itemBuilder: (_, index) {
-                        if (index == accountCount) {
-                          return WidgetsLoadMore(
-                            hasMore: cursor != null,
-                            loading: loadingMore,
-                            count: accounts.length,
-                            scope: (selectedId, searchRevision),
-                            onLoadMore: () async {
-                              final revision = searchRevision;
-                              update(() => loadingMore = true);
-                              try {
-                                final page = await loadAccounts(
-                                  search: search,
-                                  cursor: cursor,
-                                  selectedId: selectedId,
-                                );
-                                if (!dialogContext.mounted ||
-                                    revision != searchRevision) {
-                                  return;
-                                }
-                                update(() {
-                                  accounts.addAll(
-                                    page.rows.where(
-                                      (row) => !accounts.any(
-                                        (existing) =>
-                                            existing.id == row.id &&
-                                            existing.sharedKind ==
-                                                row.sharedKind,
-                                      ),
-                                    ),
-                                  );
-                                  cursor = page.nextCursor;
-                                });
-                              } catch (_) {
-                                if (dialogContext.mounted) {
-                                  showError();
-                                }
-                                rethrow;
-                              } finally {
-                                if (dialogContext.mounted &&
-                                    revision == searchRevision) {
-                                  update(() => loadingMore = false);
-                                }
-                              }
-                            },
-                          );
-                        }
-                        if (hasClearOption && index == 0) {
-                          return ListTile(
-                            leading: const Icon(Icons.clear),
-                            title: Text(loc.clear),
-                            onTap: () => Navigator.pop(
-                              dialogContext,
-                              const _DashboardAccountSelection.clear(),
-                            ),
-                          );
-                        }
-
-                        final accountIndex = index - (hasClearOption ? 1 : 0);
-                        final account = accounts[accountIndex];
-                        return ListTile(
-                          title: Text(account.name),
-                          subtitle: Text(
-                            account.sharedKind == null
-                                ? _categoryLabel(loc, account.category)
-                                : loc.ledgerSharedAccount,
-                          ),
-                          onTap: () => Navigator.pop(
-                            dialogContext,
-                            _DashboardAccountSelection.account(account),
-                          ),
-                        );
-                      },
-                    ),
+                  onTap: () => Navigator.pop(
+                    dialogContext,
+                    _DashboardAccountSelection.account(account),
                   ),
-                ],
+                ),
               ),
             ),
-          );
-        },
-      );
-    },
+          ],
+        ),
+      ),
+    ),
   );
   final result = await Navigator.of(context, rootNavigator: true).push(route);
-  debounce?.cancel();
   await route.completed;
+  pager.dispose();
+  scroll.dispose();
   searchController.dispose();
   return result;
 }

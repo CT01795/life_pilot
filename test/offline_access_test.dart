@@ -1299,7 +1299,13 @@ void main() {
       expect(row['account'], a);
       expect(row['end_date'], isNull);
       expect(row['master_graph_url'], 'local-photo');
-      expect(EventItem.fromJson(json: row).subEvents.single.name, 'Sub-event');
+      final copySource = await records.readEventDetail(
+        OfflineRecordKind.memories,
+        id,
+      );
+      expect(copySource.account, a);
+      expect(copySource.masterGraphUrl, 'local-photo');
+      expect(copySource.subEvents.single.name, 'Sub-event');
       await expectLater(
         records.saveMemory(memory, isNew: true),
         throwsStateError,

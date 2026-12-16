@@ -123,6 +123,12 @@ abstract class AppLocalizations {
   /// **'Offline'**
   String get offlineModeLabel;
 
+  /// An attached photo cannot be viewed without a connection
+  ///
+  /// In en, this message translates to:
+  /// **'This photo isn’t available offline.'**
+  String get offlineImageUnavailable;
+
   /// Copy the event address to the device clipboard
   ///
   /// In en, this message translates to:
@@ -230,18 +236,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter a valid value.'**
   String get offlineInvalidValue;
-
-  /// Label for offline date format
-  ///
-  /// In en, this message translates to:
-  /// **'Date (YYYY-MM-DD)'**
-  String get offlineDateFormat;
-
-  /// Label for offline options
-  ///
-  /// In en, this message translates to:
-  /// **'Options (separated by underscores)'**
-  String get offlineOptions;
 
   /// Name of the free device plan
   ///
@@ -422,24 +416,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This account cannot be used.'**
   String get accountDisabled;
-
-  /// Label for ledgerHomeLinks
-  ///
-  /// In en, this message translates to:
-  /// **'Shared accounts on home'**
-  String get ledgerHomeLinks;
-
-  /// Label for ledgerLinkHome
-  ///
-  /// In en, this message translates to:
-  /// **'Link to home'**
-  String get ledgerLinkHome;
-
-  /// Label for ledgerUnlinkHome
-  ///
-  /// In en, this message translates to:
-  /// **'Remove home link'**
-  String get ledgerUnlinkHome;
 
   /// Label for ledgerSubmitProposal
   ///
@@ -2084,12 +2060,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Today\'s Life Overview'**
   String get todayLifeOverview;
-
-  /// Hint for opening sections from the daily overview
-  ///
-  /// In en, this message translates to:
-  /// **'See your schedule, money, and points together. Tap an item for details.'**
-  String get todayLifeOverviewHint;
 
   /// Label for toggleView
   ///
@@ -4083,12 +4053,6 @@ abstract class AppLocalizations {
   /// **'Pending'**
   String get calendarInvitationPending;
 
-  /// Label for calendarInvitationRevoke
-  ///
-  /// In en, this message translates to:
-  /// **'Stop sharing'**
-  String get calendarInvitationRevoke;
-
   /// Label for calendarInvitationRevoked
   ///
   /// In en, this message translates to:
@@ -4220,24 +4184,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Stop viewing'**
   String get calendarStopReceiving;
-
-  /// Label for eventReminder
-  ///
-  /// In en, this message translates to:
-  /// **'Event reminder'**
-  String get eventReminder;
-
-  /// Label for eventReminderDesc
-  ///
-  /// In en, this message translates to:
-  /// **'Remind you of upcoming events'**
-  String get eventReminderDesc;
-
-  /// Label for eventReminderToday
-  ///
-  /// In en, this message translates to:
-  /// **'Today event reminder'**
-  String get eventReminderToday;
 
   /// ==========================================================================
   ///
@@ -4419,23 +4365,11 @@ abstract class AppLocalizations {
   /// **'Add'**
   String get eventAdd;
 
-  /// Label for add event
-  ///
-  /// In en, this message translates to:
-  /// **'Add to calendar'**
-  String get eventAdd1;
-
   /// Label for eventAddEdit
   ///
   /// In en, this message translates to:
   /// **'Add/Edit'**
   String get eventAddEdit;
-
-  /// Label for eventAddError
-  ///
-  /// In en, this message translates to:
-  /// **'Add it repeatedly'**
-  String get eventAddError;
 
   /// Label for add event ok
   ///
@@ -5502,12 +5436,6 @@ abstract class AppLocalizations {
   /// **'Tap to speak, for example: lunch expense 120; salary income 30,000'**
   String get accountingSpeechExample;
 
-  /// Label for accountingUnit
-  ///
-  /// In en, this message translates to:
-  /// **''**
-  String get accountingUnit;
-
   /// Shown when there are no accounts to select
   ///
   /// In en, this message translates to:
@@ -5555,12 +5483,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Account Records'**
   String get accountRecords;
-
-  /// Label for accountSetMainCurrency
-  ///
-  /// In en, this message translates to:
-  /// **'Set main currency'**
-  String get accountSetMainCurrency;
 
   /// Label for accountSwitchCurrency
   ///
@@ -5753,12 +5675,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Time'**
   String get recordTime;
-
-  /// Label for recordTotal
-  ///
-  /// In en, this message translates to:
-  /// **'Total'**
-  String get recordTotal;
 
   /// Label for recordValue
   ///

@@ -195,10 +195,16 @@ class _PageHomeState extends State<PageHome> {
       sections: [
         TodayLifeOverviewCard(
           accountingQuickAddEnabled: !context.select<ControllerDashboard, bool>(
-            (c) => c.quickEntry.switchingLedger(points: false),
+            (c) =>
+                c.quickEntry.switchingLedger(points: false) ||
+                (c.sharedLedger(points: false) == null &&
+                    c.ledgerCard(points: false).today == null),
           ),
           pointsQuickAddEnabled: !context.select<ControllerDashboard, bool>(
-            (c) => c.quickEntry.switchingLedger(points: true),
+            (c) =>
+                c.quickEntry.switchingLedger(points: true) ||
+                (c.sharedLedger(points: true) == null &&
+                    c.ledgerCard(points: true).today == null),
           ),
           showPoints: pointsEnabled,
           onSchedulePressed: () =>

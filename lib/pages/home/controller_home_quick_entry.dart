@@ -1,3 +1,6 @@
+import 'package:life_pilot/utils/model_record_entry_defaults.dart';
+import 'package:life_pilot/utils/record_categories.dart';
+
 /// Owns the active quick-entry flow for a home, independent of its buttons.
 final class ControllerHomeQuickEntry {
   bool _running = false;
@@ -46,6 +49,26 @@ final class ControllerHomeQuickEntry {
   }) {
     final selection = readSelection();
     return () => isSessionCurrent() && selection == readSelection();
+  }
+
+  /// A missing prefill is optional; an obsolete destination is not.
+  Future<({(bool, String) draft, bool unavailable})?> resolveDefaults({
+    required bool points,
+    required bool Function() isCurrent,
+    required Future<(bool, String)?> Function() read,
+  }) async {
+    if (!isCurrent()) return null;
+    final fallback = (points, RecordCategories.uncategorized);
+    try {
+      final defaults = await read();
+      return isCurrent()
+          ? (draft: defaults ?? fallback, unavailable: false)
+          : null;
+    } on ManualEntryDefaultsScopeChanged {
+      return null;
+    } catch (_) {
+      return isCurrent() ? (draft: fallback, unavailable: true) : null;
+    }
   }
 
   Future<void> _run(Future<void> Function() open) async {

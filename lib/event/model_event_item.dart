@@ -72,6 +72,10 @@ class EventItem implements EventBase {
   String id;
   @override
   String? masterGraphUrl;
+
+  /// Device-only presentation metadata, not part of the event payload.
+  final String? offlineImageThumbnail;
+  final bool hasUnprojectedImage;
   @override
   String? masterUrl;
   @override
@@ -158,6 +162,8 @@ class EventItem implements EventBase {
   EventItem({
     String? id,
     this.masterGraphUrl,
+    this.offlineImageThumbnail,
+    this.hasUnprojectedImage = false,
     this.masterUrl,
     this.startDate,
     this.endDate,
@@ -257,6 +263,10 @@ class EventItem implements EventBase {
     return EventItem(
         id: json[Fields.id] ?? _uuid.v4(),
         masterGraphUrl: json[EventFields.masterGraphUrl],
+        offlineImageThumbnail: parseOptionalStringValue(
+          json['thumbnail_base64'],
+        ),
+        hasUnprojectedImage: json['offline_image_omitted'] == true,
         masterUrl: json[EventFields.masterUrl],
         startDate: fromStringOrNull(json[EventFields.startDate]),
         endDate: fromStringOrNull(json[EventFields.endDate]),
@@ -359,6 +369,11 @@ class EventItem implements EventBase {
       id: newId ?? id,
       subEvents: newSubEvents ?? _subEvents,
       masterGraphUrl: newMasterGraphUrl ?? masterGraphUrl,
+      offlineImageThumbnail:
+          newMasterGraphUrl == null || newMasterGraphUrl == masterGraphUrl
+          ? offlineImageThumbnail
+          : null,
+      hasUnprojectedImage: newMasterGraphUrl == null && hasUnprojectedImage,
       masterUrl: newMasterUrl ?? masterUrl,
       startDate: newStartDate ?? startDate,
       endDate: newEndDate ?? endDate,

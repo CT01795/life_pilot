@@ -41,6 +41,8 @@ class DashboardLedgerCard extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final title = points ? loc.pointsRecord : loc.accountRecords;
     final todayLabel = points ? loc.todayPoints : loc.todayIncomeExpense;
+    final today = state.today;
+    final showActions = today != null || sharedPreview != null;
     final formatter = _formatters.putIfAbsent((
       loc.localeName,
       points,
@@ -65,11 +67,11 @@ class DashboardLedgerCard extends StatelessWidget {
             DashboardCardHeader(
               icon: points ? Icons.stars : Icons.account_balance_wallet,
               title: title,
-              trailingWidth: isExpanded ? 284 : null,
+              trailingWidth: isExpanded && showActions ? 284 : null,
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (isExpanded) ...[
+                  if (isExpanded && showActions) ...[
                     IconButton(
                       tooltip: points
                           ? loc.addPointDetail
@@ -81,9 +83,9 @@ class DashboardLedgerCard extends StatelessWidget {
                     Expanded(child: selector),
                   ] else if (sharedPreview != null)
                     Text(loc.ledgerSharedAccount)
-                  else
+                  else if (today != null || state.summary.loading)
                     DashboardHeaderSummary(
-                      value: amount(state.today),
+                      value: today == null ? '' : amount(today),
                       tooltip: todayLabel,
                       isLoading: state.summary.loading,
                     ),
@@ -109,7 +111,9 @@ class DashboardLedgerCard extends StatelessWidget {
             if (isExpanded) ...[
               if (sharedPreview case final shared?)
                 shared
-              else if (state.accountId == null) ...[
+              else if (today == null) ...[
+                if (state.summary.loading) const DashboardSectionLoading(),
+              ] else if (state.accountId == null) ...[
                 if (state.summary.loading)
                   const DashboardSectionLoading()
                 else if (!state.summary.failed)
@@ -163,13 +167,14 @@ class DashboardLedgerCard extends StatelessWidget {
                     ),
                   ),
               ],
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: onOpen,
-                  child: Text(loc.clickHereToSeeMore),
+              if (showActions)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: onOpen,
+                    child: Text(loc.clickHereToSeeMore),
+                  ),
                 ),
-              ),
             ],
           ],
         ),

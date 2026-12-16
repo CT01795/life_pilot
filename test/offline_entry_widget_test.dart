@@ -11,7 +11,6 @@ import 'package:life_pilot/auth/widgets_offline_access.dart';
 import 'package:life_pilot/calendar/controller_offline_calendar.dart';
 import 'package:life_pilot/calendar/page_offline_calendar.dart';
 import 'package:life_pilot/calendar/widgets_calendar_day_frame.dart';
-import 'package:life_pilot/calendar/widgets_calendar_trailing.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
@@ -440,7 +439,12 @@ void main() {
       await tester.tap(find.widgetWithText(TextButton, loc.delete));
       await tester.pumpAndSettle();
       expect(dayDialog, findsOneWidget);
-      expect(find.byType(CalendarDayActions), findsOneWidget);
+      expect(
+        find.descendant(of: dayDialog, matching: find.byType(Checkbox)),
+        findsOneWidget,
+      );
+      expect(find.byTooltip(loc.addToMemoryHint), findsOneWidget);
+      expect(find.byTooltip(loc.eventCompleted), findsNothing);
 
       scaffoldMessengerKey.currentState!.clearSnackBars();
       await tester.pumpAndSettle();

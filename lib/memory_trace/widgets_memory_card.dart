@@ -476,6 +476,9 @@ class _WidgetsMemoryCardBodyState extends State<_WidgetsMemoryCardBody> {
             value: widget.eventViewModel.masterGraphUrl,
             preserveAspectRatio: true,
             allowNetwork: !widget.offline,
+            offlineThumbnail: widget.eventViewModel.event.offlineImageThumbnail,
+            hasUnprojectedImage:
+                widget.eventViewModel.event.hasUnprojectedImage,
           ),
           content,
         ],

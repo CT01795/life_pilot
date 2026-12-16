@@ -289,6 +289,10 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
                   height: 190,
                   preserveAspectRatio: true,
                   allowNetwork: widget.offlineOwner == null,
+                  offlineThumbnail:
+                      imageValue == widget.existingEvent?.masterGraphUrl?.trim()
+                      ? widget.existingEvent?.offlineImageThumbnail
+                      : null,
                 ),
               Padding(
                 padding: const EdgeInsets.all(12),
