@@ -10,7 +10,7 @@ import 'package:life_pilot/calendar/controller_offline_calendar.dart';
 import 'package:life_pilot/calendar/calendar_day_rollover.dart';
 import 'package:life_pilot/calendar/controller_calendar_memory_selection.dart';
 import 'package:life_pilot/calendar/controller_calendar_ui.dart'
-    show editCalendarReminderSettings, loadCalendarDayOrShowRetry;
+    show editCalendarReminderSettings, runCalendarDayOpen;
 import 'package:life_pilot/calendar/page_calendar_add.dart';
 import 'package:life_pilot/calendar/widgets_calendar_editor_flow.dart';
 import 'package:life_pilot/calendar/widgets_calendar.dart';
@@ -121,21 +121,20 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
         identical(access.active, profile) &&
         profile.validAt(DateTime.now());
     if (!isCurrent()) return;
-    final dayRequest = _controller.beginDayOpen();
-    bool active() => isCurrent() && dayRequest();
-    final events = await loadCalendarDayOrShowRetry(
+    await runCalendarDayOpen(
       context: context,
-      isCurrent: active,
-      read: () => _controller.readDayForOpen(day),
-      onRetry: () {
-        if (active()) unawaited(_openDay(day));
+      begin: () {
+        final request = _controller.beginDayOpen();
+        return () => isCurrent() && request();
       },
+      read: () => _controller.readDayForOpen(day),
+      onEmpty: () => _edit(day),
+      onEvents: (_) => _showDay(day, isCurrent),
     );
-    if (!active() || events == null) return;
-    if (events.isEmpty) {
-      await _edit(day);
-      return;
-    }
+  }
+
+  Future<void> _showDay(DateTime day, bool Function() isCurrent) async {
+    final access = _controller.records.access;
     final loc = AppLocalizations.of(context)!;
     final controller = _controller;
     final memories = ControllerCalendarMemorySelection.forDay(

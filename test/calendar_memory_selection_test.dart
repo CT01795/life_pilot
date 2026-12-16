@@ -5,6 +5,25 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/calendar/controller_calendar_memory_selection.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 
+List<EventItem> _rows(Iterable<String> ids) => [
+  for (final id in ids) EventItem(id: id, name: id),
+];
+
+ControllerCalendarMemorySelection _bind(
+  ValueNotifier<List<EventItem>> events,
+  Future<Set<String>> Function(Set<String>) read,
+) {
+  addTearDown(events.dispose);
+  return ControllerCalendarMemorySelection.forDay(
+    read,
+    changes: events,
+    events: () => events.value,
+    isCurrent: () => true,
+  );
+}
+
+Future<void> _settle() => Future<void>.delayed(Duration.zero);
+
 void main() {
   test('day binding looks up only new events and stops on close', () async {
     final events = ValueNotifier([EventItem(id: 'first', name: 'First')]);
@@ -39,13 +58,15 @@ void main() {
     'existing memories are loaded by ID and cannot be added twice',
     () async {
       final reads = <Set<String>>[];
-      final controller = ControllerCalendarMemorySelection((ids) async {
+      final controller = _bind(ValueNotifier(_rows(['saved', 'new'])), (
+        ids,
+      ) async {
         reads.add(ids);
         return {'saved'};
       });
       addTearDown(controller.dispose);
 
-      await controller.load({'saved', 'new'});
+      await _settle();
       expect(reads.single, {'saved', 'new'});
       expect(controller.added('saved'), isTrue);
       await controller.setSelected(
@@ -59,11 +80,12 @@ void main() {
         () async => fail('must not write'),
       );
       expect(controller.added('saved'), isFalse);
-      final reopened = ControllerCalendarMemorySelection(
+      final reopened = _bind(
+        ValueNotifier(_rows(['saved'])),
         (_) async => {'saved'},
       );
       addTearDown(reopened.dispose);
-      await reopened.load({'saved'});
+      await _settle();
       expect(reopened.added('saved'), isTrue);
 
       final saving = Completer<bool>();
@@ -89,27 +111,30 @@ void main() {
   test('an old lookup cannot undo a memory saved during the read', () async {
     final read = Completer<Set<String>>();
     final write = Completer<bool>();
-    final controller = ControllerCalendarMemorySelection((_) => read.future);
+    final events = ValueNotifier(<EventItem>[]);
+    final controller = _bind(events, (_) => read.future);
     addTearDown(controller.dispose);
     final saving = controller.setSelected('new', true, () => write.future);
-    final loading = controller.load({'new'});
+    events.value = _rows(['new']);
     write.complete(true);
     await saving;
     read.complete({});
-    await loading;
+    await _settle();
     expect(controller.added('new'), isTrue);
   });
 
   test('closing a day ignores a pending status response', () async {
     final read = Completer<Set<String>>();
-    final controller = ControllerCalendarMemorySelection((_) => read.future);
+    final controller = _bind(
+      ValueNotifier(_rows(['saved'])),
+      (_) => read.future,
+    );
     var notifications = 0;
     controller.addListener(() => notifications++);
-    final loading = controller.load({'saved'});
     final notificationsBeforeClose = notifications;
     controller.dispose();
     read.complete({'saved'});
-    await loading;
+    await _settle();
     expect(controller.added('saved'), isFalse);
     expect(notifications, notificationsBeforeClose);
   });
@@ -119,17 +144,18 @@ void main() {
     () async {
       final reads = <Set<String>>[];
       final later = Completer<Set<String>>();
-      final controller = ControllerCalendarMemorySelection((ids) async {
+      final events = ValueNotifier(_rows(['first', 'second']));
+      final controller = _bind(events, (ids) async {
         reads.add(ids);
         return ids.contains('third') ? later.future : {'first', 'second'};
       });
       addTearDown(controller.dispose);
-      await controller.load({'first', 'second'});
+      await _settle();
       await controller.setSelected('first', false, () async {
         fail('unchecking must not write');
       });
-      final pending = controller.load({'first', 'second', 'third'});
-      await controller.load({'first', 'second', 'third'});
+      events.value = _rows(['first', 'second', 'third']);
+      events.value = _rows(['first', 'second', 'third']);
       expect(reads, [
         {'first', 'second'},
         {'third'},
@@ -139,7 +165,7 @@ void main() {
       expect(controller.added('first'), isFalse);
       expect(controller.added('second'), isTrue);
       later.complete({'third'});
-      await pending;
+      await _settle();
       expect(controller.added('first'), isFalse);
       expect(controller.added('second'), isTrue);
       expect(controller.added('third'), isTrue);

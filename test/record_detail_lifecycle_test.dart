@@ -307,8 +307,7 @@ void main() {
       );
       addTearDown(controller.dispose);
       final initial = controller.loadToday();
-      final deleting = controller.deleteAccountingDetail('deleted');
-      await Future<void>.delayed(Duration.zero);
+      expect(await controller.deleteAccountingDetail('deleted'), isTrue);
       expect(service.deleted, ['deleted']);
       expect(service.requests, hasLength(1));
       final date = DateTime.now();
@@ -330,7 +329,7 @@ void main() {
           nextOffset: null,
         ),
       );
-      await deleting;
+      await Future<void>.delayed(Duration.zero);
       expect(controller.todayRecords.single.id, 'fresh');
     },
   );
@@ -344,8 +343,7 @@ void main() {
     );
     addTearDown(controller.dispose);
     final initial = controller.loadToday();
-    final deleting = controller.deletePointRecordDetail('deleted');
-    await Future<void>.delayed(Duration.zero);
+    expect(await controller.deletePointRecordDetail('deleted'), isTrue);
     expect(service.deleted, ['deleted']);
     expect(service.requests, hasLength(1));
     final date = DateTime.now();
@@ -367,9 +365,55 @@ void main() {
         nextOffset: null,
       ),
     );
-    await deleting;
+    await Future<void>.delayed(Duration.zero);
     expect(controller.todayRecords.single.id, 'fresh');
   });
+
+  test(
+    'accounting refresh failure after deleting only retries the read',
+    () async {
+      final service = _Accounting();
+      final controller = ControllerAccountingDetail(
+        service: service,
+        auth: null,
+        accountId: 'account',
+      );
+      addTearDown(controller.dispose);
+      final date = DateTime.now();
+      final seed = controller.loadToday();
+      service.requests.single.complete(
+        LedgerExplorerPage(
+          rows: [
+            _accountingRow('deleted', date),
+            _accountingRow('retained', date),
+          ],
+          nextOffset: 2,
+        ),
+      );
+      await seed;
+      expect(await controller.deleteAccountingDetail('deleted'), isTrue);
+      service.requests.last.completeError(StateError('refresh failed'));
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.explorerError, isA<StateError>());
+      expect(controller.todayRecords.single.id, 'retained');
+      await controller.loadMore();
+      expect(service.offsets, [0, 0]);
+
+      final retry = controller.retryExplorer();
+      service.requests.last.complete(
+        LedgerExplorerPage(
+          rows: [_accountingRow('retained', date)],
+          accountTotal: 123,
+          nextOffset: null,
+        ),
+      );
+      await retry;
+      expect(service.offsets, [0, 0, 0]);
+      expect(service.deleted, ['deleted']);
+      expect(controller.explorerError, isNull);
+      expect(controller.total, 123);
+    },
+  );
 
   test(
     'accounting pages include the next cursor without metadata probes',

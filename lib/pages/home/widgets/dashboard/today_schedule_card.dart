@@ -1,47 +1,41 @@
 import 'package:flutter/material.dart';
-import 'package:life_pilot/apps/controller_page_main.dart';
-import 'package:life_pilot/auth/model_auth_view.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_dashboard_schedule_query.dart';
-import 'package:life_pilot/pages/home/controller_dashboard.dart';
-import 'package:life_pilot/event/service_event_tracking.dart';
 import 'package:life_pilot/event/widgets_offline_event_reference.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/async_action_checkbox.dart';
-import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_event_completion_action.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_load_failure.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_section_loading.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_card_header.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_header_summary.dart';
 import 'package:life_pilot/utils/const.dart';
-import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/extension.dart';
-import 'package:provider/provider.dart';
 
 class TodayScheduleCard extends StatelessWidget {
   final bool isExpanded;
   final ValueChanged<bool> onExpansionChanged;
-  final bool showPoints;
-  final List<CalendarEvent>? offlineEvents;
-  final ({bool loading, bool failed, Future<void> Function() onRetry})?
-  offlineStatus;
-  final Future<void> Function(CalendarEvent)? onOfflineComplete;
-  final VoidCallback? onOpenOfflineCalendar;
-  final bool offlineAccountingAvailable, offlinePointsAvailable;
-  final bool offlineMemoryAvailable;
+  final List<CalendarEvent> events;
+  final bool isLoading, hasLoadFailed;
+  final Future<void> Function()? onRetry;
+  final Future<void> Function(CalendarEvent)? onComplete;
+  final VoidCallback onOpenCalendar;
+  final bool accountingAvailable, pointsAvailable, memoryAvailable;
+  final Widget Function(CalendarEvent)? referenceActions;
 
   const TodayScheduleCard({
     super.key,
     required this.isExpanded,
     required this.onExpansionChanged,
-    this.showPoints = true,
-    this.offlineEvents,
-    this.offlineStatus,
-    this.onOfflineComplete,
-    this.onOpenOfflineCalendar,
-    this.offlineAccountingAvailable = false,
-    this.offlinePointsAvailable = false,
-    this.offlineMemoryAvailable = true,
+    required this.events,
+    required this.onOpenCalendar,
+    this.isLoading = false,
+    this.hasLoadFailed = false,
+    this.onRetry,
+    this.onComplete,
+    this.accountingAvailable = false,
+    this.pointsAvailable = false,
+    this.memoryAvailable = false,
+    this.referenceActions,
   });
 
   @override
@@ -49,16 +43,6 @@ class TodayScheduleCard extends StatelessWidget {
     final loc = AppLocalizations.of(context)!;
     final colorScheme = Theme.of(context).colorScheme;
     final now = DateTime.now();
-    final offline = offlineEvents != null;
-    final account = offline
-        ? null
-        : context.select<ModelAuthView, String?>((auth) => auth.account);
-    final tracking = offline ? null : context.read<EventTrackingService>();
-    final events =
-        offlineEvents ??
-        context.select<ControllerDashboard, List<CalendarEvent>>(
-          (m) => m.state.todayEvents,
-        );
     final schedule = ModelDashboardScheduleQuery(now);
     final review = events.where(schedule.isReviewEvent).toList(growable: false);
     final upcoming = events
@@ -67,41 +51,7 @@ class TodayScheduleCard extends StatelessWidget {
     final rows = [...review.reversed, ...upcoming.take(5)];
     final firstReview = review.lastOrNull;
     final firstUpcoming = upcoming.firstOrNull;
-    final hasLoadFailed = offline
-        ? offlineStatus?.failed ?? false
-        : context.select<ControllerDashboard, bool>(
-            (m) => m.hasFailed(DashboardSection.todaySchedule),
-          );
-    final isLoading = offline
-        ? offlineStatus?.loading ?? false
-        : context.select<ControllerDashboard, bool>(
-            (m) => m.isLoading(DashboardSection.todaySchedule),
-          );
-    final accountingAccountId = offline
-        ? null
-        : context.select<ControllerDashboard, String?>(
-            (m) => m.setting.accountingAccountId,
-          );
-    final accountingAccountName = offline
-        ? null
-        : context.select<ControllerDashboard, String?>(
-            (m) => m.setting.accountingAccountName,
-          );
-    final accountingCurrency = offline
-        ? ''
-        : context.select<ControllerDashboard, String>(
-            (m) => m.state.accountingCurrency,
-          );
-    final pointAccountId = offline
-        ? null
-        : context.select<ControllerDashboard, String?>(
-            (m) => m.setting.pointAccountId,
-          );
-    final pointAccountName = offline
-        ? null
-        : context.select<ControllerDashboard, String?>(
-            (m) => m.setting.pointAccountName,
-          );
+    final complete = onComplete;
 
     return Card(
       color: colorScheme.brightness == Brightness.dark
@@ -139,25 +89,14 @@ class TodayScheduleCard extends StatelessWidget {
                 ],
               ),
             ),
-            if (hasLoadFailed)
-              DashboardLoadFailure(
-                onRetry: offline
-                    ? offlineStatus!.onRetry
-                    : () async {
-                        if (account == null) return;
-                        await context.read<ControllerDashboard>().retrySection(
-                          section: DashboardSection.todaySchedule,
-                          account: account,
-                        );
-                      },
-              ),
+            if (hasLoadFailed && onRetry != null)
+              DashboardLoadFailure(onRetry: onRetry!),
             if (isExpanded) ...[
               if (events.any((event) => !event.isShared) &&
-                  (!offline ||
-                      (onOfflineComplete != null &&
-                          (offlineMemoryAvailable ||
-                              offlineAccountingAvailable ||
-                              (showPoints && offlinePointsAvailable))))) ...[
+                  complete != null &&
+                  (memoryAvailable ||
+                      accountingAvailable ||
+                      pointsAvailable)) ...[
                 Gaps.h8,
                 Container(
                   width: double.infinity,
@@ -180,22 +119,17 @@ class TodayScheduleCard extends StatelessWidget {
                         spacing: 6,
                         runSpacing: 6,
                         children: [
-                          if (!offline || offlineMemoryAvailable)
+                          if (memoryAvailable)
                             _JourneyStep(
                               icon: Icons.auto_stories_outlined,
                               label: loc.eventMemory,
                             ),
-                          if (offline
-                              ? offlineAccountingAvailable
-                              : accountingAccountId != null)
+                          if (accountingAvailable)
                             _JourneyStep(
                               icon: Icons.account_balance_wallet_outlined,
                               label: loc.accountRecords,
                             ),
-                          if (showPoints &&
-                              (offline
-                                  ? offlinePointsAvailable
-                                  : pointAccountId != null))
+                          if (pointsAvailable)
                             _JourneyStep(
                               icon: Icons.stars_outlined,
                               label: loc.pointsRecord,
@@ -234,29 +168,14 @@ class TodayScheduleCard extends StatelessWidget {
                               message: loc.calendarSharedReadOnly,
                               child: const Icon(Icons.visibility_outlined),
                             )
+                          : complete == null
+                          ? null
                           : Tooltip(
                               message: loc.completeEventTitle,
                               child: SizedBox.square(
                                 dimension: 48,
                                 child: AsyncActionCheckbox(
-                                  onAccepted: () async {
-                                    if (offline) {
-                                      await onOfflineComplete?.call(e);
-                                      return;
-                                    }
-                                    await completeDashboardEvent(
-                                      context,
-                                      e,
-                                      account: account,
-                                      accountingAccountId: accountingAccountId,
-                                      accountingAccountName:
-                                          accountingAccountName,
-                                      accountingCurrency: accountingCurrency,
-                                      pointAccountId: pointAccountId,
-                                      pointAccountName: pointAccountName,
-                                      showPoints: showPoints,
-                                    );
-                                  },
+                                  onAccepted: () => complete(e),
                                 ),
                               ),
                             ),
@@ -269,7 +188,7 @@ class TodayScheduleCard extends StatelessWidget {
                       ),
                       subtitle: _ScheduleReferences(
                         event: e,
-                        tracking: tracking,
+                        actions: referenceActions?.call(e),
                       ),
                     ),
                   ),
@@ -277,13 +196,7 @@ class TodayScheduleCard extends StatelessWidget {
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton(
-                  onPressed:
-                      onOpenOfflineCalendar ??
-                      () {
-                        context.read<ControllerPageMain>().changePage(
-                          PageType.personalEvent,
-                        );
-                      },
+                  onPressed: onOpenCalendar,
                   child: Text(
                     upcoming.length > 5
                         ? loc.viewRemainingSchedules(upcoming.length - 5)
@@ -333,29 +246,14 @@ String _scheduleStatusLabel(
 }
 
 class _ScheduleReferences extends StatelessWidget {
-  const _ScheduleReferences({required this.event, required this.tracking});
+  const _ScheduleReferences({required this.event, required this.actions});
 
   final CalendarEvent event;
-  final EventTrackingService? tracking;
-
-  Future<void> _open(
-    BuildContext context,
-    Future<bool> Function() action,
-  ) async {
-    if (!await action() && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(AppLocalizations.of(context)!.externalLinkOpenFailed),
-        ),
-      );
-    }
-  }
+  final Widget? actions;
 
   @override
   Widget build(BuildContext context) {
-    final service = tracking;
     final address = eventReferenceAddress(event.city, event.location);
-    final link = event.masterUrl?.trim() ?? '';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -374,36 +272,7 @@ class _ScheduleReferences extends StatelessWidget {
               ),
             ],
           ),
-        if (service == null)
-          WidgetsOfflineEventReference.schedule(
-            city: event.city,
-            location: event.location,
-            url: event.masterUrl,
-          )
-        else
-          WidgetsEventReferenceActions(
-            onAddress: address.isEmpty
-                ? null
-                : () => _open(
-                    context,
-                    () => service.openEventMap(
-                      eventId: event.id,
-                      eventName: event.name,
-                      city: event.city,
-                      location: event.location,
-                    ),
-                  ),
-            onLink: link.isEmpty
-                ? null
-                : () => _open(
-                    context,
-                    () => service.openEventLink(
-                      eventId: event.id,
-                      eventName: event.name,
-                      url: link,
-                    ),
-                  ),
-          ),
+        ?actions,
       ],
     );
   }

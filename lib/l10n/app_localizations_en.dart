@@ -570,6 +570,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get deleteError => 'Delete failed';
 
   @override
+  String get ledgerRecordDeleted => 'Record deleted.';
+
+  @override
   String deleteNumberedItem(int number, String name) {
     return 'Delete item $number, $name?';
   }

@@ -365,6 +365,8 @@
   "@delete": {"description": "Label for delete"},
   "deleteError": "Delete failed",
   "@deleteError": {"description": "Label for deleteError"},
+  "ledgerRecordDeleted": "Record deleted.",
+  "@ledgerRecordDeleted": {"description": "Label for ledgerRecordDeleted"},
   "deleteNumberedItem": "Delete item {number}, {name}?",
   "@deleteNumberedItem": {"placeholders": {"number": {"type": "int"},"name": {"type": "String"}}},
   "deleteOk": "✅ Deletion completed",

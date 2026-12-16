@@ -7,6 +7,7 @@ import 'package:life_pilot/pages/home/controller_home_quick_entry.dart';
 import 'package:life_pilot/pages/home/model/dashboard/dashboard_bootstrap.dart';
 import 'package:life_pilot/pages/home/model/dashboard/dashboard_city.dart';
 import 'package:life_pilot/pages/home/model/dashboard/dashboard_setting.dart';
+import 'package:life_pilot/pages/home/model/dashboard/model_dashboard_ledger_card.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_upcoming_schedule.dart';
 import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
@@ -490,6 +491,7 @@ class ControllerDashboard extends SafeChangeNotifier {
             if (_isCurrentRequest(account, generation) &&
                 accountingRequest == _accountingRequest &&
                 accounting != null) {
+              _ledgerSummaryRevisions[false] = Object();
               _state = _state.copyWith(
                 todayIncomeExpense: accounting.records,
                 accountingTotal: accounting.total,
@@ -513,6 +515,7 @@ class ControllerDashboard extends SafeChangeNotifier {
               if (_isCurrentRequest(account, generation) &&
                   pointsRequest == _pointsRequest &&
                   points != null) {
+                _ledgerSummaryRevisions[true] = Object();
                 _state = _state.copyWith(
                   todayPoints: points.records,
                   pointsTotal: points.total,
@@ -725,6 +728,7 @@ class ControllerDashboard extends SafeChangeNotifier {
         read: () => repository.loadAccountingSummary(accountId: accountId),
         apply: (summary) {
           _failedSections.remove(DashboardSection.accounting);
+          _ledgerSummaryRevisions[false] = Object();
           _state = _state.copyWith(
             todayIncomeExpense: summary.records,
             accountingTotal: summary.total,
@@ -742,6 +746,7 @@ class ControllerDashboard extends SafeChangeNotifier {
     read: () => repository.loadPointSummary(accountId: accountId),
     apply: (summary) {
       _failedSections.remove(DashboardSection.points);
+      _ledgerSummaryRevisions[true] = Object();
       _state = _state.copyWith(
         todayPoints: summary.records,
         pointsTotal: summary.total,
@@ -749,6 +754,40 @@ class ControllerDashboard extends SafeChangeNotifier {
       );
     },
   );
+
+  final _ledgerCardRows = Expando<List<DashboardLedgerRow>>();
+  final _ledgerSummaryRevisions = <bool, Object>{};
+
+  DashboardLedgerCardState ledgerCard({required bool points}) {
+    final section = _ledgerSection(points);
+    final rows = points
+        ? _ledgerCardRows[_state.todayPoints] ??= List.unmodifiable([
+            for (final row in _state.todayPoints)
+              (
+                description: row.description,
+                group: row.group,
+                value: row.value,
+              ),
+          ])
+        : _ledgerCardRows[_state.todayIncomeExpense] ??= List.unmodifiable([
+            for (final row in _state.todayIncomeExpense)
+              (
+                description: row.description,
+                group: row.group,
+                value: row.value,
+              ),
+          ]);
+    return (
+      accountId: _selectedLedgerId(points),
+      currency: points ? '' : _state.accountingCurrency,
+      today: points ? _state.todayPointsTotal : _state.todayAccountingTotal,
+      total: points ? _state.pointsTotal : _state.accountingTotal,
+      summaryRevision: _ledgerSummaryRevisions[points],
+      summary: (loading: isLoading(section), failed: hasFailed(section)),
+      preview: ledgerPreviewStatus(points),
+      rows: rows,
+    );
+  }
 
   DashboardSection _ledgerSection(bool points) =>
       points ? DashboardSection.points : DashboardSection.accounting;
@@ -764,7 +803,7 @@ class ControllerDashboard extends SafeChangeNotifier {
         preview.request == _sectionRequest(section)) {
       return (loading: preview.loading, failed: preview.failed);
     }
-    return (loading: isLoading(section), failed: hasFailed(section));
+    return (loading: isLoading(section), failed: false);
   }
 
   Future<void> retryLedgerPreview({required bool points}) async {

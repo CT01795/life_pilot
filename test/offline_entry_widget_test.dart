@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:life_pilot/event/widgets_offline_event_reference.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/auth/controller_offline_access.dart';
@@ -516,10 +517,16 @@ void main() {
               TodayScheduleCard(
                 isExpanded: true,
                 onExpansionChanged: (_) {},
-                offlineEvents: [event],
-                offlineAccountingAvailable: true,
-                onOfflineComplete: (event) async => completed = event.id,
-                onOpenOfflineCalendar: () {},
+                events: [event],
+                accountingAvailable: true,
+                onComplete: (event) async => completed = event.id,
+                onOpenCalendar: () {},
+                referenceActions: (event) =>
+                    WidgetsOfflineEventReference.schedule(
+                      city: event.city,
+                      location: event.location,
+                      url: event.masterUrl,
+                    ),
               ),
             ],
           ),
@@ -558,15 +565,12 @@ void main() {
           body: TodayScheduleCard(
             isExpanded: true,
             onExpansionChanged: (_) {},
-            offlineEvents: [event],
-            offlineStatus: (
-              loading: false,
-              failed: true,
-              onRetry: () async {
-                retries++;
-              },
-            ),
-            onOpenOfflineCalendar: () {},
+            events: [event],
+            hasLoadFailed: true,
+            onRetry: () async {
+              retries++;
+            },
+            onOpenCalendar: () {},
           ),
         ),
       ),

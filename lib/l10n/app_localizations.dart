@@ -1191,6 +1191,12 @@ abstract class AppLocalizations {
   /// **'Delete failed'**
   String get deleteError;
 
+  /// No description provided for @ledgerRecordDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Record deleted.'**
+  String get ledgerRecordDeleted;
+
   /// No description provided for @deleteNumberedItem.
   ///
   /// In en, this message translates to:

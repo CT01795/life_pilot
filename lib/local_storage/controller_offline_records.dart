@@ -190,14 +190,10 @@ final class ControllerOfflineRecords {
   }
 
   Future<({Map<String, dynamic>? account, String currency, num total})>
-  _homeLedger(
-    OfflineRecordKind kind,
-    DateTime now,
-    Map<String, dynamic>? settings,
-  ) async {
-    if (!profile.allowsResource(kind.resource)) {
-      return (account: null, currency: '', total: 0);
-    }
+  readHomeLedger(OfflineRecordKind kind, DateTime now) async {
+    profile.requireResource(kind.resource);
+    await access.confirmActive(profile);
+    final settings = await _readHomeSettings();
     final key = '${_homeAccountKey(kind)}_id';
     final id = parseStringValue(settings?[key]);
     Map<String, dynamic>? account;
@@ -215,26 +211,19 @@ final class ControllerOfflineRecords {
               currencyList.first
         : '';
     final accountId = parseStringValue(account?['id']);
-    if (accountId.isEmpty) return (account: null, currency: currency, total: 0);
-    final day = await _store.ledgerDaySummary(
-      owner: profile.account,
-      resource: kind.child!.resource,
-      accountId: accountId,
-      day: now,
-      currency: kind.needsCurrency ? currency : null,
-      previewLimit: 0,
-    );
-    return (account: account, currency: currency, total: day.total);
-  }
-
-  Future<({Map<String, dynamic>? account, String currency, num total})>
-  readHomeLedger(OfflineRecordKind kind, DateTime now) async {
-    profile.requireResource(kind.resource);
-    await access.confirmActive(profile);
-    final data = await _homeLedger(kind, now, await _readHomeSettings());
+    final day = accountId.isEmpty
+        ? null
+        : await _store.ledgerDaySummary(
+            owner: profile.account,
+            resource: kind.child!.resource,
+            accountId: accountId,
+            day: now,
+            currency: kind.needsCurrency ? currency : null,
+            previewLimit: 0,
+          );
     await access.confirmActive(profile);
     profile.requireResource(kind.resource);
-    return data;
+    return (account: account, currency: currency, total: day?.total ?? 0);
   }
 
   Future<List<CalendarEvent>> readHomeSchedule(DateTime now) async {

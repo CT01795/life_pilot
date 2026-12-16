@@ -8,8 +8,6 @@ import 'package:life_pilot/utils/safe_change_notifier.dart';
 /// Scoped to a single day dialog. A checked row represents a saved memory,
 /// not an optimistic selection or a command to delete that memory.
 class ControllerCalendarMemorySelection extends SafeChangeNotifier {
-  ControllerCalendarMemorySelection(this._read);
-
   ControllerCalendarMemorySelection.forDay(
     this._read, {
     required Listenable changes,
@@ -20,7 +18,7 @@ class ControllerCalendarMemorySelection extends SafeChangeNotifier {
     void sync() {
       if (!isCurrent() || notifierDisposed) return;
       unawaited(
-        load({
+        _load({
           for (final event in events())
             if (!event.isHoliday) event.id,
         }),
@@ -65,7 +63,7 @@ class ControllerCalendarMemorySelection extends SafeChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> load(Set<String> ids) async {
+  Future<void> _load(Set<String> ids) async {
     if (!_active) return;
     final missing = ids.difference(_loaded).difference(_reading);
     if (missing.isEmpty) return;

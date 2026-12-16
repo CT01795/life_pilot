@@ -6,12 +6,11 @@ import 'package:life_pilot/apps/controller_page_main.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/pages/home/controller_dashboard.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_body.dart';
-import 'package:life_pilot/pages/home/widgets/dashboard/income_expense_summary_card.dart';
+import 'package:life_pilot/pages/home/widgets/dashboard/online_dashboard_ledger_card.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/home_quick_record_navigation.dart';
-import 'package:life_pilot/pages/home/widgets/dashboard/point_summary_card.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/recommend_event_card.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/recommend_place_card.dart';
-import 'package:life_pilot/pages/home/widgets/dashboard/today_schedule_card.dart';
+import 'package:life_pilot/pages/home/widgets/dashboard/online_today_schedule_card.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/today_life_overview_card.dart';
 import 'package:provider/provider.dart';
 
@@ -222,7 +221,7 @@ class _PageHomeState extends State<PageHome> {
             load: _ensureRecommendPlaces,
           ),
         ),
-        TodayScheduleCard(
+        OnlineTodayScheduleCard(
           key: _scheduleKey,
           showPoints: pointsEnabled,
           isExpanded: _todayScheduleExpanded,
@@ -249,14 +248,16 @@ class _PageHomeState extends State<PageHome> {
             if (value) unawaited(_ensureRecommendPlaces());
           },
         ),
-        IncomeExpenseSummaryCard(
+        OnlineDashboardLedgerCard(
+          points: false,
           key: _accountingKey,
           isExpanded: _accountingExpanded,
           onExpansionChanged: (value) =>
               setState(() => _accountingExpanded = value),
         ),
         if (pointsEnabled)
-          PointSummaryCard(
+          OnlineDashboardLedgerCard(
+            points: true,
             key: _pointsKey,
             isExpanded: _pointsExpanded,
             onExpansionChanged: (value) =>

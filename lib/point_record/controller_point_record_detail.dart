@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:life_pilot/utils/logger.dart';
+
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/record_statistics/model_ledger_account_footer.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
@@ -210,6 +212,7 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
     if (notifierDisposed ||
         isLoading ||
         isLoadingMore ||
+        explorerError != null ||
         !hasMore ||
         startOffset == null ||
         !_isCurrent(_accountGeneration)) {
@@ -330,16 +333,31 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
     if (_isCurrent(generation)) unawaited(_refreshAfterSave());
   }
 
-  Future<void> deletePointRecordDetail(String detailId) async {
+  Future<bool> deletePointRecordDetail(String detailId) async {
     final generation = _accountGeneration;
-    if (!_isCurrent(generation)) return;
+    if (!_isCurrent(generation)) return false;
     await _service.deletePointRecordDetail(detailId: detailId);
-    if (!_isCurrent(generation)) return;
+    if (!_isCurrent(generation)) return false;
     _hasManualDefaults = false;
+    todayRecords = todayRecords
+        .where((record) => record.id != detailId)
+        .toList();
     recordsRevision++;
     onRecordsChanged?.call();
-    await auth?.refreshSubscriptionResource('point_record_detail');
-    if (!_isCurrent(generation)) return;
-    await loadToday(force: true);
+    if (!_isCurrent(generation)) return false;
+    unawaited(_refreshAfterSave());
+    unawaited(
+      auth?.refreshSubscriptionResource('point_record_detail').catchError((
+        Object error,
+        StackTrace trace,
+      ) {
+        logger.w(
+          'Could not refresh usage after deletion',
+          error: error,
+          stackTrace: trace,
+        );
+      }),
+    );
+    return true;
   }
 }
