@@ -20,7 +20,6 @@ import 'package:life_pilot/point_record/service_point_record.dart';
 import 'package:life_pilot/point_record/controller_point_record_detail.dart';
 import 'package:life_pilot/point_record/model_point_record_preview.dart';
 import 'package:life_pilot/point_record/widgets_point_record_record_dialog.dart';
-import 'package:life_pilot/utils/record_categories.dart';
 import 'package:provider/provider.dart';
 
 /// Navigation stays in View; discard results from an obsolete user, storage
@@ -81,23 +80,26 @@ Future<(bool, String)?> _readEntryDefaults(
   final service =
       context.read<ServiceLedgerEntryDefaults?>() ??
       ServiceLedgerEntryDefaults();
-  try {
-    final result = await service.load(
-      expectedEmail: user,
-      accountingAccountId: scope.points ? null : accountId,
-      pointAccountId: scope.points ? accountId : null,
-    );
-    return (scope.points ? result.points : result.accounting) ??
-        (scope.points, RecordCategories.uncategorized);
-  } catch (_) {
-    if (context.mounted && scope.isCurrent) {
-      final loc = AppLocalizations.of(context)!;
-      ScaffoldMessenger.maybeOf(
-        context,
-      )?.showSnackBar(SnackBar(content: Text(loc.dashboardLoadFailed)));
-    }
-    return null;
+  final resolved = await scope.dashboard.quickEntry.resolveDefaults(
+    points: scope.points,
+    isCurrent: () => context.mounted && scope.isCurrent,
+    read: () async {
+      final result = await service.load(
+        expectedEmail: user,
+        accountingAccountId: scope.points ? null : accountId,
+        pointAccountId: scope.points ? accountId : null,
+      );
+      return scope.points ? result.points : result.accounting;
+    },
+  );
+  if (!context.mounted || !scope.isCurrent || resolved == null) return null;
+  if (resolved.unavailable) {
+    final loc = AppLocalizations.of(context)!;
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(SnackBar(content: Text(loc.dashboardLoadFailed)));
   }
+  return resolved.draft;
 }
 
 Future<void> openHomeAccountingQuickAdd(BuildContext context) =>

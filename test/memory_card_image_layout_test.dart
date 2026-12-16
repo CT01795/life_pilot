@@ -1,10 +1,69 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/event/widgets_event_image.dart';
+import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/local_storage/model_offline_records.dart';
 
 void main() {
+  testWidgets('offline distinguishes missing photos and uses local thumbnails', (
+    tester,
+  ) async {
+    final loc = lookupAppLocalizations(const Locale('en'));
+    const thumbnail =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jcWQAAAAASUVORK5CYII=';
+    Future<void> mount(String? value, {String? local, bool omitted = false}) =>
+        tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: WidgetsEventImage(
+              value: value,
+              allowNetwork: false,
+              offlineThumbnail: local,
+              hasUnprojectedImage: omitted,
+            ),
+          ),
+        );
+    await mount(null);
+    expect(find.text(loc.offlineImageUnavailable), findsNothing);
+    await mount('https://example.com/private-photo');
+    expect(find.text(loc.offlineImageUnavailable), findsOneWidget);
+    expect(find.byType(Image), findsNothing);
+    await mount(null, omitted: true);
+    expect(find.text(loc.offlineImageUnavailable), findsOneWidget);
+    await tester.runAsync(() async {
+      await mount('https://example.com/private-photo', local: thumbnail);
+      final decode = tester.widget<FutureBuilder<Uint8List?>>(
+        find.byType(FutureBuilder<Uint8List?>),
+      );
+      expect(await decode.future, isNotEmpty);
+    });
+    await tester.pumpAndSettle();
+    expect(find.text(loc.offlineImageUnavailable), findsNothing);
+    expect(tester.widget<Image>(find.byType(Image)).image, isA<ResizeImage>());
+    final provider =
+        tester.widget<Image>(find.byType(Image)).image as ResizeImage;
+    expect(provider.imageProvider, isA<MemoryImage>());
+  });
+
+  test(
+    'offline memory projection marks an omitted photo without copying it',
+    () {
+      final photo = 'https://example.com/${List.filled(3000, 'x').join()}';
+      final summary = OfflineRecordKind.memories.preview('memory', {
+        'master_graph_url': photo,
+      });
+      expect(summary['offline_image_omitted'], isTrue);
+      expect(summary, isNot(contains('master_graph_url')));
+      final empty = OfflineRecordKind.memories.preview('empty', {});
+      expect(empty, isNot(contains('offline_image_omitted')));
+    },
+  );
+
   testWidgets('memory image preserves its original aspect ratio', (
     tester,
   ) async {

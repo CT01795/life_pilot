@@ -9,6 +9,11 @@ class ManualEntryDefaultsUnavailable implements Exception {
   const ManualEntryDefaultsUnavailable();
 }
 
+/// Reading defaults stopped because the authenticated account changed.
+class ManualEntryDefaultsScopeChanged implements Exception {
+  const ManualEntryDefaultsScopeChanged();
+}
+
 /// Pure defaults policy. Callers own record selection, IO and UI state.
 class ModelRecordEntryDefaults {
   static AccountingPreview accountingDraft({

@@ -139,12 +139,15 @@ class ControllerOfflineHome extends SafeChangeNotifier {
     final scope = _previewScope(section);
     final cached = _previews[section];
     final preview = cached?.scope == scope ? cached : null;
+    final revision = data == null ? null : revisionOf(section);
     return (
       accountId: scope?.$1,
       currency: points ? '' : data?.currency ?? '',
-      today: points ? data?.pointsToday ?? 0 : data?.accountingToday ?? 0,
+      today: revision == null
+          ? null
+          : (points ? data?.pointsToday : data?.accountingToday),
       total: null,
-      summaryRevision: revisionOf(section),
+      summaryRevision: revision,
       summary: (loading: loading(section), failed: failed(section)),
       preview: preview?.status ?? (loading: false, failed: false),
       rows: preview?.rows ?? const [],
@@ -183,7 +186,9 @@ class ControllerOfflineHome extends SafeChangeNotifier {
     bool retry = false,
   }) async {
     final read = readPreview;
-    if (notifierDisposed || read == null || !_expandedLedgers.contains(section)) {
+    if (notifierDisposed ||
+        read == null ||
+        !_expandedLedgers.contains(section)) {
       return;
     }
     final scope = _previewScope(section);

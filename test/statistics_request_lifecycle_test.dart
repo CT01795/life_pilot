@@ -1,6 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/record_statistics/page_record_statistics.dart';
 import 'package:life_pilot/event/controller_content_performance.dart';
 import 'package:life_pilot/event/model_content_performance.dart';
 import 'package:life_pilot/record_statistics/controller_record_statistics.dart';
@@ -23,6 +28,64 @@ class _RevisionAuth extends StatisticsTestAuth {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets(
+    'chart survives refresh failure, but disappears on account switch',
+    (tester) async {
+      final auth = _RevisionAuth();
+      final service = StatisticsTestService();
+      addTearDown(auth.dispose);
+      final loc = lookupAppLocalizations(const Locale('en'));
+      await tester.pumpWidget(
+        ChangeNotifierProvider<ControllerAuth>.value(
+          value: auth,
+          child: MaterialApp(
+            locale: const Locale('en'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  child: const Text('Open chart'),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => PageRecordStatistics(
+                        accountId: 'account',
+                        accountName: 'Wallet',
+                        kind: RecordStatisticsKind.accounting,
+                        service: service,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open chart'));
+      await tester.pump();
+      service.finish(0);
+      await tester.pumpAndSettle();
+      final graph = find.text(loc.monthlyNet);
+      expect(graph, findsOneWidget);
+      await tester.tap(find.byTooltip(loc.refreshList));
+      await tester.pump();
+      expect(graph, findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      service.reads.last.completeError(StateError('refresh failed'));
+      await tester.pumpAndSettle();
+      expect(graph, findsOneWidget);
+      expect(find.text(loc.retry), findsOneWidget);
+      await tester.tap(find.text(loc.retry));
+      await tester.pump();
+      expect(graph, findsOneWidget);
+      auth.change(account: 'other@example.com');
+      service.finish(2);
+      await tester.pumpAndSettle();
+      expect(graph, findsNothing);
+      expect(find.text('Open chart'), findsOneWidget);
+    },
+  );
   for (final kind in RecordStatisticsKind.values) {
     for (final history in [false, true]) {
       test(

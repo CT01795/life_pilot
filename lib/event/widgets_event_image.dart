@@ -3,6 +3,13 @@ import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:life_pilot/l10n/app_localizations.dart';
+
+bool _isNetworkImage(String value) {
+  if (value.length < 7) return false;
+  final prefix = value.substring(0, value.length < 8 ? 7 : 8).toLowerCase();
+  return prefix.startsWith('http://') || prefix.startsWith('https://');
+}
 
 Uint8List? _decodeBase64Image(String encoded) {
   try {
@@ -67,6 +74,8 @@ class WidgetsEventImage extends StatefulWidget {
   final double height;
   final bool preserveAspectRatio;
   final bool allowNetwork;
+  final String? offlineThumbnail;
+  final bool hasUnprojectedImage;
 
   const WidgetsEventImage({
     super.key,
@@ -74,6 +83,8 @@ class WidgetsEventImage extends StatefulWidget {
     this.height = 180,
     this.preserveAspectRatio = false,
     this.allowNetwork = true,
+    this.offlineThumbnail,
+    this.hasUnprojectedImage = false,
   });
 
   @override
@@ -86,15 +97,28 @@ class _WidgetsEventImageState extends State<WidgetsEventImage> {
 
   @override
   Widget build(BuildContext context) {
-    final imageValue = widget.value?.trim();
-    if (imageValue == null || imageValue.isEmpty) {
-      return const SizedBox.shrink();
-    }
+    var imageValue = widget.value?.trim() ?? '';
     if (!widget.allowNetwork &&
-        (imageValue.startsWith('http://') ||
-            imageValue.startsWith('https://'))) {
-      return const SizedBox.shrink();
+        (imageValue.isEmpty || _isNetworkImage(imageValue))) {
+      final thumbnail = widget.offlineThumbnail?.trim() ?? '';
+      if (thumbnail.isNotEmpty && !_isNetworkImage(thumbnail)) {
+        imageValue = thumbnail;
+      } else if (imageValue.isNotEmpty || widget.hasUnprojectedImage) {
+        return Semantics(
+          image: true,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Center(
+              child: Text(
+                AppLocalizations.of(context)!.offlineImageUnavailable,
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+        );
+      }
     }
+    if (imageValue.isEmpty) return const SizedBox.shrink();
     final image = _buildImage(context, imageValue);
     if (widget.preserveAspectRatio) {
       final viewportHeight = MediaQuery.sizeOf(context).height;
@@ -123,7 +147,7 @@ class _WidgetsEventImageState extends State<WidgetsEventImage> {
         ? null
         : (widget.height * pixelRatio).round();
     final fit = widget.preserveAspectRatio ? BoxFit.contain : BoxFit.cover;
-    if (imageValue.startsWith('http://') || imageValue.startsWith('https://')) {
+    if (_isNetworkImage(imageValue)) {
       return Image.network(
         imageValue,
         fit: fit,

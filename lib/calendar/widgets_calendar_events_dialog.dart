@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/apps/controller_page_main.dart';
 import 'package:life_pilot/calendar/widgets_calendar_day_frame.dart';
 import 'package:life_pilot/calendar/widgets_calendar_memory_flow.dart';
 import 'package:life_pilot/accounting/accounting_account_navigation.dart';
 import 'package:life_pilot/point_record/point_record_account_navigation.dart';
 import 'package:life_pilot/accounting/controller_accounting_list.dart';
-import 'package:life_pilot/point_record/controller_point_record_list.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/controller_calendar_memory_selection.dart';
 import 'package:life_pilot/calendar/controller_calendar_ui.dart';
@@ -83,6 +83,9 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
     final loc = AppLocalizations.of(context)!;
     final tableName = TableNames.calendarEvents;
     final dateOnly = DateTimeFormatter.dateOnly(date);
+    final pointsAllowed = context.select<ControllerPageMain?, bool>(
+      canLinkPointRecord,
+    );
     // 每次build時都重新抓當天事件，確保資料最新
     final updatedEventsOfDay = controllerCalendar.getEventsOfDay(dateOnly);
     return CalendarDayDialogFrame(
@@ -125,13 +128,16 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
                   eventName: event.name,
                 )
               : null,
-          onPoints: isOwnEvent
-              ? () =>
-                    context.read<ControllerPointRecordList>().handlePointRecord(
-                      context: context,
-                      eventId: event.id,
-                      eventName: event.name,
-                    )
+          onPoints: isOwnEvent && !event.isHoliday && pointsAllowed
+              ? () => openAuthorizedLinkedPointRecord(
+                  context,
+                  eventId: event.id,
+                  eventName: event.name,
+                  isCurrent: () =>
+                      _isCurrent() &&
+                      controllerCalendar.auth?.currentAccount != null &&
+                      controllerCalendar.isOwnEvent(event),
+                )
               : null,
           onCopy: event.isHoliday
               ? null

@@ -19,6 +19,7 @@ import 'package:life_pilot/point_record/model_point_record_preview.dart';
 import 'package:life_pilot/point_record/page_point_record_detail.dart';
 import 'package:life_pilot/point_record/service_point_record.dart';
 import 'package:life_pilot/utils/provider_locale.dart';
+import 'package:life_pilot/utils/model_record_entry_defaults.dart';
 
 class _Auth extends ControllerAuth {
   String? owner = 'a@example.com';
@@ -137,6 +138,8 @@ class _Dashboard extends ControllerDashboard {
 }
 
 class _Defaults extends ServiceLedgerEntryDefaults {
+  Completer<({(bool, String)? accounting, (bool, String)? points})>? pending;
+
   @override
   Future<({(bool, String)? accounting, (bool, String)? points})> load({
     required String expectedEmail,
@@ -145,6 +148,7 @@ class _Defaults extends ServiceLedgerEntryDefaults {
   }) async {
     expect(expectedEmail, 'a@example.com');
     expect(accountingAccountId ?? pointAccountId, 'selected');
+    if (pending case final read?) return read.future;
     return (
       accounting: accountingAccountId == null ? null : (true, 'other_income'),
       points: pointAccountId == null ? null : (false, 'uncategorized'),
@@ -188,6 +192,7 @@ class _Fixture {
   late final _Dashboard dashboard;
   final accounting = _Accounting();
   final points = _Points();
+  final defaults = _Defaults();
   final navigation = GlobalKey<_RecordingNavigatorState>();
   late BuildContext context;
   Future<void>? operation;
@@ -218,7 +223,7 @@ class _Fixture {
         ChangeNotifierProvider<ControllerDashboard>.value(value: dashboard),
         Provider<ServiceAccounting>.value(value: accounting),
         Provider<ServicePointRecord>.value(value: points),
-        Provider<ServiceLedgerEntryDefaults>.value(value: _Defaults()),
+        Provider<ServiceLedgerEntryDefaults>.value(value: defaults),
       ],
       child: MaterialApp(
         locale: const Locale('en'),
@@ -317,6 +322,39 @@ void main() {
   });
 
   for (final isPoints in [false, true]) {
+    for (final stale in [false, true]) {
+      testWidgets(
+        '$isPoints: failing defaults continue only for an active account (stale: $stale)',
+        (tester) async {
+          final f = _Fixture();
+          addTearDown(f.dispose);
+          final defaults = f.defaults.pending = Completer();
+          await tester.pumpWidget(f.app(isPoints: isPoints, quick: true));
+          await tester.tap(find.text('Open'));
+          f.complete();
+          await tester.pump();
+          defaults.completeError(
+            stale
+                ? const ManualEntryDefaultsScopeChanged()
+                : StateError('Defaults unavailable'),
+          );
+          await tester.pumpAndSettle();
+          final loc = lookupAppLocalizations(const Locale('en'));
+          expect(
+            find.byType(AlertDialog),
+            stale ? findsNothing : findsOneWidget,
+          );
+          if (!stale) {
+            await _fillQuickRecord(tester);
+            await tester.tap(find.text(loc.cancel));
+            await tester.pumpAndSettle();
+          }
+          await f.operation;
+          expect(f.writes, 0);
+          await tester.pumpWidget(const SizedBox());
+        },
+      );
+    }
     for (final quick in [false, true]) {
       for (final change in [
         'owner',

@@ -174,6 +174,51 @@ void main() {
     expect(refreshed, ['edited']);
   });
 
+  testWidgets(
+    'expired editor scope closes only the editor under a newer dialog',
+    (tester) async {
+      final active = ValueNotifier(true);
+      addTearDown(active.dispose);
+      late BuildContext editorContext;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => openCalendarEditor(
+                  context,
+                  isCurrent: () => active.value,
+                  scope: (changes: active, isCurrent: () => active.value),
+                  isNew: false,
+                  visibleMonth: () => DateTime(2026, 12),
+                  builder: (context) {
+                    editorContext = context;
+                    return const Scaffold(body: Text('Private schedule'));
+                  },
+                  onSaved: (_, _) async =>
+                      fail('expired editor must not publish'),
+                ),
+                child: const Text('Open editor'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open editor'));
+      await tester.pumpAndSettle();
+      expect(find.text('Private schedule'), findsOneWidget);
+      showDialog<void>(
+        context: editorContext,
+        builder: (_) => const AlertDialog(content: Text('Sign in again')),
+      );
+      await tester.pumpAndSettle();
+      active.value = false;
+      await tester.pumpAndSettle();
+      expect(find.text('Private schedule', skipOffstage: false), findsNothing);
+      expect(find.text('Sign in again'), findsOneWidget);
+    },
+  );
+
   for (final start in [DateTime(2026, 12, 20), DateTime(2027, 1, 3)]) {
     testWidgets(
       'new calendar event only navigates when its month changes: $start',

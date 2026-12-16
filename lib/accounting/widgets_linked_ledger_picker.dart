@@ -5,7 +5,8 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_account_form.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
-import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
+import 'package:life_pilot/accounting/controller_ledger_picker_paging.dart';
+import 'package:life_pilot/accounting/widgets_ledger_picker_results.dart';
 
 typedef LinkedLedgerLoader<T> =
     Future<List<T>> Function(
@@ -72,73 +73,47 @@ class _LinkedLedgerPickerState<T> extends State<_LinkedLedgerPicker<T>> {
   final _search = TextEditingController();
   final _scroll = ScrollController();
   AccountCategory _category = AccountCategory.personal;
-  Timer? _debounce;
-  int _generation = 0, _offset = 0;
-  final _rows = <T>[];
-  bool _loading = true, _failed = false, _more = false, _creating = false;
+  bool _creating = false;
+  late final ControllerLedgerPickerPaging<T, int> _paging;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_read(0, _generation));
+    _paging = ControllerLedgerPickerPaging(
+      isCurrent: () => mounted && widget.isCurrent(),
+      keyOf: widget.idOf,
+      read: _query(),
+    );
+    unawaited(_paging.retryFirst());
   }
 
   bool _current(int generation) =>
-      mounted && generation == _generation && widget.isCurrent();
+      mounted && generation == _paging.revision && widget.isCurrent();
 
-  void _reset({bool debounce = false}) {
-    _debounce?.cancel();
-    final generation = ++_generation;
-    if (_scroll.hasClients) _scroll.jumpTo(0);
-    setState(() {
-      _rows.clear();
-      _offset = 0;
-      _loading = true;
-      _failed = false;
-      _more = false;
-    });
-    if (debounce) {
-      _debounce = Timer(
-        const Duration(milliseconds: 250),
-        () => _read(0, generation),
+  LedgerPickerReader<T, int> _query() {
+    final category = _category;
+    final search = _search.text.trim();
+    return (cursor) async {
+      final offset = cursor ?? 0;
+      final result = await widget.load(category, search, offset, _pageSize + 1);
+      return (
+        rows: result.take(_pageSize).toList(),
+        next: result.length > _pageSize ? offset + _pageSize : null,
       );
-    } else {
-      unawaited(_read(0, generation));
-    }
+    };
   }
 
-  Future<void> _read(int offset, int generation) async {
-    if (!_current(generation)) return;
-    setState(() => _loading = true);
-    try {
-      final result = await widget.load(
-        _category,
-        _search.text.trim(),
-        offset,
-        _pageSize + 1,
-      );
-      if (!_current(generation)) return;
-      setState(() {
-        final ids = _rows.map(widget.idOf).toSet();
-        _rows.addAll(
-          result.take(_pageSize).where((row) => ids.add(widget.idOf(row))),
-        );
-        _offset = offset + _pageSize;
-        _more = result.length > _pageSize;
-        _failed = false;
-      });
-    } catch (_) {
-      if (!_current(generation)) return;
-      if (offset > 0) rethrow; // The footer presents its own retry.
-      setState(() => _failed = true);
-    } finally {
-      if (_current(generation)) setState(() => _loading = false);
-    }
+  void _reset({bool debounce = false}) {
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    _paging.changeQuery(
+      _query(),
+      debounce: debounce ? const Duration(milliseconds: 250) : null,
+    );
   }
 
   Future<void> _create() async {
     if (_creating || !widget.isCurrent()) return;
-    final generation = _generation;
+    final generation = _paging.revision;
     final category = _category;
     setState(() => _creating = true);
     try {
@@ -174,7 +149,7 @@ class _LinkedLedgerPickerState<T> extends State<_LinkedLedgerPicker<T>> {
 
   @override
   void dispose() {
-    _debounce?.cancel();
+    _paging.dispose();
     _search.dispose();
     _scroll.dispose();
     super.dispose();
@@ -223,44 +198,19 @@ class _LinkedLedgerPickerState<T> extends State<_LinkedLedgerPicker<T>> {
               onChanged: (_) => _reset(debounce: true),
             ),
             Expanded(
-              child: _rows.isEmpty
-                  ? Center(
-                      child: _loading
-                          ? const CircularProgressIndicator()
-                          : _failed
-                          ? TextButton(
-                              onPressed: _reset,
-                              child: Text(loc.retry),
-                            )
-                          : Text(loc.accountListEmpty),
-                    )
-                  : ListView.builder(
-                      controller: _scroll,
-                      itemCount: _rows.length + 1,
-                      itemBuilder: (_, index) {
-                        if (index == _rows.length) {
-                          return WidgetsLoadMore(
-                            hasMore: _more,
-                            loading: _loading,
-                            count: _rows.length,
-                            scope: _generation,
-                            enabled: !_creating,
-                            onLoadMore: () => _read(_offset, _generation),
-                          );
-                        }
-                        final row = _rows[index];
-                        return ListTile(
-                          title: Text(widget.nameOf(row)),
-                          onTap: _creating
-                              ? null
-                              : () {
-                                  if (widget.isCurrent()) {
-                                    Navigator.pop(context, row);
-                                  }
-                                },
-                        );
-                      },
-                    ),
+              child: WidgetsLedgerPickerResults(
+                controller: _paging,
+                scrollController: _scroll,
+                enabled: !_creating,
+                buildRow: (row) => ListTile(
+                  title: Text(widget.nameOf(row)),
+                  onTap: _creating
+                      ? null
+                      : () {
+                          if (widget.isCurrent()) Navigator.pop(context, row);
+                        },
+                ),
+              ),
             ),
           ],
         ),

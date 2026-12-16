@@ -15,6 +15,35 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   for (final points in [false, true]) {
+    test('lookup failure is not an unlinked event (points=$points)', () async {
+      final client = SupabaseClient(
+        'https://example.supabase.co',
+        'key',
+        httpClient: MockClient(
+          (request) async => http.Response(
+            jsonEncode({'message': 'Unavailable', 'code': 'XX000'}),
+            500,
+            request: request,
+            headers: {'content-type': 'application/json'},
+          ),
+        ),
+      );
+      supabase = client;
+      addTearDown(client.dispose);
+      await expectLater(
+        points
+            ? ServicePointRecord().findAccountByEventId(
+                eventId: 'event',
+                user: 'one@example.com',
+              )
+            : ServiceAccounting().findAccountByEventId(
+                eventId: 'event',
+                user: 'one@example.com',
+              ),
+        throwsA(isA<PostgrestException>()),
+      );
+    });
+
     test(
       '${points ? 'points' : 'accounting'} event lookup uses one RPC',
       () async {

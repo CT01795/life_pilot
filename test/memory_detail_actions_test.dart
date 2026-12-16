@@ -78,7 +78,9 @@ void main() {
     tester,
   ) async {
     final loc = lookupAppLocalizations(const Locale('en'));
-    final requests = <Completer<String>>[];
+    final requests = <Completer<EventItem>>[];
+    final session = ValueNotifier(true);
+    addTearDown(session.dispose);
     await tester.pumpWidget(
       MaterialApp(
         locale: const Locale('en'),
@@ -87,16 +89,15 @@ void main() {
         home: Scaffold(
           body: Builder(
             builder: (context) => TextButton(
-              onPressed: () => showDialog<void>(
+              onPressed: () => showMemoryDetails(
                 context: context,
-                builder: (_) => WidgetsMemoryDetailLoader<String>(
-                  read: () {
-                    final request = Completer<String>();
-                    requests.add(request);
-                    return request.future;
-                  },
-                  builder: (title) => Text(title),
-                ),
+                scope: (changes: session, isCurrent: () => session.value),
+                read: () {
+                  final request = Completer<EventItem>();
+                  requests.add(request);
+                  return request.future;
+                },
+                builder: (_, event) => Text(event.name),
               ),
               child: const Text('Open memory'),
             ),
@@ -118,9 +119,12 @@ void main() {
     await tester.pump();
     expect(requests, hasLength(2));
     expect(find.text(loc.retry), findsNothing);
-    requests.last.complete('Loaded memory');
+    requests.last.complete(EventItem(id: 'loaded', name: 'Loaded memory'));
     await tester.pumpAndSettle();
     expect(find.text('Loaded memory'), findsOneWidget);
+    session.value = false;
+    await tester.pumpAndSettle();
+    expect(find.text('Loaded memory'), findsNothing);
   });
 
   for (final editable in [true, false]) {

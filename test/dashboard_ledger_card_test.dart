@@ -4,6 +4,59 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_ledger_card.dart';
 
 void main() {
+  testWidgets(
+    'first-read error keeps the card without a false zero or actions',
+    (tester) async {
+      final loc = lookupAppLocalizations(const Locale('en'));
+      var retries = 0;
+      Widget app({required bool loaded}) => MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: DashboardLedgerCard(
+            points: false,
+            state: (
+              accountId: null,
+              currency: '',
+              today: loaded ? 0 : null,
+              total: null,
+              summaryRevision: null,
+              summary: (loading: false, failed: !loaded),
+              preview: (loading: false, failed: false),
+              rows: const [],
+            ),
+            isExpanded: true,
+            onExpansionChanged: (_) {},
+            selector: const Text('Account selector'),
+            onQuickAdd: () =>
+                fail('account actions are not available before loading'),
+            onOpen: () =>
+                fail('account actions are not available before loading'),
+            onRetrySummary: () async {
+              retries++;
+            },
+            onRetryPreview: () async => fail('only the summary failed'),
+          ),
+        ),
+      );
+      await tester.pumpWidget(app(loaded: false));
+      expect(find.byType(DashboardLedgerCard), findsOneWidget);
+      expect(find.text(loc.accountRecords), findsOneWidget);
+      expect(find.text('0'), findsNothing);
+      expect(find.text('Account selector'), findsNothing);
+      expect(find.text(loc.clickHereToSeeMore), findsNothing);
+      expect(find.text(loc.selectAccount), findsNothing);
+      await tester.tap(find.text(loc.retry));
+      expect(retries, 1);
+
+      await tester.pumpWidget(app(loaded: true));
+      expect(find.text(loc.selectAccount), findsOneWidget);
+      expect(find.text('Account selector'), findsOneWidget);
+      expect(find.text(loc.retry), findsNothing);
+    },
+  );
+
   for (final points in [false, true]) {
     testWidgets('preview failure does not replace totals (points=$points)', (
       tester,

@@ -196,7 +196,9 @@ class ControllerRecordStatistics extends SafeChangeNotifier {
     } catch (failure) {
       if (_isCurrentRequest(request, storage)) {
         error = failure;
-        data = null;
+        // History remains usable during a same-scope refresh. A scope change
+        // still clears it in _authChanged before reading the new source.
+        if (!history) data = null;
       }
     } finally {
       // A timed-out Future leaves its HTTP work alive; prevent it from

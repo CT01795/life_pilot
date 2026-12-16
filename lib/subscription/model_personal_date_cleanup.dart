@@ -30,6 +30,10 @@ enum PersonalCleanupModule {
   final List<String> resources;
 }
 
+final class PersonalDateCleanupPreviewChanged implements Exception {
+  const PersonalDateCleanupPreviewChanged();
+}
+
 final class PersonalDateCleanupPreview {
   const PersonalDateCleanupPreview(
     this.token,

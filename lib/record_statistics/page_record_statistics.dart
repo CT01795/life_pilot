@@ -71,21 +71,41 @@ class _PageRecordStatisticsState extends State<PageRecordStatistics> {
     final loc = AppLocalizations.of(context)!;
     final formats = RecordStatisticsFormats.forLocale(loc.localeName);
     return Scaffold(
-      appBar: AppBar(title: Text(loc.recordStatistics)),
+      appBar: AppBar(
+        title: Text(loc.recordStatistics),
+        actions: [
+          ListenableBuilder(
+            listenable: controller,
+            builder: (_, _) => IconButton(
+              tooltip: loc.refreshList,
+              onPressed: controller.loading || !_isCurrent()
+                  ? null
+                  : () => controller.load(force: true),
+              icon: const Icon(Icons.refresh),
+            ),
+          ),
+        ],
+      ),
       body: AnimatedBuilder(
         animation: controller,
         builder: (context, _) {
           final currentYear = DateTime.now().year;
           final data = controller.data;
-          if (controller.loading) {
+          final error = controller.error;
+          final shared = widget.service?.sharedLedgerId != null;
+          final code = error is PostgrestException ? error.code : null;
+          final failureMessage = !shared
+              ? loc.dashboardLoadFailed
+              : code == 'PGRST202'
+              ? loc.sharedLedgerStatisticsUnavailable
+              : '${loc.sharedLedgerStatisticsLoadFailed}${code == null ? '' : ' ($code)'}';
+          final hasChart = data != null && data.hasChartData;
+          if (!hasChart && controller.loading) {
             _presentation = null;
             return const Center(child: CircularProgressIndicator());
           }
-          if (data == null) {
+          if (data == null || !hasChart) {
             _presentation = null;
-            final error = controller.error;
-            final shared = widget.service?.sharedLedgerId != null;
-            final code = error is PostgrestException ? error.code : null;
             return Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
@@ -93,31 +113,15 @@ class _PageRecordStatisticsState extends State<PageRecordStatistics> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (error != null) ...[
-                      Text(
-                        !shared
-                            ? loc.dashboardLoadFailed
-                            : code == 'PGRST202'
-                            ? loc.sharedLedgerStatisticsUnavailable
-                            : '${loc.sharedLedgerStatisticsLoadFailed}${code == null ? '' : ' ($code)'}',
-                        textAlign: TextAlign.center,
-                      ),
+                      Text(failureMessage, textAlign: TextAlign.center),
                       TextButton(
-                        onPressed: () => controller.load(),
+                        onPressed: () => controller.load(force: true),
                         child: Text(loc.retry),
                       ),
                     ] else
                       Text(loc.statisticsNoData),
                   ],
                 ),
-              ),
-            );
-          }
-          if (!data.hasChartData) {
-            _presentation = null;
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(loc.statisticsNoData, textAlign: TextAlign.center),
               ),
             );
           }
@@ -143,6 +147,16 @@ class _PageRecordStatisticsState extends State<PageRecordStatistics> {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              if (controller.loading) const LinearProgressIndicator(),
+              if (error != null)
+                ListTile(
+                  leading: const Icon(Icons.error_outline),
+                  title: Text(failureMessage),
+                  trailing: TextButton(
+                    onPressed: () => controller.load(force: true),
+                    child: Text(loc.retry),
+                  ),
+                ),
               Text(
                 widget.accountName,
                 style: Theme.of(context).textTheme.titleLarge,

@@ -77,7 +77,10 @@ enum OfflineRecordKind {
         else if (data['master_graph_url'] case final String url
             when url.length <= 2048 &&
                 (url.startsWith('https://') || url.startsWith('http://')))
-          'master_graph_url': url,
+          'master_graph_url': url
+        else if (data['master_graph_url'] case final String image
+            when image.trim().isNotEmpty)
+          'offline_image_omitted': true,
       },
       for (final field in fields)
         if (data[field] is String || data[field] is num || data[field] is bool)

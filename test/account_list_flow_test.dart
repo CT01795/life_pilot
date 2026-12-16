@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:life_pilot/accounting/accounting_account_navigation.dart';
+import 'package:life_pilot/apps/controller_page_main.dart';
+import 'package:life_pilot/apps/service_module.dart';
 import 'package:life_pilot/accounting/controller_accounting_list.dart';
 import 'package:life_pilot/accounting/model_accounting_account.dart';
 import 'package:life_pilot/accounting/model_accounting_detail.dart';
@@ -45,6 +47,14 @@ class _Auth extends ControllerAuth {
     storage = DataStorageLocation.local;
     notifyListeners();
   }
+}
+
+class _PointsGrant extends ServiceModule {
+  @override
+  Future<List<String>> loadModulesFromServer(
+    String account, {
+    bool force = false,
+  }) async => ['pointsRecord'];
 }
 
 class _Requests {
@@ -721,19 +731,33 @@ void main() {
             );
           } else {
             final controller = h.controller as ControllerPointRecordList;
+            final modules = ControllerPageMain(
+              auth: auth,
+              loc: lookupAppLocalizations(const Locale('en')),
+              initialLocale: const Locale('en'),
+              serviceModule: _PointsGrant(),
+            );
+            addTearDown(modules.dispose);
             await tester.pumpWidget(
               MultiProvider(
                 providers: [
                   ChangeNotifierProvider<ControllerAuth>.value(value: auth),
+                  ChangeNotifierProvider<ControllerPageMain>.value(
+                    value: modules,
+                  ),
+                  ChangeNotifierProvider<ControllerPointRecordList>.value(
+                    value: controller,
+                  ),
                   Provider<ServicePointRecord>.value(value: _Points(requests)),
                 ],
                 child: _app(
                   Builder(
                     builder: (context) => TextButton(
-                      onPressed: () => controller.handlePointRecord(
-                        context: context,
+                      onPressed: () => openAuthorizedLinkedPointRecord(
+                        context,
                         eventId: 'event',
                         eventName: 'Trip to Taipei',
+                        isCurrent: () => context.mounted,
                       ),
                       child: const Text('open'),
                     ),

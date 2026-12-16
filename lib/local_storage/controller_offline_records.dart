@@ -733,6 +733,14 @@ final class ControllerOfflineRecords {
     return detail;
   }
 
+  Future<EventItem> readMemoryDetail(String id) =>
+      readEventDetail(OfflineRecordKind.memories, id);
+
+  Future<EventItem> readEventDetail(OfflineRecordKind kind, String id) async {
+    if (!kind.isEvent) throw ArgumentError.value(kind, 'kind');
+    return EventItem.fromJson(json: await readDetail(kind, id));
+  }
+
   Future<void> _backfillMemoryThumbnail(String id, String image) async {
     try {
       final thumbnail = await ServiceMemoryThumbnail.encode(image);

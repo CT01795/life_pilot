@@ -171,9 +171,8 @@ class CalendarBody extends StatelessWidget {
               ),
               loading: status.loading,
               holidaysUnavailable: status.holidaysUnavailable,
-              onRetryHolidays: status.loading || status.retryingHolidays
-                  ? null
-                  : controllerCalendar.retryVisibleHolidays,
+              retryingHolidays: status.retryingHolidays,
+              onRetryHolidays: controllerCalendar.retryVisibleHolidays,
               onRetry: status.failed
                   ? controllerCalendar.retryVisibleMonth
                   : null,
@@ -257,13 +256,14 @@ class CalendarViewport extends StatelessWidget {
     this.loading = false,
     this.onRetry,
     this.holidaysUnavailable = false,
+    this.retryingHolidays = false,
     this.onRetryHolidays,
   });
   final Widget weekdayHeader;
   final Widget monthView;
   final bool loading;
   final VoidCallback? onRetry;
-  final bool holidaysUnavailable;
+  final bool holidaysUnavailable, retryingHolidays;
   final VoidCallback? onRetryHolidays;
 
   @override
@@ -272,7 +272,7 @@ class CalendarViewport extends StatelessWidget {
       weekdayHeader,
       if (loading) const LinearProgressIndicator(),
       if (onRetry case final retry?) WidgetsLoadError(onRetry: retry),
-      if (holidaysUnavailable)
+      if (holidaysUnavailable || retryingHolidays)
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Wrap(
@@ -280,10 +280,18 @@ class CalendarViewport extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(AppLocalizations.of(context)!.calendarHolidaysUnavailable),
-              if (onRetryHolidays case final retry?)
-                TextButton(
-                  onPressed: retry,
-                  child: Text(AppLocalizations.of(context)!.retry),
+              if (onRetryHolidays != null || retryingHolidays)
+                TextButton.icon(
+                  onPressed: loading || retryingHolidays
+                      ? null
+                      : onRetryHolidays,
+                  icon: SizedBox.square(
+                    dimension: 16,
+                    child: retryingHolidays
+                        ? const CircularProgressIndicator(strokeWidth: 2)
+                        : const Icon(Icons.refresh, size: 16),
+                  ),
+                  label: Text(AppLocalizations.of(context)!.retry),
                 ),
             ],
           ),

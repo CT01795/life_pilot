@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:life_pilot/apps/controller_page_main.dart';
+import 'package:life_pilot/apps/service_module.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/event/model_event.dart';
@@ -13,6 +15,7 @@ import 'package:life_pilot/event/service_event.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_dialog.dart';
+import 'package:life_pilot/memory_trace/widgets_memory_card.dart';
 import 'package:life_pilot/memory_trace/page_memory_base_event.dart';
 import 'package:life_pilot/memory_trace/page_memory_add.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_list.dart';
@@ -34,6 +37,16 @@ class _Auth extends ControllerAuth {
       local ? DataStorageLocation.local : DataStorageLocation.cloud;
   @override
   bool get storesNewDataLocally => local;
+}
+
+class _Modules extends ServiceModule {
+  bool pointsAllowed = false;
+
+  @override
+  Future<List<String>> loadModulesFromServer(
+    String account, {
+    bool force = false,
+  }) async => [if (pointsAllowed) 'pointsRecord'];
 }
 
 class _Export implements ServiceExportPlatform {
@@ -159,6 +172,15 @@ void main() {
   testWidgets(
     'a retained memory opens during refresh and closes on account change',
     (tester) async {
+      final loc = lookupAppLocalizations(const Locale('en'));
+      final grants = _Modules();
+      final modules = ControllerPageMain(
+        auth: auth,
+        loc: loc,
+        initialLocale: const Locale('en'),
+        serviceModule: grants,
+      );
+      addTearDown(modules.dispose);
       final first = controller.loadEvents();
       service.browserReads.last.result.complete(page(['Preview memory']));
       await first;
@@ -169,6 +191,7 @@ void main() {
           providers: [
             ChangeNotifierProvider<ControllerEvent>.value(value: controller),
             ChangeNotifierProvider<ControllerAuth>.value(value: auth),
+            ChangeNotifierProvider<ControllerPageMain>.value(value: modules),
           ],
           child: MaterialApp(
             localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -183,11 +206,29 @@ void main() {
           ),
         ),
       );
+      expect(find.byTooltip(loc.pointsRecord), findsNothing);
+      grants.pointsAllowed = true;
+      await modules.refreshModules();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byTooltip(loc.pointsRecord), findsOneWidget);
       await tester.tap(find.text('Preview memory'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(service.detailReads, 1);
       expect(find.byType(WidgetsMemoryDialog), findsOneWidget);
+      final detailCard = find.descendant(
+        of: find.byType(WidgetsMemoryDialog),
+        matching: find.byType(WidgetsMemoryCard),
+      );
+      final openPoints = tester.widget<WidgetsMemoryCard>(detailCard).onPoints!;
+      grants.pointsAllowed = false;
+      await modules.refreshModules();
+      // A callback captured before the rebuild must recheck current grants.
+      openPoints();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.widget<WidgetsMemoryCard>(detailCard).onPoints, isNull);
+      expect(find.byTooltip(loc.pointsRecord), findsNothing);
+      expect(tester.takeException(), isNull);
       final edit = find.descendant(
         of: find.byType(WidgetsMemoryDialog),
         matching: find.byTooltip(

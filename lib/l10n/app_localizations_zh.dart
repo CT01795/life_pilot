@@ -21,6 +21,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get offlineModeLabel => '離線';
 
   @override
+  String get offlineImageUnavailable => '此照片目前無法離線查看。';
+
+  @override
   String get offlineCopyAddress => '複製地址';
 
   @override
@@ -73,12 +76,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get offlineInvalidValue => '請輸入有效的內容。';
-
-  @override
-  String get offlineDateFormat => '年-月-日（YYYY-MM-DD）';
-
-  @override
-  String get offlineOptions => '選項（以底線分隔）';
 
   @override
   String get subscriptionLocalFreeName => '本機免費版';
@@ -169,15 +166,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get accountDisabled => '此帳號不可使用';
-
-  @override
-  String get ledgerHomeLinks => '首頁共享帳戶';
-
-  @override
-  String get ledgerLinkHome => '連結到首頁';
-
-  @override
-  String get ledgerUnlinkHome => '移除首頁連結';
 
   @override
   String get ledgerSubmitProposal => '送出變更提案';
@@ -1027,9 +1015,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get todayLifeOverview => '今日生活總覽';
-
-  @override
-  String get todayLifeOverviewHint => '行程、收支與積分集中整理，點選項目即可查看詳情';
 
   @override
   String get toggleView => '切換檢視模式';
@@ -2150,9 +2135,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarInvitationPending => '等待接受';
 
   @override
-  String get calendarInvitationRevoke => '停止分享';
-
-  @override
   String get calendarInvitationRevoked => '已停止分享';
 
   @override
@@ -2219,15 +2201,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get calendarStopReceiving => '停止查看';
-
-  @override
-  String get eventReminder => '活動提醒';
-
-  @override
-  String get eventReminderDesc => '提醒你即將開始的活動';
-
-  @override
-  String get eventReminderToday => '今日活動提醒';
 
   @override
   String get pagCalendar => 'pagCalendar';
@@ -2338,13 +2311,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get eventAdd => '新增活動';
 
   @override
-  String get eventAdd1 => '行事曆新增活動';
-
-  @override
   String get eventAddEdit => '新增／編輯活動';
-
-  @override
-  String get eventAddError => '要重複新增活動嗎';
 
   @override
   String get eventAddOk => '✅ 已新增活動';
@@ -2922,9 +2889,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get accountingSpeechExample => '點一下開始說話，例如：午餐支出 120 元；薪資收入 30,000 元';
 
   @override
-  String get accountingUnit => '元';
-
-  @override
   String get accountListEmpty => '尚未建立帳戶，請先建立帳戶後再選擇。';
 
   @override
@@ -2947,9 +2911,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get accountRecords => '記帳';
-
-  @override
-  String get accountSetMainCurrency => '設定主要幣別';
 
   @override
   String get accountSwitchCurrency => '切換幣別';
@@ -3046,9 +3007,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get recordTime => '時間';
-
-  @override
-  String get recordTotal => '總計';
 
   @override
   String get recordValue => '數值';

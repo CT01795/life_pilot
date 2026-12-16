@@ -15,6 +15,11 @@ import 'package:life_pilot/utils/extension.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/event/widgets_event_deletion.dart';
 
+RouteViewScope _calendarEditorScope(ControllerCalendar controller) => (
+  changes: Listenable.merge([controller, controller.auth]),
+  isCurrent: controller.captureCalendarMemoryScope(),
+);
+
 Future<void> onAddEventPressed({
   required BuildContext context,
   required ControllerCalendar controller,
@@ -24,6 +29,7 @@ Future<void> onAddEventPressed({
 }) => openCalendarEditor(
   context,
   isCurrent: controller.captureCalendarMemoryScope(),
+  scope: _calendarEditorScope(controller),
   isNew: true,
   visibleMonth: () => controller.currentMonth,
   builder: (_) => PageCalendarAdd(
@@ -45,6 +51,7 @@ Future<void> onEditPressed({
 }) => openCalendarEditor(
   context,
   isCurrent: controller.captureCalendarMemoryScope(),
+  scope: _calendarEditorScope(controller),
   isNew: false,
   visibleMonth: () => controller.currentMonth,
   builder: (_) => PageCalendarAdd(

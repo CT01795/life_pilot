@@ -11,10 +11,31 @@ class ServiceLedgerEntryDefaults {
     String? accountingAccountId,
     String? pointAccountId,
   }) async {
-    final owner = supabase.auth.currentUser?.email?.trim().toLowerCase();
+    final user = supabase.auth.currentUser;
+    final owner = user?.email?.trim().toLowerCase();
     if (owner == null || owner != expectedEmail.trim().toLowerCase()) {
-      throw StateError('Ledger defaults account changed');
+      throw const ManualEntryDefaultsScopeChanged();
     }
+    try {
+      return await _loadForOwner(
+        owner,
+        accountingAccountId: accountingAccountId,
+        pointAccountId: pointAccountId,
+      );
+    } finally {
+      final current = supabase.auth.currentUser;
+      if (current?.id != user?.id ||
+          current?.email?.trim().toLowerCase() != owner) {
+        throw const ManualEntryDefaultsScopeChanged();
+      }
+    }
+  }
+
+  Future<({(bool, String)? accounting, (bool, String)? points})> _loadForOwner(
+    String owner, {
+    String? accountingAccountId,
+    String? pointAccountId,
+  }) async {
     if (await LocalDataStore.instance.preferredLocation(owner) ==
         DataStorageLocation.local) {
       final history = RepositoryLocalRecordHistory();
@@ -44,7 +65,7 @@ class ServiceLedgerEntryDefaults {
       );
     }
     final result = await RepositoryLedgerAccountLookup(supabase).entryDefaults(
-      expectedEmail: expectedEmail,
+      expectedEmail: owner,
       accountingAccountId: accountingAccountId,
       pointAccountId: pointAccountId,
     );

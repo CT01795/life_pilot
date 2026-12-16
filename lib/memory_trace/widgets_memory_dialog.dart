@@ -3,6 +3,28 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_card.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
+
+Future<void> showMemoryDetails({
+  required BuildContext context,
+  required RouteViewScope scope,
+  required Future<EventItem> Function() read,
+  required Widget Function(BuildContext dialog, EventItem event) builder,
+}) async {
+  if (!context.mounted || !scope.isCurrent()) return;
+  await showDialog<void>(
+    context: context,
+    barrierColor: const Color.fromARGB(200, 128, 128, 128),
+    builder: (dialog) => WidgetsRouteScope(
+      changes: scope.changes,
+      isCurrent: scope.isCurrent,
+      child: _WidgetsMemoryDetailLoader(
+        read: read,
+        builder: (event) => builder(dialog, event),
+      ),
+    ),
+  );
+}
 
 class WidgetsMemoryDialog extends StatelessWidget {
   final MemoryForecastSource? weather;
@@ -50,31 +72,27 @@ class WidgetsMemoryDialog extends StatelessWidget {
 }
 
 /// Only callers with a summary instead of full detail use the lazy reader.
-class WidgetsMemoryDetailLoader<T extends Object> extends StatefulWidget {
-  const WidgetsMemoryDetailLoader({
-    super.key,
-    required this.read,
-    required this.builder,
-  });
+class _WidgetsMemoryDetailLoader extends StatefulWidget {
+  const _WidgetsMemoryDetailLoader({required this.read, required this.builder});
 
-  final Future<T> Function() read;
-  final Widget Function(T) builder;
+  final Future<EventItem> Function() read;
+  final Widget Function(EventItem) builder;
 
   @override
-  State<WidgetsMemoryDetailLoader<T>> createState() =>
-      _WidgetsMemoryDetailLoaderState<T>();
+  State<_WidgetsMemoryDetailLoader> createState() =>
+      _WidgetsMemoryDetailLoaderState();
 }
 
-class _WidgetsMemoryDetailLoaderState<T extends Object>
-    extends State<WidgetsMemoryDetailLoader<T>> {
-  Future<T> _read() => Future.sync(widget.read);
-  late Future<T> _detail = _read();
+class _WidgetsMemoryDetailLoaderState
+    extends State<_WidgetsMemoryDetailLoader> {
+  Future<EventItem> _read() => Future.sync(widget.read);
+  late Future<EventItem> _detail = _read();
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<T>(
+  Widget build(BuildContext context) => FutureBuilder<EventItem>(
     future: _detail,
     builder: (context, snapshot) {
-      if (snapshot.data case final T detail) return widget.builder(detail);
+      if (snapshot.data case final detail?) return widget.builder(detail);
       final loc = AppLocalizations.of(context)!;
       final failed =
           snapshot.connectionState == ConnectionState.done && snapshot.hasError;

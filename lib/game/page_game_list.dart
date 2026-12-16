@@ -807,7 +807,7 @@ class _PageGameListState extends State<PageGameList> {
       appBar: widget.offline == null ? null : AppBar(title: Text(loc.game)),
       body: body,
     );
-    final hasCatalog = controllerGameList.firstGame != null;
+    final hasCatalog = controllerGameList.hasCatalog;
     if (!hasCatalog && controllerGameList.isLoading) {
       return shell(const Center(child: CircularProgressIndicator()));
     }
