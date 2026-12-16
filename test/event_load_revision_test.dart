@@ -106,7 +106,7 @@ void main() {
           ? c.loadMoreMemoryEvents()
           : c.loadMoreRecommendedEvents();
       bool loadingMore() => table == TableNames.memoryTrace
-          ? c.isLoadingMoreMemory
+          ? c.memoryPaging.loading
           : c.isLoadingMoreEvents;
       setUp(() {
         auth = _Auth();

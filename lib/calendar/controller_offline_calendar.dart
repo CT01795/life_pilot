@@ -37,7 +37,6 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
   Object? error;
   Locale _locale = const Locale('zh');
 
-  Locale get locale => _locale;
   set locale(Locale value) {
     if (_locale == value) return;
     _locale = value;
@@ -176,7 +175,7 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
         records.access.profiles.store,
         start,
         DateTime(end.year, end.month, end.day + 1),
-        locale,
+        _locale,
       );
 
   Future<void> retryVisibleHolidays() async {

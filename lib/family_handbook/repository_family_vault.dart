@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -15,6 +14,7 @@ enum FamilyStorage { device, cloud }
 
 enum FamilyVaultError {
   password,
+  locked,
   missing,
   conflict,
   unavailable,
@@ -86,7 +86,6 @@ final class RepositoryFamilyVault {
   final FamilyVaultPreferences preferences;
   bool get supportsCloud => cloud != null;
   _FamilySessionKey? _sessionKey;
-  Timer? _keyExpiry;
   int _keyEpoch = 0;
   int _keyDerivations = 0;
 
@@ -96,8 +95,6 @@ final class RepositoryFamilyVault {
   /// Clear process-local material when leaving or locking the handbook.
   void clearSessionKey() {
     _keyEpoch++;
-    _keyExpiry?.cancel();
-    _keyExpiry = null;
     _sessionKey?.wipe();
     _sessionKey = null;
   }
@@ -108,10 +105,8 @@ final class RepositoryFamilyVault {
   }
 
   void _rememberKey(FamilyJson header, String password, Uint8List key) {
-    _keyExpiry?.cancel();
     _sessionKey?.wipe();
     _sessionKey = _FamilySessionKey(header, password, key);
-    _keyExpiry = Timer(const Duration(minutes: 3), clearSessionKey);
   }
 
   FamilyVaultStore _store(FamilyStorage location) => switch (location) {
@@ -159,7 +154,7 @@ final class RepositoryFamilyVault {
 
   Future<T> _readWithKey<T>(
     FamilyJson? header,
-    String password,
+    String? password,
     FamilyGuard guard,
     Future<T> Function(String vault, Uint8List key) read,
   ) async {
@@ -172,9 +167,16 @@ final class RepositoryFamilyVault {
     // Only a matching password can take the fast path. Wrong attempts still
     // pay the full derivation cost, just as they would in a locked session.
     final cached = _sessionKey?.matchingKey(header, password);
+    if (cached == null && password == null) {
+      clearSessionKey();
+      throw const FamilyVaultException(FamilyVaultError.locked);
+    }
     final key =
         cached ??
-        await _deriveForVault(password, base64Decode(header['salt'] as String));
+        await _deriveForVault(
+          password!,
+          base64Decode(header['salt'] as String),
+        );
     try {
       guard();
       try {
@@ -187,7 +189,7 @@ final class RepositoryFamilyVault {
       }
       final value = await read(vault, key);
       guard();
-      if (cached == null && epoch == _keyEpoch) {
+      if (cached == null && password != null && epoch == _keyEpoch) {
         _rememberKey(header, password, key);
       }
       return value;
@@ -198,62 +200,108 @@ final class RepositoryFamilyVault {
 
   Future<List<FamilyRecordIndex>> list(
     FamilyStorage location,
-    String password,
+    String? password,
     FamilyGuard guard,
   ) async {
     final store = _store(location);
-    return _readWithKey(await store.header(), password, guard, (
-      vault,
-      key,
-    ) async {
-      final records = await store.index(guard);
+    guard();
+    var cancelled = false;
+    void reading() {
       guard();
-      final result = <FamilyRecordIndex>[];
-      final frame = Stopwatch()..start();
-      for (final entry in records) {
-        result.add(_index(entry, _openEntry(key, vault, entry, 'index')));
-        if (frame.elapsedMilliseconds >= 8) {
-          await Future<void>.delayed(Duration.zero);
-          guard();
-          frame.reset();
-        }
+      if (cancelled) {
+        throw const FamilyVaultException(FamilyVaultError.unavailable);
       }
-      return result..sort(compareFamilyRecords);
-    });
+    }
+
+    // Only encrypted summaries are prefetched. The password proof must still
+    // succeed before a single summary is decrypted or returned.
+    final header = store.header();
+    final prefetched = store
+        .index(reading)
+        .then<({List<FamilyJson>? rows, Object? error, StackTrace? trace})>(
+          (rows) => (rows: rows, error: null, trace: null),
+          onError: (Object error, StackTrace trace) =>
+              (rows: null, error: error, trace: trace),
+        );
+    try {
+      return await _readWithKey(await header, password, reading, (
+        vault,
+        key,
+      ) async {
+        final response = await prefetched;
+        reading();
+        if (response.error case final error?) {
+          Error.throwWithStackTrace(error, response.trace!);
+        }
+        final result = <FamilyRecordIndex>[];
+        final seen = <String>{};
+        final frame = Stopwatch()..start();
+        for (final entry in response.rows!) {
+          final id = entry['id'] as String;
+          if (seen.add(id)) {
+            result.add(_index(entry, _openEntry(key, vault, entry, 'index')));
+          }
+          if (frame.elapsedMilliseconds >= 8) {
+            await Future<void>.delayed(Duration.zero);
+            reading();
+            frame.reset();
+          }
+        }
+        return result..sort(compareFamilyRecords);
+      });
+    } finally {
+      cancelled = true;
+    }
   }
 
   Future<FamilyRecord> read(
     FamilyStorage location,
-    String password,
     FamilyRecordIndex entry,
     FamilyGuard guard,
   ) async {
     final store = _store(location);
-    return _readWithKey(await store.header(), password, guard, (
-      vault,
-      key,
-    ) async {
+    return _withUnlockedKey(guard, (vault, key) async {
+      guard();
       final row = await store.record(entry.id);
       guard();
-      if (row == null || row['version'] != entry.version) {
+      if (row == null ||
+          row['id'] != entry.id ||
+          row['version'] != entry.version) {
         throw const FamilyVaultException(FamilyVaultError.conflict);
       }
       return FamilyRecord.fromJson(_openEntry(key, vault, row, 'body'));
     });
   }
 
+  Future<T> _withUnlockedKey<T>(
+    FamilyGuard guard,
+    Future<T> Function(String vault, Uint8List key) action,
+  ) async {
+    guard();
+    final session = _sessionKey;
+    if (session == null) {
+      throw const FamilyVaultException(FamilyVaultError.locked);
+    }
+    // The unlocked key was verified against the vault proof. GCM still
+    // authenticates the owner, vault, entry ID and revision of this one row.
+    final key = session.copyKey();
+    try {
+      final result = await action(session.vault, key);
+      guard();
+      return result;
+    } finally {
+      _wipe(key);
+    }
+  }
+
   Future<FamilyRecordIndex> save(
     FamilyStorage location,
-    String password,
     FamilyRecord record,
     String? expected,
     FamilyGuard guard,
   ) async {
     final store = _store(location);
-    return _readWithKey(await store.header(), password, guard, (
-      vault,
-      key,
-    ) async {
+    return _readWithKey(await store.header(), null, guard, (vault, key) async {
       final version = const Uuid().v4();
       final aad = '$vault/${record.id}/$version';
       final body = record.toJson();
@@ -270,6 +318,24 @@ final class RepositoryFamilyVault {
         entry: row,
         guard: guard,
       )) {
+        // Repeating a create after a lost response must not write a new row.
+        if (expected == null) {
+          final existing = await store.record(record.id);
+          guard();
+          if (existing != null) {
+            final prior = FamilyRecord.fromJson(
+              _openEntry(key, vault, existing, 'body'),
+            );
+            if (prior.templateId == record.templateId &&
+                familyDateKey(prior.recordDate) ==
+                    familyDateKey(record.recordDate) &&
+                prior.recordMinute == record.recordMinute &&
+                prior.dateUncertain == record.dateUncertain &&
+                mapEquals(prior.values, record.values)) {
+              return _index(existing, prior.toJson());
+            }
+          }
+        }
         throw const FamilyVaultException(FamilyVaultError.conflict);
       }
       return _index(row, body);
@@ -278,12 +344,11 @@ final class RepositoryFamilyVault {
 
   Future<void> delete(
     FamilyStorage location,
-    String password,
     FamilyRecordIndex entry,
     FamilyGuard guard,
   ) async {
     final store = _store(location);
-    await _readWithKey(await store.header(), password, guard, (vault, _) async {
+    await _readWithKey(await store.header(), null, guard, (vault, _) async {
       if (!await store.mutate(
         vault: vault,
         id: entry.id,
@@ -298,34 +363,40 @@ final class RepositoryFamilyVault {
 
   Future<List<FamilyRecord>> exportRecords(
     FamilyStorage location,
-    String password,
     FamilyGuard guard, {
     String? id,
     bool Function(FamilyRecordIndex)? includes,
   }) async {
     final store = _store(location);
     if (id != null) {
-      return _readWithKey(await store.header(), password, guard, (
-        vault,
-        key,
-      ) async {
+      return _withUnlockedKey(guard, (vault, key) async {
         final row = await store.record(id);
         guard();
-        return row == null
-            ? []
-            : [FamilyRecord.fromJson(_openEntry(key, vault, row, 'body'))];
+        if (row == null || row['id'] != id) return <FamilyRecord>[];
+        if (includes != null &&
+            !includes(_index(row, _openEntry(key, vault, row, 'index')))) {
+          return <FamilyRecord>[];
+        }
+        return [FamilyRecord.fromJson(_openEntry(key, vault, row, 'body'))];
       });
     }
     final snapshot = await store.snapshot();
-    return _readWithKey(_header(snapshot), password, guard, (vault, key) async {
+    return _readWithKey(_header(snapshot), null, guard, (vault, key) async {
       final records = <FamilyRecord>[];
+      final frame = Stopwatch()..start();
       for (final raw in snapshot!['entries'] as List) {
         final row = Map<String, dynamic>.from(raw as Map);
-        if (includes != null &&
-            !includes(_index(row, _openEntry(key, vault, row, 'index')))) {
-          continue;
+        if (includes == null ||
+            includes(_index(row, _openEntry(key, vault, row, 'index')))) {
+          records.add(
+            FamilyRecord.fromJson(_openEntry(key, vault, row, 'body')),
+          );
         }
-        records.add(FamilyRecord.fromJson(_openEntry(key, vault, row, 'body')));
+        if (frame.elapsedMilliseconds >= 8) {
+          await Future<void>.delayed(Duration.zero);
+          guard();
+          frame.reset();
+        }
       }
       return records;
     });
@@ -336,7 +407,7 @@ final class RepositoryFamilyVault {
   /// source revision and can be retried if the app is interrupted.
   Future<void> switchStorage(
     FamilyStorage target,
-    String password,
+    String? password,
     FamilyGuard guard,
   ) async {
     guard();
@@ -401,13 +472,13 @@ final class RepositoryFamilyVault {
     });
   }
 
-  Future<void> retryCleanup(String password, FamilyGuard guard) async {
+  Future<void> retryCleanup(FamilyGuard guard) async {
     guard();
     final preference = await preferences.read();
     final pending = preference.pending;
     if (pending == null) return;
     final destination = await _store(preference.storage).header();
-    await _readWithKey(destination, password, guard, (vault, _) async {
+    await _readWithKey(destination, null, guard, (vault, _) async {
       if (vault != pending.vault) {
         throw const FamilyVaultException(FamilyVaultError.conflict);
       }
@@ -559,15 +630,17 @@ final class _FamilySessionKey {
   final Uint8List _key;
   final Uint8List _verifierKey = _randomBytes(32);
   late final Uint8List _tag;
+  String get vault => _vault;
+  Uint8List copyKey() => Uint8List.fromList(_key);
 
-  Uint8List? matchingKey(FamilyJson header, String password) {
+  Uint8List? matchingKey(FamilyJson header, String? password) {
     if (_vault != header['vault'] ||
         _salt != header['salt'] ||
-        _proof != header['proof'] ||
-        password.isEmpty ||
-        password.runes.length > 256) {
+        _proof != header['proof']) {
       return null;
     }
+    if (password == null) return Uint8List.fromList(_key);
+    if (password.isEmpty || password.runes.length > 256) return null;
     final candidate = _passwordTag(password);
     try {
       var diff = 0;

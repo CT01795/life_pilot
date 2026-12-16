@@ -6,6 +6,7 @@ final class RepositoryFamilyCloud implements FamilyVaultStore {
   const RepositoryFamilyCloud(this.client, this.owner);
   final SupabaseClient client;
   final String owner;
+  static const _indexPageSize = 600;
 
   @override
   Future<FamilyJson?> header() async {
@@ -35,7 +36,18 @@ final class RepositoryFamilyCloud implements FamilyVaultStore {
           )
           .eq('owner_id', owner);
       if (after != null) query = query.gt('entry_id', after);
-      final page = await query.order('entry_id').limit(200);
+      final request = query.order('entry_id').limit(_indexPageSize);
+      // Ask for a count only on the first request. Most vaults fit in one
+      // batch; the count also distinguishes a server-side cap from EOF.
+      if (after == null) {
+        final first = await request.count(CountOption.exact);
+        guard();
+        result.addAll(first.data.map(Map<String, dynamic>.from));
+        if (first.data.isEmpty || result.length >= first.count) return result;
+        after = first.data.last['id'] as String;
+        continue;
+      }
+      final page = await request;
       guard();
       if (page.isEmpty) return result;
       result.addAll(page.map(Map<String, dynamic>.from));

@@ -8,19 +8,22 @@ import 'service_family_export.dart';
 
 final class ControllerFamilyHandbook extends ChangeNotifier {
   ControllerFamilyHandbook({
-    required this.repository,
-    required this.authorized,
-    required this.exportFile,
-    this.confirmAccess,
+    required this._repository,
+    required this._authorized,
+    required this._exportFile,
+    this._confirmAccess,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
 
-  final RepositoryFamilyVault repository;
-  final Future<String?> Function(String, Uint8List) exportFile;
-  final bool Function() authorized;
-  final Future<void> Function()? confirmAccess;
+  final RepositoryFamilyVault _repository;
+  final Future<String?> Function(String, Uint8List) _exportFile;
+  final bool Function() _authorized;
+  final Future<void> Function()? _confirmAccess;
   final DateTime Function() _now;
   FamilyStorage location = FamilyStorage.device;
+  FamilyHandbookStorageStatus storageStatus =
+      FamilyHandbookStorageStatus.checking;
+  bool get supportsCloud => _repository.supportsCloud;
   bool? hasVault;
   bool cleanupPending = false;
   List<FamilyRecordIndex>? _index;
@@ -32,14 +35,14 @@ final class ControllerFamilyHandbook extends ChangeNotifier {
   void lock() {
     _scope++;
     _index = null;
-    repository.clearSessionKey();
+    _repository.clearSessionKey();
     if (!_disposed) notifyListeners();
   }
 
   Future<T> _run<T>(Future<T> Function(FamilyGuard) work) async {
     final scope = _scope;
     void guard() {
-      if (_disposed || !authorized() || scope != _scope) {
+      if (_disposed || !_authorized() || scope != _scope) {
         throw const FamilyVaultException(FamilyVaultError.unavailable);
       }
     }
@@ -50,7 +53,7 @@ final class ControllerFamilyHandbook extends ChangeNotifier {
     notifyListeners();
     try {
       guard();
-      await confirmAccess?.call();
+      await _confirmAccess?.call();
       guard();
       final result = await work(guard);
       guard();
@@ -61,40 +64,64 @@ final class ControllerFamilyHandbook extends ChangeNotifier {
     }
   }
 
-  Future<void> load() => _run((guard) async {
-    final setting = await repository.preferences.read();
-    guard();
-    if (location != setting.storage) {
-      _index = null;
-      repository.clearSessionKey();
-    }
-    location = setting.storage;
-    cleanupPending = setting.pending != null;
+  Future<void> load() => _run(_readStorage);
+
+  Future<void> _readStorage(FamilyGuard guard) async {
+    storageStatus = FamilyHandbookStorageStatus.checking;
     hasVault = null;
-    final found = await repository.exists(location);
-    guard();
-    hasVault = found;
-  });
+    try {
+      final setting = await _repository.preferences.read();
+      guard();
+      if (location != setting.storage) _clearUnlockedData();
+      location = setting.storage;
+      cleanupPending = setting.pending != null;
+      if (location == FamilyStorage.cloud && !supportsCloud) {
+        _clearUnlockedData();
+        storageStatus = FamilyHandbookStorageStatus.cloudSignInRequired;
+        return;
+      }
+      final found = await _repository.exists(location);
+      guard();
+      hasVault = found;
+      if (!found) _clearUnlockedData();
+      storageStatus = FamilyHandbookStorageStatus.available;
+    } catch (_) {
+      guard();
+      _clearUnlockedData();
+      storageStatus = FamilyHandbookStorageStatus.readFailed;
+    }
+  }
+
+  void _clearUnlockedData() {
+    _index = null;
+    _repository.clearSessionKey();
+  }
 
   Future<void> create(String password) => _run((guard) async {
     _requireCleanupChoice();
-    await repository.create(location, password, guard);
+    await _repository.create(location, password, guard);
     guard();
     hasVault = true;
     _index = const [];
   });
 
   Future<void> unlockIndex(String password) => _run((guard) async {
-    final result = await repository.list(location, password, guard);
+    final result = await _repository.list(location, password, guard);
     guard();
     _index = List.unmodifiable(result);
   });
 
-  Future<FamilyRecord> read(FamilyRecordIndex entry, String password) =>
-      _run((guard) => repository.read(location, password, entry, guard));
+  Future<void> refreshIndex() => _run((guard) async {
+    final result = await _repository.list(location, null, guard);
+    guard();
+    _index = List.unmodifiable(result);
+  });
+
+  Future<FamilyRecord> read(FamilyRecordIndex entry) =>
+      _run((guard) => _repository.read(location, entry, guard));
 
   Future<void> save({
-    required String password,
+    String? draftId,
     required FamilyTemplate template,
     required DateTime date,
     int? minute,
@@ -114,7 +141,7 @@ final class ControllerFamilyHandbook extends ChangeNotifier {
       throw const FamilyVaultException(FamilyVaultError.empty);
     }
     final record = FamilyRecord(
-      id: previous?.id ?? const Uuid().v4(),
+      id: previous?.id ?? draftId ?? const Uuid().v4(),
       templateId: previous?.templateId ?? template.id,
       recordDate: date,
       recordMinute: minute,
@@ -123,60 +150,60 @@ final class ControllerFamilyHandbook extends ChangeNotifier {
       updatedAt: clock,
       values: values,
     );
-    final saved = await repository.save(
+    final saved = await _repository.save(
       location,
-      password,
       record,
       previous?.version,
       guard,
     );
     guard();
     if (_index case final old?) {
-      _index = List.unmodifiable(
-        <FamilyRecordIndex>[
-          for (final row in old)
-            if (row.id != saved.id) row,
-          saved,
-        ]..sort(compareFamilyRecords),
-      );
+      final next = <FamilyRecordIndex>[
+        for (final row in old)
+          if (row.id != saved.id) row,
+      ];
+      var start = 0;
+      var end = next.length;
+      while (start < end) {
+        final middle = start + ((end - start) ~/ 2);
+        if (compareFamilyRecords(next[middle], saved) < 0) {
+          start = middle + 1;
+        } else {
+          end = middle;
+        }
+      }
+      next.insert(start, saved);
+      _index = List.unmodifiable(next);
     }
   });
 
-  Future<void> delete(FamilyRecordIndex entry, String password) =>
-      _run((guard) async {
-        _requireCleanupChoice();
-        await repository.delete(location, password, entry, guard);
-        guard();
-        if (_index case final old?) {
-          _index = List.unmodifiable(old.where((row) => row.id != entry.id));
-        }
-      });
+  Future<void> delete(FamilyRecordIndex entry) => _run((guard) async {
+    _requireCleanupChoice();
+    await _repository.delete(location, entry, guard);
+    guard();
+    if (_index case final old?) {
+      _index = List.unmodifiable(old.where((row) => row.id != entry.id));
+    }
+  });
 
-  Future<void> switchStorage(FamilyStorage target, String password) =>
+  Future<void> switchStorage(FamilyStorage target, [String? password]) =>
       _run((guard) async {
-        await repository.switchStorage(target, password, guard);
+        await _repository.switchStorage(target, password, guard);
         guard();
-        repository.clearSessionKey();
         location = target;
-        final setting = await repository.preferences.read();
-        guard();
-        cleanupPending = setting.pending != null;
-        _index = null;
-        hasVault = null;
-        final exists = await repository.exists(location);
-        guard();
-        hasVault = exists;
+        await _readStorage(guard);
+        if (_index == null) _repository.clearSessionKey();
       });
 
-  Future<void> retryCleanup(String password) => _run((guard) async {
-    await repository.retryCleanup(password, guard);
-    final setting = await repository.preferences.read();
+  Future<void> retryCleanup() => _run((guard) async {
+    await _repository.retryCleanup(guard);
+    final setting = await _repository.preferences.read();
     guard();
     cleanupPending = setting.pending != null;
   });
 
   Future<void> keepOldCopy() => _run((guard) async {
-    await repository.keepOldCopy(guard);
+    await _repository.keepOldCopy(guard);
     guard();
     cleanupPending = false;
   });
@@ -188,7 +215,6 @@ final class ControllerFamilyHandbook extends ChangeNotifier {
   }
 
   Future<String?> export({
-    required String password,
     required FamilyExportFormat format,
     int? section,
     DateTime? date,
@@ -199,27 +225,21 @@ final class ControllerFamilyHandbook extends ChangeNotifier {
         (section == null ||
             familyTemplatesById[templateId]?.section == section) &&
         (filterDay == null || familyDateKey(recordDate) == filterDay);
-    final records = await repository.exportRecords(
+    final records = await _repository.exportRecords(
       location,
-      password,
       guard,
       id: id,
       includes: section == null && filterDay == null
           ? null
           : (row) => matches(row.templateId, row.recordDate),
     );
-    final selected = records.where(
-      (record) =>
-          (id == null || record.id == id) &&
-          matches(record.templateId, record.recordDate),
-    );
-    if (selected.isEmpty) {
+    if (records.isEmpty) {
       throw const FamilyVaultException(FamilyVaultError.empty);
     }
-    final file = buildFamilyExport(selected, format);
+    final file = buildFamilyExport(records, format);
     guard();
     try {
-      return await exportFile(file.filename, file.bytes);
+      return await _exportFile(file.filename, file.bytes);
     } finally {
       file.bytes.fillRange(0, file.bytes.length, 0);
     }
@@ -230,7 +250,7 @@ final class ControllerFamilyHandbook extends ChangeNotifier {
     _disposed = true;
     _scope++;
     _index = null;
-    repository.clearSessionKey();
+    _repository.clearSessionKey();
     super.dispose();
   }
 }

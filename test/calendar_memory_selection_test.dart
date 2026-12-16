@@ -1,9 +1,40 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/calendar/controller_calendar_memory_selection.dart';
+import 'package:life_pilot/event/model_event_item.dart';
 
 void main() {
+  test('day binding looks up only new events and stops on close', () async {
+    final events = ValueNotifier([EventItem(id: 'first', name: 'First')]);
+    addTearDown(events.dispose);
+    final reads = <Set<String>>[];
+    final late = Completer<Set<String>>();
+    final binding = ControllerCalendarMemorySelection.forDay(
+      (ids) async {
+        reads.add(ids);
+        return ids.contains('next') ? late.future : ids;
+      },
+      changes: events,
+      events: () => events.value,
+      isCurrent: () => true,
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(binding.added('first'), isTrue);
+    events.value = [...events.value, EventItem(id: 'next', name: 'Next')];
+    expect(reads, [
+      {'first'},
+      {'next'},
+    ]);
+    binding.dispose();
+    late.complete({'next'});
+    events.value = [EventItem(id: 'after', name: 'After')];
+    await Future<void>.delayed(Duration.zero);
+    expect(reads, hasLength(2));
+    expect(binding.added('next'), isFalse);
+  });
+
   test(
     'existing memories are loaded by ID and cannot be added twice',
     () async {

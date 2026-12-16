@@ -123,20 +123,35 @@ class _PageGameListState extends State<PageGameList> {
     if (storesLocally) selectedQuestionBank = 'mine';
   }
 
-  Future<void> _loadData() async {
+  Future<void> _loadData({bool force = false}) async {
     try {
-      await controllerGameList.loadGames();
+      await controllerGameList.loadGames(force: force);
       if (!mounted) return;
-      final firstGame = controllerGameList.firstGame;
-      if (firstGame != null) {
+      final game = controllerGameList.resolveCatalogSelection(
+        category: selectedCategory,
+        name: selectedGameName,
+        level: selectedLevel,
+      );
+      if (game != null) {
+        final sameGame =
+            selectedCategory == game.gameType &&
+            selectedGameName == game.gameName;
+        if (!sameGame || selectedLevel != game.level) {
+          _launch.selectionChanged();
+        }
         setState(() {
-          selectedCategory = firstGame.gameType;
-          selectedGameName = firstGame.gameName;
-          selectedLevel = firstGame.level;
+          selectedCategory = game.gameType;
+          selectedGameName = game.gameName;
+          selectedLevel = game.level;
         });
-        await _loadUserProgress(selectDefault: true);
+        await _loadUserProgress(selectDefault: !sameGame);
       } else {
-        setState(() {});
+        _launch.selectionChanged();
+        setState(() {
+          selectedCategory = null;
+          selectedGameName = null;
+          selectedLevel = null;
+        });
       }
     } catch (error, stackTrace) {
       logger.e('Load games failed', error: error, stackTrace: stackTrace);
@@ -792,10 +807,11 @@ class _PageGameListState extends State<PageGameList> {
       appBar: widget.offline == null ? null : AppBar(title: Text(loc.game)),
       body: body,
     );
-    if (controllerGameList.isLoading) {
+    final hasCatalog = controllerGameList.firstGame != null;
+    if (!hasCatalog && controllerGameList.isLoading) {
       return shell(const Center(child: CircularProgressIndicator()));
     }
-    if (controllerGameList.loadError != null) {
+    if (!hasCatalog && controllerGameList.loadError != null) {
       return shell(
         Center(
           child: Column(
@@ -803,14 +819,17 @@ class _PageGameListState extends State<PageGameList> {
             children: [
               Text(loc.unknownError),
               Gaps.h8,
-              ElevatedButton(onPressed: _loadData, child: Text(loc.retry)),
+              ElevatedButton(
+                onPressed: () => _loadData(force: true),
+                child: Text(loc.retry),
+              ),
             ],
           ),
         ),
       );
     }
 
-    if (controllerGameList.firstGame == null) {
+    if (!hasCatalog) {
       return shell(Center(child: Text(loc.noData)));
     }
 
@@ -825,11 +844,24 @@ class _PageGameListState extends State<PageGameList> {
         padding: Insets.all8,
         child: ListView(
           children: [
+            if (controllerGameList.isLoading)
+              const LinearProgressIndicator()
+            else if (controllerGameList.loadError != null)
+              WidgetsLoadError(onRetry: () => _loadData(force: true))
+            else
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: IconButton(
+                  tooltip: loc.refreshList,
+                  onPressed: () => _loadData(force: true),
+                  icon: const Icon(Icons.refresh),
+                ),
+              ),
             // 遊戲類別下拉選單
             DropdownButtonFormField<String>(
               key: ValueKey('category|$selectedCategory'),
               isExpanded: true,
-              initialValue: selectedCategory,
+              initialValue: gameMap == null ? null : selectedCategory,
               decoration: const InputDecoration(border: OutlineInputBorder()),
               onChanged: (value) async {
                 if (value != null) {
@@ -865,7 +897,7 @@ class _PageGameListState extends State<PageGameList> {
             DropdownButtonFormField<String>(
               key: ValueKey('game|$selectedGameName'),
               isExpanded: true,
-              initialValue: selectedGameName,
+              initialValue: levelList == null ? null : selectedGameName,
               decoration: const InputDecoration(border: OutlineInputBorder()),
               onChanged: (value) async {
                 if (value != null && selectedCategory != null) {

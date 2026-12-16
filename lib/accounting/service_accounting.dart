@@ -441,16 +441,27 @@ class ServiceAccounting {
         .toList();
 
     try {
-      if (await _storesLocally) {
-        final owner = _localOwner!;
-        for (final row in recordsMap) {
-          await LocalDataStore.instance.put(
-            owner: owner,
-            resource: TableNames.accountingDetail,
-            id: parseStringValue(row[Fields.id]),
-            data: row,
-          );
+      final session = supabase.auth.currentSession;
+      final owner = session?.user.email?.toLowerCase();
+      void assertCurrent() {
+        if (session == null ||
+            supabase.auth.currentSession?.accessToken != session.accessToken) {
+          throw StateError('Ledger write account changed');
         }
+      }
+
+      final local =
+          owner != null &&
+          await LocalDataStore.instance.preferredLocation(owner) ==
+              DataStorageLocation.local;
+      assertCurrent();
+      if (local) {
+        await LocalDataStore.instance.insertLedgerDetails(
+          owner: owner,
+          resource: TableNames.accountingDetail,
+          rows: recordsMap,
+          assertCurrent: assertCurrent,
+        );
         return;
       }
       await _writeHistory(

@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/utils/logger.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 
@@ -6,7 +10,32 @@ import 'package:life_pilot/utils/safe_change_notifier.dart';
 class ControllerCalendarMemorySelection extends SafeChangeNotifier {
   ControllerCalendarMemorySelection(this._read);
 
+  ControllerCalendarMemorySelection.forDay(
+    this._read, {
+    required Listenable changes,
+    required Iterable<EventItem> Function() events,
+    required bool Function() isCurrent,
+  }) {
+    _isCurrent = isCurrent;
+    void sync() {
+      if (!isCurrent() || notifierDisposed) return;
+      unawaited(
+        load({
+          for (final event in events())
+            if (!event.isHoliday) event.id,
+        }),
+      );
+    }
+
+    changes.addListener(sync);
+    _unbind = () => changes.removeListener(sync);
+    sync();
+  }
+
   final Future<Set<String>> Function(Set<String>) _read;
+  VoidCallback? _unbind;
+  bool Function()? _isCurrent;
+  bool get _active => !notifierDisposed && _isCurrent?.call() != false;
   final _added = <String>{};
   final _unchecked = <String>{};
   final _saving = <String>{};
@@ -31,20 +60,20 @@ class ControllerCalendarMemorySelection extends SafeChangeNotifier {
   /// Allow an explicit replacement in this dialog without deleting the saved
   /// memory. A newly opened dialog will read the persisted status again.
   void _uncheck(String id) {
-    if (notifierDisposed || busy(id) || !added(id)) return;
+    if (!_active || busy(id) || !added(id)) return;
     _unchecked.add(id);
     notifyListeners();
   }
 
   Future<void> load(Set<String> ids) async {
-    if (notifierDisposed) return;
+    if (!_active) return;
     final missing = ids.difference(_loaded).difference(_reading);
     if (missing.isEmpty) return;
     _reading.addAll(missing);
     notifyListeners();
     try {
       final found = await _read(missing);
-      if (notifierDisposed) return;
+      if (!_active) return;
       // An absence in a stale lookup cannot undo a successful write.
       _added.addAll(found.intersection(missing));
       _loaded.addAll(missing);
@@ -65,11 +94,11 @@ class ControllerCalendarMemorySelection extends SafeChangeNotifier {
   }
 
   Future<void> _add(String id, Future<bool> Function() save) async {
-    if (notifierDisposed || added(id) || busy(id)) return;
+    if (!_active || added(id) || busy(id)) return;
     _saving.add(id);
     notifyListeners();
     try {
-      if (await save() && !notifierDisposed) {
+      if (await save() && _active) {
         _loaded.add(id);
         _added.add(id);
         _unchecked.remove(id);
@@ -80,5 +109,12 @@ class ControllerCalendarMemorySelection extends SafeChangeNotifier {
         notifyListeners();
       }
     }
+  }
+
+  @override
+  void dispose() {
+    _unbind?.call();
+    _unbind = null;
+    super.dispose();
   }
 }

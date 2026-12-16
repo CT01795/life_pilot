@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:life_pilot/calendar/widgets_calendar_day_frame.dart';
 import 'package:life_pilot/calendar/widgets_calendar_memory_flow.dart';
@@ -39,9 +37,7 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
   ControllerCalendar get controllerCalendar => widget.controllerCalendar;
   late final bool Function() _isCurrent;
   RouteViewScope? _routeScope;
-  late final _memories = ControllerCalendarMemorySelection(
-    controllerCalendar.calendarMemoryIds,
-  );
+  late final ControllerCalendarMemorySelection _memories;
 
   @override
   void initState() {
@@ -49,26 +45,19 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
     _isCurrent = controllerCalendar.captureCalendarMemoryScope();
     final auth = controllerCalendar.auth;
     if (auth != null) _routeScope = (changes: auth, isCurrent: _isCurrent);
-    controllerCalendar.addListener(_loadMemoryStatuses);
-    _loadMemoryStatuses();
-  }
-
-  void _loadMemoryStatuses() {
-    if (!_isCurrent() || controllerCalendar.auth?.isAnonymous != false) return;
-    final events = controllerCalendar.getEventsOfDay(
-      DateTimeFormatter.dateOnly(widget.date),
-    );
-    unawaited(
-      _memories.load({
-        for (final event in events)
-          if (!event.isHoliday) event.id,
-      }),
+    _memories = ControllerCalendarMemorySelection.forDay(
+      controllerCalendar.calendarMemoryIds,
+      changes: controllerCalendar,
+      events: () => controllerCalendar.getEventsOfDay(
+        DateTimeFormatter.dateOnly(widget.date),
+      ),
+      isCurrent: () =>
+          _isCurrent() && controllerCalendar.auth?.isAnonymous == false,
     );
   }
 
   @override
   void dispose() {
-    controllerCalendar.removeListener(_loadMemoryStatuses);
     _memories.dispose();
     super.dispose();
   }

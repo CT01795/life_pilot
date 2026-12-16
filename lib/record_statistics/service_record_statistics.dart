@@ -6,6 +6,21 @@ import 'package:life_pilot/utils/supabase.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/record_statistics/model_record_statistics_buckets.dart';
 
+typedef _LocalStatisticsScope = (String, RecordStatisticsKind, String, String?);
+
+final class _LocalStatisticsRead {
+  final listeners = <bool Function()>[];
+  bool cancelled = false;
+  late final Future<ModelLocalRecordStatistics?> result;
+
+  bool shouldContinue() {
+    if (!cancelled && !listeners.any((isCurrent) => isCurrent())) {
+      cancelled = true;
+    }
+    return !cancelled;
+  }
+}
+
 class ServiceRecordStatistics {
   // Performance cache only, unrelated to subscription/storage quotas.
   static const _maximumLocalProjections = 8;
@@ -16,6 +31,7 @@ class ServiceRecordStatistics {
     (Object, ModelLocalRecordStatistics)
   >
   _localProjections = {};
+  final _localReads = <(_LocalStatisticsScope, int), _LocalStatisticsRead>{};
   ServiceRecordStatistics({LocalDataStore? localStore, this.sharedLedgerId})
     : localStore = localStore ?? LocalDataStore.instance;
 
@@ -26,9 +42,51 @@ class ServiceRecordStatistics {
     String? currency,
     bool Function()? shouldContinue,
   }) async {
+    bool current() => shouldContinue?.call() != false;
+    final account = owner.toLowerCase();
     final table = kind == RecordStatisticsKind.accounting
         ? TableNames.accountingDetail
         : TableNames.pointRecordDetail;
+    final scope = (account, kind, accountId, currency);
+    while (current()) {
+      final revision = localStore.ledgerDetailRevision(account, table);
+      final key = (scope, revision);
+      var read = _localReads[key];
+      if (read == null || read.cancelled) {
+        final pending = _LocalStatisticsRead();
+        read = _localReads[key] = pending;
+        pending.result =
+            Future.microtask(
+              () => _readLocalProjection(
+                scope: scope,
+                table: table,
+                shouldContinue: pending.shouldContinue,
+              ),
+            ).whenComplete(() {
+              if (identical(_localReads[key], pending)) _localReads.remove(key);
+            });
+      }
+      read.listeners.add(current);
+      try {
+        final result = await read.result;
+        if (!current()) return null;
+        if (!read.cancelled &&
+            revision == localStore.ledgerDetailRevision(account, table)) {
+          return result;
+        }
+      } finally {
+        read.listeners.remove(current);
+      }
+    }
+    return null;
+  }
+
+  Future<ModelLocalRecordStatistics?> _readLocalProjection({
+    required _LocalStatisticsScope scope,
+    required String table,
+    required bool Function() shouldContinue,
+  }) async {
+    final (owner, kind, accountId, currency) = scope;
     final indexed = await localStore.ledgerStatistics(
       owner: owner,
       resource: table,
@@ -40,8 +98,8 @@ class ServiceRecordStatistics {
     );
     // A scope change/timeout may occur while opening the local database.
     // Check before scanning values/dates or replacing the cached projection.
-    if (shouldContinue?.call() == false) return null;
-    final key = (owner.toLowerCase(), kind, accountId, currency);
+    if (!shouldContinue()) return null;
+    final key = scope;
     // Refresh insertion order on hits. Alternating between recently viewed
     // accounts no longer discards an unchanged immutable-snapshot projection.
     final cached = _localProjections.remove(key);

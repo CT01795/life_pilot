@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:life_pilot/auth/controller_offline_access.dart';
 import 'package:life_pilot/auth/model_offline_profile.dart';
 import 'package:life_pilot/auth/repository_offline_profiles.dart';
@@ -9,6 +12,7 @@ import 'package:life_pilot/family_handbook/controller_family_handbook.dart';
 import 'package:life_pilot/family_handbook/model_family_handbook.dart';
 import 'package:life_pilot/family_handbook/model_family_templates.dart';
 import 'package:life_pilot/family_handbook/page_family_handbook.dart';
+import 'package:life_pilot/family_handbook/repository_family_cloud.dart';
 import 'package:life_pilot/family_handbook/repository_family_device.dart';
 import 'package:life_pilot/family_handbook/repository_family_vault.dart';
 import 'package:life_pilot/family_handbook/service_family_export.dart';
@@ -16,19 +20,35 @@ import 'package:life_pilot/family_handbook/widgets_family_date_dialog.dart';
 import 'package:life_pilot/family_handbook/widgets_family_record_editor.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:sembast/sembast_memory.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 final class _FaultyTransferStore implements FamilyVaultStore {
   _FaultyTransferStore(this.store);
   final FamilyVaultStore store;
   bool omitCopiedEntries = false;
   bool failCleanup = false;
+  bool loseNextWriteResponse = false;
+  bool repeatIndexRows = false;
   int snapshotReads = 0;
   int recordReads = 0;
+  int headerReads = 0;
+  int indexReads = 0;
+  Completer<void>? headerGate;
 
   @override
-  Future<FamilyJson?> header() => store.header();
+  Future<FamilyJson?> header() async {
+    headerReads++;
+    await headerGate?.future;
+    return store.header();
+  }
+
   @override
-  Future<List<FamilyJson>> index(FamilyGuard guard) => store.index(guard);
+  Future<List<FamilyJson>> index(FamilyGuard guard) async {
+    indexReads++;
+    final rows = await store.index(guard);
+    return repeatIndexRows ? [...rows, ...rows] : rows;
+  }
+
   @override
   Future<FamilyJson?> record(String id) {
     recordReads++;
@@ -67,13 +87,20 @@ final class _FaultyTransferStore implements FamilyVaultStore {
     required String? expected,
     required FamilyJson? entry,
     required FamilyGuard guard,
-  }) => store.mutate(
-    vault: vault,
-    id: id,
-    expected: expected,
-    entry: entry,
-    guard: guard,
-  );
+  }) async {
+    final saved = await store.mutate(
+      vault: vault,
+      id: id,
+      expected: expected,
+      entry: entry,
+      guard: guard,
+    );
+    if (saved && loseNextWriteResponse) {
+      loseNextWriteResponse = false;
+      throw StateError('Disconnected after write');
+    }
+    return saved;
+  }
 }
 
 final class _PendingCleanupStore
@@ -87,10 +114,15 @@ final class _PendingCleanupStore
   final bool exists;
   final bool cleanupPending;
   final FamilyStorage storage;
+  bool failHeader = false;
+  int headerReads = 0;
 
   @override
-  Future<FamilyJson?> header() async =>
-      exists ? {'vault': 'example', 'version': 'new'} : null;
+  Future<FamilyJson?> header() async {
+    headerReads++;
+    if (failHeader) throw StateError('test header read failed');
+    return exists ? {'vault': 'example', 'version': 'new'} : null;
+  }
 
   @override
   Future<FamilyStoragePreference> read() async => (
@@ -108,57 +140,202 @@ final class _PendingCleanupStore
 void main() {
   const password = 'independent document passphrase';
 
-  for (final online in [true, false]) {
-    testWidgets('new record can open without an index read (online: $online)', (
-      tester,
-    ) async {
-      final store = _PendingCleanupStore(
+  for (final capped in [false, true]) {
+    test(
+      'cloud index avoids an empty probe when complete (capped: $capped)',
+      () async {
+        const owner = 'owner';
+        final requests = <http.Request>[];
+        final client = SupabaseClient(
+          'https://example.supabase.co',
+          'test-key',
+          httpClient: MockClient((request) async {
+            requests.add(request);
+            final cursor = request.url.queryParameters['entry_id'];
+            final ids = switch (cursor) {
+              null => ['a'],
+              'gt.a' when capped => ['b'],
+              _ => <String>[],
+            };
+            return http.Response(
+              jsonEncode([
+                for (final id in ids) {'id': id, 'index': 'encrypted'},
+              ]),
+              200,
+              request: request,
+              headers: {
+                'content-type': 'application/json',
+                'content-range': cursor == null
+                    ? (capped ? '0-0/2' : '0-0/1')
+                    : '*/*',
+              },
+            );
+          }),
+        );
+        addTearDown(() => client.dispose());
+        await client.auth.setInitialSession(
+          jsonEncode({
+            'access_token': 'test-token',
+            'token_type': 'bearer',
+            'user': {
+              'id': owner,
+              'email': 'owner@example.com',
+              'app_metadata': {},
+              'user_metadata': {},
+              'aud': 'authenticated',
+              'created_at': '2026-01-01T00:00:00Z',
+            },
+          }),
+        );
+        final rows = await RepositoryFamilyCloud(client, owner).index(() {});
+        expect(rows.map((row) => row['id']), capped ? ['a', 'b'] : ['a']);
+        expect(requests, hasLength(capped ? 3 : 1));
+        expect(requests.first.url.queryParameters['limit'], '600');
+        expect(requests.first.headers['prefer'], contains('count=exact'));
+      },
+    );
+  }
+
+  test('device rebuilds an old summary index and keeps it in sync', () async {
+    final db = await newDatabaseFactoryMemory().openDatabase('legacy-handbook');
+    addTearDown(db.close);
+    final header = stringMapStoreFactory.store('vaults').record('owner');
+    await header.put(db, {'vault': 'vault', 'version': 'legacy'});
+    final entries = stringMapStoreFactory.store('entries');
+    await entries.record('owner/a').put(db, {
+      'owner': 'owner',
+      'id': 'a',
+      'version': 'r1',
+      'index': 'summary1',
+      'body': 'large-body',
+    });
+    await entries.record('other/private').put(db, {
+      'owner': 'other',
+      'id': 'private',
+      'version': 'other',
+      'index': 'foreign',
+      'body': 'private',
+    });
+    final device = RepositoryFamilyDevice(Future.value(db), 'owner');
+    expect(await device.index(() {}), [
+      {'id': 'a', 'version': 'r1', 'index': 'summary1'},
+    ]);
+    final summaries = stringMapStoreFactory.store('entry_summaries_v1');
+    expect(
+      (await summaries.record('owner/a').get(db))!.containsKey('body'),
+      isFalse,
+    );
+    expect(await summaries.record('other/private').get(db), isNull);
+    expect(
+      await device.mutate(
+        vault: 'vault',
+        id: 'a',
+        expected: 'r1',
+        entry: {
+          'id': 'a',
+          'version': 'r2',
+          'index': 'updated',
+          'body': 'another-body',
+        },
+        guard: () {},
+      ),
+      isTrue,
+    );
+    expect((await device.index(() {})).single['index'], 'updated');
+    expect(
+      await device.mutate(
+        vault: 'vault',
+        id: 'a',
+        expected: 'r2',
+        entry: null,
+        guard: () {},
+      ),
+      isTrue,
+    );
+    expect(await device.index(() {}), isEmpty);
+  });
+
+  test(
+    'storage status distinguishes cloud sign-in from a failed read',
+    () async {
+      final cloudOnly = _PendingCleanupStore(
+        storage: FamilyStorage.cloud,
         cleanupPending: false,
-        storage: online ? FamilyStorage.cloud : FamilyStorage.device,
       );
-      final access = ValueNotifier(true);
-      final controller = ControllerFamilyHandbook(
-        repository: RepositoryFamilyVault(
-          'owner',
-          store,
-          store,
-          cloud: online ? store : null,
-        ),
-        authorized: () => access.value,
+      final local = _PendingCleanupStore(cleanupPending: false)
+        ..failHeader = true;
+      ControllerFamilyHandbook create(
+        FamilyVaultStore device,
+        FamilyVaultPreferences preferences,
+      ) => ControllerFamilyHandbook(
+        repository: RepositoryFamilyVault('owner', device, preferences),
+        authorized: () => true,
         exportFile: (_, _) async => null,
       );
-      addTearDown(access.dispose);
-      addTearDown(controller.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          home: PageFamilyHandbook(
-            controller: controller,
-            accessChanges: access,
-            isAuthorized: () => access.value,
+      final offline = create(cloudOnly, cloudOnly);
+      final device = create(local, local);
+      addTearDown(offline.dispose);
+      addTearDown(device.dispose);
+
+      await offline.load();
+      expect(
+        offline.storageStatus,
+        FamilyHandbookStorageStatus.cloudSignInRequired,
+      );
+      expect(cloudOnly.headerReads, 0);
+      expect(offline.index, isNull);
+      await device.load();
+      expect(device.storageStatus, FamilyHandbookStorageStatus.readFailed);
+      expect(device.index, isNull);
+      local.failHeader = false;
+      await device.load();
+      expect(device.storageStatus, FamilyHandbookStorageStatus.available);
+      expect(device.hasVault, isTrue);
+    },
+  );
+
+  for (final online in [true, false]) {
+    testWidgets(
+      'handbook gates the main screen on one unlock (online: $online)',
+      (tester) async {
+        final store = _PendingCleanupStore(
+          cleanupPending: false,
+          storage: online ? FamilyStorage.cloud : FamilyStorage.device,
+        );
+        final access = ValueNotifier(true);
+        final controller = ControllerFamilyHandbook(
+          repository: RepositoryFamilyVault(
+            'owner',
+            store,
+            store,
+            cloud: online ? store : null,
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('解鎖紀錄清單'), findsOneWidget);
-      await tester.tap(find.text('新增紀錄'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('家庭成員與目前狀況'));
-      await tester.pumpAndSettle();
-      expect(find.byType(WidgetsFamilyRecordEditor), findsOneWidget);
-      expect(controller.index, isNull);
-      await tester.enterText(
-        find.widgetWithText(TextFormField, '事件／紀錄日期（必填）'),
-        '20261211',
-      );
-      await tester.tap(find.text('儲存紀錄'));
-      await tester.pumpAndSettle();
-      expect(find.text('儲存前請輸入文件密碼'), findsOneWidget);
-      access.value = false;
-      await tester.pumpAndSettle();
-      expect(find.text('儲存前請輸入文件密碼'), findsNothing);
-      expect(find.byType(WidgetsFamilyRecordEditor), findsNothing);
-      await tester.pumpWidget(const SizedBox.shrink());
-    });
+          authorized: () => access.value,
+          exportFile: (_, _) async => null,
+        );
+        addTearDown(access.dispose);
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: PageFamilyHandbook(
+              controller: controller,
+              accessChanges: access,
+              isAuthorized: () => access.value,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('新增紀錄'), findsNothing);
+        await tester.tap(find.text('解鎖手冊'));
+        await tester.pumpAndSettle();
+        expect(controller.index, isNull);
+        expect(find.text('請輸入文件密碼'), findsOneWidget);
+        access.value = false;
+        await tester.pumpAndSettle();
+        expect(find.text('請輸入文件密碼'), findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
   }
 
   for (final online in [true, false]) {
@@ -573,18 +750,25 @@ void main() {
       expect(repo.keyDerivations, 1);
       final template = familyTemplatesById['grandparents']!;
       final day = DateTime(2026, 11, 1);
-      await controller.save(
-        password: password,
+      Future<void> saveFirstDraft() => controller.save(
+        draftId: 'c4134dc8-4f9d-4d98-b529-57537af0aed1',
         template: template,
         date: day,
         minute: 780,
         dateUncertain: true,
         input: {'timeline': '<script>private1</script>'},
       );
+      trackedDevice.loseNextWriteResponse = true;
+      await expectLater(saveFirstDraft(), throwsStateError);
+      expect(controller.index, isEmpty);
+      clock = clock.add(const Duration(seconds: 10));
+      await saveFirstDraft();
       final first = controller.index!.single;
       clock = clock.add(const Duration(minutes: 1));
+      await saveFirstDraft();
+      expect(controller.index!.single.version, first.version);
+      expect(controller.index!.single.createdAt, first.createdAt);
       await controller.save(
-        password: password,
         template: template,
         date: day,
         minute: 780,
@@ -594,6 +778,10 @@ void main() {
       expect(controller.index!.map((row) => row.id).toSet(), hasLength(2));
       expect(controller.index!.last.id, first.id);
       expect(controller.index!.last.dateUncertain, isTrue);
+      trackedDevice.repeatIndexRows = true;
+      await controller.refreshIndex();
+      expect(controller.index, hasLength(2));
+      trackedDevice.repeatIndexRows = false;
       expect(
         repo.keyDerivations,
         1,
@@ -607,7 +795,7 @@ void main() {
       );
       expect(await other.header(), isNull);
       await expectLater(
-        controller.read(first, 'wrong password'),
+        controller.unlockIndex('wrong password'),
         throwsA(isA<FamilyVaultException>()),
       );
       expect(
@@ -615,17 +803,37 @@ void main() {
         2,
         reason: 'a wrong password must not use the cached key',
       );
+      final beforeRead = trackedDevice.headerReads;
       expect(
-        (await controller.read(first, password)).values['timeline'],
+        (await controller.read(first)).values['timeline'],
         '<script>private1</script>',
       );
+      expect(trackedDevice.headerReads, beforeRead);
       expect(
         repo.keyDerivations,
         2,
-        reason: 'correct re-entry does not rederive the key',
+        reason: 'reading during an unlocked session does not rederive the key',
       );
       controller.lock();
-      await controller.unlockIndex(password);
+      await expectLater(
+        controller.read(first),
+        throwsA(
+          isA<FamilyVaultException>().having(
+            (e) => e.reason,
+            'reason',
+            FamilyVaultError.locked,
+          ),
+        ),
+      );
+      final beforeIndex = trackedDevice.indexReads;
+      final headerGate = trackedDevice.headerGate = Completer<void>();
+      final unlocking = controller.unlockIndex(password);
+      await Future<void>.delayed(Duration.zero);
+      expect(trackedDevice.indexReads, beforeIndex + 1);
+      expect(controller.index, isNull);
+      headerGate.complete();
+      trackedDevice.headerGate = null;
+      await unlocking;
       expect(
         repo.keyDerivations,
         3,
@@ -634,7 +842,6 @@ void main() {
 
       clock = clock.add(const Duration(minutes: 1));
       await controller.save(
-        password: password,
         template: template,
         date: DateTime(2026, 12, 1),
         minute: 710,
@@ -648,13 +855,11 @@ void main() {
       expect(edited.updatedAt.isAfter(first.updatedAt), isTrue);
       final snapshotsBeforeExport = trackedDevice.snapshotReads;
       final recordsBeforeExport = trackedDevice.recordReads;
-      await controller.export(
-        password: password,
-        format: FamilyExportFormat.html,
-        id: edited.id,
-      );
+      final headersBeforeExport = trackedDevice.headerReads;
+      await controller.export(format: FamilyExportFormat.html, id: edited.id);
       expect(trackedDevice.snapshotReads, snapshotsBeforeExport);
       expect(trackedDevice.recordReads, recordsBeforeExport + 1);
+      expect(trackedDevice.headerReads, headersBeforeExport);
       expect(
         exported,
         contains('&lt;script&gt;private revised&lt;/script&gt;'),
@@ -662,6 +867,20 @@ void main() {
       expect(exported, isNot(contains('private2')));
       expect(exported, contains('實際日期不確定'));
       expect(exported, contains('2026-12-01 11:50'));
+      await expectLater(
+        controller.export(
+          format: FamilyExportFormat.html,
+          id: edited.id,
+          date: DateTime(2026, 12, 2),
+        ),
+        throwsA(
+          isA<FamilyVaultException>().having(
+            (error) => error.reason,
+            'reason',
+            FamilyVaultError.empty,
+          ),
+        ),
+      );
 
       transfer.omitCopiedEntries = true;
       await expectLater(
@@ -675,9 +894,9 @@ void main() {
       expect(await device.snapshot(), isNull);
       expect(await device.index(stillAuthorized), isEmpty);
       expect(await cloud.index(stillAuthorized), hasLength(2));
-      expect(controller.index, isNull);
-      await controller.unlockIndex(password);
-      await controller.delete(controller.index!.last, password);
+      expect(controller.index, hasLength(2));
+      await controller.refreshIndex();
+      await controller.delete(controller.index!.last);
       expect(await cloud.index(stillAuthorized), hasLength(1));
       transfer.failCleanup = true;
       await controller.switchStorage(FamilyStorage.device, password);
@@ -688,7 +907,7 @@ void main() {
       await controller.load();
       expect(controller.cleanupPending, isTrue);
       transfer.failCleanup = false;
-      await controller.retryCleanup(password);
+      await controller.retryCleanup();
       expect(controller.cleanupPending, isFalse);
       expect(await cloud.snapshot(), isNull);
       expect(await cloud.index(stillAuthorized), isEmpty);

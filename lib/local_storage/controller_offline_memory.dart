@@ -7,6 +7,7 @@ import 'package:life_pilot/event/model_event_search_index.dart';
 import 'package:life_pilot/local_storage/controller_offline_records.dart';
 import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
+import 'package:life_pilot/memory_trace/model_memory_paging.dart';
 
 typedef _MemoryScope = ({
   String keywords,
@@ -27,15 +28,19 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
   Timer? _debounce;
   int _generation = 0;
   int _offset = 0;
-  int _refreshRevision = 0;
   bool _started = false;
   bool loading = false;
   bool loadingMore = false;
   bool hasMore = false;
   Object? error;
-  Object? loadMoreError;
+  Object? _loadMoreError;
   _MemoryScope? _publishedScope;
-  int get refreshRevision => _refreshRevision;
+  MemoryPaging get paging => (
+    hasMore: hasMore,
+    loading: loadingMore,
+    enabled: !loading && error == null,
+    failed: _loadMoreError != null,
+  );
   bool get hasSnapshot => _publishedScope != null;
   List<EventItem> events = const [];
   Map<String, int> cityCounts = const {};
@@ -134,7 +139,7 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
     _debounce?.cancel();
     _clearSnapshot();
     loading = loadingMore = false;
-    error = loadMoreError = null;
+    error = _loadMoreError = null;
     notifyListeners();
   }
 
@@ -168,7 +173,7 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
       loadingMore = false;
       if (!retain) _clearSnapshot();
     }
-    error = loadMoreError = null;
+    error = _loadMoreError = null;
     notifyListeners();
     final lookup = ModelOfflineMemorySearch(
       keywords: scope.keywords,
@@ -224,7 +229,6 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
           city: resolvedCity,
           labels: scope.labels,
         );
-        if (pageRows.length > limit) _refreshRevision++;
       }
       _offset = (append ? _offset : 0) + visible.length;
       events = nextEvents;
@@ -232,7 +236,7 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
     } catch (failure) {
       if (current()) {
         if (append) {
-          loadMoreError = failure;
+          _loadMoreError = failure;
         } else {
           error = failure;
         }

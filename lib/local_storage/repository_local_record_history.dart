@@ -19,12 +19,11 @@ class RepositoryLocalRecordHistory {
     type: type,
   );
 
-  Future<RecordRow?> latestRecord({
+  Future<RecordRow?> latestEntryDefaults({
     required String owner,
     required String resource,
     required String accountId,
     required String type,
-    String? excludedCategory,
   }) async {
     final rows = await accountRows(
       owner: owner,
@@ -32,16 +31,6 @@ class RepositoryLocalRecordHistory {
       accountId: accountId,
       type: type,
     );
-    RecordRow? latest;
-    for (final row in rows) {
-      if (excludedCategory != null &&
-          row['primary_category'] == excludedCategory) {
-        continue;
-      }
-      if (latest == null || compareRecordRowsNewestFirst(row, latest) < 0) {
-        latest = row;
-      }
-    }
-    return latest;
+    return latestRecordRowWhere(rows, (row) => !isReservedRecordRow(row));
   }
 }

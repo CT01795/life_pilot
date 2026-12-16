@@ -70,7 +70,19 @@ Future<bool> confirmLedgerRecordDeletion(
       true;
 }
 
-Future<XFile?> pickLedgerAccountImage() => ImagePicker().pickImage(
+Future<bool> runLedgerAccountImageChange({
+  required bool Function() isCurrent,
+  required Future<void> Function(XFile) save,
+  Future<XFile?> Function()? pick,
+}) async {
+  if (!isCurrent()) return false;
+  final image = await (pick ?? _pickLedgerAccountImage)();
+  if (image == null || !isCurrent()) return false;
+  await save(image);
+  return isCurrent();
+}
+
+Future<XFile?> _pickLedgerAccountImage() => ImagePicker().pickImage(
   source: ImageSource.gallery,
   maxWidth: 512,
   maxHeight: 512,

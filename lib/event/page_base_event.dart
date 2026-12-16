@@ -18,7 +18,6 @@ import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/service/export/service_export_excel.dart';
 import 'package:life_pilot/utils/service/export/service_export_platform.dart';
 import 'package:provider/provider.dart';
-import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 
 import '../utils/widgets/widgets_appbar.dart';
 import 'package:life_pilot/event/widgets_event_list.dart';
@@ -269,8 +268,6 @@ class _GenericEventPageState extends State<GenericEventPage> {
                 if (widget.contentHeader != null) widget.contentHeader!,
                 if (pageState.loading) const LinearProgressIndicator(),
                 if (pageState.error) _buildBackgroundLoadError(loc),
-                if (_controller.fromTableName == TableNames.calendarEvents)
-                  const SubscriptionUsageBanner(resource: 'calendar_events'),
                 AnimatedBuilder(
                   animation: _appBarHandler,
                   builder: (_, _) => Selector<ControllerEvent, int>(

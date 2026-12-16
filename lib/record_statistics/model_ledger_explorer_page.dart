@@ -16,7 +16,21 @@ class LedgerExplorerFilter {
   final bool? positive;
   String get normalizedKeyword => normalizeStringValue(keyword);
 
-  bool matches(Map row) {
+  bool sameQueryAs(LedgerExplorerFilter other) =>
+      normalizedKeyword == other.normalizedKeyword &&
+      category == other.category &&
+      currency == other.currency &&
+      positive == other.positive &&
+      categoryKeys.length == other.categoryKeys.length &&
+      categoryKeys.containsAll(other.categoryKeys);
+
+  /// Builds the normalized predicate once for an account scan.
+  bool Function(Map) prepareMatcher() {
+    final query = normalizedKeyword;
+    return (row) => _matches(query, row);
+  }
+
+  bool _matches(String query, Map row) {
     if (positive case final direction?) {
       final value = parseNumValue(row['value']);
       if (direction ? value <= 0 : value >= 0) return false;
@@ -26,7 +40,6 @@ class LedgerExplorerFilter {
         ? RecordCategories.uncategorized
         : storedCategory;
     if (category != null && category != primary) return false;
-    final query = normalizedKeyword;
     return query.isEmpty ||
         categoryKeys.contains(primary) ||
         [

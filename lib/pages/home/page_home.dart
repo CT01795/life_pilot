@@ -61,7 +61,10 @@ class _PageHomeState extends State<PageHome> {
     revealDashboardSection(key, isCurrent: () => mounted);
   }
 
-  Future<void> _ensureRecommendEvents({bool forceRefresh = false}) async {
+  Future<void> _ensureRecommendEvents({
+    bool forceRefresh = false,
+    bool readCities = true,
+  }) async {
     final account = context.read<ModelAuthView>().account;
     if (account == null || account.isEmpty) return;
     final dashboard = context.read<ControllerDashboard>();
@@ -80,7 +83,8 @@ class _PageHomeState extends State<PageHome> {
       return _recommendEventsLoad;
     }
     final operation = Future.wait<void>([
-      dashboard.loadRecommendationCities(account, forceRefresh: forceRefresh),
+      if (readCities)
+        dashboard.loadRecommendationCities(account, forceRefresh: forceRefresh),
       dashboard.retrySection(
         section: DashboardSection.recommendEvents,
         account: account,
@@ -91,7 +95,10 @@ class _PageHomeState extends State<PageHome> {
     await operation;
   }
 
-  Future<void> _ensureRecommendPlaces({bool forceRefresh = false}) async {
+  Future<void> _ensureRecommendPlaces({
+    bool forceRefresh = false,
+    bool readCities = true,
+  }) async {
     final account = context.read<ModelAuthView>().account;
     if (account == null || account.isEmpty) return;
     final dashboard = context.read<ControllerDashboard>();
@@ -110,7 +117,8 @@ class _PageHomeState extends State<PageHome> {
       return _recommendPlacesLoad;
     }
     final operation = Future.wait<void>([
-      dashboard.loadRecommendationCities(account, forceRefresh: forceRefresh),
+      if (readCities)
+        dashboard.loadRecommendationCities(account, forceRefresh: forceRefresh),
       dashboard.retrySection(
         section: DashboardSection.recommendPlaces,
         account: account,
@@ -170,13 +178,19 @@ class _PageHomeState extends State<PageHome> {
         _coreAccount = account;
         await coreOperation;
         if (!mounted || dashboard.scopeRevision != refreshScope) return;
+        final refreshEvents =
+            _recommendEventsScope == refreshScope &&
+            _recommendEventsLoad != null;
+        final refreshPlaces =
+            _recommendPlacesScope == refreshScope &&
+            _recommendPlacesLoad != null;
         await Future.wait<void>([
-          if (_recommendEventsScope == refreshScope &&
-              _recommendEventsLoad != null)
-            _ensureRecommendEvents(forceRefresh: true),
-          if (_recommendPlacesScope == refreshScope &&
-              _recommendPlacesLoad != null)
-            _ensureRecommendPlaces(forceRefresh: true),
+          if (refreshEvents || refreshPlaces)
+            dashboard.loadRecommendationCities(account, forceRefresh: true),
+          if (refreshEvents)
+            _ensureRecommendEvents(forceRefresh: true, readCities: false),
+          if (refreshPlaces)
+            _ensureRecommendPlaces(forceRefresh: true, readCities: false),
         ]);
       },
       sections: [

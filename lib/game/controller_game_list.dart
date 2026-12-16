@@ -24,6 +24,21 @@ class ControllerGameList extends SafeChangeNotifier {
   ModelGameItem? findGame({String? gameType, String? gameName, int? level}) =>
       _catalog.findGame(gameType: gameType, gameName: gameName, level: level);
 
+  ModelGameItem? resolveCatalogSelection({
+    String? category,
+    String? name,
+    int? level,
+  }) {
+    final games = gamesByCategory[category];
+    final levels = games?[name];
+    if (levels != null && levels.isNotEmpty) {
+      return findGame(gameType: category, gameName: name, level: level) ??
+          levels.first;
+    }
+    if (games != null && games.isNotEmpty) return games.values.first.first;
+    return firstGame;
+  }
+
   /// Ordinary callers share the active read; a write queues a fresh read.
   Future<void> loadGames({bool force = false}) {
     if (notifierDisposed) return Future.value();

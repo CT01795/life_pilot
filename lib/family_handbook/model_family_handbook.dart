@@ -105,7 +105,11 @@ int compareFamilyEventTime(
   DateTime right,
   int? rightMinute,
 ) {
-  final day = familyDateKey(right).compareTo(familyDateKey(left));
+  final year = right.year.compareTo(left.year);
+  if (year != 0) return year;
+  final month = right.month.compareTo(left.month);
+  if (month != 0) return month;
+  final day = right.day.compareTo(left.day);
   return day != 0 ? day : (rightMinute ?? -1).compareTo(leftMinute ?? -1);
 }
 
@@ -141,4 +145,11 @@ DateTime? parseFamilyDateInput(String text) {
   return date.year == year && date.month == month && date.day == day
       ? date
       : null;
+}
+
+enum FamilyHandbookStorageStatus {
+  checking,
+  available,
+  cloudSignInRequired,
+  readFailed,
 }

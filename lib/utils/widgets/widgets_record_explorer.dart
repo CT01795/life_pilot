@@ -3,6 +3,64 @@ import 'package:intl/intl.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 import 'package:life_pilot/utils/const.dart';
+import 'package:life_pilot/utils/record_categories.dart';
+
+/// Shared ledger presentation; querying and paging stay with the caller.
+class WidgetsLedgerRecordFilters extends StatelessWidget {
+  const WidgetsLedgerRecordFilters({
+    super.key,
+    required this.searchController,
+    required this.points,
+    required this.category,
+    required this.direction,
+    required this.onSearchChanged,
+    required this.onCategorySelected,
+    required this.onDirectionSelected,
+    required this.totals,
+    this.currency,
+  });
+
+  final TextEditingController searchController;
+  final bool points;
+  final String? category, currency;
+  final bool? direction;
+  final ValueChanged<String> onSearchChanged;
+  final ValueChanged<String?> onCategorySelected;
+  final ValueChanged<bool?> onDirectionSelected;
+  final LedgerExplorerTotals? totals;
+
+  @override
+  Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context)!;
+    return WidgetsRecordExplorer(
+      searchController: searchController,
+      searchHint: loc.recordSearchHint,
+      clearTooltip: loc.clear,
+      categories: [
+        RecordCategoryFilterOption(value: null, label: loc.recordAllCategories),
+        for (final key
+            in points ? RecordCategories.points : RecordCategories.accounting)
+          RecordCategoryFilterOption(
+            value: key,
+            label: RecordCategories.label(loc, key),
+          ),
+      ],
+      selectedCategory: category,
+      selectedDirection: direction,
+      positiveLabel: points ? loc.eventPointIncrease : loc.eventIncome,
+      negativeLabel: points ? loc.eventPointDecrease : loc.eventExpense,
+      onSearchChanged: onSearchChanged,
+      onCategorySelected: onCategorySelected,
+      onDirectionSelected: onDirectionSelected,
+      metrics: buildLedgerExplorerMetrics(
+        context,
+        points: points,
+        totals: totals,
+        currency: currency,
+      ),
+    );
+  }
+}
 
 class RecordCategoryFilterOption {
   const RecordCategoryFilterOption({required this.value, required this.label});

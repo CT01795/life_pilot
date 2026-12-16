@@ -107,6 +107,66 @@ void main() {
   );
 
   test(
+    'PIN ledger prefill reuses a scoped read until write, switch or lock',
+    () async {
+      final tracked = _LedgerDraftReadStore(db);
+      await enroll(a, aPin);
+      expect(await access.unlock(a, aPin), isTrue);
+      final records = ControllerOfflineRecords(
+        access,
+        access.active!,
+        store: tracked,
+      );
+      addTearDown(records.dispose);
+      for (final kind in [
+        OfflineRecordKind.accounting,
+        OfflineRecordKind.points,
+      ]) {
+        final one = '${kind.name}-one';
+        final two = '${kind.name}-two';
+        for (final id in [one, two]) {
+          await tracked.put(
+            owner: a,
+            resource: kind.resource,
+            id: id,
+            data: {'id': id, 'account': id},
+          );
+        }
+        final entry = kind.child!;
+        Future<Map<String, dynamic>?> draft(String id) =>
+            records.ledgerEntryDraft(entry, accountId: id);
+        Future<void> save(String id, int value) => records.save(entry, {
+          'description': 'private name',
+          'value': value,
+          'date': '2026-12-01T00:00:00Z',
+          if (kind == OfflineRecordKind.accounting) 'currency': 'TWD',
+        }, parentId: id);
+        final before = tracked.reads;
+        expect(await draft(one), isNull);
+        expect(await draft(one), isNull);
+        expect(tracked.reads, before + 1);
+        await save(one, 11);
+        expect((await draft(one))?['value'], 11);
+        expect(await draft(one), isNot(contains('description')));
+        expect(tracked.reads, before + 2);
+        expect(await draft(two), isNull);
+        expect((await draft(one))?['value'], 11);
+        expect(tracked.reads, before + 4);
+      }
+      access.lock();
+      final before = tracked.reads;
+      await expectLater(
+        records.ledgerEntryDraft(
+          OfflineRecordKind.pointsEntry,
+          accountId: 'points-one',
+        ),
+        throwsStateError,
+      );
+      expect(tracked.reads, before);
+    },
+  );
+
+  test(
     'PIN cleanup is owner-scoped, checks modules and rechecks the lease',
     () async {
       await enroll(a, aPin, modules: {});
@@ -1045,7 +1105,14 @@ void main() {
       );
       expect(projection.rows.single.keys, isNot(contains('sub_events')));
       expect(projection.rows.single.keys, isNot(contains('master_graph_url')));
+      final firstPage = controller.events;
+      memoryStore.failNext = true;
       await controller.loadMore();
+      expect(controller.paging.failed, isTrue);
+      expect(controller.paging.hasMore, isTrue);
+      expect(controller.events, same(firstPage));
+      await controller.loadMore();
+      expect(controller.paging.failed, isFalse);
       expect(controller.events.map((event) => event.id).toSet().length, 42);
       expect(controller.events.last.id, 'memory-42');
       expect(controller.hasMore, isFalse);
@@ -1060,6 +1127,7 @@ void main() {
       await refresh;
       expect(controller.events.length, 42);
       expect(controller.events.last.id, 'memory-42');
+      expect(controller.paging.hasMore, isFalse);
       expect(controller.error, isNull);
       final switched = change(() => controller.selectCity('台南'));
       expect(controller.events, isEmpty);
@@ -2697,6 +2765,27 @@ void main() {
       '/rest/v1/rpc/is_my_life_pilot_account_disabled',
     ]);
   });
+}
+
+class _LedgerDraftReadStore extends LocalDataStore {
+  _LedgerDraftReadStore(super.database) : super.withDatabase();
+  int reads = 0;
+
+  @override
+  Future<List<Map<String, dynamic>>> ledgerScopeRows({
+    required String owner,
+    required String resource,
+    required String accountId,
+    required String type,
+  }) {
+    reads++;
+    return super.ledgerScopeRows(
+      owner: owner,
+      resource: resource,
+      accountId: accountId,
+      type: type,
+    );
+  }
 }
 
 class _MemoryReadStore extends LocalDataStore {
