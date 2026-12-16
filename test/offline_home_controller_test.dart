@@ -4,7 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/local_storage/controller_offline_home.dart';
 import 'package:life_pilot/pages/home/controller_home_quick_entry.dart';
+import 'package:life_pilot/pages/home/model/dashboard/model_dashboard_ledger_card.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_offline_home_summary.dart';
+import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
 import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
 
 const accounting = OfflineHomeSection.accounting;
@@ -21,6 +23,73 @@ OfflineHomeSummary summary(int amount) => (
 );
 
 void main() {
+  test(
+    'preview retry preserves totals and discards other accounts and locked results',
+    () async {
+      final access = ValueNotifier(true);
+      var id = 'first';
+      var amount = 100;
+      var totalsReads = 0;
+      final previews = <(String, Completer<List<DashboardLedgerRow>>)>[];
+      final home = ControllerOfflineHome(
+        accessChanges: access,
+        canRead: () => access.value,
+        sections: const [accounting],
+        readSection: (_, _) async {
+          totalsReads++;
+          return (
+            events: <CalendarEvent>[],
+            accounting: {'id': id},
+            points: null,
+            currency: 'TWD',
+            accountingToday: amount,
+            pointsToday: 0,
+          );
+        },
+        readPreview: (_, account, _, _) {
+          final result = Completer<List<DashboardLedgerRow>>();
+          previews.add((account, result));
+          return result.future;
+        },
+      );
+      addTearDown(access.dispose);
+      addTearDown(home.dispose);
+      const old = (description: 'retained', group: null, value: 1);
+      Future<void> settle() => Future<void>.delayed(Duration.zero);
+      await home.refresh(accounting);
+      expect(previews, isEmpty);
+      home.setLedgerExpanded(accounting, true);
+      previews.single.$2.complete([old]);
+      await settle();
+
+      amount = 120;
+      await home.refresh(accounting);
+      expect(home.ledgerCard(accounting).rows, [old]);
+      expect(home.ledgerCard(accounting).preview.loading, isTrue);
+      previews.last.$2.completeError(StateError('preview failed'));
+      await settle();
+      expect(home.ledgerCard(accounting).preview.failed, isTrue);
+      expect(home.ledgerCard(accounting).summary.failed, isFalse);
+      expect(home.ledgerCard(accounting).today, 120);
+      final retry = home.retryLedgerPreview(accounting);
+      expect(totalsReads, 2);
+      final firstRetry = previews.last.$2;
+
+      id = 'second';
+      await home.refresh(accounting);
+      expect(home.ledgerCard(accounting).rows, isEmpty);
+      expect(previews.last.$1, 'second');
+      firstRetry.complete([old]);
+      await retry;
+      expect(home.ledgerCard(accounting).rows, isEmpty);
+      access.value = false;
+      previews.last.$2.complete([old]);
+      await settle();
+      expect(home.ledgerCard(accounting).accountId, isNull);
+      expect(home.ledgerCard(accounting).rows, isEmpty);
+    },
+  );
+
   test(
     'failed ledger selection unblocks quick entry without refreshing',
     () async {

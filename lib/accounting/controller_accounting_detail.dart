@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:life_pilot/utils/logger.dart';
+
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/record_statistics/model_ledger_account_footer.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
@@ -215,6 +217,7 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
     if (notifierDisposed ||
         isLoading ||
         isLoadingMore ||
+        explorerError != null ||
         !hasMore ||
         startOffset == null ||
         !_isCurrent(_accountGeneration)) {
@@ -359,16 +362,31 @@ class ControllerAccountingDetail extends SafeChangeNotifier {
   }
 
   /*刪除單筆 accounting_detail*/
-  Future<void> deleteAccountingDetail(String detailId) async {
+  Future<bool> deleteAccountingDetail(String detailId) async {
     final generation = _accountGeneration;
-    if (!_isCurrent(generation)) return;
+    if (!_isCurrent(generation)) return false;
     await _service.deleteAccountingDetail(detailId: detailId);
-    if (!_isCurrent(generation)) return;
+    if (!_isCurrent(generation)) return false;
     _hasManualDefaults = false;
+    todayRecords = todayRecords
+        .where((record) => record.id != detailId)
+        .toList();
     recordsRevision++;
     onRecordsChanged?.call();
-    await auth?.refreshSubscriptionResource('accounting_detail');
-    if (!_isCurrent(generation)) return;
-    await loadToday(force: true);
+    if (!_isCurrent(generation)) return false;
+    unawaited(_refreshAfterSave());
+    unawaited(
+      auth?.refreshSubscriptionResource('accounting_detail').catchError((
+        Object error,
+        StackTrace trace,
+      ) {
+        logger.w(
+          'Could not refresh usage after deletion',
+          error: error,
+          stackTrace: trace,
+        );
+      }),
+    );
+    return true;
   }
 }

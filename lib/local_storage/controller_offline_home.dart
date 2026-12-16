@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:life_pilot/pages/home/controller_home_quick_entry.dart';
 import 'package:life_pilot/local_storage/controller_offline_records.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_offline_home_summary.dart';
+import 'package:life_pilot/pages/home/model/dashboard/model_dashboard_ledger_card.dart';
 import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
 import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
@@ -17,6 +20,7 @@ class ControllerOfflineHome extends SafeChangeNotifier {
     required this._canRead,
     required this.sections,
     required this._readSection,
+    this.readPreview,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now {
     _accessChanges.addListener(_accessChanged);
@@ -37,6 +41,25 @@ class ControllerOfflineHome extends SafeChangeNotifier {
       if (records.profile.allowsModule('pointsRecord'))
         OfflineHomeSection.points,
     ],
+    readPreview: (section, id, day, currency) async {
+      final points = section == OfflineHomeSection.points;
+      final rows = await records.readHomeLedgerPreview(
+        points ? OfflineRecordKind.points : OfflineRecordKind.accounting,
+        id,
+        day,
+        currency: points ? null : currency,
+      );
+      return List<DashboardLedgerRow>.unmodifiable([
+        for (final row in rows)
+          (
+            description: parseStringValue(row['description']),
+            group: parseOptionalStringValue(row['group']),
+            value: points
+                ? parseIntValue(row['value'])
+                : parseNumValue(row['value']),
+          ),
+      ]);
+    },
     readSection: (section, now) async {
       if (section == OfflineHomeSection.schedule) {
         return (
@@ -78,10 +101,29 @@ class ControllerOfflineHome extends SafeChangeNotifier {
   final bool Function() _canRead;
   final Future<OfflineHomeSummary> Function(OfflineHomeSection, DateTime)
   _readSection;
+  final Future<List<DashboardLedgerRow>> Function(
+    OfflineHomeSection,
+    String,
+    DateTime,
+    String,
+  )?
+  readPreview;
   final List<OfflineHomeSection> sections;
   final _pending = <OfflineHomeSection, Object>{};
   final _failed = <OfflineHomeSection>{};
   final _revisions = <OfflineHomeSection, int>{};
+  final _expandedLedgers = <OfflineHomeSection>{};
+  final _previews =
+      <
+        OfflineHomeSection,
+        ({
+          (String, String, DateTime) scope,
+          int? revision,
+          Object token,
+          DashboardLedgerStatus status,
+          List<DashboardLedgerRow> rows,
+        })
+      >{};
   OfflineHomeSummary _data = _empty;
   int _revision = 0;
 
@@ -90,6 +132,104 @@ class ControllerOfflineHome extends SafeChangeNotifier {
   bool loading(OfflineHomeSection section) => _pending.containsKey(section);
   bool failed(OfflineHomeSection section) => _failed.contains(section);
   int? revisionOf(OfflineHomeSection section) => _revisions[section];
+
+  DashboardLedgerCardState ledgerCard(OfflineHomeSection section) {
+    final data = summary;
+    final points = section == OfflineHomeSection.points;
+    final scope = _previewScope(section);
+    final cached = _previews[section];
+    final preview = cached?.scope == scope ? cached : null;
+    return (
+      accountId: scope?.$1,
+      currency: points ? '' : data?.currency ?? '',
+      today: points ? data?.pointsToday ?? 0 : data?.accountingToday ?? 0,
+      total: null,
+      summaryRevision: revisionOf(section),
+      summary: (loading: loading(section), failed: failed(section)),
+      preview: preview?.status ?? (loading: false, failed: false),
+      rows: preview?.rows ?? const [],
+    );
+  }
+
+  (String, String, DateTime)? _previewScope(OfflineHomeSection section) {
+    final data = summary;
+    if (data == null || section == OfflineHomeSection.schedule) return null;
+    final points = section == OfflineHomeSection.points;
+    final row = points ? data.points : data.accounting;
+    final id = parseOptionalStringValue(row?['id']);
+    if (id == null || id.isEmpty) return null;
+    final day = _now();
+    return (
+      id,
+      points ? '' : data.currency,
+      DateTime(day.year, day.month, day.day),
+    );
+  }
+
+  void setLedgerExpanded(OfflineHomeSection section, bool expanded) {
+    if (expanded) {
+      _expandedLedgers.add(section);
+      unawaited(_loadPreview(section));
+    } else {
+      _expandedLedgers.remove(section);
+    }
+  }
+
+  Future<void> retryLedgerPreview(OfflineHomeSection section) =>
+      _loadPreview(section, retry: true);
+
+  Future<void> _loadPreview(
+    OfflineHomeSection section, {
+    bool retry = false,
+  }) async {
+    final read = readPreview;
+    if (notifierDisposed || read == null || !_expandedLedgers.contains(section)) {
+      return;
+    }
+    final scope = _previewScope(section);
+    if (scope == null) return;
+    final previous = _previews[section];
+    final revision = revisionOf(section);
+    if (previous?.scope == scope &&
+        previous?.revision == revision &&
+        (!retry || previous?.status.loading == true)) {
+      return;
+    }
+    final token = Object();
+    var rows = previous?.scope == scope
+        ? previous!.rows
+        : <DashboardLedgerRow>[];
+    var failed = false;
+    _previews[section] = (
+      scope: scope,
+      revision: revision,
+      token: token,
+      status: (loading: true, failed: false),
+      rows: rows,
+    );
+    bool current() =>
+        !notifierDisposed &&
+        _previewScope(section) == scope &&
+        identical(_previews[section]?.token, token);
+    notifyListeners();
+    if (!current()) return;
+    try {
+      rows = await read(section, scope.$1, scope.$3, scope.$2);
+    } catch (_) {
+      failed = true;
+    } finally {
+      if (current()) {
+        _previews[section] = (
+          scope: scope,
+          revision: revision,
+          token: token,
+          status: (loading: false, failed: failed),
+          rows: rows,
+        );
+        notifyListeners();
+      }
+    }
+  }
 
   (String?, int) ledgerSelection(OfflineHomeSection section) {
     final row = section == OfflineHomeSection.points
@@ -164,6 +304,12 @@ class ControllerOfflineHome extends SafeChangeNotifier {
             : _data.pointsToday,
       );
       _revisions[section] = ++_revision;
+      if (section != OfflineHomeSection.schedule) {
+        if (_previews[section]?.scope != _previewScope(section)) {
+          _previews.remove(section);
+        }
+        unawaited(_loadPreview(section));
+      }
     } catch (_) {
       if (current()) _failed.add(section);
     } finally {
@@ -181,12 +327,15 @@ class ControllerOfflineHome extends SafeChangeNotifier {
     _pending.clear();
     _failed.clear();
     _revisions.clear();
+    _previews.clear();
+    _expandedLedgers.clear();
     notifyListeners();
   }
 
   @override
   void dispose() {
     _accessChanges.removeListener(_accessChanged);
+    _previews.clear();
     super.dispose();
   }
 }

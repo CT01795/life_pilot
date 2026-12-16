@@ -371,6 +371,8 @@
   "@delete": {"description": "Label for delete"},
   "deleteError": "삭제 실패",
   "@deleteError": {"description": "Label for deleteError"},
+  "ledgerRecordDeleted": "내역을 삭제했습니다.",
+  "@ledgerRecordDeleted": {"description": "Label for ledgerRecordDeleted"},
   "deleteNumberedItem": "{number}번 항목 '{name}'을(를) 삭제할까요?",
   "@deleteNumberedItem": {"placeholders": {"number": {"type": "int"},"name": {"type": "String"}}},
   "deleteOk": "✅ 삭제 완료",

@@ -570,6 +570,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get deleteError => '삭제 실패';
 
   @override
+  String get ledgerRecordDeleted => '내역을 삭제했습니다.';
+
+  @override
   String deleteNumberedItem(int number, String name) {
     return '$number번 항목 \'$name\'을(를) 삭제할까요?';
   }

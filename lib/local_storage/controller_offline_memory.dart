@@ -56,13 +56,13 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
   void selectCity(String? city) {
     if (selectedCity == city) return;
     selectedCity = city;
-    unawaited(reload());
+    unawaited(_reload());
   }
 
   void show(EventSearchLabels labels, {bool refresh = false}) {
     final changed = _labels != labels;
     _labels = labels;
-    if (!_started || refresh || changed && hasFilters) unawaited(reload());
+    if (!_started || refresh || changed && hasFilters) unawaited(_reload());
   }
 
   void toggleSearch() {
@@ -93,7 +93,7 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
     }
     if (search.searchFilter.keywords == value) return;
     search.updateSearchKeywords(value);
-    unawaited(reload());
+    unawaited(_reload());
   }
 
   void removeTag(String tag) => submitKeywords(
@@ -102,12 +102,12 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
 
   void updateStart(DateTime? value) {
     search.updateStartDate(value);
-    unawaited(reload());
+    unawaited(_reload());
   }
 
   void updateEnd(DateTime? value) {
     search.updateEndDate(value);
-    unawaited(reload());
+    unawaited(_reload());
   }
 
   void clear() {
@@ -115,10 +115,10 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
     textController.clear();
     search.clearSearchAll();
     selectedCity = null;
-    unawaited(reload());
+    unawaited(_reload());
   }
 
-  Future<void> reload() => _read(append: false);
+  Future<void> _reload() => _read(append: false);
   Future<void> refresh() => _read(append: false, keepCity: true);
   Future<void> loadMore() => _read(append: true);
 

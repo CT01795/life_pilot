@@ -70,6 +70,39 @@ Future<bool> confirmLedgerRecordDeletion(
       true;
 }
 
+/// The removal callback reports only the write outcome. Any refresh failure
+/// belongs to the list's retry state and must not invite a second deletion.
+Future<bool> runLedgerRecordDeletion(
+  BuildContext context, {
+  required RouteViewScope scope,
+  required bool Function() isCurrent,
+  required Future<bool> Function() remove,
+  String Function(Object)? errorMessage,
+}) async {
+  bool active() => context.mounted && isCurrent() && scope.isCurrent();
+  if (!active() ||
+      !await confirmLedgerRecordDeletion(context, scope: scope) ||
+      !active()) {
+    return false;
+  }
+  final loc = AppLocalizations.of(context)!;
+  try {
+    if (!await remove() || !active()) return false;
+  } catch (error) {
+    if (active()) {
+      final message = errorMessage?.call(error) ?? '';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message.isEmpty ? loc.deleteError : message)),
+      );
+    }
+    return false;
+  }
+  ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text(loc.ledgerRecordDeleted)));
+  return true;
+}
+
 Future<bool> runLedgerAccountImageChange({
   required bool Function() isCurrent,
   required Future<void> Function(XFile) save,

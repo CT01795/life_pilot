@@ -104,6 +104,9 @@ void main() {
       await controller.refreshCore(account: 'user');
       final before = Map.of(repository.calls);
       final totals = controller.state.accountingTotal;
+      final summaryRevision = controller
+          .ledgerCard(points: false)
+          .summaryRevision;
       final first = controller.retryLedgerPreview(points: false);
       expect(controller.ledgerPreviewStatus(false).loading, isTrue);
       repository.previews.single.completeError(
@@ -112,6 +115,10 @@ void main() {
       await first;
       expect(controller.ledgerPreviewStatus(false).failed, isTrue);
       expect(controller.state.accountingTotal, totals);
+      final card = controller.ledgerCard(points: false);
+      expect(card.summary.failed, isFalse);
+      expect(card.preview.failed, isTrue);
+      expect(card.summaryRevision, same(summaryRevision));
       final second = controller.retryLedgerPreview(points: false);
       expect(repository.calls, before);
       controller.switchAccount('other');

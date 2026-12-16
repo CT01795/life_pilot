@@ -348,19 +348,13 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
     final loc = AppLocalizations.of(context)!;
     final scope = capturePersonalDataRouteScope(context.read<ControllerAuth>());
     final current = controller.captureWriteScope();
-    final confirmed = await confirmLedgerRecordDeletion(context, scope: scope);
-    if (!confirmed || !mounted || !current() || !scope.isCurrent()) return;
-    try {
-      await controller.deleteAccountingDetail(detailId);
-    } catch (error) {
-      if (!mounted) return;
-      final message = subscriptionErrorMessage(loc, error);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(message.isNotEmpty ? message : loc.unknownError),
-        ),
-      );
-    }
+    await runLedgerRecordDeletion(
+      context,
+      scope: scope,
+      isCurrent: current,
+      remove: () => controller.deleteAccountingDetail(detailId),
+      errorMessage: (error) => subscriptionErrorMessage(loc, error),
+    );
   }
 
   Widget _buildNewRecordDatePicker(BuildContext context) {

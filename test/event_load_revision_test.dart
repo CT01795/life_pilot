@@ -102,12 +102,8 @@ void main() {
           startDate: DateTime.now(),
         ),
       );
-      Future<void> more() => table == TableNames.memoryTrace
-          ? c.loadMoreMemoryEvents()
-          : c.loadMoreRecommendedEvents();
-      bool loadingMore() => table == TableNames.memoryTrace
-          ? c.memoryPaging.loading
-          : c.isLoadingMoreEvents;
+      Future<void> more() => c.loadMoreRecommendedEvents();
+      bool loadingMore() => c.isLoadingMoreEvents;
       setUp(() {
         auth = _Auth();
         service = _Service();

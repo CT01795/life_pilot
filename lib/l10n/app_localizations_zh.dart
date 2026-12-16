@@ -570,6 +570,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get deleteError => '刪除失敗';
 
   @override
+  String get ledgerRecordDeleted => '已刪除明細。';
+
+  @override
   String deleteNumberedItem(int number, String name) {
     return '要刪除第 $number 項「$name」嗎？';
   }

@@ -221,25 +221,49 @@ Future<CalendarReminderSettings?> _showAlarmSettingsDialog(
   return result;
 }
 
-Future<List<EventItem>?> loadCalendarDayOrShowRetry({
+Future<void> runCalendarDayOpen({
   required BuildContext context,
-  required bool Function() isCurrent,
+  required bool Function() Function() begin,
   required Future<List<EventItem>?> Function() read,
-  required VoidCallback onRetry,
+  required Future<void> Function() onEmpty,
+  required Future<void> Function(List<EventItem>) onEvents,
 }) async {
+  if (!context.mounted) return;
+  final isCurrent = begin();
+  if (!isCurrent()) return;
+  List<EventItem>? events;
   try {
-    final events = await read();
-    return context.mounted && isCurrent() ? events : null;
+    events = await read();
   } catch (_) {
-    if (!context.mounted || !isCurrent()) return null;
+    if (!context.mounted || !isCurrent()) return;
     final loc = AppLocalizations.of(context)!;
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       SnackBar(
         content: Text(loc.dashboardLoadFailed),
-        action: SnackBarAction(label: loc.retry, onPressed: onRetry),
+        action: SnackBarAction(
+          label: loc.retry,
+          onPressed: () {
+            if (!context.mounted || !isCurrent()) return;
+            unawaited(
+              runCalendarDayOpen(
+                context: context,
+                begin: begin,
+                read: read,
+                onEmpty: onEmpty,
+                onEvents: onEvents,
+              ),
+            );
+          },
+        ),
       ),
     );
-    return null;
+    return;
+  }
+  if (!context.mounted || !isCurrent() || events == null) return;
+  if (events.isEmpty) {
+    await onEmpty();
+  } else {
+    await onEvents(events);
   }
 }
 
@@ -251,46 +275,26 @@ Future<void> openDayDialog(
 }) async {
   final dateOnly = DateTimeFormatter.dateOnly(date);
 
-  final active = controller.beginDayOpen();
-  final eventsOfDay = await loadCalendarDayOrShowRetry(
+  await runCalendarDayOpen(
     context: context,
-    isCurrent: active,
+    begin: controller.beginDayOpen,
     read: () => controller.readDayForOpen(dateOnly),
-    onRetry: () {
-      if (context.mounted && active()) {
-        unawaited(
-          openDayDialog(
-            context,
-            controller,
-            date,
-            onMonthChanged: onMonthChanged,
-          ),
-        );
-      }
-    },
-  );
-  if (!context.mounted || !active() || eventsOfDay == null) return;
-
-  /// ✅ ① 如果沒有事件 → 直接跳新增頁
-  if (eventsOfDay.isEmpty) {
-    await onAddEventPressed(
+    onEmpty: () => onAddEventPressed(
       context: context,
       controller: controller,
       date: date,
       onMonthChanged: onMonthChanged,
-    );
-
-    return; // 🔥 直接結束，不開 Dialog
-  }
-
-  /// ✅ ② 有事件 → 才 showDialog
-  unawaited(controller.preloadWeatherForDay(eventsOfDay));
-  await showDialog<void>(
-    context: context,
-    builder: (_) => CalendarEventsDialog(
-      controllerCalendar: controller,
-      date: date,
-      onMonthChanged: onMonthChanged,
     ),
+    onEvents: (events) async {
+      unawaited(controller.preloadWeatherForDay(events));
+      await showDialog<void>(
+        context: context,
+        builder: (_) => CalendarEventsDialog(
+          controllerCalendar: controller,
+          date: date,
+          onMonthChanged: onMonthChanged,
+        ),
+      );
+    },
   );
 }

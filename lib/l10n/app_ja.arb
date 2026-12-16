@@ -367,6 +367,8 @@
   "@delete": {"description": "Label for delete"},
   "deleteError": "削除失敗",
   "@deleteError": {"description": "Label for deleteError"},
+  "ledgerRecordDeleted": "明細を削除しました。",
+  "@ledgerRecordDeleted": {"description": "Label for ledgerRecordDeleted"},
   "deleteNumberedItem": "{number} 番目の「{name}」を削除しますか？",
   "@deleteNumberedItem": {"placeholders": {"number": {"type": "int"},"name": {"type": "String"}}},
   "deleteOk": "✅ 削除完了",

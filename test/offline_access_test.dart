@@ -1118,10 +1118,10 @@ void main() {
       expect(controller.hasMore, isFalse);
       final displayed = controller.events;
       memoryStore.failNext = true;
-      await controller.reload();
+      await controller.refresh();
       expect(controller.events, same(displayed));
       expect(controller.error, isA<StateError>());
-      final refresh = controller.reload();
+      final refresh = controller.refresh();
       expect(controller.loading, isTrue);
       expect(controller.events, same(displayed));
       await refresh;
@@ -1143,7 +1143,7 @@ void main() {
       expect(controller.events.first.id, 'memory-0');
       expect(controller.events.length, 40);
       expect(controller.hasMore, isTrue);
-      final stale = controller.reload();
+      final stale = controller.refresh();
       access.lock();
       expect(controller.events, isEmpty);
       await stale;
