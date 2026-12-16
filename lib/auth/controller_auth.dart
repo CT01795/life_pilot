@@ -14,6 +14,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:life_pilot/subscription/model_subscription_usage.dart';
 import 'package:life_pilot/subscription/model_quota_free_period.dart';
 import 'package:life_pilot/subscription/model_personal_date_cleanup.dart';
+import 'package:life_pilot/subscription/controller_date_cleanup_refresh.dart';
 import 'package:life_pilot/subscription/service_subscription.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/apps/service_module.dart';
@@ -943,38 +944,47 @@ class ControllerAuth extends SafeChangeNotifier {
     return revision;
   }
 
-  Future<bool> refreshAfterDateCleanup(
+  Future<Set<PersonalCleanupModule>> refreshAfterDateCleanup(
     Set<PersonalCleanupModule> modules,
   ) async {
     final account = currentAccount;
-    if (account == null || notifierDisposed || modules.isEmpty) return true;
+    if (account == null || notifierDisposed || modules.isEmpty) return const {};
+    final storage = preferredStorage;
+    final revision = personalDataRevision;
     final dashboard = dashboardController;
     final calendar = controllerCalendar;
     final selectedAccounting = dashboard?.setting.accountingAccountId;
     final selectedPoints = dashboard?.setting.pointAccountId;
-    final calendarChanged = modules.contains(PersonalCleanupModule.calendar);
-    await Future.wait<void>([
-      if (calendarChanged && calendar != null) calendar.retryVisibleMonth(),
-      if (calendarChanged && dashboard != null)
-        dashboard.refreshTodaySchedule(account: account),
-      if (modules.contains(PersonalCleanupModule.accounting) &&
-          dashboard != null &&
-          selectedAccounting != null &&
-          dashboard.sharedLedger(points: false) == null)
-        dashboard.refreshAccounting(accountId: selectedAccounting),
-      if (modules.contains(PersonalCleanupModule.points) &&
-          dashboard != null &&
-          selectedPoints != null &&
-          dashboard.sharedLedger(points: true) == null)
-        dashboard.refreshPoints(accountId: selectedPoints),
-      for (final module in modules)
+    return collectFailedCleanupRefreshes(modules, (module) async {
+      if (notifierDisposed ||
+          currentAccount != account ||
+          preferredStorage != storage ||
+          personalDataRevision != revision) {
+        return false;
+      }
+      final calendarChanged = module == PersonalCleanupModule.calendar;
+      await Future.wait<void>([
+        if (calendarChanged && calendar != null) calendar.retryVisibleMonth(),
+        if (calendarChanged && dashboard != null)
+          dashboard.refreshTodaySchedule(account: account),
+        if (module == PersonalCleanupModule.accounting &&
+            dashboard != null &&
+            selectedAccounting != null &&
+            dashboard.sharedLedger(points: false) == null)
+          dashboard.refreshAccounting(accountId: selectedAccounting),
+        if (module == PersonalCleanupModule.points &&
+            dashboard != null &&
+            selectedPoints != null &&
+            dashboard.sharedLedger(points: true) == null)
+          dashboard.refreshPoints(accountId: selectedPoints),
         if (module != PersonalCleanupModule.games)
           refreshSubscriptionResource(
             module.resources.single,
             reportFailure: true,
           ),
-    ]);
-    return !calendarChanged || calendar?.visibleMonthLoad.failed != true;
+      ]);
+      return !calendarChanged || calendar?.visibleMonthLoad.failed != true;
+    });
   }
 
   Future<void> refreshAfterPersonalDataCleanup() async {

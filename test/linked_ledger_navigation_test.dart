@@ -10,6 +10,8 @@ void main() {
     tester,
   ) async {
     var reads = 0, picks = 0;
+    final active = ValueNotifier(true);
+    addTearDown(active.dispose);
     await tester.pumpWidget(
       MaterialApp(
         locale: const Locale('en'),
@@ -21,7 +23,7 @@ void main() {
               child: const Text('Source event'),
               onPressed: () => openLinkedLedgerDetail<String>(
                 context: context,
-                isCurrent: () => true,
+                scope: (changes: active, isCurrent: () => active.value),
                 findAccount: () async {
                   if (++reads == 1) throw StateError('lookup failed');
                   return 'Linked wallet';
@@ -55,7 +57,8 @@ void main() {
   testWidgets('grant revoked during linked account lookup prevents opening', (
     tester,
   ) async {
-    var allowed = true;
+    final allowed = ValueNotifier(true);
+    addTearDown(allowed.dispose);
     final lookup = Completer<String?>();
     Future<String?>? navigation;
     await tester.pumpWidget(
@@ -66,7 +69,7 @@ void main() {
               onPressed: () {
                 navigation = openLinkedLedgerDetail<String>(
                   context: context,
-                  isCurrent: () => allowed,
+                  scope: (changes: allowed, isCurrent: () => allowed.value),
                   findAccount: () => lookup.future,
                   pickAccount: () async =>
                       fail('revoked grants must not open a picker'),
@@ -81,7 +84,7 @@ void main() {
       ),
     );
     await tester.tap(find.text('Link'));
-    allowed = false;
+    allowed.value = false;
     lookup.complete('Wallet');
     await tester.pumpAndSettle();
     expect(await navigation, isNull);
@@ -92,6 +95,8 @@ void main() {
     tester,
   ) async {
     var choose = false;
+    final active = ValueNotifier(true);
+    addTearDown(active.dispose);
     final changes = <String?>[];
     await tester.pumpWidget(
       MaterialApp(
@@ -106,7 +111,10 @@ void main() {
                       changes.add(
                         await openLinkedLedgerDetail<String>(
                           context: source,
-                          isCurrent: () => source.mounted,
+                          scope: (
+                            changes: active,
+                            isCurrent: () => active.value,
+                          ),
                           findAccount: () async => null,
                           pickAccount: () async => choose ? 'Wallet' : null,
                           buildDetail: (detail, name, markChanged) => Scaffold(
@@ -159,5 +167,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(changes, [null, null, 'Wallet']);
     expect(find.text('Original memory'), findsOneWidget);
+  });
+
+  testWidgets('rapid taps share the lookup through the detail route', (
+    tester,
+  ) async {
+    final active = ValueNotifier(true);
+    addTearDown(active.dispose);
+    final lookup = Completer<String?>();
+    var reads = 0, confirms = 0, details = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => openLinkedLedgerDetail<String>(
+                context: context,
+                scope: (changes: active, isCurrent: () => active.value),
+                findAccount: () {
+                  reads++;
+                  return lookup.future;
+                },
+                pickAccount: () async => fail('should use the linked account'),
+                confirmAccess: () async => confirms++,
+                buildDetail: (_, account, _) {
+                  details++;
+                  return Scaffold(body: Text(account));
+                },
+              ),
+              child: const Text('Link'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Link'));
+    await tester.tap(find.text('Link'));
+    expect(reads, 1);
+    lookup.complete('Wallet');
+    await tester.pumpAndSettle();
+    expect(find.text('Wallet'), findsOneWidget);
+    expect(confirms, 1);
+    expect(details, 1);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Link'));
+    await tester.pumpAndSettle();
+    expect(reads, 2);
+    expect(confirms, 2);
   });
 }

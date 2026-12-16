@@ -33,12 +33,14 @@ class _Auth extends ControllerAuth {
   }
 
   @override
-  Future<bool> refreshAfterDateCleanup(
+  Future<Set<PersonalCleanupModule>> refreshAfterDateCleanup(
     Set<PersonalCleanupModule> modules,
   ) async {
     refreshed++;
     refreshedModules.add(Set.of(modules));
-    return !failFirstDateRefresh || refreshed > 1;
+    return failFirstDateRefresh && refreshed == 1
+        ? {PersonalCleanupModule.memories}
+        : {};
   }
 }
 
@@ -71,7 +73,7 @@ class _DateRepository extends RepositoryPersonalDateCleanup {
       staleFirstApply && previews > 2 ? 'new-token' : 'token',
       1,
       0,
-      changedModules: {PersonalCleanupModule.memories},
+      changedModules: modules,
     );
   }
 }
@@ -231,6 +233,11 @@ void main() {
         await tester.tap(
           find.widgetWithText(CheckboxListTile, loc.memoryTrace),
         );
+        if (auth.failFirstDateRefresh) {
+          await tester.tap(
+            find.widgetWithText(CheckboxListTile, loc.accountRecords),
+          );
+        }
         await tester.pumpAndSettle();
         await tester.tap(proceed);
         await tester.pumpAndSettle();
@@ -238,7 +245,10 @@ void main() {
         final (source, cutoff, modules, previewToken) = repository.calls.single;
         expect(source, storage);
         expect(cutoff, datePicker.initialDate);
-        expect(modules, {PersonalCleanupModule.memories});
+        expect(modules, {
+          PersonalCleanupModule.memories,
+          if (auth.failFirstDateRefresh) PersonalCleanupModule.accounting,
+        });
         expect(previewToken, isNull);
         expect(find.textContaining(loc.memoryTrace), findsOneWidget);
         expect(
@@ -254,9 +264,7 @@ void main() {
         expect(applyCutoff, cutoff);
         expect(applyModules, modules);
         expect(token, 'token');
-        expect(auth.refreshedModules, [
-          {PersonalCleanupModule.memories},
-        ]);
+        expect(auth.refreshedModules, [modules]);
         if (auth.failFirstDateRefresh) {
           expect(
             find.textContaining(loc.dataCleanupRefreshFailed),
@@ -265,6 +273,7 @@ void main() {
           await tester.tap(find.widgetWithText(SnackBarAction, loc.retry));
           await tester.pumpAndSettle();
           expect(auth.refreshed, 2);
+          expect(auth.refreshedModules.last, {PersonalCleanupModule.memories});
           expect(repository.calls, hasLength(2));
         }
       },
