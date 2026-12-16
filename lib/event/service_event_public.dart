@@ -5,7 +5,6 @@ import 'dart:convert';
 
 import 'package:csv/csv.dart';
 import 'package:flutter/material.dart' hide Element;
-import 'package:flutter/foundation.dart';
 import 'package:html/parser.dart' show parse;
 import 'package:intl/intl.dart';
 import 'package:life_pilot/event/event_date_time_parser.dart';
@@ -568,18 +567,8 @@ class ServiceEventPublic {
     _refreshFailedSources = 0;
     _refreshCandidateRows = 0;
 
-    final isCurrentUserAdmin =
-        supabase.auth.currentUser?.appMetadata['role'] ==
-        AuthConstants.adminRole;
-    final isMobileApp =
-        !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.android ||
-            defaultTargetPlatform == TargetPlatform.iOS);
-    if (!isCurrentUserAdmin && !isMobileApp) {
-      logger.w('Skipped public event import outside the mobile app');
-      return PublicEventRefreshExecution.running;
-    }
-
+    // No client should contact the sources unless the shared server lock
+    // grants this run, including on web and desktop.
     final (refreshToken, execution) = await _startRefresh();
     if (refreshToken == null) {
       logger.i('Skipped public event import already completed or running');
