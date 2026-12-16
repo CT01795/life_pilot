@@ -60,7 +60,7 @@ class ControllerAppBarActions extends SafeChangeNotifier {
         auth.personalDataRevision == revision &&
         auth.preferredStorage == storage;
     if (!current() || account == null) return loc.uploadFailed;
-    _setState(uploading: true);
+    _setUploading(true);
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
@@ -117,7 +117,7 @@ class ControllerAppBarActions extends SafeChangeNotifier {
       logger.e('❌ uploadEventsFromExcel error: $e', stackTrace: s);
       return '${loc.uploadFailed}: $e';
     } finally {
-      _setState(uploading: false);
+      _setUploading(false);
     }
   }
 
@@ -147,16 +147,10 @@ class ControllerAppBarActions extends SafeChangeNotifier {
       });
 
   // --- 狀態管理 ---
-  void _setState({bool? uploading}) {
-    if (notifierDisposed) return;
-    bool changed = false;
-
-    if (uploading != null && uploading != _isUploading) {
-      _isUploading = uploading;
-      changed = true;
-    }
-
-    if (changed) notifyListeners();
+  void _setUploading(bool uploading) {
+    if (notifierDisposed || uploading == _isUploading) return;
+    _isUploading = uploading;
+    notifyListeners();
   }
 
   @override

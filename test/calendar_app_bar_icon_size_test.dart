@@ -23,14 +23,13 @@ void main() {
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: CalendarAppBar(
-              monthLabel: '2026/10',
-              monthColor: Colors.blue,
+              month: DateTime(2026, 10),
               onPrevious: () {},
               onNext: () {},
               onToday: () {},
               onAdd: () {},
               onSharing: () {},
-              onMonthTap: () {},
+              onMonthSelected: (_) {},
             ),
           ),
         ),

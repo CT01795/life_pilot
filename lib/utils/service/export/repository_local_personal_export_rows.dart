@@ -10,6 +10,7 @@ final class RepositoryLocalPersonalExportRows {
   Future<List<Map<String, dynamic>>> read({
     required String owner,
     required Iterable<String> resources,
+    Iterable<String> fields = RepositoryPersonalExportRows.fields,
     required Future<void> Function() confirmAccess,
     void Function(String)? requireResource,
   }) async {
@@ -26,7 +27,7 @@ final class RepositoryLocalPersonalExportRows {
         final page = await _store.readLocalExportPage(
           owner: owner,
           resource: resource,
-          fields: RepositoryPersonalExportRows.fields,
+          fields: fields,
           afterId: cursor,
         );
         await check(resource);

@@ -34,6 +34,7 @@ class ControllerRecordStatistics extends SafeChangeNotifier {
   bool loading = false;
   RefreshRequestCoordinator _loads = RefreshRequestCoordinator();
   Object? _loadKey;
+  num? _lastKnownTotal;
   ControllerRecordStatistics({
     this.auth,
     this.offline,
@@ -77,6 +78,7 @@ class ControllerRecordStatistics extends SafeChangeNotifier {
       _observedAccount = account;
       _loads = RefreshRequestCoordinator();
       _loadKey = null;
+      _lastKnownTotal = null;
       data = null;
       error = null;
       loading = false;
@@ -87,6 +89,8 @@ class ControllerRecordStatistics extends SafeChangeNotifier {
     }
   }
 
+  Future<void> retry() => load(force: true, knownTotal: _lastKnownTotal);
+
   Future<void> load({bool force = false, num? knownTotal}) {
     if (notifierDisposed ||
         accountId.isEmpty ||
@@ -96,15 +100,16 @@ class ControllerRecordStatistics extends SafeChangeNotifier {
       return Future<void>.value();
     }
     final now = DateTime.now();
+    // A changed summary total can signal a newer write. Keep it in the
+    // request identity, but use the aggregate response for the displayed total.
+    _lastKnownTotal = !history && _currentStorage == DataStorageLocation.cloud
+        ? knownTotal
+        : null;
     final key = (
       _currentStorage,
       _currentRevision,
       DateTime(now.year, now.month, now.day),
-      // Only cloud summaries consume the supplied authoritative total. A new
-      // value must not join a read that will publish the previous total.
-      !history && _currentStorage == DataStorageLocation.cloud
-          ? knownTotal
-          : null,
+      _lastKnownTotal,
     );
     if (_loadKey != key) {
       _request++;

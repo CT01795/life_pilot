@@ -105,13 +105,26 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
     notifyListeners();
   }
 
-  /// Apply a write that doesn't change membership or ordering.
-  bool patchVisibleRows(T Function(T) patch) {
+  /// Publish a write that doesn't change membership or ordering. A read in
+  /// flight may have captured old values, so replace it with a fresh window.
+  Future<void> reconcileVisibleRows(T Function(T) patch) async {
+    if (notifierDisposed || !canRead() || _patchVisibleRows(patch)) return;
+    final reader = _reader;
+    final scope = _scope;
+    if (reader == null) return;
+    await start(reader, scope: scope);
+    if (!notifierDisposed && canRead() && scope == _scope) {
+      if (error case final Object failure) throw failure;
+    }
+  }
+
+  bool _patchVisibleRows(T Function(T) patch) {
     final previous = page;
     if (notifierDisposed ||
         !canRead() ||
         loading ||
         _loadingMore ||
+        error != null ||
         previous == null) {
       return false;
     }
@@ -147,6 +160,7 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
   }) async {
     if (notifierDisposed || !canRead()) return;
     final retained = scope != null && scope == _scope ? page : null;
+    final requestedMore = retained != null && _requestedMore;
     _replace(reader, scope: scope);
     if (restored != null) {
       page = restored;
@@ -168,6 +182,7 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
             accountTotal: retained.accountTotal,
             latest: retained.latest,
           );
+    _requestedMore = requestedMore;
     final ticket = _revision;
     loading = true;
     notifyListeners();

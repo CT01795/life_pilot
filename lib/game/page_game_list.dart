@@ -1164,9 +1164,14 @@ class _PageGameListState extends State<PageGameList> {
             const Divider(),
             if (_progressController.loadError != null)
               WidgetsLoadError(onRetry: _loadUserProgress),
+            if (_isLoadingProgress && userProgress.isNotEmpty)
+              LinearProgressIndicator(
+                key: const ValueKey('game-progress-refreshing'),
+                semanticsLabel: loc.refreshList,
+              ),
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 180),
-              child: _isLoadingProgress
+              child: _isLoadingProgress && userProgress.isEmpty
                   ? const Center(
                       key: ValueKey('loading'),
                       child: CircularProgressIndicator(),
@@ -1196,7 +1201,9 @@ class _PageGameListState extends State<PageGameList> {
                             loading: _isLoadingMoreProgress,
                             count: userProgress.length,
                             error: _progressController.loadMoreError,
-                            enabled: _progressController.loadError == null,
+                            enabled:
+                                !_isLoadingProgress &&
+                                _progressController.loadError == null,
                             scope: (selectedCategory, selectedGameName),
                             onLoadMore: _progressController.loadMore,
                           );

@@ -2,8 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:life_pilot/event/widgets_offline_event_reference.dart';
+import 'package:life_pilot/memory_trace/widgets_memory_export_scope.dart';
+import 'package:life_pilot/local_storage/local_data_store.dart'
+    show DataStorageLocation;
 import 'package:life_pilot/pages/home/controller_dashboard_event_completion.dart';
 import 'package:life_pilot/pages/home/controller_home_quick_entry.dart';
+import 'package:life_pilot/pages/home/widgets/dashboard/home_quick_account_lookup.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_account_form.dart';
 import 'package:life_pilot/utils/widgets/widgets_record_input.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_list_viewport.dart';
@@ -158,7 +162,6 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   bool _homeScheduleExpanded = true;
   bool _memoryShowMap = false;
   ControllerOfflineCalendar? _calendar;
-  final _expandedHomeLedgers = <OfflineRecordKind>{};
   final _homeLedgerKeys = {
     OfflineRecordKind.accounting: GlobalKey(),
     OfflineRecordKind.points: GlobalKey(),
@@ -399,38 +402,31 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
           !widget.profile.validAt(DateTime.now())) {
         return const SizedBox.shrink();
       }
+      final overview = _home.todayOverview;
       return DashboardBody(
         scrollKey: PageStorageKey(('offline-home', widget.profile.account)),
         onRefresh: _home.refreshAll,
         sections: [
-          if (data != null)
-            TodayLifeOverviewCard(
-              accountingQuickAddEnabled:
-                  _home.revisionOf(OfflineHomeSection.accounting) != null &&
-                  !_home.quickEntry.switchingLedger(points: false),
-              pointsQuickAddEnabled:
-                  _home.revisionOf(OfflineHomeSection.points) != null &&
-                  !_home.quickEntry.switchingLedger(points: true),
-              showPoints: _pointsAllowed,
-              offlineSummary: data,
-              offlineScheduleReady:
-                  _home.revisionOf(OfflineHomeSection.schedule) != null,
-              offlineAccountingReady:
-                  _home.revisionOf(OfflineHomeSection.accounting) != null,
-              offlinePointsReady:
-                  _home.revisionOf(OfflineHomeSection.points) != null,
-              onSchedulePressed: _showHomeSchedule,
-              onAccountingPressed: () =>
-                  _showHomeLedger(OfflineRecordKind.accounting),
-              onPointsPressed: () => _showHomeLedger(OfflineRecordKind.points),
-              onAccountingQuickAdd: () =>
-                  _quickAdd(OfflineRecordKind.accounting, data.accounting),
-              onPointsQuickAdd: _pointsAllowed
-                  ? () => _quickAdd(OfflineRecordKind.points, data.points)
-                  : null,
-            ),
-          if (data != null &&
-              _home.revisionOf(OfflineHomeSection.schedule) != null)
+          TodayLifeOverviewCard(
+            overview: overview,
+            accountingQuickAddEnabled:
+                overview.accounting.ready &&
+                !_home.quickEntry.switchingLedger(points: false),
+            pointsQuickAddEnabled:
+                overview.points.ready &&
+                !_home.quickEntry.switchingLedger(points: true),
+            showPoints: _pointsAllowed,
+            onSchedulePressed: _showHomeSchedule,
+            onAccountingPressed: () =>
+                _showHomeLedger(OfflineRecordKind.accounting),
+            onPointsPressed: () => _showHomeLedger(OfflineRecordKind.points),
+            onAccountingQuickAdd: () =>
+                _quickAdd(OfflineRecordKind.accounting, data?.accounting),
+            onPointsQuickAdd: _pointsAllowed
+                ? () => _quickAdd(OfflineRecordKind.points, data?.points)
+                : null,
+          ),
+          if (data != null && overview.scheduleReady)
             TodayScheduleCard(
               key: _homeScheduleKey,
               isExpanded: _homeScheduleExpanded,
@@ -489,13 +485,6 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   }
 
   void _setHomeLedgerExpanded(OfflineRecordKind kind, bool expanded) {
-    setState(() {
-      if (expanded) {
-        _expandedHomeLedgers.add(kind);
-      } else {
-        _expandedHomeLedgers.remove(kind);
-      }
-    });
     _home.setLedgerExpanded(_homeLedgerSection(kind), expanded);
   }
 
@@ -520,7 +509,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     final state = _home.ledgerCard(section);
     final id = state.accountId;
     final loc = AppLocalizations.of(context)!;
-    final expanded = _expandedHomeLedgers.contains(kind);
+    final expanded = _home.isLedgerExpanded(section);
     final selector = DashboardAccountSelector(
       captureScope: () => _ledgerRouteScope(() => _atHome),
       icon: points ? Icons.stars : Icons.account_balance_wallet,
@@ -718,12 +707,18 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
           scope: scope,
         );
         if (choice == null || !isCurrent()) return;
-        target = await _controller.readDetail(kind, choice.id);
+        target = {'id': choice.id};
       }
-      if (!isCurrent()) return;
+      if (!mounted || !isCurrent()) return;
       final id = parseStringValue(target['id']);
       if (id.isEmpty) return;
-      await _editLedgerEntry(kind.child!, target, id, null, homeScope: scope);
+      final current = await resolveHomeQuickAccount(
+        context,
+        scope: scope,
+        read: () => _controller.readQuickEntryAccount(kind, id),
+      );
+      if (current == null || !isCurrent()) return;
+      await _editLedgerEntry(kind.child!, current, id, null, homeScope: scope);
     } catch (_) {
       if (isCurrent()) {
         final loc = AppLocalizations.of(context)!;
@@ -763,8 +758,21 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
 
   Future<void> _exportDevice({bool memoriesOnly = false}) async {
     final loc = AppLocalizations.of(context)!;
+    final exporter = context.read<ServiceExportPlatform>();
+    final scope = _ledgerRouteScope(
+      () => !_atHome && _kind == OfflineRecordKind.memories,
+    );
+    if (memoriesOnly &&
+        !await confirmMemoryExportScope(
+          context,
+          storage: DataStorageLocation.local,
+          scope: scope,
+        )) {
+      return;
+    }
+    if (!mounted || (memoriesOnly && !scope.isCurrent())) return;
     final result = await _deviceExport.export(
-      exporter: context.read<ServiceExportPlatform>(),
+      exporter: exporter,
       loc: loc,
       memoriesOnly: memoriesOnly,
     );
@@ -891,7 +899,9 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       return;
     }
     if (kind.isEntry) {
-      if (parentId != null) await _editLedgerEntry(kind, parent!, parentId, id);
+      if (parentId != null) {
+        await _editLedgerEntry(kind, parent!, parentId, id, visibleRow: row);
+      }
       return;
     }
     if (!kind.isLedger) return;
@@ -998,12 +1008,54 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     }
   }
 
+  Future<Map<String, dynamic>?> _readLedgerEditDraft(
+    OfflineRecordKind kind, {
+    required String accountId,
+    required String id,
+    required RouteViewScope scope,
+    required Map<String, dynamic>? visibleRow,
+  }) async {
+    while (mounted && scope.isCurrent()) {
+      try {
+        return await _controller.ledgerEntryDraft(
+          kind,
+          accountId: accountId,
+          id: id,
+          visibleRow: visibleRow,
+        );
+      } catch (_) {
+        if (!mounted || !scope.isCurrent()) return null;
+        final loc = AppLocalizations.of(context)!;
+        final retry = await showProtectedDialog<bool>(
+          context: context,
+          scope: scope,
+          builder: (dialog) => AlertDialog(
+            content: Text(loc.dashboardLoadFailed),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: Text(loc.cancel),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: Text(loc.retry),
+              ),
+            ],
+          ),
+        );
+        if (retry != true) return null;
+      }
+    }
+    return null;
+  }
+
   Future<void> _editLedgerEntry(
     OfflineRecordKind kind,
     Map<String, dynamic> parent,
     String accountId,
     String? id, {
     RouteViewScope? homeScope,
+    Map<String, dynamic>? visibleRow,
   }) async {
     if (_openingEntry) return;
     final fromHome = homeScope != null;
@@ -1015,11 +1067,15 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     try {
       Map<String, dynamic>? detail;
       try {
-        detail = await _controller.ledgerEntryDraft(
-          kind,
-          accountId: accountId,
-          id: id,
-        );
+        detail = id == null
+            ? await _controller.ledgerEntryDraft(kind, accountId: accountId)
+            : await _readLedgerEditDraft(
+                kind,
+                accountId: accountId,
+                id: id,
+                scope: scope,
+                visibleRow: visibleRow,
+              );
       } on ManualEntryDefaultsUnavailable {
         if (!scope.isCurrent()) return;
         final loc = AppLocalizations.of(context)!;
@@ -1027,7 +1083,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
           context,
         )?.showSnackBar(SnackBar(content: Text(loc.dashboardLoadFailed)));
       }
-      if (!scope.isCurrent()) return;
+      if (!scope.isCurrent() || (id != null && detail == null)) return;
       final source = id == null && !fromHome
           ? widget._linkedEntry?.event
           : null;
@@ -1098,24 +1154,26 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     }
   }
 
-  Future<bool> _delete(String id, {String? accountName}) async {
+  Future<void> _deleteAccount(String id, String name) async {
+    final kind = _kind;
+    final scope = _ledgerRouteScope(() => !_atHome && _kind == kind);
+    final deleted = await runLedgerAccountDeletion(
+      context,
+      name: name,
+      isCurrent: scope.isCurrent,
+      scope: scope,
+      remove: () => _controller.delete(kind, id),
+    );
+    if (deleted && scope.isCurrent()) _reloadFirstPage(deletedAccountId: id);
+  }
+
+  Future<void> _deleteLedgerEntry(String id) async {
     final kind = _kind;
     final parent = _parent;
     final scope = _ledgerRouteScope(
       () => !_atHome && _kind == kind && identical(_parent, parent),
     );
     bool current() => scope.isCurrent();
-    if (accountName != null) {
-      final deleted = await runLedgerAccountDeletion(
-        context,
-        name: accountName,
-        isCurrent: current,
-        scope: scope,
-        remove: () => _controller.delete(kind, id),
-      );
-      if (deleted && current()) _reloadFirstPage(deletedAccountId: id);
-      return deleted;
-    }
     final deleted = await runLedgerRecordDeletion(
       context,
       scope: scope,
@@ -1130,7 +1188,6 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       widget._linkedEntry?.onChanged();
       _reloadFirstPage(deletedAccountId: id);
     }
-    return deleted;
   }
 
   Future<bool> _deleteMemory(
@@ -1138,18 +1195,17 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     String id,
     String name,
   ) async {
-    bool current() =>
-        mounted &&
-        _kind == OfflineRecordKind.memories &&
-        identical(widget.access.active, widget.profile);
+    final scope = _ledgerRouteScope(
+      () => !_atHome && _kind == OfflineRecordKind.memories,
+    );
     final deleted = await runEventDeletion(
       source,
       name: name,
-      isCurrent: current,
+      scope: scope,
       remove: () => _controller.delete(OfflineRecordKind.memories, id),
     );
-    if (deleted && current()) await _memory.refresh();
-    return deleted;
+    if (deleted && scope.isCurrent()) await _memory.refresh();
+    return deleted && scope.isCurrent();
   }
 
   Widget _memoryCard(AppLocalizations loc, EventItem event) =>
@@ -1422,9 +1478,11 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               : null,
           onDelete: editable
               ? () async {
+                  final route = ModalRoute.of(dialog);
                   if (await _deleteMemory(dialog, id, event.name) &&
-                      dialog.mounted) {
-                    Navigator.pop(dialog);
+                      dialog.mounted &&
+                      route?.isCurrent == true) {
+                    route?.navigator?.pop();
                   }
                 }
               : null,
@@ -1448,7 +1506,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       points: _kind == OfflineRecordKind.pointsEntry,
       currency: parseOptionalStringValue(row['currency']),
       onEdit: () => _edit(row),
-      onDelete: () => _delete(id),
+      onDelete: () => _deleteLedgerEntry(id),
     );
   }
 
@@ -1494,7 +1552,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               loading: _memory.loading,
               failed: _memory.error != null,
               onRetry: _memory.refresh,
-              empty: _memory.events.isEmpty && !_memory.hasMore,
+              empty: _memory.events.isEmpty && !_memory.paging.hasMore,
               showMap: _memoryShowMap,
               onClear: _memory.hasFilters ? _memory.clear : null,
               list: WidgetsMemoryTimelineList(
@@ -1538,6 +1596,8 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     final imageKey = (kind, id);
     final access = widget.access;
     final profile = widget.profile;
+    final scope = _ledgerRouteScope(() => !_atHome && _kind == kind);
+    String? pendingCurrency;
     return WidgetsLedgerAccountCard(
       key: ValueKey(id),
       title: name == widget.profile.account ? loc.accountDefault : name,
@@ -1561,38 +1621,35 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       actions: [
         if (kind.needsCurrency)
           LedgerCurrencyActionButton(
-            scope: _ledgerRouteScope(() => !_atHome && _kind == kind),
-            isCurrent: () =>
-                mounted &&
-                !_atHome &&
-                _kind == kind &&
-                identical(widget.access.active, widget.profile),
+            scope: scope,
+            isCurrent: scope.isCurrent,
             save: (currency) async {
               final changed = await _controller.switchAccountingCurrency(
                 id,
                 currency,
               );
-              if (changed &&
-                  mounted &&
-                  !_atHome &&
-                  _kind == kind &&
-                  identical(widget.access.active, widget.profile)) {
-                _ledgerPages.patchVisibleRows(
+              if (changed) pendingCurrency = currency;
+              return changed;
+            },
+            refresh: () async {
+              if (!scope.isCurrent()) return;
+              if (pendingCurrency case final currency?) {
+                await _ledgerPages.reconcileVisibleRows(
                   (row) => row['id'] == id
                       ? {...row, 'main_currency': currency}
                       : row,
                 );
+                pendingCurrency = null;
               }
-              return changed;
+              if (scope.isCurrent()) await _refreshLedgerCurrencySummary(id);
             },
-            refresh: () => _refreshLedgerCurrencySummary(id),
           ),
         LedgerAccountEditButton(onPressed: () => _edit(row)),
         IconButton(
           tooltip: loc.delete,
           icon: const Icon(Icons.delete),
           color: Colors.redAccent,
-          onPressed: () => _delete(id, accountName: name),
+          onPressed: () => _deleteAccount(id, name),
         ),
       ],
     );

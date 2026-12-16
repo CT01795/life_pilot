@@ -9,6 +9,7 @@ import 'package:life_pilot/pages/home/model/dashboard/dashboard_city.dart';
 import 'package:life_pilot/pages/home/model/dashboard/dashboard_setting.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_dashboard_ledger_card.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_upcoming_schedule.dart';
+import 'package:life_pilot/pages/home/model/dashboard/model_today_life_overview.dart';
 import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/utils/refresh_request_coordinator.dart';
@@ -85,6 +86,36 @@ class ControllerDashboard extends SafeChangeNotifier {
   bool hasFailed(DashboardSection section) => _failedSections.contains(section);
 
   DashboardState _state = DashboardState.empty();
+  bool _scheduleReady = false;
+
+  TodayLifeOverview get todayOverview => (
+    events: _state.todayEvents,
+    scheduleReady: _scheduleReady,
+    scheduleLoading: isLoading(DashboardSection.todaySchedule),
+    accounting: _overviewLedger(points: false),
+    points: _overviewLedger(points: true),
+    currency: sharedLedger(points: false) == null
+        ? _state.accountingCurrency
+        : sharedToday(points: false)?['currency']?.toString() ?? '',
+  );
+
+  TodayLedgerOverview _overviewLedger({required bool points}) {
+    final shared = sharedLedger(points: points) != null;
+    final hasAccount = shared || _selectedLedgerId(points) != null;
+    final ready = _ledgerSummaryRevisions[points] != null;
+    final total = shared
+        ? num.tryParse('${sharedToday(points: points)?['today']}')
+        : ready && hasAccount
+        ? (points ? _state.todayPointsTotal : _state.todayAccountingTotal)
+        : null;
+    return (
+      hasAccount: hasAccount,
+      ready: shared ? total != null : ready,
+      loading: isLoading(_ledgerSection(points)),
+      total: total,
+    );
+  }
+
   DashboardState get state => _state;
 
   DashboardSetting _setting = DashboardSetting(
@@ -275,6 +306,7 @@ class ControllerDashboard extends SafeChangeNotifier {
     _settingsLoad = null;
     _settingsSaveTail = null;
     _state = DashboardState.empty();
+    _scheduleReady = false;
     _setting = DashboardSetting(
       recommendEventCity: '台北',
       recommendPlaceCity: '台北',
@@ -473,6 +505,7 @@ class ControllerDashboard extends SafeChangeNotifier {
                 scheduleRequest == _todayScheduleRequest &&
                 todayEvents != null) {
               _state = _state.copyWith(todayEvents: todayEvents);
+              _scheduleReady = true;
               notifyListeners();
             }
             return todayEvents;
@@ -697,7 +730,10 @@ class ControllerDashboard extends SafeChangeNotifier {
         advance: () => ++_todayScheduleRequest,
         isLatest: (request) => request == _todayScheduleRequest,
         read: () => repository.loadTodayEvents(account),
-        apply: (events) => _state = _state.copyWith(todayEvents: events),
+        apply: (events) {
+          _state = _state.copyWith(todayEvents: events);
+          _scheduleReady = true;
+        },
       );
 
   Future<void> refreshRecommendEvent({required String account}) =>

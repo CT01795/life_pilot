@@ -8,7 +8,6 @@ import 'package:life_pilot/accounting/controller_accounting_list.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/controller_calendar_memory_selection.dart';
 import 'package:life_pilot/calendar/controller_calendar_ui.dart';
-import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/event/event_copy_flow.dart';
 import 'package:life_pilot/calendar/widgets_calendar_day_card.dart';
 import 'package:life_pilot/calendar/widgets_calendar_trailing.dart';
@@ -80,7 +79,6 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
 
   Widget _buildDay(BuildContext context) {
     final date = widget.date;
-    final loc = AppLocalizations.of(context)!;
     final tableName = TableNames.calendarEvents;
     final dateOnly = DateTimeFormatter.dateOnly(date);
     final pointsAllowed = context.select<ControllerPageMain?, bool>(
@@ -117,8 +115,9 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
                     context: context,
                     controller: controllerCalendar,
                     event: event,
-                    loc: loc,
-                    isCurrent: _isCurrent,
+                    scope:
+                        _routeScope ??
+                        (changes: controllerCalendar, isCurrent: _isCurrent),
                   );
                 },
           onAccounting: isOwnEvent
@@ -158,8 +157,9 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
                 ? () => runCalendarMemorySave(
                     context,
                     eventName: event.name,
-                    loc: loc,
-                    isCurrent: _isCurrent,
+                    scope:
+                        _routeScope ??
+                        (changes: controllerCalendar, isCurrent: _isCurrent),
                     readExisting: () async =>
                         (await controllerCalendar.calendarMemoryIds({
                           event.id,

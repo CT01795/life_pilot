@@ -7,6 +7,7 @@ import 'package:life_pilot/calendar/widgets_calendar_memory_flow.dart';
 import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/event/controller_event_ui.dart' as event_ui;
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/l10n/app_localizations_en.dart';
 import 'package:life_pilot/utils/app_navigator.dart';
 import 'package:life_pilot/utils/const.dart';
@@ -47,8 +48,12 @@ void main() {
       late BuildContext source;
       late StateSetter rebuild;
       late bool visible;
+      late ValueNotifier<bool> active;
       Future<void> mount(WidgetTester tester) async {
         visible = true;
+        active = ValueNotifier(true);
+        addTearDown(active.dispose);
+        final scope = (changes: active, isCurrent: () => active.value);
         if (calendar) {
           final controller = _Calendar();
           actions = controller;
@@ -56,13 +61,12 @@ void main() {
             context: context,
             controller: controller,
             event: event,
-            loc: loc,
+            scope: scope,
           );
           transfer = (context) => runCalendarMemorySave(
             context,
             eventName: event.name,
-            loc: loc,
-            isCurrent: () => visible,
+            scope: scope,
             readExisting: () async => (await controller.calendarMemoryIds({
               event.id,
             })).contains(event.id),
@@ -75,7 +79,7 @@ void main() {
             context: context,
             controller: controller,
             event: event,
-            loc: loc,
+            scope: scope,
           );
           transfer = (context) => event_ui.onMemoryCheckboxChanged(
             context: context,
@@ -87,6 +91,9 @@ void main() {
         }
         await tester.pumpWidget(
           MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
             navigatorKey: navigatorKey,
             scaffoldMessengerKey: scaffoldMessengerKey,
             home: Scaffold(
@@ -127,6 +134,27 @@ void main() {
         expect(actions.deletes, 0);
         expect(tester.takeException(), isNull);
       });
+      testWidgets('scope change closes only the delete confirmation', (
+        tester,
+      ) async {
+        await mount(tester);
+        final operation = delete(source);
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+        final navigator = Navigator.of(source);
+        navigator.push(
+          MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Text('Sign in')),
+          ),
+        );
+        await tester.pumpAndSettle();
+        active.value = false;
+        await tester.pumpAndSettle();
+        await operation;
+        expect(find.byType(AlertDialog, skipOffstage: false), findsNothing);
+        expect(find.text('Sign in'), findsOneWidget);
+        expect(actions.deletes, 0);
+      });
       for (final fails in [false, true]) {
         testWidgets(
           'late deletion result ignores removed source (failure: $fails)',
@@ -162,6 +190,50 @@ void main() {
         expect(find.byType(AlertDialog), findsNothing);
         expect(tester.takeException(), isNull);
       });
+      if (calendar) {
+        testWidgets('scope change closes the overwrite dialog below sign-in', (
+          tester,
+        ) async {
+          await mount(tester);
+          final operation = transfer(source);
+          actions.duplicate.complete(true);
+          await tester.pumpAndSettle();
+          expect(find.text(loc.memoryAddError), findsOneWidget);
+          Navigator.of(source).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const Scaffold(body: Text('Sign in')),
+            ),
+          );
+          await tester.pumpAndSettle();
+          active.value = false;
+          await tester.pumpAndSettle();
+          await operation;
+          expect(find.byType(AlertDialog, skipOffstage: false), findsNothing);
+          expect(find.text('Sign in'), findsOneWidget);
+        });
+
+        testWidgets('cancel overwrite leaves the existing memory selected', (
+          tester,
+        ) async {
+          await mount(tester);
+          var writes = 0;
+          final operation = runCalendarMemorySave(
+            source,
+            eventName: event.name,
+            scope: (changes: active, isCurrent: () => active.value),
+            readExisting: () async => true,
+            save: (_) async {
+              writes++;
+              return true;
+            },
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(loc.cancel));
+          await tester.pumpAndSettle();
+          expect(await operation, isTrue);
+          expect(writes, 0);
+        });
+      }
     });
   }
 }

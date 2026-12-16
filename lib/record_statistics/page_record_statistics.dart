@@ -80,7 +80,7 @@ class _PageRecordStatisticsState extends State<PageRecordStatistics> {
               tooltip: loc.refreshList,
               onPressed: controller.loading || !_isCurrent()
                   ? null
-                  : () => controller.load(force: true),
+                  : controller.retry,
               icon: const Icon(Icons.refresh),
             ),
           ),
@@ -115,7 +115,7 @@ class _PageRecordStatisticsState extends State<PageRecordStatistics> {
                     if (error != null) ...[
                       Text(failureMessage, textAlign: TextAlign.center),
                       TextButton(
-                        onPressed: () => controller.load(force: true),
+                        onPressed: controller.retry,
                         child: Text(loc.retry),
                       ),
                     ] else
@@ -153,7 +153,7 @@ class _PageRecordStatisticsState extends State<PageRecordStatistics> {
                   leading: const Icon(Icons.error_outline),
                   title: Text(failureMessage),
                   trailing: TextButton(
-                    onPressed: () => controller.load(force: true),
+                    onPressed: controller.loading ? null : controller.retry,
                     child: Text(loc.retry),
                   ),
                 ),

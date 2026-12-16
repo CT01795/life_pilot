@@ -436,7 +436,7 @@ void main() {
 
       await tester.tap(find.byTooltip(loc.delete).first);
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, loc.delete));
+      await tester.tap(find.widgetWithText(FilledButton, loc.delete));
       await tester.pumpAndSettle();
       expect(dayDialog, findsOneWidget);
       expect(
@@ -504,13 +504,23 @@ void main() {
             onRefresh: () async {},
             sections: [
               TodayLifeOverviewCard(
-                offlineSummary: (
+                overview: (
                   events: [event],
-                  accounting: {'id': 'wallet'},
-                  points: null,
+                  scheduleReady: true,
+                  scheduleLoading: false,
+                  accounting: (
+                    hasAccount: true,
+                    ready: true,
+                    loading: false,
+                    total: 1234,
+                  ),
+                  points: (
+                    hasAccount: false,
+                    ready: true,
+                    loading: false,
+                    total: null,
+                  ),
                   currency: 'TWD',
-                  accountingToday: 1234,
-                  pointsToday: 0,
                 ),
                 onSchedulePressed: () {},
                 onAccountingPressed: () {},

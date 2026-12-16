@@ -181,12 +181,15 @@ void main() {
                       },
                     );
                   case 'delete record':
-                    if (await confirmLedgerRecordDeletion(
+                    await runLedgerRecordDeletion(
                       context,
                       scope: scope,
-                    )) {
-                      writes++;
-                    }
+                      isCurrent: scope.isCurrent,
+                      remove: () async {
+                        writes++;
+                        return true;
+                      },
+                    );
                 }
               },
             ),
@@ -218,11 +221,23 @@ void main() {
     tester,
   ) async {
     final results = <bool>[];
+    final active = ValueNotifier(true);
+    addTearDown(active.dispose);
+    var writes = 0;
     await tester.pumpWidget(
       _app(
         (context) => TextButton(
-          onPressed: () async =>
-              results.add(await confirmLedgerRecordDeletion(context)),
+          onPressed: () async => results.add(
+            await runLedgerRecordDeletion(
+              context,
+              scope: (changes: active, isCurrent: () => active.value),
+              isCurrent: () => active.value,
+              remove: () async {
+                writes++;
+                return true;
+              },
+            ),
+          ),
           child: const Text('Open confirm'),
         ),
       ),
@@ -235,5 +250,6 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(results, [false, true]);
+    expect(writes, 1);
   });
 }

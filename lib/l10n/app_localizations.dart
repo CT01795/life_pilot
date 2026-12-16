@@ -5448,6 +5448,24 @@ abstract class AppLocalizations {
   /// **'Could not load the account list. Please try again later'**
   String get accountListLoadFailed;
 
+  /// No description provided for @ledgerQuickAccountMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'This account could not be found. Please select an account again.'**
+  String get ledgerQuickAccountMissing;
+
+  /// No description provided for @memoryExportCloudScope.
+  ///
+  /// In en, this message translates to:
+  /// **'Exports cloud memories dated from 29 days ago through two years from today. Excel is not a complete backup.'**
+  String get memoryExportCloudScope;
+
+  /// No description provided for @memoryExportDeviceScope.
+  ///
+  /// In en, this message translates to:
+  /// **'Exports all memories available to this account on this device, with no date limit. Excel is not a complete backup.'**
+  String get memoryExportDeviceScope;
+
   /// Label for accountMaster
   ///
   /// In en, this message translates to:

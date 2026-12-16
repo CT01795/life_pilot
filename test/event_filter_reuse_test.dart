@@ -38,8 +38,8 @@ void main() {
       ..updateStartDate(day)
       ..updateEndDate(day);
     final before = model.getFilteredEvents(loc);
-    model.updateStartDate(DateTime(2026, 10, 22));
-    model.updateEndDate(DateTime(2026, 10, 22));
+    expect(model.updateStartDate(DateTime(2026, 10, 22)), isFalse);
+    expect(model.updateEndDate(DateTime(2026, 10, 22)), isFalse);
     expect(model.getFilteredEvents(loc), same(before));
     model.updateStartDate(null);
     model.updateEndDate(null);
@@ -53,7 +53,7 @@ void main() {
     final model = create()..updateEndDate(day);
     final before = model.getFilteredEvents(loc);
     final next = DateTime(2026, 11, 1);
-    model.updateStartDate(next);
+    expect(model.updateStartDate(next), isTrue);
     expect(model.searchFilter.endDate, next);
     expect(model.getFilteredEvents(loc), isNot(same(before)));
     expect(model.getFilteredEvents(loc).single.id, 'b');

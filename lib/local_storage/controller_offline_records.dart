@@ -20,6 +20,7 @@ import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/extension.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
+import 'package:life_pilot/local_storage/model_offline_ledger_entry.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
 import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
@@ -549,6 +550,7 @@ final class ControllerOfflineRecords {
     OfflineRecordKind kind, {
     required String accountId,
     String? id,
+    Map<String, dynamic>? visibleRow,
   }) async {
     final parent = kind.parent;
     if (parent == null) throw ArgumentError('offline_entry_account_required');
@@ -556,12 +558,32 @@ final class ControllerOfflineRecords {
     _ensureCurrent();
     selectLedgerDraftAccount(parent, accountId);
     final target = _draftTargets[parent]!;
+    if (id != null &&
+        visibleRow != null &&
+        visibleRow['id'] == id &&
+        visibleRow['account_id'] == accountId &&
+        ModelOfflineLedgerEntry.canEditFromPreview(
+          visibleRow,
+          needsCurrency: kind.needsCurrency,
+        )) {
+      profile.requireResource(parent.resource);
+      return visibleRow;
+    }
     await access.confirmActive(profile);
     if (!_usableLedger(await _row(parent, accountId))) {
       throw StateError('offline_entry_account_required');
     }
     _ensureCurrent();
-    if (id != null) return readDetail(kind, id, parentId: accountId);
+    if (id != null) {
+      final row = await readDetail(kind, id, parentId: accountId);
+      if (!ModelOfflineLedgerEntry.hasEditAmountAndDate(
+        row,
+        needsCurrency: kind.needsCurrency,
+      )) {
+        throw const FormatException('Invalid ledger entry date or amount');
+      }
+      return row;
+    }
     int revision() =>
         _store.ledgerDetailRevision(profile.account, kind.resource);
     final history = RepositoryLocalRecordHistory(store: _store);
@@ -731,6 +753,18 @@ final class ControllerOfflineRecords {
       unawaited(_backfillMemoryThumbnail(id, image));
     }
     return detail;
+  }
+
+  Future<Map<String, dynamic>?> readQuickEntryAccount(
+    OfflineRecordKind kind,
+    String id,
+  ) async {
+    if (!kind.isLedger) throw ArgumentError.value(kind, 'kind');
+    await access.confirmActive(profile);
+    final row = await _row(kind, id);
+    await access.confirmActive(profile);
+    if (row == null || !_usableLedger(row)) return null;
+    return {'id': row['id'], 'main_currency': row['main_currency']};
   }
 
   Future<EventItem> readMemoryDetail(String id) =>

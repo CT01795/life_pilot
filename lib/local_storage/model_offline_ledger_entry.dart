@@ -1,11 +1,34 @@
 import 'package:life_pilot/accounting/model_accounting_preview.dart';
 import 'package:life_pilot/point_record/model_point_record_preview.dart';
 import 'package:life_pilot/utils/model_record_entry_defaults.dart';
+import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/record_categories.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 
 /// Converts local ledger rows to the draft models used by the common editors.
 abstract final class ModelOfflineLedgerEntry {
+  static bool canEditFromPreview(
+    Map<String, dynamic> row, {
+    required bool needsCurrency,
+  }) =>
+      row['description'] is String &&
+      row['primary_category'] is String &&
+      row['group'] is String &&
+      (!needsCurrency || currencyList.contains(row['currency'])) &&
+      hasEditAmountAndDate(row, needsCurrency: needsCurrency);
+
+  static bool hasEditAmountAndDate(
+    Map<String, dynamic> row, {
+    required bool needsCurrency,
+  }) {
+    final amount = tryParseNumValue(row['value']);
+    return amount != null &&
+        amount.isFinite &&
+        (needsCurrency ||
+            (amount % 1 == 0 && tryParseIntValue(row['value']) != null)) &&
+        _date(row) != null;
+  }
+
   static AccountingPreview newAccounting(
     Map<String, dynamic>? row, {
     required DateTime date,

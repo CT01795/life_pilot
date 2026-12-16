@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
-import 'package:life_pilot/pages/home/controller_dashboard.dart';
+import 'package:life_pilot/pages/home/model/dashboard/model_today_life_overview.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_schedule_overview.dart';
-import 'package:life_pilot/pages/home/model/dashboard/model_offline_home_summary.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_schedule_timing.dart';
 import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
 import 'package:life_pilot/utils/const.dart';
-import 'package:provider/provider.dart';
 
 class TodayLifeOverviewCard extends StatelessWidget {
   const TodayLifeOverviewCard({
@@ -21,10 +19,7 @@ class TodayLifeOverviewCard extends StatelessWidget {
     this.pointsQuickAddEnabled = true,
     this.onDiscoverEvents,
     this.onDiscoverPlaces,
-    this.offlineSummary,
-    this.offlineScheduleReady = true,
-    this.offlineAccountingReady = true,
-    this.offlinePointsReady = true,
+    required this.overview,
     this.showPoints = true,
   });
 
@@ -37,94 +32,24 @@ class TodayLifeOverviewCard extends StatelessWidget {
   final bool pointsQuickAddEnabled;
   final VoidCallback? onDiscoverEvents;
   final VoidCallback? onDiscoverPlaces;
-  final OfflineHomeSummary? offlineSummary;
-  final bool offlineScheduleReady;
-  final bool offlineAccountingReady;
-  final bool offlinePointsReady;
+  final TodayLifeOverview overview;
   final bool showPoints;
 
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
     final colors = Theme.of(context).colorScheme;
-    final offline = offlineSummary;
-    final todayEvents =
-        offline?.events ??
-        context.select<ControllerDashboard, List<CalendarEvent>>(
-          (model) => model.state.todayEvents,
-        );
     final now = DateTime.now();
-    final scheduleOverview = ModelScheduleOverview.from(todayEvents, now);
+    final scheduleOverview = ModelScheduleOverview.from(overview.events, now);
     final eventCount = scheduleOverview.todayCount;
     final nextEvent = scheduleOverview.nextEvent;
-    final accountingTotal =
-        offline?.accountingToday ??
-        context.select<ControllerDashboard, num>(
-          (model) => model.sharedLedger(points: false) == null
-              ? model.state.todayAccountingTotal
-              : num.tryParse('${model.sharedToday(points: false)?['today']}') ??
-                    0,
-        );
-    final currency =
-        offline?.currency ??
-        context.select<ControllerDashboard, String>(
-          (model) => model.sharedLedger(points: false) == null
-              ? model.state.accountingCurrency
-              : model.sharedToday(points: false)?['currency']?.toString() ?? '',
-        );
-    final pointsTotal =
-        offline?.pointsToday ??
-        context.select<ControllerDashboard, int>(
-          (model) => model.sharedLedger(points: true) == null
-              ? model.state.todayPointsTotal
-              : num.tryParse(
-                      '${model.sharedToday(points: true)?['today']}',
-                    )?.toInt() ??
-                    0,
-        );
-    final hasAccountingAccount = offline != null
-        ? offline.accounting != null
-        : context.select<ControllerDashboard, bool>(
-            (model) =>
-                model.sharedLedger(points: false) != null ||
-                model.setting.accountingAccountId != null,
-          );
-    final hasPointAccount = offline != null
-        ? offline.points != null
-        : context.select<ControllerDashboard, bool>(
-            (model) =>
-                model.sharedLedger(points: true) != null ||
-                model.setting.pointAccountId != null,
-          );
-    final accountingUnavailable =
-        offline == null &&
-        context.select<ControllerDashboard, bool>(
-          (model) =>
-              model.sharedLedger(points: false) != null &&
-              model.sharedToday(points: false) == null,
-        );
-    final pointsUnavailable =
-        offline == null &&
-        context.select<ControllerDashboard, bool>(
-          (model) =>
-              model.sharedLedger(points: true) != null &&
-              model.sharedToday(points: true) == null,
-        );
-    final scheduleLoading =
-        offline == null &&
-        context.select<ControllerDashboard, bool>(
-          (model) => model.isLoading(DashboardSection.todaySchedule),
-        );
-    final accountingLoading =
-        offline == null &&
-        context.select<ControllerDashboard, bool>(
-          (model) => model.isLoading(DashboardSection.accounting),
-        );
-    final pointsLoading =
-        offline == null &&
-        context.select<ControllerDashboard, bool>(
-          (model) => model.isLoading(DashboardSection.points),
-        );
+    final accounting = overview.accounting;
+    final points = overview.points;
+    final accountingTotal = accounting.total ?? 0;
+    final pointsTotal = points.total ?? 0;
+    final currency = overview.currency;
+    final hasAccountingAccount = accounting.hasAccount;
+    final hasPointAccount = points.hasAccount;
     final numberFormats = _OverviewNumberFormats.forLocale(loc.localeName);
 
     return Card(
@@ -244,7 +169,7 @@ class TodayLifeOverviewCard extends StatelessWidget {
                     ),
                   ),
                 ),
-              ] else if ((offlineScheduleReady
+              ] else if ((overview.scheduleReady
                       ? scheduleOverview.nextFreeAt
                       : null)
                   case final freeAt?) ...[
@@ -285,7 +210,7 @@ class TodayLifeOverviewCard extends StatelessWidget {
                   onPressed: onSchedulePressed,
                 ),
               ],
-              if (offlineScheduleReady) ...[
+              if (overview.scheduleReady) ...[
                 Gaps.h8,
                 ActionChip(
                   avatar: const Icon(Icons.upcoming_outlined, size: 18),
@@ -347,14 +272,14 @@ class TodayLifeOverviewCard extends StatelessWidget {
                         width: tileWidth,
                         icon: Icons.calendar_today_outlined,
                         label: loc.todaySchedule,
-                        value: offlineScheduleReady
+                        value: overview.scheduleReady
                             ? eventCount.toString()
                             : '—',
                         statusIcon: eventCount > 0
                             ? Icons.event_available_outlined
                             : Icons.event_busy_outlined,
                         accentColor: colors.primary,
-                        isLoading: scheduleLoading,
+                        isLoading: overview.scheduleLoading,
                         tooltip: loc.jumpToScheduleSection,
                         onPressed: onSchedulePressed,
                       ),
@@ -362,7 +287,7 @@ class TodayLifeOverviewCard extends StatelessWidget {
                         width: tileWidth,
                         icon: Icons.account_balance_wallet_outlined,
                         label: loc.todayIncomeExpense,
-                        value: !offlineAccountingReady || accountingUnavailable
+                        value: !accounting.ready
                             ? '—'
                             : hasAccountingAccount
                             ? '${numberFormats.decimal.format(accountingTotal)} $currency'
@@ -380,7 +305,7 @@ class TodayLifeOverviewCard extends StatelessWidget {
                             : accountingTotal < 0
                             ? colors.error
                             : colors.tertiary,
-                        isLoading: accountingLoading,
+                        isLoading: accounting.loading,
                         tooltip: loc.jumpToAccountingSection,
                         onPressed: onAccountingPressed,
                       ),
@@ -389,7 +314,7 @@ class TodayLifeOverviewCard extends StatelessWidget {
                           width: tileWidth,
                           icon: Icons.stars_outlined,
                           label: loc.todayPoints,
-                          value: !offlinePointsReady || pointsUnavailable
+                          value: !points.ready
                               ? '—'
                               : hasPointAccount
                               ? numberFormats.integer.format(pointsTotal)
@@ -406,7 +331,7 @@ class TodayLifeOverviewCard extends StatelessWidget {
                               : pointsTotal < 0
                               ? colors.error
                               : colors.tertiary,
-                          isLoading: pointsLoading,
+                          isLoading: points.loading,
                           tooltip: loc.jumpToPointsSection,
                           onPressed: onPointsPressed,
                         ),

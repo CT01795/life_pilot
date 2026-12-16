@@ -1,25 +1,37 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/logger.dart';
-import 'package:life_pilot/utils/widgets/widgets_confirmation_dialog.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 /// Shared confirmation and feedback. The supplied controller owns the write.
 Future<bool> runEventDeletion(
   BuildContext context, {
   required String name,
   required Future<void> Function() remove,
-  AppLocalizations? strings,
-  bool Function()? isCurrent,
+  required RouteViewScope scope,
   String? Function(Object)? explainError,
 }) async {
-  final loc = strings ?? AppLocalizations.of(context)!;
-  final confirmed = await showConfirmationDialog(
-    content: '${loc.eventDelete}「$name」？',
-    confirmText: loc.delete,
-    cancelText: loc.cancel,
+  bool canShow() => context.mounted && scope.isCurrent();
+  if (!canShow()) return false;
+  final loc = AppLocalizations.of(context)!;
+  final confirmed = await showProtectedDialog<bool>(
+    context: context,
+    scope: (changes: scope.changes, isCurrent: canShow),
+    builder: (dialog) => AlertDialog(
+      content: Text('${loc.eventDelete}「$name」？'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialog, false),
+          child: Text(loc.cancel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(dialog, true),
+          child: Text(loc.delete),
+        ),
+      ],
+    ),
   );
-  bool canShow() => context.mounted && isCurrent?.call() != false;
-  if (!confirmed || !canShow()) return false;
+  if (confirmed != true || !canShow()) return false;
 
   void notify(String message, {bool failed = false}) {
     if (!canShow()) return;

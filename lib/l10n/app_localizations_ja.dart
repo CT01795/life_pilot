@@ -2895,6 +2895,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get accountListLoadFailed => 'アカウント一覧を読み込めませんでした。しばらくしてからもう一度お試しください';
 
   @override
+  String get ledgerQuickAccountMissing => 'このアカウントが見つかりません。選び直してください。';
+
+  @override
+  String get memoryExportCloudScope => '今日の29日前から2年後までのクラウド上の思い出を出力します。Excelは完全なバックアップではありません。';
+
+  @override
+  String get memoryExportDeviceScope => 'この端末で現在のアカウントが利用できるすべての思い出を出力します。日付の制限はありません。Excelは完全なバックアップではありません。';
+
+  @override
   String get accountMaster => 'グループ';
 
   @override

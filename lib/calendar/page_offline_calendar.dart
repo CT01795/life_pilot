@@ -5,7 +5,6 @@ import 'package:life_pilot/calendar/model_calendar_creation_date.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/calendar/widgets_calendar_day_frame.dart';
 import 'package:life_pilot/calendar/widgets_calendar_memory_flow.dart';
-import 'package:intl/intl.dart';
 import 'package:life_pilot/calendar/controller_offline_calendar.dart';
 import 'package:life_pilot/calendar/calendar_day_rollover.dart';
 import 'package:life_pilot/calendar/controller_calendar_memory_selection.dart';
@@ -136,7 +135,6 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
 
   Future<void> _showDay(DateTime day, bool Function() isCurrent) async {
     final access = _controller.records.access;
-    final loc = AppLocalizations.of(context)!;
     final controller = _controller;
     final memories = ControllerCalendarMemorySelection.forDay(
       controller.records.calendarMemoryIds,
@@ -184,8 +182,7 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
                             saveMemory: () => runCalendarMemorySave(
                               dialog,
                               eventName: event.name,
-                              loc: loc,
-                              isCurrent: isCurrent,
+                              scope: (changes: access, isCurrent: isCurrent),
                               readExisting: () async =>
                                   (await _controller.records.calendarMemoryIds({
                                     event.id,
@@ -215,7 +212,7 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
                           ),
                     onDelete: event.isHoliday
                         ? null
-                        : () => _deleteEvent(dialog, event),
+                        : () => _deleteEvent(dialog, event, isCurrent),
                   );
                 },
               );
@@ -228,14 +225,15 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
     }
   }
 
-  Future<void> _deleteEvent(BuildContext dialog, EventItem event) async {
+  Future<void> _deleteEvent(
+    BuildContext dialog,
+    EventItem event,
+    bool Function() isCurrent,
+  ) async {
     await runEventDeletion(
       dialog,
       name: event.name,
-      isCurrent: () => identical(
-        _controller.records.access.active,
-        _controller.records.profile,
-      ),
+      scope: (changes: _controller.records.access, isCurrent: isCurrent),
       remove: () => _controller.delete(event),
     );
   }
@@ -254,16 +252,12 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _controller,
     builder: (context, _) {
-      final loc = AppLocalizations.of(context)!;
       final month = _controller.month;
       final current = DateTimeCompare.isCurrentMonth(month);
       return Column(
         children: [
           CalendarAppBar(
-            monthLabel: loc.localeName == 'zh'
-                ? DateFormat('y/M').format(month)
-                : DateFormat.yM(loc.localeName).format(month),
-            monthColor: current ? Colors.blueAccent : Colors.black,
+            month: month,
             onPrevious: () => _step(-1),
             onNext: () => _step(1),
             onToday: () => unawaited(_goTo(DateTime.now())),
@@ -274,11 +268,7 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
                   )
                 : null,
             onSharing: null,
-            onMonthTap: () => showMonthYearPicker(
-              context: context,
-              initialDate: month,
-              onChanged: _goTo,
-            ),
+            onMonthSelected: _goTo,
           ),
           Expanded(
             child: CalendarViewport(

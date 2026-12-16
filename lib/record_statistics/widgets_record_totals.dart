@@ -107,7 +107,7 @@ class _WidgetsRecordTotalsState extends State<WidgetsRecordTotals> {
           if (controller.loading) const LinearProgressIndicator(),
           if (controller.error != null)
             TextButton.icon(
-              onPressed: () => controller.load(),
+              onPressed: controller.loading ? null : controller.retry,
               icon: const Icon(Icons.refresh),
               label: Text(loc.retry),
             ),

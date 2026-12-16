@@ -82,7 +82,7 @@ class ModelEvent {
     if (changed) _invalidateFilteredEvents();
   }
 
-  void updateStartDate(DateTime? date) {
+  bool updateStartDate(DateTime? date) {
     final previous = (_searchFilter.startDate, _searchFilter.endDate);
     if (_searchFilter.endDate != null &&
         date != null &&
@@ -90,12 +90,15 @@ class ModelEvent {
       _searchFilter.endDate = date;
     }
     _searchFilter.startDate = date;
-    if (previous != (_searchFilter.startDate, _searchFilter.endDate)) {
+    final changed =
+        previous != (_searchFilter.startDate, _searchFilter.endDate);
+    if (changed) {
       _invalidateFilteredEvents();
     }
+    return changed;
   }
 
-  void updateEndDate(DateTime? date) {
+  bool updateEndDate(DateTime? date) {
     final previous = (_searchFilter.startDate, _searchFilter.endDate);
     if (_searchFilter.startDate != null &&
         date != null &&
@@ -103,9 +106,12 @@ class ModelEvent {
       _searchFilter.startDate = date;
     }
     _searchFilter.endDate = date;
-    if (previous != (_searchFilter.startDate, _searchFilter.endDate)) {
+    final changed =
+        previous != (_searchFilter.startDate, _searchFilter.endDate);
+    if (changed) {
       _invalidateFilteredEvents();
     }
+    return changed;
   }
 
   void toggleEventSelection(String eventId, bool isSelected) {

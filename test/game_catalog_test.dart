@@ -7,6 +7,7 @@ import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/game/controller_game_list.dart';
 import 'package:life_pilot/game/model_game_catalog.dart';
 import 'package:life_pilot/game/model_game_item.dart';
+import 'package:life_pilot/game/model_game_user.dart';
 import 'package:life_pilot/game/page_game_list.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
@@ -25,6 +26,8 @@ class _Service extends ServiceGame {
   bool fail = false;
   bool progressFails = false;
   int highestPassedLevel = 0;
+  List<ModelGameUser> history = [];
+  Completer<GameProgressWindow>? pendingHistory;
   List<ModelGameItem> games = [];
   Completer<List<ModelGameItem>>? pending;
   final forcedReads = <bool>[];
@@ -39,9 +42,10 @@ class _Service extends ServiceGame {
     required bool includeLatestFallback,
   }) async {
     historyLoads++;
+    if (pendingHistory case final read?) return read.future;
     if (progressFails) throw StateError('progress unavailable');
     return GameProgressWindow(
-      rows: const [],
+      rows: history,
       highestPassedLevel: highestPassedLevel,
       nextDate: null,
     );
@@ -83,6 +87,39 @@ Widget _app(_Service service, _Auth auth) =>
     );
 
 void main() {
+  testWidgets('same-game refresh keeps existing progress visible', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final service = _Service()
+      ..games = [_game('Language', 'Translation', 1)]
+      ..history = [ModelGameUser(id: 'prior', level: 1, score: 77)];
+    final auth = _Auth();
+    addTearDown(auth.dispose);
+    final loc = lookupAppLocalizations(const Locale('en'));
+    await tester.pumpWidget(_app(service, auth));
+    await tester.pumpAndSettle();
+    final row = find.textContaining('${loc.gameScore}: 77');
+    expect(row, findsOneWidget);
+    final pending = service.pendingHistory = Completer<GameProgressWindow>();
+    await tester.tap(find.byTooltip(loc.refreshList));
+    await tester.pump();
+    await tester.pump();
+    expect(service.historyLoads, 2);
+    expect(row, findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('game-progress-refreshing')),
+      findsOneWidget,
+    );
+    pending.completeError(StateError('could not refresh progress'));
+    await tester.pumpAndSettle();
+    expect(row, findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, loc.retry), findsOneWidget);
+  });
+
   testWidgets(
     'progress failure shows retry and not the successful empty state',
     (tester) async {
