@@ -78,6 +78,7 @@ import 'package:life_pilot/record_statistics/service_offline_record_statistics.d
 import 'package:life_pilot/record_statistics/widgets_record_totals.dart';
 import 'package:life_pilot/subscription/controller_personal_date_cleanup.dart';
 import 'package:life_pilot/subscription/model_personal_date_cleanup.dart';
+import 'package:life_pilot/subscription/controller_date_cleanup_refresh.dart';
 import 'package:life_pilot/subscription/repository_personal_date_cleanup.dart';
 import 'package:life_pilot/subscription/widgets_subscription_cleanup.dart';
 import 'package:life_pilot/utils/const.dart';
@@ -188,7 +189,6 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   _returnOverview;
   bool _openingEntry = false;
   bool _openingMemory = false;
-  bool _openingLinkedLedger = false;
   late final _deviceExport = ControllerOfflineExport(
     widget.access,
     widget.profile,
@@ -820,52 +820,52 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     );
   }
 
-  Future<bool> _refreshAfterOfflineCleanup(
+  Future<Set<PersonalCleanupModule>> _refreshAfterOfflineCleanup(
     Set<PersonalCleanupModule> modules,
-  ) async {
+  ) {
     bool current() =>
-        mounted && identical(widget.access.active, widget.profile);
-    if (!current()) return false;
-    final sections = <OfflineHomeSection>{
-      if (modules.contains(PersonalCleanupModule.calendar))
-        OfflineHomeSection.schedule,
-      if (modules.contains(PersonalCleanupModule.accounting))
-        OfflineHomeSection.accounting,
-      if (modules.contains(PersonalCleanupModule.points))
-        OfflineHomeSection.points,
-    };
-    final calendar = _calendar;
-    final calendarRefresh = sections.contains(OfflineHomeSection.schedule)
-        ? calendar?.refreshAfterCleanup(
-            visible: !_atHome && _kind == OfflineRecordKind.calendar,
-          )
-        : null;
-    Future<void>? ledgerRefresh;
-    for (final (section, kind) in [
-      (OfflineHomeSection.accounting, OfflineRecordKind.accounting),
-      (OfflineHomeSection.points, OfflineRecordKind.points),
-    ]) {
-      if (!sections.contains(section)) continue;
-      _controller.invalidateLedgerModuleStatistics(kind);
-      if (!_atHome && (_kind == kind || _kind.parent == kind)) {
-        ledgerRefresh = _loadLedger();
+        mounted &&
+        identical(widget.access.active, widget.profile) &&
+        widget.profile.validAt(DateTime.now());
+    return collectFailedCleanupRefreshes(modules, (module) async {
+      if (!current()) return false;
+      switch (module) {
+        case PersonalCleanupModule.calendar:
+          final calendar = _calendar;
+          final visible = !_atHome && _kind == OfflineRecordKind.calendar;
+          const section = OfflineHomeSection.schedule;
+          final results = await Future.wait<bool>([
+            if (calendar != null)
+              calendar.refreshAfterCleanup(visible: visible),
+            _home.refresh(section).then((_) => !_home.failed(section)),
+          ]);
+          return current() && results.every((ok) => ok);
+        case PersonalCleanupModule.accounting:
+        case PersonalCleanupModule.points:
+          final (section, kind) = module == PersonalCleanupModule.accounting
+              ? (OfflineHomeSection.accounting, OfflineRecordKind.accounting)
+              : (OfflineHomeSection.points, OfflineRecordKind.points);
+          _controller.invalidateLedgerModuleStatistics(kind);
+          bool visible() => !_atHome && (_kind == kind || _kind.parent == kind);
+          final results = await Future.wait<bool>([
+            if (visible())
+              _loadLedger().then(
+                (_) => !visible() || _ledgerPages.error == null,
+              ),
+            _home.refresh(section).then((_) => !_home.failed(section)),
+          ]);
+          return current() && results.every((ok) => ok);
+        case PersonalCleanupModule.memories:
+          if (_atHome || _kind != OfflineRecordKind.memories) return true;
+          await _memory.refresh();
+          return current() &&
+              (_atHome ||
+                  _kind != OfflineRecordKind.memories ||
+                  _memory.error == null);
+        case PersonalCleanupModule.games:
+          return true;
       }
-    }
-    final reloadMemories =
-        modules.contains(PersonalCleanupModule.memories) &&
-        !_atHome &&
-        _kind == OfflineRecordKind.memories;
-    await Future.wait<void>([
-      for (final section in sections) _home.refresh(section),
-      if (reloadMemories) _memory.refresh(),
-      ?ledgerRefresh,
-    ]);
-    final calendarOk = await (calendarRefresh ?? Future.value(true));
-    return current() &&
-        calendarOk &&
-        (ledgerRefresh == null || _ledgerPages.error == null) &&
-        !sections.any(_home.failed) &&
-        (!reloadMemories || _memory.error == null);
+    });
   }
 
   bool _openingGames = false;
@@ -1362,14 +1362,12 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         (ledger != OfflineRecordKind.points || _pointsAllowed) &&
         profile.allowsResource(ledger.resource) &&
         profile.allowsResource(entryKind.resource);
-    if (_openingLinkedLedger || !current()) return;
-    _openingLinkedLedger = true;
+    if (!current()) return;
     final loc = AppLocalizations.of(context)!;
     try {
       final changedAccount = await openLinkedLedgerDetail<Map<String, dynamic>>(
         context: sourceDialog ?? context,
-        isCurrent: current,
-        scopeChanges: access,
+        scope: (changes: access, isCurrent: current),
         findAccount: () => _controller.linkedLedger(ledger, eventId),
         pickAccount: () => showLinkedLedgerPicker<Map<String, dynamic>>(
           sourceDialog ?? context,
@@ -1393,18 +1391,14 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
           isCurrent: current,
         ),
         confirmAccess: () => access.confirmActive(profile),
-        buildDetail: (_, account, markChanged) => WidgetsRouteScope(
-          changes: access,
-          isCurrent: current,
-          child: PageOfflineWorkspace._linked(
-            access: access,
-            profile: profile,
-            entry: (
-              kind: entryKind,
-              account: account,
-              event: ModelLinkedEntryDraft(id: eventId, name: eventName),
-              onChanged: markChanged,
-            ),
+        buildDetail: (_, account, markChanged) => PageOfflineWorkspace._linked(
+          access: access,
+          profile: profile,
+          entry: (
+            kind: entryKind,
+            account: account,
+            event: ModelLinkedEntryDraft(id: eventId, name: eventName),
+            onChanged: markChanged,
           ),
         ),
       );
@@ -1422,8 +1416,6 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
           context,
         ).showSnackBar(SnackBar(content: Text(loc.dashboardLoadFailed)));
       }
-    } finally {
-      _openingLinkedLedger = false;
     }
   }
 

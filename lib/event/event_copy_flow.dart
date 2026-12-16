@@ -138,7 +138,34 @@ Future<EventCopyResult?> runEventCopyFlow({
     protectedScope,
   );
   if (destination == null || !current()) return null;
-  final source = await loadSource();
+  EventItem source;
+  while (true) {
+    try {
+      source = await loadSource();
+      break;
+    } catch (_) {
+      if (!current()) return null;
+      final loc = AppLocalizations.of(context)!;
+      final retry = await showProtectedDialog<bool>(
+        context: context,
+        scope: protectedScope,
+        builder: (dialog) => AlertDialog(
+          content: Text(loc.dashboardLoadFailed),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: Text(loc.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: Text(loc.retry),
+            ),
+          ],
+        ),
+      );
+      if (retry != true || !current()) return null;
+    }
+  }
   if (!current()) return null;
 
   final editor = editorFor(
@@ -166,7 +193,6 @@ Future<EventCopyResult?> runEventCopyFlow({
 Future<EventItem?> copyEventToAnotherPage({
   required BuildContext context,
   required EventItem event,
-  required String sourceTableName,
   ControllerEvent? sourceController,
   Future<EventItem> Function()? loadSource,
 }) async {
@@ -224,8 +250,8 @@ Future<EventItem?> copyEventToAnotherPage({
     if (!calendar.notifierDisposed) {
       await calendar.publishCopiedEvent(created);
     }
-  } else if (destination.tableName == sourceTableName &&
-      sourceController != null &&
+  } else if (sourceController != null &&
+      destination.tableName == sourceController.fromTableName &&
       !sourceController.notifierDisposed) {
     if (destination == EventCopyDestination.memory) {
       await sourceController.refreshMemory();

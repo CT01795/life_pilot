@@ -93,6 +93,8 @@ void main() {
     addTearDown(access.dispose);
     final results = <EventCopyResult?>[];
     var released = 0;
+    var failRead = false;
+    var reads = 0;
     await tester.pumpWidget(
       MaterialApp(
         locale: const Locale('en'),
@@ -110,7 +112,14 @@ void main() {
                     EventCopyDestination.memory,
                   ],
                   scope: (changes: access, isCurrent: () => access.value),
-                  loadSource: () async => EventItem(id: 'source', name: 'Trip'),
+                  loadSource: () async {
+                    reads++;
+                    if (failRead) {
+                      failRead = false;
+                      throw StateError('source unavailable');
+                    }
+                    return EventItem(id: 'source', name: 'Trip');
+                  },
                   editorFor: (destination, template) => (
                     builder: (editor) => Scaffold(
                       body: Column(
@@ -144,8 +153,16 @@ void main() {
       await tester.tap(find.text('Start copy'));
       await tester.pumpAndSettle();
       expect(find.text(loc.recommendEvent), findsNothing);
+      if (label == loc.personalEvent) failRead = true;
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
+      if (label == loc.personalEvent) {
+        expect(find.text(loc.dashboardLoadFailed), findsOneWidget);
+        expect(find.text(loc.personalEvent), findsNothing);
+        expect(find.text('Save copy'), findsNothing);
+        await tester.tap(find.text(loc.retry));
+        await tester.pumpAndSettle();
+      }
       await tester.tap(find.text(button));
       await tester.pumpAndSettle();
     }
@@ -157,6 +174,7 @@ void main() {
     expect(results[1]?.event.id, isNot('source'));
     expect(results[2]?.event.account, 'local');
     expect(released, 3);
+    expect(reads, 4);
   });
 
   testWidgets('detail stays open when the destination or editor is cancelled', (
@@ -236,10 +254,8 @@ void main() {
     }
   });
 
-  for (final editorOpen in [false, true]) {
-    testWidgets('scope loss removes the copy route only (editor=$editorOpen)', (
-      tester,
-    ) async {
+  for (final stage in ['picker', 'editor', 'retry']) {
+    testWidgets('scope loss removes only the copy $stage', (tester) async {
       final loc = lookupAppLocalizations(const Locale('en'));
       final access = ValueNotifier(true);
       addTearDown(access.dispose);
@@ -265,6 +281,7 @@ void main() {
                     scope: (changes: access, isCurrent: () => access.value),
                     loadSource: () async {
                       loads++;
+                      if (stage == 'retry') throw StateError('unavailable');
                       return EventItem(id: 'source', name: 'Private memory');
                     },
                     editorFor: (_, template) => (
@@ -281,10 +298,15 @@ void main() {
       await tester.tap(find.text('Copy selection'));
       await tester.pumpAndSettle();
       expect(find.text(loc.copyToPage), findsOneWidget);
-      if (editorOpen) {
+      if (stage != 'picker') {
         await tester.tap(find.text(loc.memoryTrace));
         await tester.pumpAndSettle();
-        expect(find.text('Private memory'), findsOneWidget);
+        expect(
+          find.text(
+            stage == 'editor' ? 'Private memory' : loc.dashboardLoadFailed,
+          ),
+          findsOneWidget,
+        );
       }
       navigator.currentState!.push<void>(
         DialogRoute<void>(
@@ -301,9 +323,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Copy selection'), findsOneWidget);
       expect(find.text(loc.copyToPage), findsNothing);
+      expect(find.text(loc.dashboardLoadFailed), findsNothing);
       expect(find.text('Private memory'), findsNothing);
-      expect(loads, editorOpen ? 1 : 0);
-      expect(releases, editorOpen ? 1 : 0);
+      expect(loads, stage == 'picker' ? 0 : 1);
+      expect(releases, stage == 'editor' ? 1 : 0);
     });
   }
 }

@@ -264,7 +264,6 @@ void main() {
                         returned = await copyEventToAnotherPage(
                           context: context,
                           event: shared,
-                          sourceTableName: TableNames.calendarEvents,
                         );
                       },
                     ),

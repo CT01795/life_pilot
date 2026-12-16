@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/calendar/controller_notification.dart';
 import 'package:life_pilot/subscription/controller_personal_date_cleanup.dart';
+import 'package:life_pilot/subscription/controller_date_cleanup_refresh.dart';
 import 'package:life_pilot/subscription/model_personal_date_cleanup.dart';
 import 'package:life_pilot/subscription/model_subscription_cleanup_preview.dart';
 import 'package:life_pilot/subscription/repository_personal_date_cleanup.dart';
@@ -28,7 +29,7 @@ class SubscriptionDataCleanup extends StatefulWidget {
   final bool dateOnly;
   final ControllerPersonalDateCleanup? offlineController;
   final Listenable? offlineChanges;
-  final Future<bool> Function(Set<PersonalCleanupModule>)? onOfflineRefresh;
+  final DateCleanupRefresh? onOfflineRefresh;
 
   @override
   State<SubscriptionDataCleanup> createState() =>
@@ -314,17 +315,17 @@ class _SubscriptionDataCleanupState extends State<SubscriptionDataCleanup> {
       bool current() =>
           controller.sameAccountAndStorage &&
           (auth == null || auth.personalDataRevision == revision);
+      final pendingRefresh = ControllerDateCleanupRefresh(changed);
       Future<void> refresh() async {
-        if (!current()) return;
-        var refreshed = false;
-        try {
-          refreshed = auth != null
-              ? await auth.refreshAfterDateCleanup(changed)
-              : await (offlineRefresh?.call(changed) ?? Future.value(true));
-        } catch (_) {
-          // The write already committed. Retry only the affected reads.
-        }
+        final performed = await pendingRefresh.run(
+          auth?.refreshAfterDateCleanup ??
+              offlineRefresh ??
+              (_) async => const <PersonalCleanupModule>{},
+          isCurrent: current,
+        );
+        if (!performed) return;
         if (!current() || messenger == null || !messenger.mounted) return;
+        final refreshed = !pendingRefresh.hasFailures;
         final done = loc.dataCleanupDateDone(result.reclaimed, result.monthly);
         messenger.showSnackBar(
           SnackBar(

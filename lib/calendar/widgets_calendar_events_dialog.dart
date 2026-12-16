@@ -11,7 +11,6 @@ import 'package:life_pilot/calendar/controller_calendar_ui.dart';
 import 'package:life_pilot/event/event_copy_flow.dart';
 import 'package:life_pilot/calendar/widgets_calendar_day_card.dart';
 import 'package:life_pilot/calendar/widgets_calendar_trailing.dart';
-import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/date_time.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:provider/provider.dart';
@@ -79,7 +78,6 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
 
   Widget _buildDay(BuildContext context) {
     final date = widget.date;
-    final tableName = TableNames.calendarEvents;
     final dateOnly = DateTimeFormatter.dateOnly(date);
     final pointsAllowed = context.select<ControllerPageMain?, bool>(
       canLinkPointRecord,
@@ -140,11 +138,7 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
               : null,
           onCopy: event.isHoliday
               ? null
-              : () => copyEventToAnotherPage(
-                  context: context,
-                  event: event,
-                  sourceTableName: tableName,
-                ),
+              : () => copyEventToAnotherPage(context: context, event: event),
           onOpenMap: controllerCalendar.onOpenMap,
           onOpenLink: controllerCalendar.onOpenLink,
           trailing: CalendarDayActionBinding(

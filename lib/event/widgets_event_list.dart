@@ -94,7 +94,6 @@ class WidgetsEventList extends StatelessWidget {
           onCopy: () => copyEventToAnotherPage(
             context: context,
             event: eventViewModel.event,
-            sourceTableName: controllerEvent.fromTableName,
             sourceController: controllerEvent,
           ),
           onOpenLink: () => controllerEvent.onOpenLink(eventViewModel),

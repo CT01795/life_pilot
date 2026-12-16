@@ -187,7 +187,6 @@ class WidgetsMemoryList extends StatelessWidget {
       return await copyEventToAnotherPage(
         context: context,
         event: event,
-        sourceTableName: controllerEvent.fromTableName,
         sourceController: controllerEvent,
         loadSource: summary
             ? () => controllerEvent.readMemoryDetail(event.id)

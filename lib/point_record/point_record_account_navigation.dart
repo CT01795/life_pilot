@@ -64,8 +64,7 @@ extension _PointRecordAccountNavigation on ControllerPointRecordList {
     final scopeChanges = Listenable.merge([auth, grantChanges]);
     final changed = await openLinkedLedgerDetail<ModelPointRecordAccount>(
       context: context,
-      isCurrent: current,
-      scopeChanges: scopeChanges,
+      scope: (changes: scopeChanges, isCurrent: current),
       findAccount: () => findAccountByEventId(eventId: eventId),
       pickAccount: () => showLinkedLedgerPicker<ModelPointRecordAccount>(
         context,
