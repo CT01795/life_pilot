@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:life_pilot/memory_trace/model_memory_paging.dart';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/event/controller_page_event_add.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
@@ -978,12 +977,15 @@ class ControllerEvent extends SafeChangeNotifier {
       _serviceEventPublic.lastRefreshSummary;
   bool _hasCheckedPublicEventsUpdate = false;
 
+  bool get _isSignedInForPublicRefresh =>
+      auth.isLoggedIn &&
+      !auth.isAnonymous &&
+      (auth.currentAccount?.isNotEmpty ?? false);
+
   bool get canRefreshPublicEvents {
     return EventRefreshPolicy.canRefresh(
       tableName: _tableName,
-      isAdmin: auth.isSysAdmin,
-      isWeb: kIsWeb,
-      platform: defaultTargetPlatform,
+      isSignedIn: _isSignedInForPublicRefresh,
       hasCheckedUpdate: _hasCheckedPublicEventsUpdate,
       updatedToday: _publicEventsUpdatedToday,
       isRunning: _publicEventsRefreshRunning,
@@ -991,7 +993,11 @@ class ControllerEvent extends SafeChangeNotifier {
   }
 
   Future<void> checkPublicEventsUpdatedToday() async {
-    if (_tableName != TableNames.recommendEvents || _disposed) return;
+    if (_tableName != TableNames.recommendEvents ||
+        !_isSignedInForPublicRefresh ||
+        _disposed) {
+      return;
+    }
     final generation = _dataScopeGeneration;
     _beginPublicEventServiceOperation();
     try {
