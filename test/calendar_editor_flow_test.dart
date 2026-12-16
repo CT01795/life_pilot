@@ -79,12 +79,11 @@ void main() {
             body: ValueListenableBuilder(
               valueListenable: allowed,
               builder: (_, canAdd, _) => CalendarAppBar(
-                monthLabel: 'December',
-                monthColor: Colors.black,
+                month: DateTime(2026, 12),
                 onPrevious: () {},
                 onNext: () {},
                 onToday: () {},
-                onMonthTap: () {},
+                onMonthSelected: (_) {},
                 onSharing: null,
                 onAdd: canAdd ? () => opened++ : null,
               ),

@@ -1,6 +1,7 @@
 // --- AppBar Widget ---
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:life_pilot/utils/widgets/widgets_load_error.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
@@ -9,35 +10,41 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/utils/const.dart';
-import 'package:life_pilot/utils/date_time.dart' show DateTimeCompare;
+import 'package:life_pilot/utils/date_time.dart'
+    show DateTimeCompare, showMonthYearPicker;
 import 'package:life_pilot/utils/extension.dart';
 import 'package:provider/provider.dart';
 
 class CalendarAppBar extends StatelessWidget {
-  final String monthLabel;
-  final Color monthColor;
+  final DateTime month;
   final VoidCallback onPrevious;
   final VoidCallback onNext;
   final VoidCallback onToday;
   final VoidCallback? onAdd;
   final VoidCallback? onSharing;
-  final VoidCallback onMonthTap;
+  final ValueChanged<DateTime> onMonthSelected;
 
   const CalendarAppBar({
     super.key,
-    required this.monthLabel,
-    required this.monthColor,
+    required this.month,
     required this.onPrevious,
     required this.onNext,
     required this.onToday,
     required this.onAdd,
     required this.onSharing,
-    required this.onMonthTap,
+    required this.onMonthSelected,
   });
 
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
+    final locale = Localizations.localeOf(context);
+    final monthLabel = locale.languageCode == 'zh'
+        ? DateFormat('y/M').format(month)
+        : DateFormat.yM(locale.toString()).format(month);
+    final monthColor = DateTimeCompare.isCurrentMonth(month)
+        ? Colors.blueAccent
+        : Colors.black;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final sharing = onSharing;
     final showSharing =
@@ -104,7 +111,11 @@ class CalendarAppBar extends StatelessWidget {
             ),
             Gaps.w8,
             GestureDetector(
-              onTap: onMonthTap,
+              onTap: () => showMonthYearPicker(
+                context: context,
+                initialDate: month,
+                onChanged: onMonthSelected,
+              ),
               child: Padding(
                 padding: EdgeInsets.symmetric(
                   horizontal: isSmallScreen ? 4 : 8,

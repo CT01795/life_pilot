@@ -1,6 +1,8 @@
 import 'package:life_pilot/utils/model_record_entry_defaults.dart';
 import 'package:life_pilot/utils/record_categories.dart';
 
+enum HomeQuickAccountStatus { found, missing, unavailable, obsolete }
+
 /// Owns the active quick-entry flow for a home, independent of its buttons.
 final class ControllerHomeQuickEntry {
   bool _running = false;
@@ -49,6 +51,34 @@ final class ControllerHomeQuickEntry {
   }) {
     final selection = readSelection();
     return () => isSessionCurrent() && selection == readSelection();
+  }
+
+  static Future<({HomeQuickAccountStatus status, T? account})> readAccount<T>({
+    required bool Function() isCurrent,
+    required Future<T?> Function() read,
+  }) async {
+    if (!isCurrent()) {
+      return (status: HomeQuickAccountStatus.obsolete, account: null);
+    }
+    try {
+      final account = await read();
+      if (!isCurrent()) {
+        return (status: HomeQuickAccountStatus.obsolete, account: null);
+      }
+      return (
+        status: account == null
+            ? HomeQuickAccountStatus.missing
+            : HomeQuickAccountStatus.found,
+        account: account,
+      );
+    } catch (_) {
+      return (
+        status: isCurrent()
+            ? HomeQuickAccountStatus.unavailable
+            : HomeQuickAccountStatus.obsolete,
+        account: null,
+      );
+    }
   }
 
   /// A missing prefill is optional; an obsolete destination is not.

@@ -1,5 +1,6 @@
 import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
 import 'package:flutter/material.dart';
+import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/event/controller_event.dart';
@@ -78,7 +79,8 @@ class WidgetsEventList extends StatelessWidget {
                     context: context,
                     controller: controllerEvent,
                     event: eventViewModel.event,
-                    loc: loc,
+                    scope: capturePersonalDataRouteScope(controllerEvent.auth),
+                    closeSource: false,
                   );
                 }
               : null,

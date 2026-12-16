@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:excel/excel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -24,6 +26,9 @@ import 'package:life_pilot/game/widgets_puzzle_completion.dart';
 import 'package:life_pilot/game/game_question_source_rules.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/local_storage/controller_offline_records.dart';
+import 'package:life_pilot/local_storage/controller_offline_export.dart';
+import 'package:life_pilot/utils/service/export/service_export_platform.dart';
+import 'package:life_pilot/utils/service/export/model_file_export.dart';
 import 'package:life_pilot/utils/service/export/repository_local_personal_export_rows.dart';
 import 'package:life_pilot/utils/service/export/repository_personal_export_rows.dart';
 import 'package:life_pilot/local_storage/controller_offline_memory.dart';
@@ -58,6 +63,16 @@ import 'package:life_pilot/utils/widgets/widgets_account_search_field.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_detail_app_bar.dart';
 import 'package:sembast/sembast_memory.dart';
 import 'package:provider/provider.dart';
+
+class _MemoryWorkbookExporter implements ServiceExportPlatform {
+  Uint8List? bytes;
+
+  @override
+  Future<String> exportFile(String filename, Uint8List bytes) async {
+    this.bytes = bytes;
+    return filename;
+  }
+}
 
 void main() {
   ModelOfflineMemorySearch emptyMemorySearch() => ModelOfflineMemorySearch(
@@ -1086,7 +1101,7 @@ void main() {
       await change(() => controller.submitKeywords('hidden keyword'));
       expect(controller.events.length, 40);
       expect(controller.events.first.id, 'memory-1');
-      expect(controller.hasMore, isTrue);
+      expect(controller.paging.hasMore, isTrue);
       expect(controller.cityCounts, {'台北': 40, '台南': 2});
       final projection = await memoryStore.readOfflineMemoryPage(
         profile: access.active!,
@@ -1115,7 +1130,7 @@ void main() {
       expect(controller.paging.failed, isFalse);
       expect(controller.events.map((event) => event.id).toSet().length, 42);
       expect(controller.events.last.id, 'memory-42');
-      expect(controller.hasMore, isFalse);
+      expect(controller.paging.hasMore, isFalse);
       final displayed = controller.events;
       memoryStore.failNext = true;
       await controller.refresh();
@@ -1134,7 +1149,7 @@ void main() {
       await switched;
       expect(controller.events.map((e) => e.id), ['memory-41', 'memory-42']);
       expect(controller.cityCounts, {'台北': 40, '台南': 2});
-      expect(controller.hasMore, isFalse);
+      expect(controller.paging.hasMore, isFalse);
       await change(() => controller.selectCity(null));
       await change(() => controller.updateEnd(DateTime(2026, 11, 21)));
       expect(controller.events.length, 33);
@@ -1142,7 +1157,7 @@ void main() {
       await change(controller.clear);
       expect(controller.events.first.id, 'memory-0');
       expect(controller.events.length, 40);
-      expect(controller.hasMore, isTrue);
+      expect(controller.paging.hasMore, isTrue);
       final stale = controller.refresh();
       access.lock();
       expect(controller.events, isEmpty);
@@ -1930,7 +1945,7 @@ void main() {
           owner: a,
           resource: kind.resource,
           id: unavailable,
-          data: {'id': unavailable, 'account': 'Archived', 'is_valid': false},
+          data: {'id': unavailable, 'account': 'Archived', 'is_valid': 'false'},
         );
         await enroll(a, aPin);
         expect(await access.unlock(a, aPin), isTrue);
@@ -1938,6 +1953,11 @@ void main() {
           access,
           access.active!,
           store: store,
+        );
+        expect(await records.readQuickEntryAccount(kind, unavailable), isNull);
+        expect(
+          (await records.readQuickEntryAccount(kind, parent))?['id'],
+          parent,
         );
         expect((await records.readLedgerRows(kind)).single['id'], parent);
         expect(
@@ -1997,10 +2017,31 @@ void main() {
           parentId: parent,
         )).firstWhere((row) => row['value'] == 35);
         final id = entry['id'] as String;
+        expect(
+          await records.ledgerEntryDraft(
+            kind.child!,
+            accountId: parent,
+            id: id,
+            visibleRow: entry,
+          ),
+          same(entry),
+        );
+        final incomplete = {...entry}..remove('description');
         final detail = await records.ledgerEntryDraft(
           kind.child!,
           accountId: parent,
           id: id,
+          visibleRow: incomplete,
+        );
+        expect(detail?['description'], 'Offline entry');
+        await expectLater(
+          records.ledgerEntryDraft(
+            kind.child!,
+            accountId: project['id'] as String,
+            id: id,
+            visibleRow: entry,
+          ),
+          throwsStateError,
         );
         final editedTime = DateTime.utc(2026, 12, 3, 4, 10);
         final fields = kind == OfflineRecordKind.accounting
@@ -2684,6 +2725,7 @@ void main() {
         'name': 'Legacy 000',
         'start_date': '2026-12-01',
         'description': descriptionPreview,
+        'offline_image_omitted': true,
       });
       expect(next.last['id'], '065');
       final detail = await controller.readDetail(
@@ -2695,6 +2737,31 @@ void main() {
       expect(detail['sub_events'], [
         {'name': 'Child'},
       ]);
+      final exporter = _MemoryWorkbookExporter();
+      final export = ControllerOfflineExport(access, access.active!);
+      addTearDown(export.dispose);
+      final loc = lookupAppLocalizations(const Locale('en'));
+      final result = await export.export(
+        exporter: exporter,
+        loc: loc,
+        memoriesOnly: true,
+      );
+      expect(result.status, FileExportStatus.success);
+      final sheet = Excel.decodeBytes(exporter.bytes!).tables['Sheet1']!;
+      expect(
+        sheet.rows.first.first!.value.toString(),
+        loc.excelColumnHeaderActivityName,
+      );
+      expect(sheet.rows[1].first!.value.toString(), 'Legacy 000');
+      expect(sheet.rows[2].first!.value.toString(), '  └ Child');
+      expect(
+        sheet.rows[1].map((cell) => cell?.value.toString()),
+        contains(fullDescription),
+      );
+      expect(
+        sheet.rows[1].map((cell) => cell?.value.toString()),
+        isNot(contains(largeImage)),
+      );
       await controller.save(OfflineRecordKind.memories, {
         'name': 'Edited',
       }, id: '000');

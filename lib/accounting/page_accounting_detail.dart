@@ -244,7 +244,11 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
                 resource: 'accounting_detail',
               ),
               summary: _buildSummary(account, controller),
-              datePicker: _buildNewRecordDatePicker(context),
+              datePicker: WidgetsRecordDateTimePicker(
+                value: _newRecordDate.value,
+                onChanged: (value) =>
+                    setState(() => _newRecordDate.select(value)),
+              ),
               onManualEntry: _openingManualEntry
                   ? null
                   : () => _addManualRecord(context, controller),
@@ -354,13 +358,6 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
       isCurrent: current,
       remove: () => controller.deleteAccountingDetail(detailId),
       errorMessage: (error) => subscriptionErrorMessage(loc, error),
-    );
-  }
-
-  Widget _buildNewRecordDatePicker(BuildContext context) {
-    return WidgetsRecordDateTimePicker(
-      value: _newRecordDate.value,
-      onChanged: (value) => setState(() => _newRecordDate.select(value)),
     );
   }
 

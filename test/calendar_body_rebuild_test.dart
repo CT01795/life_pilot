@@ -61,6 +61,35 @@ class _Calendar extends ControllerCalendar {
 }
 
 void main() {
+  testWidgets('shared header formats regional Chinese and opens month picker', (
+    tester,
+  ) async {
+    final month = DateTime(DateTime.now().year, 3);
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('zh', 'TW'),
+        supportedLocales: const [Locale('zh', 'TW')],
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(
+          body: CalendarAppBar(
+            month: month,
+            onPrevious: () {},
+            onNext: () {},
+            onToday: () {},
+            onAdd: null,
+            onSharing: null,
+            onMonthSelected: (_) {},
+          ),
+        ),
+      ),
+    );
+    final label = find.text('${month.year}/3');
+    expect(label, findsOneWidget);
+    await tester.tap(label);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+  });
+
   testWidgets('shared month pager follows swipes and direct month selection', (
     tester,
   ) async {

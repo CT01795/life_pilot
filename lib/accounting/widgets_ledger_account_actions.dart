@@ -44,9 +44,9 @@ Future<bool?> showLedgerAccountIdentityEditor(
   ),
 );
 
-Future<bool> confirmLedgerRecordDeletion(
+Future<bool> _confirmLedgerRecordDeletion(
   BuildContext context, {
-  RouteViewScope? scope,
+  required RouteViewScope scope,
 }) async {
   final loc = AppLocalizations.of(context)!;
   return await showProtectedDialog<bool>(
@@ -81,7 +81,7 @@ Future<bool> runLedgerRecordDeletion(
 }) async {
   bool active() => context.mounted && isCurrent() && scope.isCurrent();
   if (!active() ||
-      !await confirmLedgerRecordDeletion(context, scope: scope) ||
+      !await _confirmLedgerRecordDeletion(context, scope: scope) ||
       !active()) {
     return false;
   }

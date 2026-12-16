@@ -354,7 +354,7 @@ void main() {
         service.reads.single.completeError(StateError('month failed'));
         await pending;
         expect(controller.error, isNotNull);
-        final retry = controller.load();
+        final retry = controller.retry();
         expect(service.totals, isEmpty);
         service.reads.last.complete([row(DateTime.now(), 456)]);
         await retry;

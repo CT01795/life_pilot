@@ -35,20 +35,6 @@ Future<bool> showConfirmationDialog({
       false;
 }
 
-Future<bool> confirmCalendarMemorySave({
-  required String eventName,
-  required AppLocalizations loc,
-  required bool isAlreadyAdded,
-}) async {
-  return showConfirmationDialog(
-    content: isAlreadyAdded
-        ? loc.memoryAddError
-        : '${loc.memoryAdd}「$eventName」？',
-    confirmText: loc.add,
-    cancelText: loc.cancel,
-  );
-}
-
 Future<ScheduleDateTimeChoice?> confirmEventTransfer({
   required BuildContext context,
   required var event,

@@ -5,6 +5,7 @@ import 'package:life_pilot/pages/home/controller_home_quick_entry.dart';
 import 'package:life_pilot/local_storage/controller_offline_records.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_offline_home_summary.dart';
+import 'package:life_pilot/pages/home/model/dashboard/model_today_life_overview.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_dashboard_ledger_card.dart';
 import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
 import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
@@ -131,7 +132,33 @@ class ControllerOfflineHome extends SafeChangeNotifier {
       _canRead() && _revisions.isNotEmpty ? _data : null;
   bool loading(OfflineHomeSection section) => _pending.containsKey(section);
   bool failed(OfflineHomeSection section) => _failed.contains(section);
-  int? revisionOf(OfflineHomeSection section) => _revisions[section];
+  int? _revisionOf(OfflineHomeSection section) => _revisions[section];
+
+  TodayLifeOverview get todayOverview {
+    final data = summary;
+    TodayLedgerOverview ledger(OfflineHomeSection section, bool points) {
+      final ready = data != null && _revisionOf(section) != null;
+      final hasAccount = (points ? data?.points : data?.accounting) != null;
+      return (
+        hasAccount: hasAccount,
+        ready: ready,
+        loading: loading(section),
+        total: ready && hasAccount
+            ? (points ? data.pointsToday : data.accountingToday)
+            : null,
+      );
+    }
+
+    return (
+      events: data?.events ?? const [],
+      scheduleReady:
+          data != null && _revisionOf(OfflineHomeSection.schedule) != null,
+      scheduleLoading: loading(OfflineHomeSection.schedule),
+      accounting: ledger(OfflineHomeSection.accounting, false),
+      points: ledger(OfflineHomeSection.points, true),
+      currency: data?.currency ?? '',
+    );
+  }
 
   DashboardLedgerCardState ledgerCard(OfflineHomeSection section) {
     final data = summary;
@@ -139,7 +166,7 @@ class ControllerOfflineHome extends SafeChangeNotifier {
     final scope = _previewScope(section);
     final cached = _previews[section];
     final preview = cached?.scope == scope ? cached : null;
-    final revision = data == null ? null : revisionOf(section);
+    final revision = data == null ? null : _revisionOf(section);
     return (
       accountId: scope?.$1,
       currency: points ? '' : data?.currency ?? '',
@@ -170,13 +197,18 @@ class ControllerOfflineHome extends SafeChangeNotifier {
   }
 
   void setLedgerExpanded(OfflineHomeSection section, bool expanded) {
+    if (notifierDisposed || !_canRead()) return;
     if (expanded) {
-      _expandedLedgers.add(section);
+      if (!_expandedLedgers.add(section)) return;
+      notifyListeners();
       unawaited(_loadPreview(section));
-    } else {
-      _expandedLedgers.remove(section);
+    } else if (_expandedLedgers.remove(section)) {
+      notifyListeners();
     }
   }
+
+  bool isLedgerExpanded(OfflineHomeSection section) =>
+      _expandedLedgers.contains(section);
 
   Future<void> retryLedgerPreview(OfflineHomeSection section) =>
       _loadPreview(section, retry: true);
@@ -194,7 +226,7 @@ class ControllerOfflineHome extends SafeChangeNotifier {
     final scope = _previewScope(section);
     if (scope == null) return;
     final previous = _previews[section];
-    final revision = revisionOf(section);
+    final revision = _revisionOf(section);
     if (previous?.scope == scope &&
         previous?.revision == revision &&
         (!retry || previous?.status.loading == true)) {

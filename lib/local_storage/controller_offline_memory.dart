@@ -31,12 +31,12 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
   bool _started = false;
   bool loading = false;
   bool _loadingMore = false;
-  bool hasMore = false;
+  bool _hasMore = false;
   Object? error;
   Object? _loadMoreError;
   _MemoryScope? _publishedScope;
   MemoryPaging get paging => (
-    hasMore: hasMore,
+    hasMore: _hasMore,
     loading: _loadingMore,
     enabled: !loading && error == null,
     failed: _loadMoreError != null,
@@ -101,13 +101,11 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
   );
 
   void updateStart(DateTime? value) {
-    search.updateStartDate(value);
-    unawaited(_reload());
+    if (search.updateStartDate(value)) unawaited(_reload());
   }
 
   void updateEnd(DateTime? value) {
-    search.updateEndDate(value);
-    unawaited(_reload());
+    if (search.updateEndDate(value)) unawaited(_reload());
   }
 
   void clear() {
@@ -130,7 +128,7 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
     events = const [];
     cityCounts = const {};
     totalMatches = 0;
-    hasMore = false;
+    _hasMore = false;
   }
 
   void _accessChanged() {
@@ -148,7 +146,7 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
     if (labels == null ||
         notifierDisposed ||
         !_active ||
-        (append && (!hasMore || loading || _loadingMore || error != null))) {
+        (append && (!_hasMore || loading || _loadingMore || error != null))) {
       return;
     }
     final filter = search.searchFilter;
@@ -232,7 +230,7 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
       }
       _offset = (append ? _offset : 0) + visible.length;
       events = nextEvents;
-      hasMore = pageRows.length > limit;
+      _hasMore = pageRows.length > limit;
     } catch (failure) {
       if (current()) {
         if (append) {

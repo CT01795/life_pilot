@@ -194,6 +194,7 @@ class _PageHomeState extends State<PageHome> {
       },
       sections: [
         TodayLifeOverviewCard(
+          overview: context.select((ControllerDashboard c) => c.todayOverview),
           accountingQuickAddEnabled: !context.select<ControllerDashboard, bool>(
             (c) =>
                 c.quickEntry.switchingLedger(points: false) ||

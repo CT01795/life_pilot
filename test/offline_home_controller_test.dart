@@ -58,6 +58,9 @@ void main() {
       Future<void> settle() => Future<void>.delayed(Duration.zero);
       await home.refresh(accounting);
       expect(previews, isEmpty);
+      expect(home.isLedgerExpanded(accounting), isFalse);
+      home.setLedgerExpanded(accounting, true);
+      expect(home.isLedgerExpanded(accounting), isTrue);
       home.setLedgerExpanded(accounting, true);
       previews.single.$2.complete([old]);
       await settle();
@@ -83,6 +86,7 @@ void main() {
       await retry;
       expect(home.ledgerCard(accounting).rows, isEmpty);
       access.value = false;
+      expect(home.isLedgerExpanded(accounting), isFalse);
       previews.last.$2.complete([old]);
       await settle();
       expect(home.ledgerCard(accounting).accountId, isNull);
@@ -137,10 +141,10 @@ void main() {
         isSessionCurrent: () => access.value,
       );
       final current = capture();
-      final revision = home.revisionOf(accounting);
+      final revision = home.ledgerCard(accounting).summaryRevision;
       amount++;
       await home.refresh(accounting);
-      expect(home.revisionOf(accounting), isNot(revision));
+      expect(home.ledgerCard(accounting).summaryRevision, isNot(revision));
       expect(current(), isTrue);
       final write = Completer<void>();
       final selection = home.changeLedgerSelection(
@@ -231,12 +235,12 @@ void main() {
       addTearDown(access.dispose);
       addTearDown(home.dispose);
       await home.refreshAll();
-      final revision = home.revisionOf(accounting);
+      final revision = home.ledgerCard(accounting).summaryRevision;
       fail = true;
       amount = 2;
       await home.refreshAll();
       expect(home.summary!.accountingToday, 1);
-      expect(home.revisionOf(accounting), revision);
+      expect(home.ledgerCard(accounting).summaryRevision, revision);
       expect(home.failed(accounting), isTrue);
       expect(home.summary!.pointsToday, 2);
       expect(home.failed(points), isFalse);

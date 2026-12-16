@@ -1,7 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
-import 'package:life_pilot/apps/config_app.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/calendar_day_rollover.dart';
 import 'package:life_pilot/calendar/model_calendar_creation_date.dart';
@@ -10,7 +8,6 @@ import 'package:life_pilot/calendar/controller_calendar_ui.dart';
 import 'package:life_pilot/calendar/service_calendar_sharing.dart';
 import 'package:life_pilot/calendar/widgets_calendar.dart';
 import 'package:life_pilot/calendar/widgets_calendar_sharing_dialog.dart';
-import 'package:life_pilot/utils/date_time.dart';
 import 'package:provider/provider.dart';
 
 class PageCalendar extends StatefulWidget {
@@ -58,7 +55,6 @@ class _PageCalendarState extends State<PageCalendar> {
 
   @override
   Widget build(BuildContext context) {
-    final locale = Localizations.localeOf(context);
     return ChangeNotifierProvider.value(
       value: controller, // 🔹 共用 Controller
       child: Scaffold(
@@ -72,21 +68,13 @@ class _PageCalendarState extends State<PageCalendar> {
           ),
           builder: (context, calendarBody) {
             final month = controller.currentMonth;
-            final isCurrentMonth = DateTimeCompare.isCurrentMonth(month);
             return Column(
               children: [
                 // 🔹 AppBar 只關注 month 與語言，不重建 CalendarBody
                 Builder(
                   builder: (context) {
-                    final monthLabel = locale.languageCode == Locales.zh
-                        ? DateFormat('y/M').format(month)
-                        : DateFormat.yM(locale.toString()).format(month);
                     return CalendarAppBar(
-                      monthLabel:
-                          monthLabel, //DateFormat('y / M').format(month),
-                      monthColor: isCurrentMonth
-                          ? Colors.blueAccent
-                          : Colors.black,
+                      month: month,
                       onPrevious: () =>
                           _navigateMonth(controller.previousMonth),
                       onNext: () => _navigateMonth(controller.nextMonth),
@@ -117,7 +105,9 @@ class _PageCalendarState extends State<PageCalendar> {
                           },
                         ),
                       ),
-                      onMonthTap: () => _showMonthPicker(),
+                      onMonthSelected: (date) => _navigateMonth(
+                        () => controller.goToMonth(month: date),
+                      ),
                     );
                   },
                 ),
@@ -128,15 +118,6 @@ class _PageCalendarState extends State<PageCalendar> {
           },
         ),
       ),
-    );
-  }
-
-  Future<void> _showMonthPicker() async {
-    await showMonthYearPicker(
-      context: context,
-      initialDate: controller.currentMonth,
-      onChanged: (newDate) =>
-          _navigateMonth(() => controller.goToMonth(month: newDate)),
     );
   }
 

@@ -2895,6 +2895,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountListLoadFailed => 'Could not load the account list. Please try again later';
 
   @override
+  String get ledgerQuickAccountMissing => 'This account could not be found. Please select an account again.';
+
+  @override
+  String get memoryExportCloudScope => 'Exports cloud memories dated from 29 days ago through two years from today. Excel is not a complete backup.';
+
+  @override
+  String get memoryExportDeviceScope => 'Exports all memories available to this account on this device, with no date limit. Excel is not a complete backup.';
+
+  @override
   String get accountMaster => 'Master';
 
   @override

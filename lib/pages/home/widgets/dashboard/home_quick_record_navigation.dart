@@ -15,6 +15,7 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/pages/home/controller_dashboard.dart';
 import 'package:life_pilot/pages/home/controller_home_quick_entry.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_account_selector.dart';
+import 'package:life_pilot/pages/home/widgets/dashboard/home_quick_account_lookup.dart';
 import 'package:life_pilot/point_record/page_point_record_detail.dart';
 import 'package:life_pilot/point_record/service_point_record.dart';
 import 'package:life_pilot/point_record/controller_point_record_detail.dart';
@@ -122,7 +123,6 @@ Future<void> _openHomeAccountingQuickAdd(BuildContext context) async {
     );
     return;
   }
-  final loc = AppLocalizations.of(context)!;
   final dashboard = context.read<ControllerDashboard>();
   final auth = context.read<ModelAuthView>();
   final scope = _HomeRecordScope(auth, dashboard, points: false);
@@ -159,17 +159,12 @@ Future<void> _openHomeAccountingQuickAdd(BuildContext context) async {
   }
   final accountId = selectedId ?? choice?.id;
   if (accountId == null) return;
-  final account = await service.fetchAccountById(
-    user: user,
-    accountId: accountId,
+  final account = await resolveHomeQuickAccount(
+    context,
+    scope: scope.routeScope,
+    read: () => service.fetchAccountById(user: user, accountId: accountId),
   );
-  if (!context.mounted || !scope.isCurrent) return;
-  if (account == null) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(loc.accountListLoadFailed)));
-    return;
-  }
+  if (account == null || !context.mounted || !scope.isCurrent) return;
 
   final defaults = await _readEntryDefaults(
     context,
@@ -275,7 +270,6 @@ Future<void> _openHomePointQuickAdd(BuildContext context) async {
     );
     return;
   }
-  final loc = AppLocalizations.of(context)!;
   final dashboard = context.read<ControllerDashboard>();
   final auth = context.read<ModelAuthView>();
   final scope = _HomeRecordScope(auth, dashboard, points: true);
@@ -312,17 +306,12 @@ Future<void> _openHomePointQuickAdd(BuildContext context) async {
   }
   final accountId = selectedId ?? choice?.id;
   if (accountId == null) return;
-  final account = await service.fetchAccountById(
-    user: user,
-    accountId: accountId,
+  final account = await resolveHomeQuickAccount(
+    context,
+    scope: scope.routeScope,
+    read: () => service.fetchAccountById(user: user, accountId: accountId),
   );
-  if (!context.mounted || !scope.isCurrent) return;
-  if (account == null) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(loc.accountListLoadFailed)));
-    return;
-  }
+  if (account == null || !context.mounted || !scope.isCurrent) return;
 
   final defaults = await _readEntryDefaults(
     context,

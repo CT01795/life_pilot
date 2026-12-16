@@ -2895,6 +2895,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get accountListLoadFailed => '帳戶清單載入失敗，請稍後再試';
 
   @override
+  String get ledgerQuickAccountMissing => '找不到這個帳戶，請重新選擇。';
+
+  @override
+  String get memoryExportCloudScope => '將匯出從今天往前 29 天到兩年後的雲端回憶。Excel 不是完整備份。';
+
+  @override
+  String get memoryExportDeviceScope => '將匯出此裝置上目前帳戶可存取的回憶，不限日期。Excel 不是完整備份。';
+
+  @override
   String get accountMaster => '總帳戶';
 
   @override

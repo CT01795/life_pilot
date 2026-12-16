@@ -200,7 +200,6 @@ class ControllerEvent extends SafeChangeNotifier {
       _isCurrentDataScope(generation) && revision == _eventLoadRevision;
 
   ServiceEvent get serviceEvent => _serviceEvent;
-  ServiceWeather get serviceWeather => _serviceWeather;
   String get fromTableName => _tableName;
   ModelEvent get modelEvent => _modelEvent;
   List<EventItem> getFilteredEvents(AppLocalizations loc) =>
@@ -225,7 +224,6 @@ class ControllerEvent extends SafeChangeNotifier {
   bool get hasLoadedEventsSuccessfully => _hasLoadedEventsSuccessfully;
   bool get hasLoadEventsError => _loadEventsError != null;
   int get filterRevision => _filterRevision;
-  bool get hasMoreMemory => _hasMoreMemory;
   MemoryPaging get memoryPaging => (
     hasMore: _hasMoreMemory,
     loading: _isLoadingMoreMemory,
@@ -568,10 +566,7 @@ class ControllerEvent extends SafeChangeNotifier {
 
   void updateStartDate(DateTime? startDate) {
     if (_disposed) return;
-    final filter = _modelEvent.searchFilter;
-    final previous = (filter.startDate, filter.endDate);
-    _modelEvent.updateStartDate(startDate);
-    if (previous == (filter.startDate, filter.endDate)) return;
+    if (!_modelEvent.updateStartDate(startDate)) return;
     _filterRevision++;
     _reloadMemoryFilters();
     if (!_disposed) notifyListeners();
@@ -579,10 +574,7 @@ class ControllerEvent extends SafeChangeNotifier {
 
   void updateEndDate(DateTime? endDate) {
     if (_disposed) return;
-    final filter = _modelEvent.searchFilter;
-    final previous = (filter.startDate, filter.endDate);
-    _modelEvent.updateEndDate(endDate);
-    if (previous == (filter.startDate, filter.endDate)) return;
+    if (!_modelEvent.updateEndDate(endDate)) return;
     _filterRevision++;
     _reloadMemoryFilters();
     if (!_disposed) notifyListeners();

@@ -8,6 +8,7 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/app_navigator.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/widgets/widgets_confirmation_dialog.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/event/widgets_event_deletion.dart';
 import 'package:provider/provider.dart';
 
@@ -39,10 +40,12 @@ Future<void> onDeletePressed({
   required BuildContext context,
   required ControllerEvent controller,
   required EventItem event,
-  required AppLocalizations loc,
-  bool Function()? isCurrent,
+  required RouteViewScope scope,
   bool closeSource = true,
 }) async {
+  if (!context.mounted || !scope.isCurrent()) return;
+  final loc = AppLocalizations.of(context)!;
+  final sourceRoute = ModalRoute.of(context);
   if (!controller.canDelete(
     account: event.account ?? '',
     isApproved: event.isApproved,
@@ -56,8 +59,7 @@ Future<void> onDeletePressed({
   final deleted = await runEventDeletion(
     context,
     name: event.name,
-    strings: loc,
-    isCurrent: isCurrent,
+    scope: scope,
     remove: () => controller.deleteEvent(event),
     explainError: (error) => error is! EventDeleteException
         ? null
@@ -67,11 +69,14 @@ Future<void> onDeletePressed({
               loc.previouslyPublishedContentDeleteAdminOnly,
           },
   );
-  if (!closeSource || !deleted || !context.mounted) return;
-
-  if (Navigator.of(context).canPop()) {
-    Navigator.of(context).pop(true);
+  if (!closeSource ||
+      !deleted ||
+      !context.mounted ||
+      !scope.isCurrent() ||
+      sourceRoute?.isCurrent != true) {
+    return;
   }
+  await sourceRoute?.navigator?.maybePop(true);
 }
 
 Future<void> onMemoryCheckboxChanged({

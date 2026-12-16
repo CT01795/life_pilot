@@ -6,6 +6,57 @@ import 'package:life_pilot/record_statistics/controller_ledger_pagination.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 
 void main() {
+  test(
+    'currency refresh supersedes an old page read and retries only reads',
+    () async {
+      final access = ValueNotifier(true);
+      final pager = ControllerLedgerPagination<String>(
+        canRead: () => access.value,
+        accessChanges: access,
+      );
+      addTearDown(() {
+        pager.dispose();
+        access.dispose();
+      });
+      final oldPage = Completer<LedgerExplorerPage<String>>();
+      var failRefresh = false;
+      var changedCurrency = false;
+      var reads = 0;
+      Future<LedgerExplorerPage<String>> read(int offset) async {
+        reads++;
+        if (failRefresh) throw StateError('read failed');
+        if (offset == 2) {
+          return oldPage.future;
+        }
+        return LedgerExplorerPage(
+          rows: offset == 0 ? [changedCurrency ? 'JPY' : 'TWD'] : ['second'],
+          nextOffset: offset < 2 ? offset + 1 : null,
+        );
+      }
+
+      await pager.start(read, scope: 'account/search/category');
+      final viewport = pager.viewportRevision;
+      await pager.loadMore();
+      final stale = pager.loadMore();
+      changedCurrency = true;
+      failRefresh = true;
+      String patch(String row) => row == 'TWD' ? 'JPY' : row;
+      await expectLater(pager.reconcileVisibleRows(patch), throwsStateError);
+      expect(pager.page!.rows, ['TWD', 'second']);
+      failRefresh = false;
+      await pager.reconcileVisibleRows(patch);
+      oldPage.complete(
+        const LedgerExplorerPage(rows: ['old page'], nextOffset: null),
+      );
+      await stale;
+      expect(pager.page!.rows, ['JPY', 'second']);
+      expect(pager.page!.nextOffset, 2);
+      expect(pager.viewportRevision, same(viewport));
+      expect(pager.navigationState.requestedMore, isTrue);
+      expect(reads, 6);
+    },
+  );
+
   test('deleted account stays hidden if the refresh fails', () async {
     final access = ValueNotifier(true);
     final pager = ControllerLedgerPagination<int>(

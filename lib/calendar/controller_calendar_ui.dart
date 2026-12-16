@@ -67,14 +67,12 @@ Future<void> onDeletePressed({
   required BuildContext context,
   required ControllerCalendar controller,
   required EventItem event,
-  required AppLocalizations loc,
-  bool Function()? isCurrent,
+  required RouteViewScope scope,
 }) async {
   await runEventDeletion(
     context,
     name: event.name,
-    strings: loc,
-    isCurrent: isCurrent,
+    scope: scope,
     remove: () => controller.deleteEvent(event),
   );
 }

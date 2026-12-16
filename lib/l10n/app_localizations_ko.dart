@@ -2895,6 +2895,15 @@ class AppLocalizationsKo extends AppLocalizations {
   String get accountListLoadFailed => '계정 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요';
 
   @override
+  String get ledgerQuickAccountMissing => '이 계정을 찾을 수 없습니다. 계정을 다시 선택해 주세요.';
+
+  @override
+  String get memoryExportCloudScope => '오늘 기준 29일 전부터 2년 후까지의 클라우드 추억을 내보냅니다. Excel은 전체 백업이 아닙니다.';
+
+  @override
+  String get memoryExportDeviceScope => '현재 계정이 이 기기에서 접근할 수 있는 모든 추억을 날짜 제한 없이 내보냅니다. Excel은 전체 백업이 아닙니다.';
+
+  @override
   String get accountMaster => '그룹';
 
   @override

@@ -79,8 +79,7 @@ class WidgetsMemoryList extends StatelessWidget {
                     context: context,
                     controller: controllerEvent,
                     event: eventViewModel.event,
-                    loc: loc,
-                    isCurrent: current,
+                    scope: (changes: auth, isCurrent: current),
                     closeSource: false,
                   );
                 })
@@ -265,8 +264,7 @@ class WidgetsMemoryList extends StatelessWidget {
                       context: dialog,
                       controller: controllerEvent,
                       event: eventViewModel.event,
-                      loc: AppLocalizations.of(dialog)!,
-                      isCurrent: current,
+                      scope: (changes: auth, isCurrent: current),
                     );
                   }
                 : null,

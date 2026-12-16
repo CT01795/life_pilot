@@ -239,7 +239,11 @@ class _PagePointRecordDetailViewState
                 resource: 'point_record_detail',
               ),
               summary: _buildSummary(account, controller),
-              datePicker: _buildNewRecordDatePicker(context),
+              datePicker: WidgetsRecordDateTimePicker(
+                value: _newRecordDate.value,
+                onChanged: (value) =>
+                    setState(() => _newRecordDate.select(value)),
+              ),
               onManualEntry: _openingManualEntry
                   ? null
                   : () => _addManualRecord(context, controller),
@@ -341,13 +345,6 @@ class _PagePointRecordDetailViewState
       isCurrent: current,
       remove: () => controller.deletePointRecordDetail(detailId),
       errorMessage: (error) => subscriptionErrorMessage(loc, error),
-    );
-  }
-
-  Widget _buildNewRecordDatePicker(BuildContext context) {
-    return WidgetsRecordDateTimePicker(
-      value: _newRecordDate.value,
-      onChanged: (value) => setState(() => _newRecordDate.select(value)),
     );
   }
 

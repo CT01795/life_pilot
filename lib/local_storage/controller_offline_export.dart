@@ -1,12 +1,14 @@
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/auth/controller_offline_access.dart';
 import 'package:life_pilot/auth/model_offline_profile.dart';
+import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/service/export/repository_local_personal_export_rows.dart';
 import 'package:life_pilot/utils/service/export/repository_personal_export_rows.dart';
 import 'package:life_pilot/utils/service/export/controller_file_export.dart';
 import 'package:life_pilot/utils/service/export/model_file_export.dart';
 import 'package:life_pilot/utils/service/export/service_export_platform.dart';
+import 'package:life_pilot/utils/service/export/service_export_excel.dart';
 import 'package:life_pilot/utils/service/service_personal_data.dart';
 
 class ControllerOfflineExport extends ControllerFileExport {
@@ -25,6 +27,19 @@ class ControllerOfflineExport extends ControllerFileExport {
                     ? const [TableNames.memoryTrace]
                     : RepositoryPersonalExportRows.tables)
                 .where(profile.allowsResource),
+        fields: memoriesOnly
+            ? const [
+                ...RepositoryPersonalExportRows.fields,
+                EventFields.unit,
+                EventFields.masterUrl,
+                EventFields.ageMin,
+                EventFields.ageMax,
+                EventFields.isFree,
+                EventFields.priceMin,
+                EventFields.priceMax,
+                EventFields.isOutdoor,
+              ]
+            : RepositoryPersonalExportRows.fields,
         confirmAccess: _confirmAccess,
         requireResource: profile.requireResource,
       );
@@ -35,14 +50,27 @@ class ControllerOfflineExport extends ControllerFileExport {
     bool memoriesOnly = false,
   }) => run(() async {
     final rows = await _readRows(memoriesOnly: memoriesOnly);
-    if (memoriesOnly && rows.isEmpty) return null;
+    if (memoriesOnly) {
+      if (rows.isEmpty) return null;
+      final events = [
+        for (final row in rows)
+          EventItem.fromJson(json: row['record'] as Map<String, dynamic>),
+      ];
+      final bytes = ServiceExportExcel().buildExcelBytes(events, loc);
+      final stamp = DateTime.now().toIso8601String().split('T').first;
+      await _confirmAccess();
+      profile.requireResource(TableNames.memoryTrace);
+      return exporter.exportFile(
+        'life_pilot_device_memories_$stamp.xlsx',
+        bytes,
+      );
+    }
     return ServicePersonalData().exportDevice(
       email: profile.account,
       rows: rows,
       confirmAccess: _confirmAccess,
       exporter: exporter,
       loc: loc,
-      memoriesOnly: memoriesOnly,
     );
   });
 }

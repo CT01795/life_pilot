@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/event/controller_appbar_actions.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
 import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/event/model_event_item.dart';
@@ -9,6 +10,7 @@ import 'package:life_pilot/memory_trace/page_memory_add.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_results.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_list.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_toolbar.dart';
+import 'package:life_pilot/memory_trace/widgets_memory_export_scope.dart';
 import 'package:life_pilot/utils/service/export/service_export_excel.dart';
 import 'package:life_pilot/utils/service/export/service_export_platform.dart';
 import 'package:provider/provider.dart';
@@ -184,8 +186,18 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
         isRefreshing: loadState.$1,
         exportState: _appBarHandler.exportState,
         onExport: () async {
+          final scope = capturePersonalDataRouteScope(widget.auth);
+          if (!await confirmMemoryExportScope(
+                context,
+                storage: widget.auth.preferredStorage,
+                scope: scope,
+              ) ||
+              !mounted ||
+              !scope.isCurrent()) {
+            return;
+          }
           final result = await _appBarHandler.exportEvents(loc);
-          if (mounted) {
+          if (mounted && scope.isCurrent()) {
             AppNavigator.showSnackBar(fileExportMessage(loc, result));
           }
         },
@@ -227,7 +239,7 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
                     c.memoryCityCounts,
                     c.memoryMatchCount,
                     c.memoryCity,
-                    c.hasMoreMemory,
+                    c.memoryPaging.hasMore,
                     (
                       c.modelEvent.searchFilter.keywords,
                       c.modelEvent.searchFilter.startDate,
