@@ -3,7 +3,7 @@ import 'package:life_pilot/record_statistics/model_ledger_account_footer.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 
-typedef LedgerPageReader<T> =
+typedef _LedgerPageReader<T> =
     Future<LedgerExplorerPage<T>> Function(int offset);
 
 Future<LedgerExplorerPage<T>?> readLedgerAccountRefreshWindow<T>({
@@ -26,7 +26,7 @@ Future<LedgerExplorerPage<T>?> readLedgerAccountRefreshWindow<T>({
 /// Rebuild a visible window without publishing a partial refresh.
 /// Full-filter totals always come from the first page.
 Future<LedgerExplorerPage<T>?> readLedgerRefreshWindow<T>({
-  required LedgerPageReader<T> reader,
+  required Future<LedgerExplorerPage<T>> Function(int offset) reader,
   required int keepRows,
   required bool Function() isCurrent,
 }) async {
@@ -68,7 +68,7 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
 
   final bool Function() canRead;
   final Listenable accessChanges;
-  LedgerPageReader<T>? _reader;
+  _LedgerPageReader<T>? _reader;
   Future<void>? _append;
   Object? _scope;
   Object _revision = Object();
@@ -139,7 +139,7 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
     return true;
   }
 
-  void _replace(LedgerPageReader<T>? reader, {Object? scope}) {
+  void _replace(_LedgerPageReader<T>? reader, {Object? scope}) {
     if (scope == null || scope != _scope) _viewportRevision = Object();
     _revision = Object();
     _scope = scope;
@@ -152,7 +152,7 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
   }
 
   Future<void> start(
-    LedgerPageReader<T> reader, {
+    Future<LedgerExplorerPage<T>> Function(int offset) reader, {
     Object? scope,
     LedgerExplorerPage<T>? restored,
     ({Object viewport, bool requestedMore})? restoredNavigation,

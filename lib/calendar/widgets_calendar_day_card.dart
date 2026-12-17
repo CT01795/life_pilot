@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/calendar/widgets_calendar_card.dart';
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/event/widgets_event_weather.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
 
@@ -9,8 +10,8 @@ class CalendarDayCard extends StatelessWidget {
   const CalendarDayCard({
     super.key,
     required this.event,
-    required this.canDelete,
     this.offline = false,
+    this.weather,
     this.ownerColor = Colors.lightBlue,
     this.sharedBy,
     this.onDelete,
@@ -23,7 +24,8 @@ class CalendarDayCard extends StatelessWidget {
   });
 
   final EventItem event;
-  final bool canDelete, offline;
+  final bool offline;
+  final EventForecastSource? weather;
   final Color ownerColor;
   final String? sharedBy;
   final VoidCallback? onDelete, onAccounting, onPoints, onCopy;
@@ -36,7 +38,7 @@ class CalendarDayCard extends StatelessWidget {
     final view = EventViewModel.buildEventViewModel(
       event: event,
       parentLocation: '',
-      canDelete: canDelete,
+      canDelete: onDelete != null,
       showSubEvents: true,
       loc: loc,
       tableName: TableNames.calendarEvents,
@@ -80,6 +82,7 @@ class CalendarDayCard extends StatelessWidget {
           WidgetsCalendarCard(
             eventViewModel: view,
             offline: offline,
+            weather: weather,
             onDelete: onDelete,
             onAccounting: onAccounting,
             onPoints: onPoints,

@@ -42,6 +42,8 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_card.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_dialog.dart';
 import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
+import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_account_selector.dart';
+import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_ledger_card.dart';
 import 'package:life_pilot/calendar/model_calendar_completion_status.dart';
 import 'package:life_pilot/pages/home/widgets/page_selector_dropdown.dart';
 import 'package:life_pilot/pages/home/widgets/user_menu_button.dart';
@@ -72,6 +74,32 @@ class _MemoryWorkbookExporter implements ServiceExportPlatform {
   Future<String> exportFile(String filename, Uint8List bytes) async {
     this.bytes = bytes;
     return filename;
+  }
+}
+
+class _HomeSummaryFailureStore extends LocalDataStore {
+  _HomeSummaryFailureStore(super.database) : super.withDatabase();
+
+  @override
+  Future<({num total, List<Map<String, dynamic>> rows})> ledgerDaySummary({
+    required String owner,
+    required String resource,
+    required String accountId,
+    required DateTime day,
+    String? currency,
+    int previewLimit = 5,
+  }) {
+    if (accountId == 'new-wallet' && previewLimit == 0) {
+      return Future.error(StateError('New summary unavailable'));
+    }
+    return super.ledgerDaySummary(
+      owner: owner,
+      resource: resource,
+      accountId: accountId,
+      day: day,
+      currency: currency,
+      previewLimit: previewLimit,
+    );
   }
 }
 
@@ -625,6 +653,89 @@ void main() {
       findsNothing,
     );
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('offline homepage opens its saved target without a summary', (
+    tester,
+  ) async {
+    final failingStore = _HomeSummaryFailureStore(db);
+    final session = ControllerOfflineAccess(
+      RepositoryOfflineProfiles(failingStore),
+    );
+    addTearDown(session.dispose);
+    final auth = ControllerAuth();
+    addTearDown(auth.dispose);
+    const kind = OfflineRecordKind.accounting;
+    await tester.runAsync(() async {
+      await enroll(a, aPin);
+      expect(await session.unlock(a, aPin), isTrue);
+      for (final (id, name) in [
+        ('old-wallet', 'Old wallet'),
+        ('new-wallet', 'New wallet'),
+      ]) {
+        await store.put(
+          owner: a,
+          resource: kind.resource,
+          id: id,
+          data: {'id': id, 'account': name, 'is_valid': true},
+        );
+      }
+      final records = ControllerOfflineRecords(session, session.active!);
+      try {
+        await records.selectHomeLedger(kind, 'old-wallet');
+      } finally {
+        records.dispose();
+      }
+    });
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => ModelAuthView(auth)),
+          ChangeNotifierProvider(
+            create: (_) => ProviderLocale(locale: const Locale('en')),
+          ),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: PageOfflineWorkspace(access: session, profile: session.active!),
+        ),
+      ),
+    );
+    Future<void> settle() async {
+      for (var i = 0; i < 4; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 150));
+      }
+    }
+
+    await settle();
+    DashboardLedgerCard card() => tester
+        .widgetList<DashboardLedgerCard>(find.byType(DashboardLedgerCard))
+        .firstWhere((card) => !card.points);
+    expect(card().state.accountId, 'old-wallet');
+    await tester.runAsync(
+      () => (card().selector as DashboardAccountSelector).onChanged(
+        const DashboardAccountOption(
+          id: 'new-wallet',
+          name: 'New wallet',
+          category: 'personal',
+        ),
+      ),
+    );
+    await settle();
+    expect(card().state.accountId, 'new-wallet');
+    expect(card().state.summary.failed, isTrue);
+    expect(card().state.today, isNull);
+    await tester.runAsync(() async => card().onOpen!());
+    await settle();
+    expect(find.byType(WidgetsLedgerDetailAppBar), findsOneWidget);
+    expect(find.text('New wallet'), findsOneWidget);
+    expect(find.text('Old wallet'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -2173,9 +2284,9 @@ void main() {
           access.active!,
           store: store,
         );
-        expect(await records.readQuickEntryAccount(kind, unavailable), isNull);
+        expect(await records.readHomeLedgerAccount(kind, unavailable), isNull);
         expect(
-          (await records.readQuickEntryAccount(kind, parent))?['id'],
+          (await records.readHomeLedgerAccount(kind, parent))?['id'],
           parent,
         );
         expect((await records.readLedgerRows(kind)).single['id'], parent);

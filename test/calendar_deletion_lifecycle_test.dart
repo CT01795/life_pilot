@@ -51,6 +51,7 @@ class _Service extends ServiceEvent {
   final dayReads = <(DateTime?, DateTime?)>[];
   final dayRows = Completer<List<EventItem>?>();
   final deleted = Completer<void>();
+  final saved = Completer<void>();
   int calls = 0;
   String? owner;
   final reminderReads = <String, Completer<List<String>>>{};
@@ -95,6 +96,16 @@ class _Service extends ServiceEvent {
         .putIfAbsent(account, Completer<List<String>>.new)
         .future;
   }
+
+  @override
+  Future<void> saveEvent({
+    required String currentAccount,
+    required EventItem event,
+    required bool isNew,
+    required String tableName,
+    String? originalAccount,
+    bool? originalIsApproved,
+  }) => saved.future;
 
   @override
   Future<void> deleteEvent({
@@ -142,6 +153,7 @@ class _Notifications extends ControllerNotification {
   Completer<void>? pending;
   Set<String>? reminderIds;
   bool failDeviceUpdate = false;
+  Completer<bool>? reminderUpdate;
   bool deviceUpdated = true;
   bool cancelSucceeds = true;
   @override
@@ -152,7 +164,7 @@ class _Notifications extends ControllerNotification {
     bool cancelOnly = false,
   }) async {
     if (failDeviceUpdate) throw StateError('Scheduling failed');
-    return deviceUpdated;
+    return await reminderUpdate?.future ?? deviceUpdated;
   }
 
   @override
@@ -516,11 +528,7 @@ void main() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
-            body: CalendarDayCard(
-              event: event,
-              canDelete: false,
-              offline: offline,
-            ),
+            body: CalendarDayCard(event: event, offline: offline),
           ),
         ),
       );
@@ -540,6 +548,61 @@ void main() {
     expect(last(), isTrue);
     auth.account = 'other@example.com';
     expect(last(), isFalse);
+  });
+
+  for (final crossMonth in [false, true]) {
+    test(
+      'committed edit patches month and ignores old reads (crossMonth=$crossMonth)',
+      () async {
+        final month = DateTime(2026, 10);
+        final destination = crossMonth ? DateTime(2026, 12) : month;
+        final movedDay = DateTime(destination.year, destination.month, 12);
+        final moved = event.copyWith(
+          newStartDate: movedDay,
+          newEndDate: movedDay,
+        );
+        final kept = EventItem(id: 'kept', startDate: movedDay);
+        controller.currentMonth = month;
+        model.cacheMonthEvents(month, [event, if (!crossMonth) kept]);
+        if (crossMonth) model.cacheMonthEvents(destination, [kept]);
+        final oldRead = controller.reloadEvents();
+        notifications.reminderUpdate = Completer<bool>();
+        final saving = controller.saveEventWithNotification(
+          oldEvent: event,
+          newEvent: moved,
+          isNew: false,
+        );
+        expect(model.getEventsOfDay(event.startDate!), [event]);
+        service.saved.complete();
+        await Future<void>.delayed(Duration.zero);
+        expect(model.getEventsOfDay(event.startDate!), isEmpty);
+        expect(model.getEventsOfDay(movedDay), unorderedEquals([moved, kept]));
+        final week = model
+            .getWeeks(destination)
+            .indexWhere((week) => week.contains(movedDay));
+        expect(
+          model.eventRowsForWeek(destination, week).map((row) => row.event.id),
+          unorderedEquals([event.id, kept.id]),
+        );
+        loader.pending.complete([event, if (!crossMonth) kept]);
+        await oldRead;
+        expect(controller.currentMonth, month);
+        expect(model.getEventsOfDay(event.startDate!), isEmpty);
+        expect(model.getEventsOfDay(movedDay), unorderedEquals([moved, kept]));
+        expect(loader.calls, 1);
+        notifications.reminderUpdate!.complete(false);
+        expect(await saving, isFalse);
+      },
+    );
+  }
+
+  test('shared readonly event never reaches the delete service', () async {
+    await expectLater(
+      controller.deleteEvent(event.copyWith(newAccount: 'other@example.com')),
+      throwsStateError,
+    );
+    expect(service.calls, 0);
+    expect(notifications.cancelled, isEmpty);
   });
 
   test('only confirmed deletion cancels reminder and updates model', () async {

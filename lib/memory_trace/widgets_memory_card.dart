@@ -1,25 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/event/widgets_offline_event_reference.dart';
-import 'package:flutter/foundation.dart';
-import 'package:intl/intl.dart';
 import 'package:life_pilot/utils/const.dart';
-import 'package:life_pilot/utils/date_time.dart';
-import 'package:life_pilot/utils/widgets/widgets_weather_icon.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/widgets_sub_event_card.dart';
 import 'package:life_pilot/event/widgets_event_image.dart';
 import 'package:life_pilot/event/widgets_event_utils.dart';
-import 'package:life_pilot/utils/weather_localization.dart';
-import 'package:life_pilot/utils/model_event_weather.dart';
-
-typedef MemoryForecastSource = ({
-  Listenable changes,
-  List<EventWeather>? Function({required String locationDisplay}) read,
-});
+import 'package:life_pilot/event/widgets_event_weather.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 class WidgetsMemoryCard extends StatelessWidget {
-  final MemoryForecastSource? weather;
+  final EventForecastSource? weather;
+  final RouteViewScope? weatherScope;
   final EventViewModel eventViewModel;
   final VoidCallback? onTap;
   final VoidCallback? onDelete;
@@ -38,6 +30,7 @@ class WidgetsMemoryCard extends StatelessWidget {
   const WidgetsMemoryCard({
     super.key,
     this.weather,
+    this.weatherScope,
     required this.eventViewModel,
     this.onTap,
     this.onDelete,
@@ -58,6 +51,7 @@ class WidgetsMemoryCard extends StatelessWidget {
     required this.eventViewModel,
     required this.isCurrent,
     this.weather,
+    this.weatherScope,
     this.onTap,
     this.onDelete,
     this.onEdit,
@@ -81,6 +75,7 @@ class WidgetsMemoryCard extends StatelessWidget {
           };
     return _WidgetsMemoryCardBody(
       weather: offline ? null : weather,
+      weatherScope: weatherScope,
       eventViewModel: eventViewModel,
       onTap: scoped(onTap),
       onDelete: scoped(onDelete),
@@ -129,8 +124,9 @@ class WidgetsMemoryCard extends StatelessWidget {
   }
 }
 
-class _WidgetsMemoryCardBody extends StatefulWidget {
-  final MemoryForecastSource? weather;
+class _WidgetsMemoryCardBody extends StatelessWidget {
+  final EventForecastSource? weather;
+  final RouteViewScope? weatherScope;
   final EventViewModel eventViewModel;
   final VoidCallback? onTap;
   final VoidCallback? onDelete;
@@ -147,6 +143,7 @@ class _WidgetsMemoryCardBody extends StatefulWidget {
 
   const _WidgetsMemoryCardBody({
     required this.weather,
+    required this.weatherScope,
     required this.eventViewModel,
     this.onTap,
     this.onDelete,
@@ -163,159 +160,24 @@ class _WidgetsMemoryCardBody extends StatefulWidget {
   });
 
   @override
-  State<_WidgetsMemoryCardBody> createState() => _WidgetsMemoryCardBodyState();
-}
-
-class _WidgetsMemoryCardBodyState extends State<_WidgetsMemoryCardBody> {
-  List<EventWeather>? _forecast;
-  DateTime _weatherDay = DateTimeFormatter.dateOnly(DateTime.now());
-
-  void _readForecast() {
-    final forecast = widget.weather?.read(
-      locationDisplay: widget.eventViewModel.locationDisplay,
-    );
-    // Snapshot membership so an in-place weather-list update is detected too.
-    _forecast = forecast == null ? null : List.unmodifiable(forecast);
-    _weatherDay = DateTimeFormatter.dateOnly(DateTime.now());
-  }
-
-  void _onControllerChanged() {
-    final forecast = widget.weather?.read(
-      locationDisplay: widget.eventViewModel.locationDisplay,
-    );
-    if (_weatherDay == DateTimeFormatter.dateOnly(DateTime.now()) &&
-        listEquals(_forecast, forecast)) {
-      return;
-    }
-    setState(_readForecast);
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _readForecast();
-    widget.weather?.changes.addListener(_onControllerChanged);
-  }
-
-  @override
-  void didUpdateWidget(covariant _WidgetsMemoryCardBody oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.weather?.changes, widget.weather?.changes)) {
-      oldWidget.weather?.changes.removeListener(_onControllerChanged);
-      widget.weather?.changes.addListener(_onControllerChanged);
-    }
-    _readForecast();
-  }
-
-  @override
-  void dispose() {
-    widget.weather?.changes.removeListener(_onControllerChanged);
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final now = DateTimeFormatter.dateOnly(DateTime.now());
-    final eventDate =
-        widget.eventViewModel.endDate ?? widget.eventViewModel.firstEventDate;
-
-    final forecast = _forecast;
-
-    final showWeatherIcon =
-        forecast != null && forecast.isNotEmpty && !eventDate.isBefore(now);
-
-    final todayWeather = forecast != null && forecast.isNotEmpty
-        ? forecast.first
-        : null;
-
     final loc = AppLocalizations.of(context)!;
     Widget buildHeader() {
       return Row(
         children: [
-          // 天氣 Icon
-          if (showWeatherIcon && todayWeather != null)
-            IconButton(
-              icon: Container(
-                width: 42,
-                height: 42,
-                decoration:
-                    todayWeather.main == 'Clouds' || todayWeather.main == 'Rain'
-                    ? BoxDecoration(
-                        color: Colors.grey.shade300,
-                        shape: BoxShape.circle,
-                      )
-                    : null,
-                padding: const EdgeInsets.all(1),
-                child: WidgetsWeatherIcon(icon: todayWeather.icon),
-              ),
-              tooltip:
-                  '${localizeWeatherCondition(loc, todayWeather.main)} ${todayWeather.temp.toStringAsFixed(1)}°C',
-              onPressed: () async {
-                if (!context.mounted) return;
-                showDialog(
-                  context: context,
-                  builder: (_) => AlertDialog(
-                    title: Text(loc.weatherForecast),
-                    content: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxHeight: MediaQuery.of(context).size.height * 0.6,
-                      ),
-                      child: SingleChildScrollView(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: forecast.map((w) {
-                            String tmp =
-                                '${loc.weatherTemperature}: ${w.temp.toStringAsFixed(1)}°C';
-                            if (w.temp.toStringAsFixed(1) !=
-                                w.tempMin.toStringAsFixed(1)) {
-                              tmp =
-                                  '$tmp\n${loc.weatherMinimum}: ${w.tempMin.toStringAsFixed(1)}°C';
-                            }
-                            if (w.temp.toStringAsFixed(1) !=
-                                w.tempMax.toStringAsFixed(1)) {
-                              tmp =
-                                  '$tmp\n${loc.weatherMaximum}: ${w.tempMax.toStringAsFixed(1)}°C';
-                            }
-                            tmp = '$tmp\n';
-                            return ListTile(
-                              leading: Container(
-                                width: 42,
-                                height: 42,
-                                decoration:
-                                    w.main == 'Clouds' || w.main == 'Rain'
-                                    ? BoxDecoration(
-                                        color: Colors.grey.shade300,
-                                        shape: BoxShape.circle,
-                                      )
-                                    : null,
-                                padding: const EdgeInsets.all(1),
-                                child: WidgetsWeatherIcon(icon: w.icon),
-                              ),
-                              title: Text(
-                                '${DateFormat.Md(loc.localeName).add_Hm().format(w.date)} ${localizeWeatherCondition(loc, w.main)}',
-                              ),
-                              subtitle: Text(tmp),
-                            );
-                          }).toList(),
-                        ),
-                      ),
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: Text(loc.close),
-                      ),
-                    ],
-                  ),
-                );
-              },
+          if (weather case final source?)
+            WidgetsEventWeather(
+              source: source,
+              locationDisplay: eventViewModel.locationDisplay,
+              eventDate:
+                  eventViewModel.endDate ?? eventViewModel.firstEventDate,
+              scope: weatherScope,
             ),
-
           Gaps.w8,
           Expanded(
             child: Text(
-              widget.eventViewModel.name,
+              eventViewModel.name,
               style: TextStyle(
                 fontWeight: FontWeight.w800,
                 fontSize: 18,
@@ -359,36 +221,36 @@ class _WidgetsMemoryCardBodyState extends State<_WidgetsMemoryCardBody> {
     }
 
     final actions = <Widget>[
-      if (widget.onCopy != null)
+      if (onCopy != null)
         EventCardActionButton(
           icon: Icons.copy_all_outlined,
           tooltip: loc.copyContent,
-          onPressed: widget.onCopy,
+          onPressed: onCopy,
         ),
-      if (widget.onAccounting != null)
+      if (onAccounting != null)
         EventCardActionButton(
           icon: Icons.currency_exchange,
           tooltip: loc.accountRecords,
-          onPressed: widget.onAccounting,
+          onPressed: onAccounting,
         ),
-      if (widget.onPoints != null)
+      if (onPoints != null)
         EventCardActionButton(
           icon: Icons.stars_rounded,
           tooltip: loc.pointsRecord,
-          onPressed: widget.onPoints,
+          onPressed: onPoints,
         ),
-      if (widget.eventViewModel.canDelete && widget.onEdit != null)
+      if (eventViewModel.canDelete && onEdit != null)
         EventCardActionButton(
           icon: Icons.edit_outlined,
           tooltip: loc.edit,
-          onPressed: widget.onEdit,
+          onPressed: onEdit,
         ),
-      if (widget.eventViewModel.canDelete && widget.onDelete != null)
+      if (eventViewModel.canDelete && onDelete != null)
         EventCardActionButton(
           icon: Icons.delete,
           color: Colors.redAccent,
           tooltip: loc.delete,
-          onPressed: widget.onDelete,
+          onPressed: onDelete,
         ),
     ];
     final content = Padding(
@@ -398,37 +260,34 @@ class _WidgetsMemoryCardBodyState extends State<_WidgetsMemoryCardBody> {
         children: [
           buildHeader(),
           Gaps.h12,
-          if (widget.eventViewModel.dateRange.isNotEmpty)
-            infoRow(
-              Icons.calendar_month_rounded,
-              widget.eventViewModel.dateRange,
-            ),
-          if (widget.eventViewModel.hasLocation)
+          if (eventViewModel.dateRange.isNotEmpty)
+            infoRow(Icons.calendar_month_rounded, eventViewModel.dateRange),
+          if (eventViewModel.hasLocation)
             infoRow(
               Icons.place_rounded,
-              widget.eventViewModel.locationDisplay,
-              onTap: widget.offline ? null : widget.onOpenMap,
+              eventViewModel.locationDisplay,
+              onTap: offline ? null : onOpenMap,
             ),
-          if (widget.offline && widget.eventViewModel.hasLocation)
+          if (offline && eventViewModel.hasLocation)
             WidgetsOfflineEventReference.schedule(
-              city: widget.eventViewModel.event.city,
-              location: widget.eventViewModel.event.location,
+              city: eventViewModel.event.city,
+              location: eventViewModel.event.location,
             ),
-          if (widget.eventViewModel.tags.isNotEmpty)
+          if (eventViewModel.tags.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 7),
               child: WidgetsMemoryCard._tags(
                 context: context,
-                typeList: widget.eventViewModel.tags,
+                typeList: eventViewModel.tags,
               ),
             ),
-          if (widget.eventViewModel.description.isNotEmpty)
+          if (eventViewModel.description.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 10),
               child: Text(
-                widget.eventViewModel.description,
-                maxLines: widget.showFullDescription ? null : 4,
-                overflow: widget.showFullDescription
+                eventViewModel.description,
+                maxLines: showFullDescription ? null : 4,
+                overflow: showFullDescription
                     ? TextOverflow.visible
                     : TextOverflow.ellipsis,
                 style: TextStyle(
@@ -437,34 +296,32 @@ class _WidgetsMemoryCardBodyState extends State<_WidgetsMemoryCardBody> {
                 ),
               ),
             ),
-          if (!widget.offline &&
-              widget.onOpenLink != null &&
-              widget.eventViewModel.masterUrl?.isNotEmpty == true)
+          if (!offline &&
+              onOpenLink != null &&
+              eventViewModel.masterUrl?.isNotEmpty == true)
             Padding(
               padding: const EdgeInsets.only(top: 7),
               child: TextButton.icon(
-                onPressed: widget.onOpenLink,
+                onPressed: onOpenLink,
                 icon: const Icon(Icons.open_in_new_rounded, size: 17),
                 label: Text(loc.clickHereToSeeMore),
               ),
             ),
-          if (widget.offline &&
-              widget.eventViewModel.masterUrl?.trim().isNotEmpty == true)
+          if (offline && eventViewModel.masterUrl?.trim().isNotEmpty == true)
             WidgetsOfflineEventReference.schedule(
-              url: widget.eventViewModel.masterUrl,
+              url: eventViewModel.masterUrl,
             ),
-          if (widget.showSubEvents &&
-              widget.eventViewModel.subEvents.isNotEmpty)
+          if (showSubEvents && eventViewModel.subEvents.isNotEmpty)
             Column(
               children: [
-                for (final sub in widget.eventViewModel.subEvents)
+                for (final sub in eventViewModel.subEvents)
                   WidgetsSubEventCard(
                     key: ValueKey(sub.id),
                     event: sub,
-                    offline: widget.offline,
-                    onOpenLink: widget.onOpenSubLink == null
+                    offline: offline,
+                    onOpenLink: onOpenSubLink == null
                         ? null
-                        : () => widget.onOpenSubLink!(sub),
+                        : () => onOpenSubLink!(sub),
                   ),
               ],
             ),
@@ -498,18 +355,17 @@ class _WidgetsMemoryCardBodyState extends State<_WidgetsMemoryCardBody> {
         mainAxisSize: MainAxisSize.min,
         children: [
           WidgetsEventImage(
-            value: widget.eventViewModel.masterGraphUrl,
+            value: eventViewModel.masterGraphUrl,
             preserveAspectRatio: true,
-            allowNetwork: !widget.offline,
-            offlineThumbnail: widget.eventViewModel.event.offlineImageThumbnail,
-            hasUnprojectedImage:
-                widget.eventViewModel.event.hasUnprojectedImage,
+            allowNetwork: !offline,
+            offlineThumbnail: eventViewModel.event.offlineImageThumbnail,
+            hasUnprojectedImage: eventViewModel.event.hasUnprojectedImage,
           ),
           content,
         ],
       ),
     );
 
-    return GestureDetector(onTap: widget.onTap, child: container);
+    return GestureDetector(onTap: onTap, child: container);
   }
 }

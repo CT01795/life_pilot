@@ -7,7 +7,7 @@ import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 Future<void> openEventEditor(
   BuildContext context, {
   required WidgetBuilder builder,
-  required Future<void> Function(EventItem) onSaved,
+  Future<void> Function(EventItem)? onSaved,
   required RouteViewScope scope,
   VoidCallback? closeSource,
 }) async {
@@ -24,6 +24,6 @@ Future<void> openEventEditor(
     ),
   );
   if (saved == null || !visible()) return;
-  await onSaved(saved);
+  if (onSaved != null) await onSaved(saved);
   if (visible()) closeSource?.call();
 }

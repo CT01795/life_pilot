@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
-import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
-import 'package:life_pilot/utils/widgets/widgets_ledger_account_form.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_overview.dart';
 import 'package:life_pilot/accounting/repository_account_image.dart';
 import 'package:life_pilot/accounting/widgets_account_image_tile.dart';
@@ -159,24 +157,14 @@ class _PagePointRecordState extends State<_PagePointRecordBody> {
     final routeScope = capturePersonalDataRouteScope(
       context.read<ControllerAuth>(),
     );
-    final saved = await showProtectedDialog<bool>(
-      context: context,
+    final saved = await showLedgerAccountCreator(
+      context,
       scope: routeScope,
-      builder: (_) => WidgetsLedgerAccountForm(
-        isPoints: true,
-        category: ModelLedgerAccountCategory.normalize(controller.category),
-        editCategory: true,
-        onSave: (draft) async {
-          if (!context.mounted ||
-              auth.dataScope != scope ||
-              !routeScope.isCurrent()) {
-            throw StateError('Account scope changed');
-          }
-          await controller.createAccount(
-            name: draft.name,
-            accountCategory: draft.category,
-          );
-        },
+      points: true,
+      category: ModelLedgerAccountCategory.normalize(controller.category),
+      onSave: (draft) => controller.createAccount(
+        name: draft.name,
+        accountCategory: draft.category,
       ),
     );
     if (mounted &&

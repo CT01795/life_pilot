@@ -142,57 +142,20 @@ void main() {
     },
   );
 
-  test(
-    'a new event selects its month, but an edit keeps it selected',
-    () async {
-      final original = DateTime(2026, 10);
-      final destination = DateTime(2026, 11);
-      final rescheduled = DateTime(2027, 1);
-      final event = EventItem(id: 'new', name: 'New', startDate: destination);
-      controller.currentMonth = original;
-      final creation = controller.addEvent(event, stayOnCurrentMonth: false);
-      expect(model.months.first, destination);
-      model.requests.first.complete([event]);
-      await creation;
-      expect(controller.currentMonth, destination);
-      for (final request in model.requests.skip(1)) {
-        request.complete([]);
-      }
-      await Future<void>.delayed(Duration.zero);
-
-      final moved = EventItem(id: 'new', name: 'New', startDate: rescheduled);
-      final beforeEdit = model.months.length;
-      model.cacheMonthEvents(rescheduled, []);
-      await controller.onEditEvent(event: event, updatedEvent: moved);
-      expect(controller.currentMonth, destination);
-      expect(model.months, hasLength(beforeEdit));
-      expect(model.getEventsOfDay(destination), isEmpty);
-      expect(model.getEventsOfDay(rescheduled), [moved]);
-    },
-  );
-
-  test('late month response cannot restore an event at its old date', () async {
-    final month = DateTime(2026, 10);
-    final original = EventItem(id: 'event', startDate: DateTime(2026, 10, 8));
-    final moved = EventItem(id: 'event', startDate: DateTime(2026, 10, 9));
-    final kept = EventItem(id: 'kept', startDate: DateTime(2026, 10, 9));
-    controller.currentMonth = month;
-    model.cacheMonthEvents(month, [original, kept]);
-    final stale = controller.reloadEvents();
-    await controller.onEditEvent(event: original, updatedEvent: moved);
-    expect(model.getEventsOfDay(original.startDate!), isEmpty);
-    expect(
-      model.getEventsOfDay(moved.startDate!),
-      unorderedEquals([moved, kept]),
-    );
-    // Complete the read that captured the old date after publishing the edit.
-    model.requests.single.complete([original, kept]);
-    await stale;
-    expect(model.getEventsOfDay(original.startDate!), isEmpty);
-    expect(
-      model.getEventsOfDay(moved.startDate!),
-      unorderedEquals([moved, kept]),
-    );
+  test('a new event selects its month', () async {
+    final original = DateTime(2026, 10);
+    final destination = DateTime(2026, 11);
+    final event = EventItem(id: 'new', name: 'New', startDate: destination);
+    controller.currentMonth = original;
+    final creation = controller.addEvent(event, stayOnCurrentMonth: false);
+    expect(model.months.first, destination);
+    model.requests.first.complete([event]);
+    await creation;
+    expect(controller.currentMonth, destination);
+    for (final request in model.requests.skip(1)) {
+      request.complete([]);
+    }
+    await Future<void>.delayed(Duration.zero);
   });
 
   test(

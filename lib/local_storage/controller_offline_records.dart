@@ -495,6 +495,24 @@ final class ControllerOfflineRecords {
     return created;
   }
 
+  String? newLedgerCurrency(OfflineRecordKind kind) =>
+      kind.needsCurrency ? currencyList.first : null;
+
+  Future<void> createLedgerAccount(
+    OfflineRecordKind kind, {
+    required String name,
+    required AccountCategory category,
+    String? currency,
+  }) async {
+    if (!kind.isLedger) throw ArgumentError.value(kind);
+    await _save(kind, {
+      'account': name,
+      'category': category.name,
+      if (kind.needsCurrency)
+        'main_currency': currency ?? newLedgerCurrency(kind),
+    });
+  }
+
   Future<void> editLedgerIdentity(
     OfflineRecordKind kind,
     String id, {
@@ -789,7 +807,7 @@ final class ControllerOfflineRecords {
     return detail;
   }
 
-  Future<Map<String, dynamic>?> readQuickEntryAccount(
+  Future<Map<String, dynamic>?> readHomeLedgerAccount(
     OfflineRecordKind kind,
     String id,
   ) async {
@@ -798,7 +816,11 @@ final class ControllerOfflineRecords {
     final row = await _row(kind, id);
     await access.confirmActive(profile);
     if (row == null || !_usableLedger(row)) return null;
-    return {'id': row['id'], 'main_currency': row['main_currency']};
+    return {
+      'id': row['id'],
+      'account': row['account'],
+      'main_currency': row['main_currency'],
+    };
   }
 
   Future<EventItem> readEventDetail(OfflineRecordKind kind, String id) async {
@@ -855,7 +877,10 @@ final class ControllerOfflineRecords {
     );
   }
 
-  Future<void> saveCalendarEvent(EventItem event, {required bool isNew}) async {
+  Future<({EventItem? previous, EventItem saved})> saveCalendarEvent(
+    EventItem event, {
+    required bool isNew,
+  }) async {
     await access.confirmActive(profile);
     final previous = await _row(OfflineRecordKind.calendar, event.id);
     if ((isNew && previous != null) ||
@@ -864,46 +889,52 @@ final class ControllerOfflineRecords {
         event.name.trim().isEmpty) {
       throw StateError('offline_calendar_event_invalid');
     }
+    final previousEvent = previous == null
+        ? null
+        : EventItem.fromJson(json: previous);
     final serialized = event.toJson();
+    final data = <String, dynamic>{
+      if (isNew) ...serialized,
+      ...?previous,
+      if (!isNew)
+        for (final field in const [
+          EventFields.name,
+          EventFields.country,
+          EventFields.city,
+          EventFields.location,
+          EventFields.type,
+          EventFields.description,
+          EventFields.masterUrl,
+          EventFields.startDate,
+          EventFields.endDate,
+          EventFields.startTime,
+          EventFields.endTime,
+          EventFields.subEvents,
+          EventFields.mapLat,
+          EventFields.mapLng,
+          EventFields.reminderOptions,
+          EventFields.repeatOptions,
+        ])
+          field: serialized[field],
+      Fields.id: event.id,
+      Fields.account: profile.account,
+      Fields.createdAt:
+          previous?[Fields.createdAt] ??
+          DateTime.now().toUtc().toIso8601String(),
+    };
+    final saved = EventItem.fromJson(json: data);
     await _store.putOffline(
       profile: profile,
       resource: TableNames.calendarEvents,
       id: event.id,
-      data: {
-        if (isNew) ...serialized,
-        ...?previous,
-        if (!isNew)
-          for (final field in const [
-            EventFields.name,
-            EventFields.country,
-            EventFields.city,
-            EventFields.location,
-            EventFields.type,
-            EventFields.description,
-            EventFields.masterUrl,
-            EventFields.startDate,
-            EventFields.endDate,
-            EventFields.startTime,
-            EventFields.endTime,
-            EventFields.subEvents,
-            EventFields.mapLat,
-            EventFields.mapLng,
-            EventFields.reminderOptions,
-            EventFields.repeatOptions,
-          ])
-            field: serialized[field],
-        Fields.id: event.id,
-        Fields.account: profile.account,
-        Fields.createdAt:
-            previous?[Fields.createdAt] ??
-            DateTime.now().toUtc().toIso8601String(),
-      },
+      data: data,
       syncState: isNew
           ? LocalSyncState.localOnly
           : LocalSyncState.modifiedLocally,
       assertActive: _ensureCurrent,
       expectedExisting: !isNew,
     );
+    return (previous: previousEvent, saved: saved);
   }
 
   Future<Set<String>> calendarMemoryIds(Set<String> ids) async {

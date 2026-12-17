@@ -12,6 +12,7 @@ import 'package:life_pilot/accounting/repository_ledger_account_identity.dart';
 import 'package:life_pilot/accounting/page_accounting_detail.dart';
 import 'package:life_pilot/accounting/service_accounting.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_overview.dart';
+import 'package:life_pilot/accounting/widgets_ledger_account_actions.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
@@ -930,22 +931,34 @@ void main() {
     expect(find.text(loc.retry), findsNothing);
   });
 
-  testWidgets('account form rejects whitespace and returns trimmed input', (
+  testWidgets('account creator keeps its values after a failed save', (
     tester,
   ) async {
     String? name;
+    String? currency;
+    AccountCategory? category;
+    var attempts = 0;
+    bool? saved;
     await tester.pumpWidget(
       _app(
         Builder(
           builder: (context) => TextButton(
             onPressed: () async {
-              await showDialog<bool>(
-                context: context,
-                builder: (_) => WidgetsLedgerAccountForm(
-                  onSave: (draft) async {
-                    name = draft.name;
-                  },
+              saved = await showLedgerAccountCreator(
+                context,
+                scope: (
+                  changes: const AlwaysStoppedAnimation(true),
+                  isCurrent: () => true,
                 ),
+                points: false,
+                category: AccountCategory.project,
+                currency: 'USD',
+                onSave: (draft) async {
+                  if (++attempts == 1) throw StateError('Save unavailable');
+                  name = draft.name;
+                  currency = draft.currency;
+                  category = draft.category;
+                },
               );
             },
             child: const Text('open'),
@@ -955,17 +968,29 @@ void main() {
     );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '   ');
+    final fields = find.byType(TextField);
+    expect(fields, findsNWidgets(2));
+    expect(tester.widget<TextField>(fields.last).controller!.text, 'USD');
+    await tester.enterText(fields.first, '   ');
     await tester.pump();
     await tester.tap(find.byType(FilledButton));
     await tester.pumpAndSettle();
     expect(name, isNull);
+    expect(attempts, 0);
     expect(find.byType(WidgetsLedgerAccountForm), findsOneWidget);
-    await tester.enterText(find.byType(TextField), '  Trip  ');
+    await tester.enterText(fields.first, '  Trip  ');
+    await tester.tap(find.byType(FilledButton));
+    await tester.pumpAndSettle();
+    expect(attempts, 1);
+    expect(saved, isNull);
+    expect(tester.widget<TextField>(fields.first).controller!.text, '  Trip  ');
     await tester.pump();
     await tester.tap(find.byType(FilledButton));
     await tester.pumpAndSettle();
     expect(name, 'Trip');
+    expect(currency, 'USD');
+    expect(category, AccountCategory.project);
+    expect(saved, isTrue);
     expect(tester.takeException(), isNull);
   });
 }

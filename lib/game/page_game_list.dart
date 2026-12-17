@@ -3,6 +3,8 @@ import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
 
 import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:life_pilot/game/widgets_game_level_picker.dart';
 import 'package:life_pilot/game/mario_translation/controller_game_mario_translation.dart';
 import 'package:life_pilot/game/translation/service_offline_translation_speech.dart';
 import 'package:life_pilot/utils/widgets/widgets_load_error.dart';
@@ -732,61 +734,61 @@ class _PageGameListState extends State<PageGameList> {
     }
   }
 
-  Future<int?> _showLevelPicker(
-    List<ModelGameItem> levels,
-    int? currentLevel,
-    int unlockedMaxLevel,
-  ) async {
-    final loc = AppLocalizations.of(context)!;
-    final selectedIndex = levels.indexWhere(
-      (item) => item.level == currentLevel,
+  RouteViewScope _captureGameRouteScope() {
+    final offline = widget.offline;
+    final session = offline == null
+        ? capturePersonalDataRouteScope(context.read<ControllerAuth>())
+        : (changes: offline.leaseChanges, isCurrent: () => offline.isUnlocked);
+    return (
+      changes: session.changes,
+      isCurrent: () =>
+          mounted && identical(widget.offline, offline) && session.isCurrent(),
     );
-    final scrollController = ScrollController(
-      initialScrollOffset: (selectedIndex < 0 ? 0 : selectedIndex) * 56.0,
+  }
+
+  Future<void> _chooseLevel() async {
+    (String?, String?, int?, int) selection() => (
+      selectedCategory,
+      selectedGameName,
+      selectedLevel,
+      _progressController.unlockedMaxLevel,
     );
-    try {
-      return await showModalBottomSheet<int>(
-        context: context,
-        showDragHandle: true,
-        builder: (context) => FractionallySizedBox(
-          heightFactor: 0.75,
-          child: Column(
-            children: [
-              Text(
-                loc.gameLevel,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              Gaps.h8,
-              Expanded(
-                child: ListView.builder(
-                  controller: scrollController,
-                  itemExtent: 56,
-                  itemCount: levels.length,
-                  itemBuilder: (context, index) {
-                    final level = levels[index].level;
-                    final locked = level > unlockedMaxLevel;
-                    return ListTile(
-                      enabled: !locked,
-                      title: Text('${loc.gameLevel} $level'),
-                      trailing: locked
-                          ? const Icon(Icons.lock_outline)
-                          : level == currentLevel
-                          ? const Icon(Icons.check)
-                          : null,
-                      onTap: locked
-                          ? null
-                          : () => Navigator.pop(context, level),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    } finally {
-      scrollController.dispose();
-    }
+
+    List<int> levels() => [
+      for (final game
+          in controllerGameList
+                  .gamesByCategory[selectedCategory]?[selectedGameName] ??
+              const <ModelGameItem>[])
+        game.level,
+    ];
+
+    final available = levels();
+    if (available.isEmpty) return;
+    final original = selection();
+    final session = _captureGameRouteScope();
+    final isCurrent = _launch.capture(
+      selection: original,
+      currentSelection: selection,
+      isSessionCurrent: () =>
+          session.isCurrent() && listEquals(available, levels()),
+    );
+    final result = await showGameLevelPicker(
+      context,
+      levels: available,
+      selected: original.$3,
+      unlockedMaxLevel: original.$4,
+      scope: (
+        changes: Listenable.merge([
+          session.changes,
+          controllerGameList,
+          _progressController,
+        ]),
+        isCurrent: isCurrent,
+      ),
+    );
+    if (result == null || !isCurrent() || result == selectedLevel) return;
+    _launch.selectionChanged();
+    setState(() => selectedLevel = result);
   }
 
   @override
@@ -930,19 +932,7 @@ class _PageGameListState extends State<PageGameList> {
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size.fromHeight(56),
               ),
-              onPressed: levelList == null
-                  ? null
-                  : () async {
-                      final value = await _showLevelPicker(
-                        levelList,
-                        selectedLevel,
-                        unlockedMaxLevel,
-                      );
-                      if (value != null && mounted) {
-                        if (value != selectedLevel) _launch.selectionChanged();
-                        setState(() => selectedLevel = value);
-                      }
-                    },
+              onPressed: levelList == null ? null : _chooseLevel,
               child: Row(
                 children: [
                   Expanded(
@@ -1047,11 +1037,7 @@ class _PageGameListState extends State<PageGameList> {
                       setState(() => _isOpeningGame = true);
                       final game = selectedGameItem!;
                       final offline = widget.offline;
-                      final authScope = offline == null
-                          ? capturePersonalDataRouteScope(
-                              context.read<ControllerAuth>(),
-                            )
-                          : null;
+                      final session = _captureGameRouteScope();
                       GameLaunchSelection? currentSelection() {
                         final selected = selectedGameItem;
                         return selected == null
@@ -1067,10 +1053,7 @@ class _PageGameListState extends State<PageGameList> {
                       final isCurrent = _launch.capture(
                         selection: selection,
                         currentSelection: currentSelection,
-                        isSessionCurrent: () =>
-                            mounted &&
-                            identical(offline, widget.offline) &&
-                            (offline?.isUnlocked ?? authScope!.isCurrent()),
+                        isSessionCurrent: session.isCurrent,
                       );
                       if (_supportsQuestionBank) {
                         try {
@@ -1116,11 +1099,10 @@ class _PageGameListState extends State<PageGameList> {
                           context,
                           MaterialPageRoute(
                             builder: (gameContext) {
-                              final scope = authScope;
-                              if (scope?.isCurrent() == false) {
+                              if (!session.isCurrent()) {
                                 return WidgetsRouteScope(
-                                  changes: scope!.changes,
-                                  isCurrent: scope.isCurrent,
+                                  changes: session.changes,
+                                  isCurrent: session.isCurrent,
                                   child: const SizedBox.shrink(),
                                 );
                               }
@@ -1134,8 +1116,8 @@ class _PageGameListState extends State<PageGameList> {
                                 );
                               }
                               return WidgetsRouteScope(
-                                changes: scope!.changes,
-                                isCurrent: scope.isCurrent,
+                                changes: session.changes,
+                                isCurrent: session.isCurrent,
                                 child: page,
                               );
                             },

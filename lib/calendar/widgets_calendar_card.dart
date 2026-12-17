@@ -1,19 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/event/widgets_event_weather.dart';
 import 'package:life_pilot/event/widgets_offline_event_reference.dart';
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
-import 'package:intl/intl.dart';
-import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/utils/const.dart';
-import 'package:life_pilot/utils/date_time.dart';
-import 'package:life_pilot/utils/widgets/widgets_weather_icon.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/event/widgets_sub_event_card.dart';
 import 'package:life_pilot/event/widgets_event_utils.dart';
 import 'package:life_pilot/event/widgets_event_image.dart';
-import 'package:life_pilot/utils/model_event_weather.dart';
-import 'package:provider/provider.dart';
-import 'package:life_pilot/utils/weather_localization.dart';
 
 class WidgetsCalendarCard extends StatelessWidget {
   final EventViewModel eventViewModel;
@@ -26,6 +19,7 @@ class WidgetsCalendarCard extends StatelessWidget {
   final ValueChanged<EventViewModel>? onOpenSubLink;
   final Widget? trailing;
   final bool offline;
+  final EventForecastSource? weather;
 
   const WidgetsCalendarCard({
     super.key,
@@ -39,41 +33,8 @@ class WidgetsCalendarCard extends StatelessWidget {
     this.onOpenSubLink,
     this.trailing,
     this.offline = false,
+    this.weather,
   });
-
-  @override
-  Widget build(BuildContext context) {
-    return _WidgetsCalendarCardBody(
-      eventViewModel: eventViewModel,
-      onDelete: onDelete,
-      onAccounting: onAccounting,
-      onPoints: onPoints,
-      onCopy: onCopy,
-      onOpenMap: onOpenMap,
-      onOpenLink: onOpenLink,
-      onOpenSubLink: onOpenSubLink,
-      trailing: trailing,
-      offline: offline,
-    );
-  }
-
-  static Widget _link({
-    required BuildContext context,
-    required String text,
-    required VoidCallback? onTap,
-  }) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return InkWell(
-      onTap: onTap,
-      child: Text(
-        text,
-        style: TextStyle(
-          color: colorScheme.primary,
-          decoration: TextDecoration.underline,
-        ),
-      ),
-    );
-  }
 
   static Widget _tags({
     required BuildContext context,
@@ -102,151 +63,20 @@ class WidgetsCalendarCard extends StatelessWidget {
       }).toList(),
     );
   }
-}
-
-class _WidgetsCalendarCardBody extends StatelessWidget {
-  final EventViewModel eventViewModel;
-  final VoidCallback? onDelete;
-  final VoidCallback? onAccounting;
-  final VoidCallback? onPoints;
-  final VoidCallback? onCopy;
-  final VoidCallback? onOpenMap;
-  final VoidCallback? onOpenLink;
-  final ValueChanged<EventViewModel>? onOpenSubLink;
-  final Widget? trailing;
-  final bool offline;
-
-  const _WidgetsCalendarCardBody({
-    required this.eventViewModel,
-    this.onDelete,
-    this.onAccounting,
-    this.onPoints,
-    this.onCopy,
-    required this.onOpenMap,
-    required this.onOpenLink,
-    required this.onOpenSubLink,
-    this.trailing,
-    required this.offline,
-  });
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTimeFormatter.dateOnly(DateTime.now());
-    final eventDate = eventViewModel.endDate ?? eventViewModel.firstEventDate;
-
-    // 使用 Selector 只監聽對應 event 的天氣
-    final forecast = offline
-        ? null
-        : context.select<ControllerCalendar, List<EventWeather>?>(
-            (c) =>
-                c.getForecast(locationDisplay: eventViewModel.locationDisplay),
-          );
-
-    final showWeatherIcon =
-        forecast != null && forecast.isNotEmpty && !eventDate.isBefore(now);
-
-    final todayWeather = forecast != null && forecast.isNotEmpty
-        ? forecast.first
-        : null;
-
     final loc = AppLocalizations.of(context)!;
     Widget buildHeader() {
       return Row(
         children: [
-          // 天氣 Icon
-          if (showWeatherIcon && todayWeather != null)
-            IconButton(
-              icon: Container(
-                width: 42,
-                height: 42,
-                decoration:
-                    todayWeather.main == 'Clouds' || todayWeather.main == 'Rain'
-                    ? BoxDecoration(
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.surfaceContainerHighest,
-                        shape: BoxShape.circle,
-                      )
-                    : null,
-                padding: const EdgeInsets.all(1),
-                child: WidgetsWeatherIcon(icon: todayWeather.icon),
-              ),
-              tooltip:
-                  '${localizeWeatherCondition(loc, todayWeather.main)} ${todayWeather.temp.toStringAsFixed(1)}°C',
-              onPressed: () async {
-                if (!context.mounted) return;
-                showDialog(
-                  context: context,
-                  builder: (dialogContext) {
-                    final maxHeight =
-                        MediaQuery.sizeOf(dialogContext).height * 0.6;
-                    final contentHeight = (forecast.length * 104.0)
-                        .clamp(120.0, maxHeight)
-                        .toDouble();
-                    return AlertDialog(
-                      title: Text(loc.weatherForecast),
-                      content: SizedBox(
-                        width: MediaQuery.sizeOf(
-                          dialogContext,
-                        ).width.clamp(0, 420).toDouble(),
-                        height: contentHeight,
-                        child: ListView.builder(
-                          itemCount: forecast.length,
-                          scrollCacheExtent: const ScrollCacheExtent.pixels(
-                            208,
-                          ),
-                          addAutomaticKeepAlives: false,
-                          itemBuilder: (context, index) {
-                            final w = forecast[index];
-                            String tmp =
-                                '${loc.weatherTemperature}: ${w.temp.toStringAsFixed(1)}°C';
-                            if (w.temp.toStringAsFixed(1) !=
-                                w.tempMin.toStringAsFixed(1)) {
-                              tmp =
-                                  '$tmp\n${loc.weatherMinimum}: ${w.tempMin.toStringAsFixed(1)}°C';
-                            }
-                            if (w.temp.toStringAsFixed(1) !=
-                                w.tempMax.toStringAsFixed(1)) {
-                              tmp =
-                                  '$tmp\n${loc.weatherMaximum}: ${w.tempMax.toStringAsFixed(1)}°C';
-                            }
-                            tmp = '$tmp\n';
-                            return ListTile(
-                              leading: Container(
-                                width: 42,
-                                height: 42,
-                                decoration:
-                                    w.main == 'Clouds' || w.main == 'Rain'
-                                    ? BoxDecoration(
-                                        color: Theme.of(
-                                          context,
-                                        ).colorScheme.surfaceContainerHighest,
-                                        shape: BoxShape.circle,
-                                      )
-                                    : null,
-                                padding: const EdgeInsets.all(1),
-                                child: WidgetsWeatherIcon(icon: w.icon),
-                              ),
-                              title: Text(
-                                '${DateFormat.Md(loc.localeName).add_Hm().format(w.date)} ${localizeWeatherCondition(loc, w.main)}',
-                              ),
-                              subtitle: Text(tmp),
-                            );
-                          },
-                        ),
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(dialogContext),
-                          child: Text(loc.close),
-                        ),
-                      ],
-                    );
-                  },
-                );
-              },
+          if (!offline && weather != null)
+            WidgetsEventWeather(
+              source: weather!,
+              locationDisplay: eventViewModel.locationDisplay,
+              eventDate:
+                  eventViewModel.endDate ?? eventViewModel.firstEventDate,
             ),
-
           Gaps.w8,
           Expanded(
             child: Text(
@@ -277,35 +107,17 @@ class _WidgetsCalendarCardBody extends StatelessWidget {
           if (eventViewModel.dateRange.isNotEmpty)
             Text(eventViewModel.dateRange),
           if (eventViewModel.tags.isNotEmpty)
-            WidgetsCalendarCard._tags(
-              context: context,
-              typeList: eventViewModel.tags,
+            _tags(context: context, typeList: eventViewModel.tags),
+          if (eventViewModel.hasLocation) Text(eventViewModel.locationDisplay),
+          if (offline)
+            WidgetsOfflineEventReference(event: eventViewModel)
+          else
+            WidgetsEventReferenceActions(
+              onAddress: eventViewModel.hasLocation ? onOpenMap : null,
+              onLink: eventViewModel.masterUrl?.trim().isNotEmpty == true
+                  ? onOpenLink
+                  : null,
             ),
-          if (eventViewModel.hasLocation && (offline || onOpenMap == null))
-            Text(eventViewModel.locationDisplay),
-          if (eventViewModel.hasLocation && !offline && onOpenMap != null)
-            Tooltip(
-              message: loc.openMap,
-              child: InkWell(
-                onTap: onOpenMap,
-                child: Text(
-                  eventViewModel.locationDisplay,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.primary,
-                    decoration: TextDecoration.underline,
-                  ),
-                ),
-              ),
-            ),
-          if (!offline &&
-              onOpenLink != null &&
-              eventViewModel.masterUrl?.isNotEmpty == true)
-            WidgetsCalendarCard._link(
-              context: context,
-              text: loc.clickHereToSeeMore,
-              onTap: onOpenLink,
-            ),
-          if (offline) WidgetsOfflineEventReference(event: eventViewModel),
           if (eventViewModel.description.isNotEmpty)
             Text(eventViewModel.description),
           if (eventViewModel.subEvents.isNotEmpty)

@@ -102,80 +102,74 @@ void main() {
     },
   );
 
-  testWidgets('cancel keeps the day open; save refreshes and then closes it', (
-    tester,
-  ) async {
-    final refreshed = <String>[];
-    final event = EventItem(
-      id: 'edited',
-      name: 'Edited',
-      startDate: DateTime(2027, 1, 9),
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Builder(
-            builder: (context) => TextButton(
-              onPressed: () => showDialog<void>(
-                context: context,
-                builder: (day) => AlertDialog(
-                  title: const Text('Day'),
-                  actions: [
-                    TextButton(
-                      onPressed: () => openCalendarEditor(
-                        day,
-                        scope: (
-                          changes: const AlwaysStoppedAnimation(true),
-                          isCurrent: () => true,
-                        ),
-                        isNew: false,
-                        visibleMonth: () => DateTime(2026, 12),
-                        fromDayDialog: true,
-                        builder: (editor) => Scaffold(
-                          body: Column(
-                            children: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(editor),
-                                child: const Text('Cancel editor'),
-                              ),
-                              TextButton(
-                                onPressed: () => Navigator.pop(editor, event),
-                                child: const Text('Save editor'),
-                              ),
-                            ],
+  testWidgets(
+    'cancel leaves the day open; saving closes it without a callback',
+    (tester) async {
+      final event = EventItem(
+        id: 'edited',
+        name: 'Edited',
+        startDate: DateTime(2027, 1, 9),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (day) => AlertDialog(
+                    title: const Text('Day'),
+                    actions: [
+                      TextButton(
+                        onPressed: () => openCalendarEditor(
+                          day,
+                          scope: (
+                            changes: const AlwaysStoppedAnimation(true),
+                            isCurrent: () => true,
+                          ),
+                          isNew: false,
+                          visibleMonth: () => DateTime(2026, 12),
+                          fromDayDialog: true,
+                          builder: (editor) => Scaffold(
+                            body: Column(
+                              children: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(editor),
+                                  child: const Text('Cancel editor'),
+                                ),
+                                TextButton(
+                                  onPressed: () => Navigator.pop(editor, event),
+                                  child: const Text('Save editor'),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                        onSaved: (saved, destination) async {
-                          expect(destination, isNull);
-                          refreshed.add(saved.id);
-                        },
+                        child: const Text('Edit'),
                       ),
-                      child: const Text('Edit'),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
+                child: const Text('Open day'),
               ),
-              child: const Text('Open day'),
             ),
           ),
         ),
-      ),
-    );
-    await tester.tap(find.text('Open day'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Edit'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Cancel editor'));
-    await tester.pumpAndSettle();
-    expect(find.text('Day'), findsOneWidget);
-    expect(refreshed, isEmpty);
-    await tester.tap(find.text('Edit'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Save editor'));
-    await tester.pumpAndSettle();
-    expect(find.text('Day'), findsNothing);
-    expect(refreshed, ['edited']);
-  });
+      );
+      await tester.tap(find.text('Open day'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel editor'));
+      await tester.pumpAndSettle();
+      expect(find.text('Day'), findsOneWidget);
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save editor'));
+      await tester.pumpAndSettle();
+      expect(find.text('Day'), findsNothing);
+    },
+  );
 
   testWidgets(
     'expired editor scope closes the editor and its confirmation under sign-in',

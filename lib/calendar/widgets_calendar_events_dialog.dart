@@ -54,6 +54,10 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
       date: date,
       changes: controllerCalendar,
       scope: _routeScope,
+      weather: (
+        changes: controllerCalendar,
+        read: controllerCalendar.getForecast,
+      ),
       events: () => controllerCalendar.getEventsOfDay(dateOnly),
       readMemories: controllerCalendar.calendarMemoryIds,
       canReadMemories: () => controllerCalendar.auth?.isAnonymous == false,
@@ -67,12 +71,14 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
       actions: (context, event) {
         final isOwnEvent = controllerCalendar.isOwnEvent(event);
         return CalendarDayActions(
-          canDelete: controllerCalendar.canDelete(account: event.account ?? ''),
           ownerColor: controllerCalendar.eventOwnerColor(event),
           sharedBy: !isOwnEvent && !event.isHoliday
               ? event.account ?? ''
               : null,
-          delete: event.isHoliday || !isOwnEvent
+          delete:
+              event.isHoliday ||
+                  !isOwnEvent ||
+                  !controllerCalendar.canDelete(account: event.account ?? '')
               ? null
               : () => controllerCalendar.deleteEvent(event),
           onAccounting: isOwnEvent
