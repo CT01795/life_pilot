@@ -18,6 +18,7 @@ import 'package:life_pilot/memory_trace/model_memory_timeline.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_dialog.dart';
 import 'package:life_pilot/memory_trace/page_memory_add.dart';
 import 'package:life_pilot/event/widgets_event_editor_flow.dart';
+import 'package:life_pilot/event/widgets_event_read_retry.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:provider/provider.dart';
 
@@ -118,14 +119,15 @@ class WidgetsMemoryList extends StatelessWidget {
   }) async {
     final active = controllerEvent.captureDataScope();
     bool current() => context.mounted && active();
-    final EventItem event;
-    try {
-      event = detail ?? await controllerEvent.readEditableMemory(model.id);
-    } catch (_) {
-      if (current()) _detailReadFailed(context);
-      return;
-    }
-    if (!current()) return;
+    final changes = Listenable.merge([auth, controllerEvent]);
+    final event =
+        detail ??
+        await readEventWithRetry(
+          context,
+          scope: (changes: changes, isCurrent: current),
+          read: () => controllerEvent.readEditableMemory(model.id),
+        );
+    if (event == null || !current()) return;
     bool canEdit() =>
         current() &&
         !controllerEvent.notifierDisposed &&
@@ -141,10 +143,7 @@ class WidgetsMemoryList extends StatelessWidget {
         existingEvent: event.copyWith(),
         isCurrent: canEdit,
       ),
-      scope: (
-        changes: Listenable.merge([auth, controllerEvent]),
-        isCurrent: canEdit,
-      ),
+      scope: (changes: changes, isCurrent: canEdit),
       onSaved: (saved) =>
           controllerEvent.onEditEvent(event: event, updatedEvent: saved),
       closeSource: closeDetails ? () => Navigator.of(context).pop() : null,

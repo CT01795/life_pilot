@@ -142,12 +142,12 @@ void main() {
     },
   );
 
-  test('a new event selects its month', () async {
+  test('month navigation reads an uncached destination', () async {
     final original = DateTime(2026, 10);
     final destination = DateTime(2026, 11);
     final event = EventItem(id: 'new', name: 'New', startDate: destination);
     controller.currentMonth = original;
-    final creation = controller.addEvent(event, stayOnCurrentMonth: false);
+    final creation = controller.goToMonth(month: destination);
     expect(model.months.first, destination);
     model.requests.first.complete([event]);
     await creation;
