@@ -147,10 +147,10 @@ void main() {
       expect(home.ledgerCard(accounting).summaryRevision, isNot(revision));
       expect(current(), isTrue);
       final write = Completer<void>();
-      final selection = home.changeLedgerSelection(
-        accounting,
-        () => write.future,
-      );
+      final selection = home.changeLedgerSelection(accounting, () async {
+        await write.future;
+        return (id: 'account', name: null, currency: 'TWD');
+      });
       expect(current(), isFalse);
       expect(home.quickEntry.switchingLedger(points: false), isTrue);
       expect(home.quickEntry.switchingLedger(points: true), isFalse);
@@ -175,6 +175,58 @@ void main() {
       final afterSelection = capture();
       access.value = false;
       expect(afterSelection(), isFalse);
+    },
+  );
+  test(
+    'a committed selection remains the target when its summary fails',
+    () async {
+      final access = ValueNotifier(true);
+      final pending = <Completer<OfflineHomeSummary>>[];
+      final home = ControllerOfflineHome(
+        accessChanges: access,
+        canRead: () => access.value,
+        sections: const [accounting],
+        readSection: (_, _) {
+          final read = Completer<OfflineHomeSummary>();
+          pending.add(read);
+          return read.future;
+        },
+      );
+      addTearDown(access.dispose);
+      addTearDown(home.dispose);
+      final initial = home.refresh(accounting);
+      pending.single.complete(summary(1));
+      await initial;
+      final stale = home.refresh(accounting);
+      var writes = 0;
+      final changed = home.changeLedgerSelection(accounting, () async {
+        writes++;
+        return (id: 'new', name: 'New wallet', currency: 'USD');
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(home.ledgerSelection(accounting).$1, 'new');
+      expect(home.ledgerCard(accounting).today, isNull);
+      expect(home.summary?.accounting, isNull);
+      pending.last.completeError(StateError('Summary unavailable'));
+      await changed;
+      pending[1].complete(summary(999));
+      await stale;
+      expect(home.ledgerCard(accounting).accountId, 'new');
+      expect(home.ledgerCard(accounting).today, isNull);
+      expect(home.ledgerCard(accounting).summary.failed, isTrue);
+      final retry = home.refresh(accounting);
+      pending.last.complete((
+        events: <CalendarEvent>[],
+        accounting: {'id': 'new', 'account': 'New wallet'},
+        points: null,
+        currency: 'USD',
+        accountingToday: 7,
+        pointsToday: 0,
+      ));
+      await retry;
+      expect(home.ledgerCard(accounting).today, 7);
+      expect(home.ledgerCard(accounting).summary.failed, isFalse);
+      expect(writes, 1);
     },
   );
   test(

@@ -334,52 +334,39 @@ Future<_DashboardAccountSelection?> _showDashboardAccountDialog(
       content: SizedBox(
         width: MediaQuery.sizeOf(dialogContext).width.clamp(0, 420).toDouble(),
         height: MediaQuery.sizeOf(dialogContext).height * 0.6,
-        child: Column(
-          children: [
-            TextField(
-              controller: searchController,
-              decoration: InputDecoration(
-                prefixIcon: const Icon(Icons.search),
-                hintText: loc.search,
-              ),
-              onChanged: (value) {
-                if (scroll.hasClients) scroll.jumpTo(0);
-                pager.changeQuery(
-                  query(value.trim()),
-                  debounce: const Duration(milliseconds: 300),
-                );
-              },
-            ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: WidgetsLedgerPickerResults(
-                controller: pager,
-                scrollController: scroll,
-                leading: selectedId == null
-                    ? null
-                    : ListTile(
-                        leading: const Icon(Icons.clear),
-                        title: Text(loc.clear),
-                        onTap: () => Navigator.pop(
-                          dialogContext,
-                          const _DashboardAccountSelection.clear(),
-                        ),
-                      ),
-                buildRow: (account) => ListTile(
-                  title: Text(account.name),
-                  subtitle: Text(
-                    account.sharedKind == null
-                        ? _categoryLabel(loc, account.category)
-                        : loc.ledgerSharedAccount,
-                  ),
+        child: WidgetsLedgerPickerResults(
+          controller: pager,
+          searchController: searchController,
+          onSearchChanged: (value) {
+            if (scroll.hasClients) scroll.jumpTo(0);
+            pager.changeQuery(
+              query(value.trim()),
+              debounce: const Duration(milliseconds: 300),
+            );
+          },
+          scrollController: scroll,
+          leading: selectedId == null
+              ? null
+              : ListTile(
+                  leading: const Icon(Icons.clear),
+                  title: Text(loc.clear),
                   onTap: () => Navigator.pop(
                     dialogContext,
-                    _DashboardAccountSelection.account(account),
+                    const _DashboardAccountSelection.clear(),
                   ),
                 ),
-              ),
+          buildRow: (account) => ListTile(
+            title: Text(account.name),
+            subtitle: Text(
+              account.sharedKind == null
+                  ? _categoryLabel(loc, account.category)
+                  : loc.ledgerSharedAccount,
             ),
-          ],
+            onTap: () => Navigator.pop(
+              dialogContext,
+              _DashboardAccountSelection.account(account),
+            ),
+          ),
         ),
       ),
     ),

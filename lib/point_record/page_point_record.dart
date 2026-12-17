@@ -328,12 +328,16 @@ class _AccountCard extends StatelessWidget {
               color: Colors.redAccent,
               onPressed: () async {
                 final scope = auth.dataScope;
+                final routeScope = capturePersonalDataRouteScope(
+                  context.read<ControllerAuth>(),
+                );
                 await runLedgerAccountDeletion(
                   context,
                   name: account.accountName,
-                  isCurrent: () => auth.dataScope == scope,
-                  scope: capturePersonalDataRouteScope(
-                    context.read<ControllerAuth>(),
+                  scope: (
+                    changes: Listenable.merge([auth, routeScope.changes]),
+                    isCurrent: () =>
+                        auth.dataScope == scope && routeScope.isCurrent(),
                   ),
                   remove: () => controller.deleteAccount(accountId: account.id),
                 );

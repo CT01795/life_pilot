@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/calendar_day_rollover.dart';
 import 'package:life_pilot/calendar/model_calendar_creation_date.dart';
-import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/calendar/controller_calendar_ui.dart';
 import 'package:life_pilot/calendar/service_calendar_sharing.dart';
 import 'package:life_pilot/calendar/widgets_calendar.dart';
@@ -94,9 +93,8 @@ class _PageCalendarState extends State<PageCalendar> {
                         context: context,
                         builder: (_) => CalendarSharingDialog(
                           service: ServiceCalendarSharing(),
-                          visibleEvents: List<EventItem>.from(
-                            controller.events,
-                          ),
+                          visibleEvents:
+                              controller.visibleMonthSnapshot ?? const [],
                           onSharingChanged: () async {
                             controller.clearAll();
                             await controller.reloadEvents();

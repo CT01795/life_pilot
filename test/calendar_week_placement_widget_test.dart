@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/model_calendar_week_layout.dart';
 import 'package:life_pilot/calendar/widgets_calendar.dart';
@@ -51,33 +50,34 @@ void main() {
       final controller = _Calendar(event);
       addTearDown(controller.dispose);
       final week = List.generate(7, (i) => DateTime(2026, 10, 4 + i));
-      Widget app(double width) =>
-          ChangeNotifierProvider<ControllerCalendar>.value(
-            value: controller,
-            child: MaterialApp(
-              home: Scaffold(
-                body: Align(
-                  alignment: Alignment.topLeft,
-                  child: SizedBox(
-                    width: width,
-                    height: 160,
-                    child: WeekRow(
-                      controllerCalendar: controller,
-                      week: week,
-                      displayedMonth: DateTime(2026, 10),
-                      weekIndex: 1,
-                    ),
-                  ),
+      Widget app(double width) => MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: width,
+              height: 160,
+              child: CalendarMonthGrid(
+                month: DateTime(2026, 10),
+                weeks: [week],
+                changes: controller,
+                readRows: (index) => controller.getEventRowsForWeek(
+                  month: DateTime(2026, 10),
+                  weekIndex: index,
                 ),
+                onDayPressed: (_, _) async {},
+                eventColor: controller.eventOwnerColor,
               ),
             ),
-          );
+          ),
+        ),
+      );
       for (final width in [350.0, 700.0, 350.0]) {
         await tester.pumpWidget(app(width));
         await tester.pumpAndSettle();
         final row = tester.widget<PositionedDirectional>(
           find.descendant(
-            of: find.byType(WeekRow),
+            of: find.byType(CalendarWeekGrid),
             matching: find.byType(PositionedDirectional),
           ),
         );

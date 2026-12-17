@@ -13,7 +13,6 @@ import 'package:life_pilot/utils/date_time.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/extension.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
-import 'package:life_pilot/event/widgets_event_deletion.dart';
 
 RouteViewScope _calendarEditorScope(ControllerCalendar controller) => (
   changes: Listenable.merge([controller, controller.auth]),
@@ -60,20 +59,6 @@ Future<void> onEditPressed({
       controller.onEditEvent(event: event, updatedEvent: saved),
   fromDayDialog: true,
 );
-
-Future<void> onDeletePressed({
-  required BuildContext context,
-  required ControllerCalendar controller,
-  required EventItem event,
-  required RouteViewScope scope,
-}) async {
-  await runEventDeletionWithResult(
-    context,
-    name: event.name,
-    scope: scope,
-    remove: () => controller.deleteEvent(event),
-  );
-}
 
 Future<void> editCalendarReminderSettings({
   required BuildContext context,

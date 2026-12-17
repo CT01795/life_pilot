@@ -1,16 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/calendar/widgets_calendar_day_view.dart';
 import 'package:life_pilot/apps/controller_page_main.dart';
-import 'package:life_pilot/calendar/widgets_calendar_day_frame.dart';
 import 'package:life_pilot/calendar/widgets_calendar_memory_flow.dart';
 import 'package:life_pilot/accounting/accounting_account_navigation.dart';
 import 'package:life_pilot/point_record/point_record_account_navigation.dart';
 import 'package:life_pilot/accounting/controller_accounting_list.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
-import 'package:life_pilot/calendar/controller_calendar_memory_selection.dart';
 import 'package:life_pilot/calendar/controller_calendar_ui.dart';
 import 'package:life_pilot/event/event_copy_flow.dart';
-import 'package:life_pilot/calendar/widgets_calendar_day_card.dart';
-import 'package:life_pilot/calendar/widgets_calendar_trailing.dart';
 import 'package:life_pilot/utils/date_time.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:provider/provider.dart';
@@ -34,90 +31,50 @@ class CalendarEventsDialog extends StatefulWidget {
 class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
   ControllerCalendar get controllerCalendar => widget.controllerCalendar;
   late final bool Function() _isCurrent;
-  RouteViewScope? _routeScope;
-  late final ControllerCalendarMemorySelection _memories;
+  late final RouteViewScope _routeScope;
 
   @override
   void initState() {
     super.initState();
     _isCurrent = controllerCalendar.captureCalendarMemoryScope();
-    final auth = controllerCalendar.auth;
-    if (auth != null) _routeScope = (changes: auth, isCurrent: _isCurrent);
-    _memories = ControllerCalendarMemorySelection.forDay(
-      controllerCalendar.calendarMemoryIds,
-      changes: controllerCalendar,
-      events: () => controllerCalendar.getEventsOfDay(
-        DateTimeFormatter.dateOnly(widget.date),
-      ),
-      isCurrent: () =>
-          _isCurrent() && controllerCalendar.auth?.isAnonymous == false,
+    _routeScope = (
+      changes: controllerCalendar.auth ?? controllerCalendar,
+      isCurrent: _isCurrent,
     );
-  }
-
-  @override
-  void dispose() {
-    _memories.dispose();
-    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final day = ListenableBuilder(
-      listenable: controllerCalendar,
-      builder: (context, _) => _buildDay(context),
-    );
-    final scope = _routeScope;
-    return scope == null
-        ? day
-        : WidgetsRouteScope(
-            changes: scope.changes,
-            isCurrent: scope.isCurrent,
-            child: day,
-          );
-  }
-
-  Widget _buildDay(BuildContext context) {
     final date = widget.date;
     final dateOnly = DateTimeFormatter.dateOnly(date);
     final pointsAllowed = context.select<ControllerPageMain?, bool>(
       canLinkPointRecord,
     );
-    // 每次build時都重新抓當天事件，確保資料最新
-    final updatedEventsOfDay = controllerCalendar.getEventsOfDay(dateOnly);
-    return CalendarDayDialogFrame(
+    return CalendarDayView(
       date: date,
-      count: updatedEventsOfDay.length,
-      onAdd: () => onAddEventPressed(
+      changes: controllerCalendar,
+      scope: _routeScope,
+      events: () => controllerCalendar.getEventsOfDay(dateOnly),
+      readMemories: controllerCalendar.calendarMemoryIds,
+      canReadMemories: () => controllerCalendar.auth?.isAnonymous == false,
+      onAdd: (context) => onAddEventPressed(
         context: context,
         controller: controllerCalendar,
         date: date,
         onMonthChanged: widget.onMonthChanged,
         closeDay: true,
       ),
-      onClose: () => Navigator.pop(context),
-      eventBuilder: (context, index) {
-        final event = updatedEventsOfDay[index];
+      actions: (context, event) {
         final isOwnEvent = controllerCalendar.isOwnEvent(event);
-        return CalendarDayCard(
-          key: ValueKey(event.id),
-          event: event,
+        return CalendarDayActions(
           canDelete: controllerCalendar.canDelete(account: event.account ?? ''),
           ownerColor: controllerCalendar.eventOwnerColor(event),
           sharedBy: !isOwnEvent && !event.isHoliday
               ? event.account ?? ''
               : null,
-          onDelete: event.isHoliday || !isOwnEvent
+          delete: event.isHoliday || !isOwnEvent
               ? null
-              : () async {
-                  await onDeletePressed(
-                    context: context,
-                    controller: controllerCalendar,
-                    event: event,
-                    scope:
-                        _routeScope ??
-                        (changes: controllerCalendar, isCurrent: _isCurrent),
-                  );
-                },
+              : () => controllerCalendar.deleteEvent(event),
           onAccounting: isOwnEvent
               ? () => context.read<ControllerAccountingList>().handleAccounting(
                   context: context,
@@ -141,51 +98,43 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
               : () => copyEventToAnotherPage(context: context, event: event),
           onOpenMap: controllerCalendar.onOpenMap,
           onOpenLink: controllerCalendar.onOpenLink,
-          trailing: CalendarDayActionBinding(
-            event: event,
-            memories: _memories,
-            isCurrent: _isCurrent,
-            saveMemory:
-                !event.isHoliday &&
-                    controllerCalendar.auth?.isAnonymous == false
-                ? () => runCalendarMemorySave(
-                    context,
-                    eventName: event.name,
-                    scope:
-                        _routeScope ??
-                        (changes: controllerCalendar, isCurrent: _isCurrent),
-                    readExisting: () async =>
-                        (await controllerCalendar.calendarMemoryIds({
-                          event.id,
-                        })).contains(event.id),
-                    save: (replace) async =>
-                        await controllerCalendar.saveCalendarMemory(
-                          replace,
-                          event,
-                          dateOnly,
-                        ) !=
-                        null,
-                  )
-                : null,
-            alarm: isOwnEvent && !event.isHoliday
-                ? () => editCalendarReminderSettings(
-                    context: context,
+          saveMemory:
+              !event.isHoliday && controllerCalendar.auth?.isAnonymous == false
+              ? () => runCalendarMemorySave(
+                  context,
+                  eventName: event.name,
+                  scope: _routeScope,
+                  readExisting: () async =>
+                      (await controllerCalendar.calendarMemoryIds({
+                        event.id,
+                      })).contains(event.id),
+                  save: (replace) async =>
+                      await controllerCalendar.saveCalendarMemory(
+                        replace,
+                        event,
+                        dateOnly,
+                      ) !=
+                      null,
+                )
+              : null,
+          alarm: isOwnEvent && !event.isHoliday
+              ? () => editCalendarReminderSettings(
+                  context: context,
+                  event: event,
+                  scope: _routeScope,
+                  save: (settings) => controllerCalendar.saveReminderSettings(
                     event: event,
-                    scope: _routeScope,
-                    save: (settings) => controllerCalendar.saveReminderSettings(
-                      event: event,
-                      settings: settings,
-                    ),
-                  )
-                : null,
-            edit: isOwnEvent
-                ? () => onEditPressed(
-                    context: context,
-                    controller: controllerCalendar,
-                    event: event,
-                  )
-                : null,
-          ),
+                    settings: settings,
+                  ),
+                )
+              : null,
+          edit: isOwnEvent
+              ? () => onEditPressed(
+                  context: context,
+                  controller: controllerCalendar,
+                  event: event,
+                )
+              : null,
         );
       },
     );

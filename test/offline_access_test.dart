@@ -47,6 +47,7 @@ import 'package:life_pilot/pages/home/widgets/page_selector_dropdown.dart';
 import 'package:life_pilot/pages/home/widgets/user_menu_button.dart';
 import 'package:life_pilot/record_statistics/controller_record_statistics.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
+import 'package:life_pilot/record_statistics/controller_ledger_pagination.dart';
 import 'package:life_pilot/record_statistics/model_record_statistics.dart';
 import 'package:life_pilot/record_statistics/page_record_statistics.dart';
 import 'package:life_pilot/record_statistics/service_offline_record_statistics.dart';
@@ -804,7 +805,7 @@ void main() {
           },
         );
       }
-      final first = await records.readLedgerPage(
+      final first = await records.readWorkspaceLedgerPage(
         OfflineRecordKind.accountingEntry,
         parentId: 'wallet',
         filter: const LedgerExplorerFilter(currency: 'TWD'),
@@ -813,7 +814,7 @@ void main() {
       expect(first.rows, hasLength(40));
       expect(first.nextOffset, 40);
       expect(first.totals, (positive: 440, negative: 0));
-      final next = await records.readLedgerPage(
+      final next = await records.readWorkspaceLedgerPage(
         OfflineRecordKind.accountingEntry,
         parentId: 'wallet',
         filter: const LedgerExplorerFilter(currency: 'TWD'),
@@ -936,29 +937,90 @@ void main() {
       await put('backdated', '2024-01-01');
       await put('undated', null);
       await put('reserved', '2020-01-01', reserved: true);
-      final first = await records.readLedgerPage(
+      final first = await records.readWorkspaceLedgerPage(
         kind,
         parentId: 'wallet',
         filter: const LedgerExplorerFilter(),
         offset: 0,
       );
-      final next = await records.readLedgerPage(
+      final next = await records.readWorkspaceLedgerPage(
         kind,
         parentId: 'wallet',
         filter: const LedgerExplorerFilter(),
         offset: first.nextOffset!,
       );
-      expect([...first.rows, ...next.rows].map((row) => row['id']), [
+      expect([...first.rows, ...next.rows].map((row) => row.display!.id), [
         'reserved',
         ...dated.reversed,
         'backdated',
         'undated',
       ]);
+      expect(first.rows.first.display!.primaryCategory, reservedRecordCategory);
+      expect(first.rows.first.display!.value, -5);
+      expect(
+        first.rows.first.display!.points,
+        kind == OfflineRecordKind.pointsEntry,
+      );
+      expect(next.rows.last.display!.date, isNull);
+      expect(next.rows.last.source['account_id'], 'wallet');
       expect(first.totals, (positive: 44, negative: -5));
       expect(next.totals, isNull);
       expect(next.nextOffset, isNull);
     });
   }
+
+  test(
+    'currency refresh retries the persisted value without changing the viewport',
+    () async {
+      await enroll(a, aPin);
+      expect(await access.unlock(a, aPin), isTrue);
+      final records = ControllerOfflineRecords(
+        access,
+        access.active!,
+        store: store,
+      );
+      final pages = ControllerLedgerPagination<OfflineLedgerPageRow>(
+        canRead: () => identical(records.profile, access.active),
+        accessChanges: access,
+      );
+      addTearDown(records.dispose);
+      addTearDown(pages.dispose);
+      const kind = OfflineRecordKind.accounting;
+      Future<void> publish(String currency) => store.put(
+        owner: a,
+        resource: kind.resource,
+        id: 'wallet',
+        data: {'id': 'wallet', 'account': 'Wallet', 'main_currency': currency},
+      );
+      await publish('TWD');
+      await pages.start(
+        (offset) => records.readWorkspaceLedgerPage(
+          kind,
+          offset: offset,
+          filter: const LedgerExplorerFilter(keyword: 'wallet'),
+        ),
+        scope: 'wallet',
+      );
+      final viewport = pages.viewportRevision;
+      var summaries = 0;
+      Future<void> refresh() => records.refreshAfterAccountingCurrencyChange(
+        'wallet',
+        pages: pages,
+        isCurrent: () => true,
+        refreshSummary: (_) async {
+          if (++summaries == 1) throw StateError('Summary unavailable');
+        },
+      );
+      await publish('USD');
+      await expectLater(refresh(), throwsStateError);
+      expect(pages.page!.rows.single.source['main_currency'], 'USD');
+      await publish('EUR');
+      await refresh();
+      expect(pages.page!.rows.single.source['main_currency'], 'EUR');
+      expect(pages.viewportRevision, same(viewport));
+      expect(summaries, 2);
+    },
+  );
 
   test(
     'device memory insert is atomic and preserves an existing memory',
@@ -1296,6 +1358,25 @@ void main() {
       expect(controller.events.first.id, 'memory-0');
       expect(controller.events.length, 40);
       expect(controller.paging.hasMore, isTrue);
+      final refreshFailed = Completer<void>();
+      void observeRefresh() {
+        if (controller.error != null &&
+            !controller.loading &&
+            !refreshFailed.isCompleted) {
+          refreshFailed.complete();
+        }
+      }
+
+      controller.addListener(observeRefresh);
+      memoryStore.failNext = true;
+      await controller.deleteMemory('memory-0');
+      expect(controller.events.any((event) => event.id == 'memory-0'), isFalse);
+      await refreshFailed.future.timeout(const Duration(seconds: 10));
+      controller.removeListener(observeRefresh);
+      expect(controller.events.first.id, 'memory-1');
+      await controller.refresh();
+      expect(controller.error, isNull);
+      expect(controller.events.first.id, 'memory-1');
       final stale = controller.refresh();
       access.lock();
       expect(controller.events, isEmpty);

@@ -18,7 +18,6 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
           body: LedgerCurrencyActionButton(
-            isCurrent: () => active.value,
             scope: (changes: active, isCurrent: () => active.value),
             save: (_) async {
               writes++;
@@ -51,7 +50,10 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
           body: LedgerCurrencyActionButton(
-            isCurrent: () => true,
+            scope: (
+              changes: const AlwaysStoppedAnimation(true),
+              isCurrent: () => true,
+            ),
             save: (_) async {
               writes++;
               return true;

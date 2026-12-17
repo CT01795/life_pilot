@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/controller_notification.dart';
-import 'package:life_pilot/calendar/controller_calendar_ui.dart' as calendar_ui;
 import 'package:life_pilot/calendar/widgets_calendar_memory_flow.dart';
 import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/event/controller_event_ui.dart' as event_ui;
@@ -119,11 +118,11 @@ void main() {
         if (calendar) {
           final controller = _Calendar();
           actions = controller;
-          delete = (context) => calendar_ui.onDeletePressed(
-            context: context,
-            controller: controller,
-            event: event,
+          delete = (context) => runEventDeletionWithResult(
+            context,
+            name: event.name,
             scope: scope,
+            remove: () => controller.deleteEvent(event),
           );
           transfer = (context) => runCalendarMemorySave(
             context,

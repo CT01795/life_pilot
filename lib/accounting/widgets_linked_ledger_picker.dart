@@ -176,18 +176,11 @@ class _LinkedLedgerPickerState<T> extends State<_LinkedLedgerPicker<T>> {
                   ),
               ],
             ),
-            TextField(
-              controller: _search,
-              enabled: !_creating,
-              decoration: InputDecoration(
-                prefixIcon: const Icon(Icons.search),
-                hintText: loc.search,
-              ),
-              onChanged: (_) => _reset(debounce: true),
-            ),
             Expanded(
               child: WidgetsLedgerPickerResults(
                 controller: _paging,
+                searchController: _search,
+                onSearchChanged: (_) => _reset(debounce: true),
                 scrollController: _scroll,
                 enabled: !_creating,
                 buildRow: (row) => ListTile(

@@ -17,7 +17,6 @@ import 'package:life_pilot/utils/service/export/service_export_platform.dart';
 import 'package:provider/provider.dart';
 import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
-
 import 'package:life_pilot/utils/app_navigator.dart';
 import 'package:life_pilot/utils/widgets/widgets_search_panel.dart';
 
@@ -221,6 +220,16 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
       body: Column(
         children: [
           const SubscriptionUsageBanner(resource: 'memory_trace'),
+          if (context.select<ControllerEvent, bool>(
+            (controller) => controller.memoryUsageRefreshFailed,
+          ))
+            ListTile(
+              title: Text(loc.subscriptionLoadFailed),
+              trailing: TextButton(
+                onPressed: _controller.retryMemoryUsage,
+                child: Text(loc.retry),
+              ),
+            ),
           AnimatedBuilder(
             animation: _appBarHandler,
             builder: (_, _) => Selector<ControllerEvent, int>(

@@ -491,13 +491,7 @@ void main() {
       storage: DataStorageLocation.cloud,
     );
     final model = ModelCalendar()
-      ..setEvents([
-        EventItem(
-          id: 'cloud-event',
-          name: 'Cloud event',
-          startDate: DateTime(2026, 9, 1),
-        ),
-      ])
+      ..currentMonth = DateTime(2026, 9)
       ..cacheMonthEvents(DateTime(2026, 9), [
         EventItem(
           id: 'cached-cloud-event',
@@ -522,7 +516,7 @@ void main() {
     auth.switchStorage(DataStorageLocation.local);
     controller.updateAuth(auth);
 
-    expect(controller.events, isEmpty);
+    expect(controller.visibleMonthSnapshot, isNull);
     expect(model.eventRowsForWeek(DateTime(2026, 9), 0), isEmpty);
     expect(model.cachedEventsOfDay(DateTime(2026, 9, 2)), isNull);
   });

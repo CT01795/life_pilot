@@ -21,6 +21,7 @@ class _Repository extends DashboardRepository
   int reads = 0;
   void Function()? onSave;
   bool gateSettings = false;
+  bool failAccountingSummary = false;
   final settingsReads = <Completer<DashboardSetting>>[];
 
   @override
@@ -70,6 +71,7 @@ class _Repository extends DashboardRepository
     required String accountId,
   }) async {
     reads++;
+    if (failAccountingSummary) throw StateError('Summary unavailable');
     return const AccountingDashboardSummary.empty();
   }
 
@@ -112,6 +114,30 @@ void main() {
   tearDown(() {
     if (!model.notifierDisposed) model.dispose();
   });
+
+  test(
+    'a saved account keeps its selection when the summary read fails',
+    () async {
+      repository.failAccountingSummary = true;
+      final change = model.changeAccountingAccount(
+        account: 'old',
+        accountId: 'new',
+        accountName: 'New wallet',
+      );
+      repository.saves.single.done.complete();
+      await change;
+      expect(model.ledgerCard(points: false).accountId, 'new');
+      expect(model.ledgerCard(points: false).today, isNull);
+      expect(model.ledgerCard(points: false).summary.failed, isTrue);
+      repository.failAccountingSummary = false;
+      await model.retrySection(
+        section: DashboardSection.accounting,
+        account: 'old',
+      );
+      expect(model.ledgerCard(points: false).summary.failed, isFalse);
+      expect(repository.saves, hasLength(1));
+    },
+  );
 
   test(
     'queued changes merge different setting fields instead of overwriting them',

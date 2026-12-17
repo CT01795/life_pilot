@@ -10,7 +10,7 @@ import 'package:life_pilot/auth/widgets_account_verification_gate.dart';
 import 'package:life_pilot/auth/widgets_offline_access.dart';
 import 'package:life_pilot/calendar/controller_offline_calendar.dart';
 import 'package:life_pilot/calendar/page_offline_calendar.dart';
-import 'package:life_pilot/calendar/widgets_calendar_day_frame.dart';
+import 'package:life_pilot/calendar/widgets_calendar_day_view.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
@@ -39,6 +39,8 @@ class _CountingStore extends LocalDataStore {
   _CountingStore(super.database) : super.withDatabase();
 
   int calendarReads = 0;
+  Completer<void>? capturedCalendar;
+  Completer<void>? releaseCalendar;
 
   @override
   Future<List<Map<String, dynamic>>> calendarRowsInRange({
@@ -47,15 +49,21 @@ class _CountingStore extends LocalDataStore {
     required DateTime start,
     required DateTime end,
     bool includeCompleted = false,
-  }) {
+  }) async {
     calendarReads++;
-    return super.calendarRowsInRange(
+    final gate = releaseCalendar;
+    final rows = await super.calendarRowsInRange(
       owner: owner,
       resource: resource,
       start: start,
       end: end,
       includeCompleted: includeCompleted,
     );
+    if (gate != null) {
+      capturedCalendar?.complete();
+      await gate.future;
+    }
+    return rows;
   }
 }
 
@@ -70,6 +78,63 @@ void main() {
     store = LocalDataStore.withDatabase(db);
     loc = await AppLocalizations.delegate.load(const Locale('zh'));
   });
+
+  test(
+    'late offline month cannot restore a deleted row to either calendar view',
+    () async {
+      final countingStore = _CountingStore(db);
+      final access = ControllerOfflineAccess(
+        RepositoryOfflineProfiles(countingStore),
+      );
+      addTearDown(access.dispose);
+      await countingStore.setPreferredLocation(
+        account,
+        DataStorageLocation.local,
+      );
+      await access.profiles.enroll(
+        account: account,
+        userId: 'offline-calendar-user',
+        pin: '12345678',
+        planEnd: null,
+        isCurrent: () => true,
+      );
+      expect(await access.unlock(account, '12345678'), isTrue);
+      final records = ControllerOfflineRecords(
+        access,
+        access.active!,
+        store: countingStore,
+      );
+      addTearDown(records.dispose);
+      final calendar = ControllerOfflineCalendar(records);
+      addTearDown(calendar.dispose);
+      final month = DateTime(2026, 10);
+      final day = DateTime(2026, 10, 8);
+      final event = EventItem(id: 'remove-me', name: 'Old', startDate: day);
+      final kept = EventItem(id: 'keep-me', name: 'Kept', startDate: day);
+      await calendar.save(event, isNew: true);
+      await calendar.save(kept, isNew: true);
+      await calendar.goTo(month);
+      final week = calendar.grid
+          .getWeeks(month)
+          .indexWhere((week) => week.contains(day));
+      Iterable<String> gridIds() => calendar.grid
+          .eventRowsForWeek(month, week)
+          .map((row) => row.event.id);
+      expect(gridIds(), unorderedEquals([event.id, kept.id]));
+      countingStore.capturedCalendar = Completer<void>();
+      countingStore.releaseCalendar = Completer<void>();
+      final oldRead = calendar.goTo(month);
+      await countingStore.capturedCalendar!.future;
+      await calendar.delete(event);
+      expect(gridIds(), [kept.id]);
+      expect(calendar.eventsOfDay(day).map((row) => row.id), [kept.id]);
+      countingStore.releaseCalendar!.complete();
+      await oldRead;
+      expect(countingStore.calendarReads, 2);
+      expect(gridIds(), [kept.id]);
+      expect(calendar.eventsOfDay(day).map((row) => row.id), [kept.id]);
+    },
+  );
   tearDown(() async {
     await db.close();
     await databaseFactoryMemory.deleteDatabase('offline-entry-widget.db');
@@ -144,6 +209,8 @@ void main() {
   });
 
   testWidgets('an empty day keeps its add action visible', (tester) async {
+    final changes = ChangeNotifier();
+    addTearDown(changes.dispose);
     var added = false;
     await tester.pumpWidget(
       MaterialApp(
@@ -151,12 +218,14 @@ void main() {
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
-          body: CalendarDayDialogFrame(
+          body: CalendarDayView(
             date: DateTime(2026, 12, 8),
-            count: 0,
-            eventBuilder: (_, _) => throw StateError('No events to build'),
-            onAdd: () => added = true,
-            onClose: () {},
+            changes: changes,
+            scope: (changes: changes, isCurrent: () => true),
+            events: () => const [],
+            readMemories: (_) async => {},
+            onAdd: (_) => added = true,
+            actions: (_, _) => const CalendarDayActions(canDelete: false),
           ),
         ),
       ),
@@ -409,7 +478,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('15').first);
       await tester.pumpAndSettle();
-      final dayDialog = find.byType(CalendarDayDialogFrame);
+      final dayDialog = find.byType(CalendarDayView);
       expect(dayDialog, findsOneWidget);
       expect(find.textContaining('Local sub-event'), findsOneWidget);
       await tester.tap(
@@ -472,10 +541,7 @@ void main() {
       await tester.pumpAndSettle();
       access.lock();
       await tester.pumpAndSettle();
-      expect(
-        find.byType(CalendarDayDialogFrame, skipOffstage: false),
-        findsNothing,
-      );
+      expect(find.byType(CalendarDayView, skipOffstage: false), findsNothing);
       expect(find.text(loc.repeatOptions, skipOffstage: false), findsNothing);
       expect(find.text('Sign-in prompt'), findsOneWidget);
       expect(tester.takeException(), isNull);

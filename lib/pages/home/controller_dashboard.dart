@@ -754,6 +754,13 @@ class ControllerDashboard extends SafeChangeNotifier {
         apply: (places) => _state = _state.copyWith(recommendPlaces: places),
       );
 
+  Future<void> refreshAccountingIfSelected(String accountId) async {
+    if (_setting.accountingAccountId == accountId &&
+        sharedLedger(points: false) == null) {
+      await refreshAccounting(accountId: accountId);
+    }
+  }
+
   Future<void> refreshAccounting({required String accountId}) =>
       _refreshSection(
         section: DashboardSection.accounting,
@@ -1000,6 +1007,7 @@ class ControllerDashboard extends SafeChangeNotifier {
   Future<bool> _saveSetting({
     required String account,
     required DashboardSetting Function(DashboardSetting current) update,
+    void Function()? onCommitted,
   }) async {
     final generation = _accountGeneration;
     if (!_isCurrentRequest(account, generation)) return false;
@@ -1018,6 +1026,7 @@ class ControllerDashboard extends SafeChangeNotifier {
       // Reads started before this write completed cannot restore old settings.
       _settingsRequest++;
       _setting = setting;
+      onCommitted?.call();
       notifyListeners();
       return _isCurrentRequest(account, generation);
     } catch (_) {
@@ -1070,31 +1079,16 @@ class ControllerDashboard extends SafeChangeNotifier {
         accountingAccountId: accountId,
         accountingAccountName: accountName,
       ),
+      onCommitted: () =>
+          _clearLedgerSummary(points: false, hasAccount: accountId != null),
     )) {
       return;
     }
-
-    if (accountId == null) {
-      _accountingRequest++;
-      _ledgerSummaryRevisions[false] = Object();
-      _failedSections.remove(DashboardSection.accounting);
-      _state = _state.copyWith(
-        todayIncomeExpense: const [],
-        accountingTotal: 0,
-        todayAccountingTotal: 0,
-        accountingCurrency: 'TWD',
+    if (accountId != null && _setting.accountingAccountId == accountId) {
+      await retrySection(
+        section: DashboardSection.accounting,
+        account: account,
       );
-      notifyListeners();
-    } else {
-      _failedSections.remove(DashboardSection.accounting);
-      _ledgerSummaryRevisions.remove(false);
-      _state = _state.copyWith(
-        todayIncomeExpense: const [],
-        accountingTotal: 0,
-        todayAccountingTotal: 0,
-      );
-      notifyListeners();
-      await refreshAccounting(accountId: accountId);
     }
   }
 
@@ -1109,30 +1103,40 @@ class ControllerDashboard extends SafeChangeNotifier {
         pointAccountId: accountId,
         pointAccountName: accountName,
       ),
+      onCommitted: () =>
+          _clearLedgerSummary(points: true, hasAccount: accountId != null),
     )) {
       return;
     }
+    if (accountId != null && _setting.pointAccountId == accountId) {
+      await retrySection(section: DashboardSection.points, account: account);
+    }
+  }
 
-    if (accountId == null) {
-      _pointsRequest++;
-      _ledgerSummaryRevisions[true] = Object();
-      _failedSections.remove(DashboardSection.points);
-      _state = _state.copyWith(
-        todayPoints: const [],
-        pointsTotal: 0,
-        todayPointsTotal: 0,
-      );
-      notifyListeners();
+  void _clearLedgerSummary({required bool points, required bool hasAccount}) {
+    final section = _ledgerSection(points);
+    _retryRequests[section] = (_retryRequests[section] ?? 0) + 1;
+    _failedSections.remove(section);
+    if (hasAccount) {
+      _ledgerSummaryRevisions.remove(points);
     } else {
-      _failedSections.remove(DashboardSection.points);
-      _ledgerSummaryRevisions.remove(true);
+      _ledgerSummaryRevisions[points] = Object();
+    }
+    if (points) {
+      _pointsRequest++;
       _state = _state.copyWith(
         todayPoints: const [],
         pointsTotal: 0,
         todayPointsTotal: 0,
       );
-      notifyListeners();
-      await refreshPoints(accountId: accountId);
+    } else {
+      _accountingRequest++;
+      _state = _state.copyWith(
+        todayIncomeExpense: const [],
+        accountingTotal: 0,
+        todayAccountingTotal: 0,
+        accountingCurrency: '',
+      );
     }
   }
 }

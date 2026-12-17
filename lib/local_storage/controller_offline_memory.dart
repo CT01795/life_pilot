@@ -6,6 +6,7 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/model_event_search_index.dart';
 import 'package:life_pilot/local_storage/controller_offline_records.dart';
 import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
+import 'package:life_pilot/local_storage/model_offline_records.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/memory_trace/model_memory_paging.dart';
 
@@ -27,6 +28,7 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
   EventSearchLabels? _labels;
   Timer? _debounce;
   int _generation = 0;
+  int _actionRevision = 0;
   int _offset = 0;
   bool _started = false;
   bool loading = false;
@@ -125,6 +127,18 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
   Future<void> refresh() => _reload();
   Future<void> loadMore() => _read(append: true);
 
+  Future<void> deleteMemory(String id) async {
+    final current = captureDataScope();
+    await records.delete(OfflineRecordKind.memories, id);
+    if (!current()) return;
+    // Any older page may still contain the deleted row.
+    _generation++;
+    _loadingMore = false;
+    events = List.unmodifiable(events.where((event) => event.id != id));
+    notifyListeners();
+    if (current()) unawaited(refresh());
+  }
+
   /// A committed cleanup makes even a hidden list's snapshot obsolete.
   /// Keep the filters so re-entering the page starts with the same selection.
   void invalidateAfterCleanup() {
@@ -134,6 +148,7 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
     }
     _debounce?.cancel();
     _generation++;
+    _actionRevision++;
     _clearSnapshot();
     loading = _loadingMore = false;
     error = _loadMoreError = null;
@@ -141,6 +156,15 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
   }
 
   bool get _active => identical(records.access.active, records.profile);
+
+  bool Function() captureDataScope() {
+    final revision = _actionRevision;
+    return () =>
+        !notifierDisposed &&
+        _active &&
+        records.profile.validAt(DateTime.now()) &&
+        _actionRevision == revision;
+  }
 
   void _clearSnapshot() {
     _publishedScope = null;
@@ -154,6 +178,7 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
   void _accessChanged() {
     if (_active || notifierDisposed) return;
     _generation++;
+    _actionRevision++;
     _debounce?.cancel();
     textController.clear();
     search.clearSearchAll();

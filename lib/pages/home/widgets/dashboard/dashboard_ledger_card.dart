@@ -41,7 +41,8 @@ class DashboardLedgerCard extends StatelessWidget {
     final title = points ? loc.pointsRecord : loc.accountRecords;
     final todayLabel = points ? loc.todayPoints : loc.todayIncomeExpense;
     final today = state.today;
-    final showActions = today != null || sharedPreview != null;
+    final showActions =
+        state.accountId != null || today != null || sharedPreview != null;
     final formatter = _formatters.putIfAbsent((
       loc.localeName,
       points,

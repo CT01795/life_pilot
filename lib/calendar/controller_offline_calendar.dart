@@ -240,16 +240,27 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     final month = DateTime(date.year, date.month);
     grid.currentMonth = month;
     final key = month.toMonthKey();
+    final mutation = _monthMutationRevisions[key];
     if (grid.hasMonthSnapshot(key)) _touchMonth(key);
     loading = true;
     error = null;
     notifyListeners();
     try {
       final rows = await _readMonth(month);
-      if (notifierDisposed || !canAdd || revision != _revision) return;
+      if (notifierDisposed ||
+          !canAdd ||
+          revision != _revision ||
+          _monthMutationRevisions[key] != mutation) {
+        return;
+      }
       _cacheMonth(month, rows);
     } catch (e) {
-      if (!notifierDisposed && canAdd && revision == _revision) error = e;
+      if (!notifierDisposed &&
+          canAdd &&
+          revision == _revision &&
+          _monthMutationRevisions[key] == mutation) {
+        error = e;
+      }
     } finally {
       if (!notifierDisposed && revision == _revision) {
         loading = false;
@@ -342,18 +353,21 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     if (ModelCalendarRecurrence.isDue(event, DateTime.now())) {
       unawaited(checkRecurringEvents());
     }
-    if (previous != null) grid.removeEvent(previous);
-    final affected = {
-      if (previous != null) ..._monthKeys(previous),
-      ...grid.publishCopiedEvent(event),
-    };
-    if (affected.isEmpty) return;
+    await _publishMonthMutation(
+      previous == null
+          ? grid.publishCopiedEvent(event)
+          : grid.publishEditedEvent(previous, event),
+    );
+  }
+
+  Future<void> _publishMonthMutation(Set<String> affected) async {
     _noteMonthMutation(affected);
-    final key = month.toMonthKey();
-    if (affected.contains(key) && (loading || !grid.hasMonthSnapshot(key))) {
-      await goTo(month);
-    } else {
-      notifyListeners();
+    final visible = month;
+    final key = visible.toMonthKey();
+    final refresh = affected.contains(key) && !grid.hasMonthSnapshot(key);
+    notifyListeners();
+    if (refresh && !notifierDisposed && canAdd && month == visible) {
+      await goTo(visible);
     }
   }
 
@@ -452,14 +466,14 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
   Future<EventDeletionResult> delete(EventItem event) async {
     await records.delete(OfflineRecordKind.calendar, event.id);
     if (!notifierDisposed && canAdd) {
-      grid.removeEvent(event);
-      _noteMonthMutation(_monthKeys(event));
-      if (loading && _monthKeys(event).contains(month.toMonthKey())) {
-        // Replace only a read that could still contain the deleted row.
-        unawaited(goTo(month));
-      } else {
-        notifyListeners();
-      }
+      unawaited(
+        _publishMonthMutation({
+          ...grid.removeEvent(event),
+          ..._monthKeys(event),
+          if (event.startDate == null && event.endDate == null)
+            month.toMonthKey(),
+        }),
+      );
     }
     if (notifications == null) return const EventDeletionResult();
     return ControllerNotification.afterReminderCancellation(

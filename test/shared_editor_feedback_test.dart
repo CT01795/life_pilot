@@ -112,13 +112,15 @@ void main() {
   ) async {
     var reject = true;
     var writes = 0;
+    final active = ValueNotifier(true);
+    addTearDown(active.dispose);
     await tester.pumpWidget(
       _app(
         (context) => TextButton(
           onPressed: () => runLedgerAccountDeletion(
             context,
             name: 'Personal',
-            isCurrent: () => true,
+            scope: (changes: active, isCurrent: () => active.value),
             remove: () async {
               writes++;
               if (reject) throw StateError('rejected');
@@ -174,7 +176,6 @@ void main() {
                     await runLedgerAccountDeletion(
                       context,
                       name: 'Private wallet',
-                      isCurrent: scope.isCurrent,
                       scope: scope,
                       remove: () async {
                         writes++;
@@ -184,7 +185,6 @@ void main() {
                     await runLedgerRecordDeletion(
                       context,
                       scope: scope,
-                      isCurrent: scope.isCurrent,
                       remove: () async {
                         writes++;
                         return true;
@@ -231,7 +231,6 @@ void main() {
             await runLedgerRecordDeletion(
               context,
               scope: (changes: active, isCurrent: () => active.value),
-              isCurrent: () => active.value,
               remove: () async {
                 writes++;
                 return true;
