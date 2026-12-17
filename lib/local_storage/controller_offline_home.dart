@@ -113,6 +113,7 @@ class ControllerOfflineHome extends SafeChangeNotifier {
   final _pending = <OfflineHomeSection, Object>{};
   final _failed = <OfflineHomeSection>{};
   final _revisions = <OfflineHomeSection, int>{};
+  final _ledgerTargets = <OfflineHomeSection, OfflineHomeLedgerTarget>{};
   final _expandedLedgers = <OfflineHomeSection>{};
   final _previews =
       <
@@ -127,6 +128,7 @@ class ControllerOfflineHome extends SafeChangeNotifier {
       >{};
   OfflineHomeSummary _data = _empty;
   int _revision = 0;
+  int _sessionRevision = 0;
 
   OfflineHomeSummary? get summary =>
       _canRead() && _revisions.isNotEmpty ? _data : null;
@@ -138,7 +140,7 @@ class ControllerOfflineHome extends SafeChangeNotifier {
     final data = summary;
     TodayLedgerOverview ledger(OfflineHomeSection section, bool points) {
       final ready = data != null && _revisionOf(section) != null;
-      final hasAccount = (points ? data?.points : data?.accounting) != null;
+      final hasAccount = ledgerTarget(section) != null;
       return (
         hasAccount: hasAccount,
         ready: ready,
@@ -168,8 +170,8 @@ class ControllerOfflineHome extends SafeChangeNotifier {
     final preview = cached?.scope == scope ? cached : null;
     final revision = data == null ? null : _revisionOf(section);
     return (
-      accountId: scope?.$1,
-      currency: points ? '' : data?.currency ?? '',
+      accountId: ledgerTarget(section)?.id,
+      currency: ledgerTarget(section)?.currency ?? '',
       today: revision == null
           ? null
           : (points ? data?.pointsToday : data?.accountingToday),
@@ -268,26 +270,44 @@ class ControllerOfflineHome extends SafeChangeNotifier {
     }
   }
 
-  (String?, int) ledgerSelection(OfflineHomeSection section) {
-    final row = section == OfflineHomeSection.points
-        ? summary?.points
-        : summary?.accounting;
-    return (
-      parseOptionalStringValue(row?['id']),
-      quickEntry.selectionRevision(
-        points: section == OfflineHomeSection.points,
-      ),
-    );
-  }
+  OfflineHomeLedgerTarget? ledgerTarget(OfflineHomeSection section) =>
+      _canRead() ? _ledgerTargets[section] : null;
+
+  (String?, int) ledgerSelection(OfflineHomeSection section) => (
+    ledgerTarget(section)?.id,
+    quickEntry.selectionRevision(points: section == OfflineHomeSection.points),
+  );
 
   Future<void> changeLedgerSelection(
     OfflineHomeSection section,
-    Future<void> Function() save,
+    Future<OfflineHomeLedgerTarget?> Function() save,
   ) => quickEntry.runSelection(
     points: section == OfflineHomeSection.points,
     onChanged: notifyListeners,
     save: () async {
-      await save();
+      final session = _sessionRevision;
+      final target = await save();
+      if (notifierDisposed || !_canRead() || session != _sessionRevision) {
+        return;
+      }
+      if (_ledgerTargets[section]?.id != target?.id) {
+        _revisions.remove(section);
+        _previews.remove(section);
+        final points = section == OfflineHomeSection.points;
+        _data = (
+          events: _data.events,
+          accounting: points ? _data.accounting : null,
+          points: points ? null : _data.points,
+          currency: points ? _data.currency : '',
+          accountingToday: points ? _data.accountingToday : 0,
+          pointsToday: points ? 0 : _data.pointsToday,
+        );
+      }
+      if (target == null) {
+        _ledgerTargets.remove(section);
+      } else {
+        _ledgerTargets[section] = target;
+      }
       await refresh(section);
     },
   );
@@ -298,6 +318,15 @@ class ControllerOfflineHome extends SafeChangeNotifier {
   }
 
   Future<void> refresh(OfflineHomeSection section) => _refresh(section, _now());
+
+  Future<void> refreshAccountingIfSelected(String id) async {
+    if (summary?.accounting?['id'] != id) return;
+    await refresh(OfflineHomeSection.accounting);
+    if (summary?.accounting?['id'] == id &&
+        failed(OfflineHomeSection.accounting)) {
+      throw StateError('Cannot refresh local accounting summary');
+    }
+  }
 
   Future<void> refreshAfterCompletion(ModelEventCompletionResult result) async {
     final now = _now();
@@ -342,6 +371,18 @@ class ControllerOfflineHome extends SafeChangeNotifier {
       );
       _revisions[section] = ++_revision;
       if (section != OfflineHomeSection.schedule) {
+        final points = section == OfflineHomeSection.points;
+        final row = points ? next.points : next.accounting;
+        final id = parseOptionalStringValue(row?['id']);
+        if (id == null || id.isEmpty) {
+          _ledgerTargets.remove(section);
+        } else {
+          _ledgerTargets[section] = (
+            id: id,
+            name: parseOptionalStringValue(row?['account']),
+            currency: points ? '' : next.currency,
+          );
+        }
         if (_previews[section]?.scope != _previewScope(section)) {
           _previews.remove(section);
         }
@@ -359,11 +400,13 @@ class ControllerOfflineHome extends SafeChangeNotifier {
 
   void _accessChanged() {
     if (_canRead()) return;
+    _sessionRevision++;
     quickEntry.resetSelections();
     _data = _empty;
     _pending.clear();
     _failed.clear();
     _revisions.clear();
+    _ledgerTargets.clear();
     _previews.clear();
     _expandedLedgers.clear();
     notifyListeners();

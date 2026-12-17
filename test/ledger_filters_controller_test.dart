@@ -5,14 +5,11 @@ void main() {
   testWidgets(
     'filters debounce typing, clear immediately, and reset together',
     (tester) async {
-      final state = ControllerLedgerFilters()
-        ..category = 'transport'
-        ..positive = false;
+      final state = ControllerLedgerFilters();
+      state.selectCategory('transport', () {});
+      state.selectDirection(false, () {});
       var changes = 0;
-      void input(String text) => state.debounce(text, () {
-        state.applyKeyword(text);
-        changes++;
-      });
+      void input(String text) => state.debounce(text, () => changes++);
       input('tr');
       await tester.pump(const Duration(milliseconds: 200));
       input(' TRANS ');
@@ -29,6 +26,11 @@ void main() {
       expect(filter.categoryKeys, {'transport'});
       expect(filter.positive, isFalse);
       expect(filter.currency, 'TWD');
+      input(' Trans ');
+      state.selectCategory('transport', () => changes++);
+      state.selectDirection(false, () => changes++);
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(changes, 1);
       input('pending');
       input('');
       expect(changes, 2);

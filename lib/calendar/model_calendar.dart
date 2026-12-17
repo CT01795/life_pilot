@@ -9,9 +9,6 @@ import 'package:life_pilot/calendar/model_calendar_day_lookup.dart';
 import 'package:life_pilot/calendar/model_calendar_event_ordering.dart';
 
 class ModelCalendar {
-  List<EventItem> _events = [];
-  List<EventItem> get events => _events;
-
   // ⭐ 新增：每個月的 flat events cache（避免重複展平）
   final Map<String, List<EventItem>> _flatMonthEventsCache = {};
   final Map<String, ModelCalendarWeekLayout> _weekLayouts = {};
@@ -25,9 +22,9 @@ class ModelCalendar {
 
   bool hasMonthSnapshot(String key) => _cachedEvents.containsKey(key);
 
-  void setEvents(List<EventItem> list) {
-    _events = list;
-  }
+  /// Null means this month has not been read; an empty list is a snapshot.
+  List<EventItem>? monthSnapshot(DateTime month) =>
+      _flatMonthEventsCache[month.toMonthKey()];
 
   List<EventItem> _eventsForMonth(DateTime month) {
     return _flatMonthEventsCache[month.toMonthKey()] ?? const <EventItem>[];
@@ -80,9 +77,9 @@ class ModelCalendar {
     final weeks = getWeeks(month);
     final tmp = ModelCalendarDayGrouping.group(weeks: weeks, events: inEvents);
     _cachedEvents[key] = tmp;
-    _flatMonthEventsCache[key] = {
-      for (var e in inEvents) e.id: e,
-    }.values.toList();
+    _flatMonthEventsCache[key] = List.unmodifiable(
+      {for (final event in inEvents) event.id: event}.values,
+    );
   }
 
   void replaceMonthHolidays(DateTime month, List<EventItem> holidays) {
@@ -96,7 +93,6 @@ class ModelCalendar {
         ...holidays,
       ]),
     );
-    if (key == currentMonth.toMonthKey()) setMonthFromCache(key);
   }
 
   /// Includes adjacent grids only when they actually display an affected date.
@@ -123,7 +119,6 @@ class ModelCalendar {
           event,
         ]),
       );
-      if (key == currentMonth.toMonthKey()) setMonthFromCache(key);
     }
     return affected;
   }
@@ -157,14 +152,25 @@ class ModelCalendar {
     return null;
   }
 
-  void removeEvent(EventItem event) {
-    _events.removeWhere((e) => e.id == event.id);
+  /// Update both date ranges before any listener can read the new projection.
+  Set<String> publishEditedEvent(EventItem previous, EventItem saved) => {
+    ...affectedMonthKeys(
+      startDate: previous.startDate,
+      endDate: previous.endDate,
+    ),
+    ...removeEvent(previous),
+    ...publishCopiedEvent(saved),
+  };
+
+  Set<String> removeEvent(EventItem event) {
     // Keep unrelated rows visible while an obsolete month read is discarded.
     final affected = _flatMonthEventsCache.entries
         .where((entry) => entry.value.any((row) => row.id == event.id))
         .toList(growable: false);
     for (final entry in affected) {
-      final rows = entry.value.where((row) => row.id != event.id).toList();
+      final rows = List<EventItem>.unmodifiable(
+        entry.value.where((row) => row.id != event.id),
+      );
       _flatMonthEventsCache[entry.key] = rows;
       _weekLayouts.remove(entry.key);
       final weeks = _weeksCache[entry.key];
@@ -175,6 +181,7 @@ class ModelCalendar {
         );
       }
     }
+    return {for (final entry in affected) entry.key};
   }
 
   Set<String> updateCompletion(
@@ -205,7 +212,6 @@ class ModelCalendar {
     List<EventItem> update(List<EventItem> rows) => [
       for (final event in rows) event.id == id ? change(event) : event,
     ];
-    _events = update(_events);
     final months = <String>{};
     for (final entry in _flatMonthEventsCache.entries.toList()) {
       if (!entry.value.any((event) => event.id == id)) continue;
@@ -257,14 +263,9 @@ class ModelCalendar {
   }
 
   void clearAll() {
-    _events.clear();
     _cachedEvents.clear();
     _flatMonthEventsCache.clear();
     _weekLayouts.clear();
     _weeksCache.clear();
-  }
-
-  void setMonthFromCache(String key) {
-    _events = _flatMonthEventsCache[key] ?? [];
   }
 }

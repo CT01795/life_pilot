@@ -9,7 +9,7 @@ import 'package:life_pilot/calendar/model_calendar.dart';
 import 'package:life_pilot/calendar/model_calendar_month_query.dart';
 import 'package:life_pilot/calendar/service_calendar_month.dart';
 import 'package:life_pilot/calendar/page_calendar_add.dart';
-import 'package:life_pilot/calendar/widgets_calendar_day_frame.dart';
+import 'package:life_pilot/calendar/widgets_calendar_day_view.dart';
 import 'package:life_pilot/calendar/controller_calendar_ui.dart';
 import 'package:life_pilot/event/event_copy_flow.dart';
 import 'package:life_pilot/event/model_event_item.dart';
@@ -154,7 +154,7 @@ void main() {
       );
       await tester.tap(find.text('Open day'));
       await tester.pumpAndSettle();
-      final day = find.byType(CalendarDayDialogFrame);
+      final day = find.byType(CalendarDayView);
       expect(day, findsOneWidget);
       expect(find.textContaining('Calendar sub-event'), findsOneWidget);
       await tester.tap(find.text('Original event'));
@@ -179,10 +179,7 @@ void main() {
       auth.storage = DataStorageLocation.local;
       auth.notifyListeners();
       await tester.pumpAndSettle();
-      expect(
-        find.byType(CalendarDayDialogFrame, skipOffstage: false),
-        findsNothing,
-      );
+      expect(find.byType(CalendarDayView, skipOffstage: false), findsNothing);
       expect(find.text(loc.repeatOptions, skipOffstage: false), findsNothing);
       expect(find.text('Sign-in prompt'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -220,7 +217,6 @@ void main() {
           final model = _Model()..currentMonth = month;
           model.saved.addAll([own, shared]);
           model.cacheMonthEvents(month, List.of(model.saved));
-          model.setMonthFromCache('2026-10');
           model.cacheMonthEvents(DateTime(2026, 9), [shared]);
           model.cacheMonthEvents(DateTime(2026, 11), [shared]);
           final loader = _Loader(model);

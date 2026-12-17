@@ -222,13 +222,35 @@ void main() {
               service.completion.complete();
               await Future<void>.delayed(Duration.zero);
               expect(auth.usageReads, 1);
+              await pending;
+              expect(controller.findEventById(event.id), isNull);
               auth.change(false);
               final replacement = EventItem(id: event.id, name: 'new');
               controller.modelEvent.setEvents([replacement]);
               auth.usageCompletion!.complete();
-              await pending;
+              await Future<void>.delayed(Duration.zero);
               expect(controller.findEventById(event.id), same(replacement));
               expect(controller.modelEvent.removedEventIds, isEmpty);
+            },
+          );
+          test(
+            'quota read failure does not turn a committed deletion into a failure',
+            () async {
+              auth.usageCompletion = Completer<void>();
+              final pending = act();
+              service.completion.complete();
+              await pending;
+              expect(controller.findEventById(event.id), isNull);
+              auth.usageCompletion!.completeError(
+                StateError('Quota unavailable'),
+              );
+              await Future<void>.delayed(Duration.zero);
+              expect(controller.memoryUsageRefreshFailed, isTrue);
+              auth.usageCompletion = null;
+              await controller.retryMemoryUsage();
+              expect(controller.memoryUsageRefreshFailed, isFalse);
+              expect(auth.usageReads, 2);
+              expect(service.calls, 1);
             },
           );
         }

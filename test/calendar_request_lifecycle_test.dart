@@ -162,16 +162,38 @@ void main() {
 
       final moved = EventItem(id: 'new', name: 'New', startDate: rescheduled);
       final beforeEdit = model.months.length;
-      final edit = controller.onEditEvent(event: event, updatedEvent: moved);
-      expect(model.months.skip(beforeEdit), [destination]);
-      model.requests.last.complete([]);
-      await edit;
+      model.cacheMonthEvents(rescheduled, []);
+      await controller.onEditEvent(event: event, updatedEvent: moved);
       expect(controller.currentMonth, destination);
-      expect(model.months.skip(beforeEdit), [destination, rescheduled]);
-      model.requests.last.complete([moved]);
-      await Future<void>.delayed(Duration.zero);
+      expect(model.months, hasLength(beforeEdit));
+      expect(model.getEventsOfDay(destination), isEmpty);
+      expect(model.getEventsOfDay(rescheduled), [moved]);
     },
   );
+
+  test('late month response cannot restore an event at its old date', () async {
+    final month = DateTime(2026, 10);
+    final original = EventItem(id: 'event', startDate: DateTime(2026, 10, 8));
+    final moved = EventItem(id: 'event', startDate: DateTime(2026, 10, 9));
+    final kept = EventItem(id: 'kept', startDate: DateTime(2026, 10, 9));
+    controller.currentMonth = month;
+    model.cacheMonthEvents(month, [original, kept]);
+    final stale = controller.reloadEvents();
+    await controller.onEditEvent(event: original, updatedEvent: moved);
+    expect(model.getEventsOfDay(original.startDate!), isEmpty);
+    expect(
+      model.getEventsOfDay(moved.startDate!),
+      unorderedEquals([moved, kept]),
+    );
+    // Complete the read that captured the old date after publishing the edit.
+    model.requests.single.complete([original, kept]);
+    await stale;
+    expect(model.getEventsOfDay(original.startDate!), isEmpty);
+    expect(
+      model.getEventsOfDay(moved.startDate!),
+      unorderedEquals([moved, kept]),
+    );
+  });
 
   test(
     'disposed calendar does not populate caches from a late request',
@@ -181,7 +203,7 @@ void main() {
       model.requests.single.complete(rows());
       await request;
       expect(model.cachedEventsOfDay(model.currentMonth), isNull);
-      expect(model.events, isEmpty);
+      expect(controller.visibleMonthSnapshot ?? const [], isEmpty);
     },
   );
 
@@ -194,7 +216,7 @@ void main() {
       var updates = 0;
       controller.addListener(() => updates++);
       model.previews.single!(rows());
-      expect(model.events.single.id, 'old');
+      expect(controller.visibleMonthSnapshot!.single.id, 'old');
       expect(model.eventRowsForWeek(month, 0).single.event.id, 'old');
       expect(model.getEventsOfDay(DateTime(2026, 10, 1)).single.id, 'old');
       expect(updates, 1);
@@ -233,7 +255,7 @@ void main() {
     final pending = controller.reloadEvents();
     controller.clearAll(notify: false);
     model.previews.single!(rows());
-    expect(model.events, isEmpty);
+    expect(controller.visibleMonthSnapshot ?? const [], isEmpty);
     expect(model.cachedEventsOfDay(model.currentMonth), isNull);
     model.requests.single.complete(rows());
     await pending;
@@ -321,7 +343,7 @@ void main() {
         request.completeError(StateError('preload unavailable'));
       }
       await Future<void>.delayed(Duration.zero);
-      expect(model.events.single.id, 'old');
+      expect(controller.visibleMonthSnapshot!.single.id, 'old');
       expect(model.hasMonthSnapshot('2026-10'), isTrue);
       expect(controller.visibleMonthLoad, (loading: false, failed: false));
     },
@@ -333,24 +355,23 @@ void main() {
       final month = DateTime(2026, 10);
       controller.currentMonth = month;
       model.cacheMonthEvents(month, rows());
-      model.setEvents(rows());
       final pending = controller.retryVisibleMonth();
       expect(controller.visibleMonthLoad, (loading: true, failed: false));
       await controller.reloadEvents(month: month, notify: false);
       expect(model.requests, hasLength(1));
       model.previews.single!([]);
-      expect(model.events.single.id, 'old');
+      expect(controller.visibleMonthSnapshot!.single.id, 'old');
       model.requests.first.completeError(StateError('load failed'));
       await pending;
       expect(controller.visibleMonthLoad, (loading: false, failed: true));
-      expect(model.events.single.id, 'old');
+      expect(controller.visibleMonthSnapshot!.single.id, 'old');
       final retry = controller.retryVisibleMonth();
       expect(controller.visibleMonthLoad, (loading: true, failed: false));
       expect(model.months, [month, month]);
       model.requests.last.complete([]);
       await retry;
       expect(controller.visibleMonthLoad, (loading: false, failed: false));
-      expect(model.events, isEmpty);
+      expect(controller.visibleMonthSnapshot ?? const [], isEmpty);
       expect(model.months, [month, month]);
     },
   );
@@ -371,7 +392,7 @@ void main() {
     model.requests.single.complete(rows());
     await request;
     expect(model.cachedEventsOfDay(model.currentMonth), isNull);
-    expect(model.events, isEmpty);
+    expect(controller.visibleMonthSnapshot ?? const [], isEmpty);
   });
 
   test('superseded same-month response is ignored before cache work', () async {

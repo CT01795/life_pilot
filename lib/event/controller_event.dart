@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:life_pilot/local_storage/local_data_store.dart'
+    show DataStorageLocation;
 import 'package:life_pilot/memory_trace/model_memory_browse_selection.dart';
 import 'package:life_pilot/memory_trace/model_memory_paging.dart';
 
@@ -144,6 +146,9 @@ class ControllerEvent extends SafeChangeNotifier {
   late String _dataScopeKey;
   int _dataScopeGeneration = 0;
   int _eventLoadRevision = 0;
+  int _memoryUsageRevision = 0;
+  bool _memoryUsageRefreshFailed = false;
+  bool get memoryUsageRefreshFailed => _memoryUsageRefreshFailed;
   RefreshRequestCoordinator _eventLoads = RefreshRequestCoordinator();
   final Set<String> _pendingPreferences = {};
   Future<void>? _pageInitialization;
@@ -182,6 +187,7 @@ class ControllerEvent extends SafeChangeNotifier {
     _dataScopeKey = nextKey;
     _dataScopeGeneration++;
     _eventLoadRevision++;
+    _memoryUsageRefreshFailed = false;
     _eventLoads = RefreshRequestCoordinator();
     _pageInitialization = null;
     _isRefreshingPublicEvents = false;
@@ -218,6 +224,15 @@ class ControllerEvent extends SafeChangeNotifier {
       !_disposed &&
       generation == _dataScopeGeneration &&
       _dataScopeKey == _currentDataScopeKey;
+
+  bool Function() captureDataScope() {
+    final generation = _dataScopeGeneration;
+    final revision = auth.personalDataRevision;
+    return () =>
+        !auth.notifierDisposed &&
+        _isCurrentDataScope(generation) &&
+        auth.personalDataRevision == revision;
+  }
 
   // A full reload supersedes paging/metadata in the same account and storage.
   bool _isCurrentEventLoad(int generation, int revision) =>
@@ -320,22 +335,49 @@ class ControllerEvent extends SafeChangeNotifier {
         attraction: _tableName == TableNames.recommendPlaces,
       );
     }
-    if (_tableName == TableNames.calendarEvents ||
-        _tableName == TableNames.memoryTrace) {
-      await auth.refreshSubscriptionUsage();
+    if (_tableName == TableNames.memoryTrace) {
+      // Drop every pre-delete page/append response before publishing the row
+      // change. The foreground refresh retains the existing filtered window.
+      _eventLoadRevision++;
+      _isLoadingMoreMemory = false;
     }
-
-    // Quota refresh can also outlive an account or storage-mode change.
-    if (!_isCurrentDataScope(generation)) return;
-
-    // 移除事件並更新快取
     _modelEvent
       ..removeEvent(event)
       ..markRemoved(event.id);
     _invalidateViewModel(event.id);
     if (!_disposed) notifyListeners();
+    if (!_isCurrentDataScope(generation)) return;
     if (_tableName == TableNames.memoryTrace) {
-      await refreshMemory();
+      unawaited(refreshMemory());
+      unawaited(retryMemoryUsage());
+    } else if (_tableName == TableNames.calendarEvents) {
+      await auth.refreshSubscriptionUsage();
+    }
+  }
+
+  Future<void> retryMemoryUsage() async {
+    if (_tableName != TableNames.memoryTrace ||
+        auth.preferredStorage != DataStorageLocation.cloud) {
+      return;
+    }
+    final generation = _dataScopeGeneration;
+    if (!_isCurrentDataScope(generation)) return;
+    final request = ++_memoryUsageRevision;
+    var failed = false;
+    try {
+      await auth.refreshSubscriptionUsage();
+      failed = auth.subscription.status == 'verification_unavailable';
+    } catch (error, stackTrace) {
+      failed = true;
+      logger.w(
+        'Could not refresh memory usage',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+    if (_isCurrentDataScope(generation) && request == _memoryUsageRevision) {
+      _memoryUsageRefreshFailed = failed;
+      notifyListeners();
     }
   }
 

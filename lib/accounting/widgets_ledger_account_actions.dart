@@ -75,11 +75,10 @@ Future<bool> _confirmLedgerRecordDeletion(
 Future<bool> runLedgerRecordDeletion(
   BuildContext context, {
   required RouteViewScope scope,
-  required bool Function() isCurrent,
   required Future<bool> Function() remove,
   String Function(Object)? errorMessage,
 }) async {
-  bool active() => context.mounted && isCurrent() && scope.isCurrent();
+  bool active() => context.mounted && scope.isCurrent();
   if (!active() ||
       !await _confirmLedgerRecordDeletion(context, scope: scope) ||
       !active()) {
@@ -124,7 +123,7 @@ Future<XFile?> _pickLedgerAccountImage() => ImagePicker().pickImage(
 
 Future<String?> _chooseLedgerAccountCurrency(
   BuildContext context,
-  RouteViewScope? scope,
+  RouteViewScope scope,
 ) {
   final loc = AppLocalizations.of(context)!;
   return showProtectedDialog<String>(
@@ -147,16 +146,14 @@ Future<String?> _chooseLedgerAccountCurrency(
 class LedgerCurrencyActionButton extends StatefulWidget {
   const LedgerCurrencyActionButton({
     super.key,
-    required this.isCurrent,
     required this.save,
     required this.refresh,
-    this.scope,
+    required this.scope,
   });
 
-  final bool Function() isCurrent;
   final Future<bool> Function(String) save;
   final Future<void> Function() refresh;
-  final RouteViewScope? scope;
+  final RouteViewScope scope;
 
   @override
   State<LedgerCurrencyActionButton> createState() =>
@@ -171,7 +168,7 @@ class _LedgerCurrencyActionButtonState
 
   Future<void> _choose() async {
     final action = widget;
-    if (_picking || _busy || !action.isCurrent()) return;
+    if (_picking || _busy || !action.scope.isCurrent()) return;
     final messenger = ScaffoldMessenger.of(context);
     final loc = AppLocalizations.of(context)!;
     _picking = true;
@@ -180,18 +177,12 @@ class _LedgerCurrencyActionButtonState
         context,
         action.scope,
       );
-      if (currency == null ||
-          !mounted ||
-          !action.isCurrent() ||
-          action.scope?.isCurrent() == false) {
+      if (currency == null || !mounted || !action.scope.isCurrent()) {
         return;
       }
       final attempt = ++_attempt;
       bool current() =>
-          mounted &&
-          attempt == _attempt &&
-          action.isCurrent() &&
-          action.scope?.isCurrent() != false;
+          mounted && attempt == _attempt && action.scope.isCurrent();
       setState(() => _busy = true);
       if (!await action.save(currency)) return;
       if (!current()) return;
@@ -213,7 +204,7 @@ class _LedgerCurrencyActionButtonState
 
       await refresh();
     } catch (_) {
-      if (mounted && action.isCurrent() && action.scope?.isCurrent() != false) {
+      if (mounted && action.scope.isCurrent()) {
         messenger.showSnackBar(
           SnackBar(content: Text(loc.ledgerCurrencySaveFailed)),
         );
@@ -240,7 +231,7 @@ class _LedgerCurrencyActionButtonState
 Future<bool> _confirmLedgerAccountDeletion(
   BuildContext context,
   String name,
-  RouteViewScope? scope,
+  RouteViewScope scope,
 ) async {
   final loc = AppLocalizations.of(context)!;
   return await showProtectedDialog<bool>(
@@ -268,12 +259,10 @@ Future<bool> _confirmLedgerAccountDeletion(
 Future<bool> runLedgerAccountDeletion(
   BuildContext context, {
   required String name,
-  required bool Function() isCurrent,
   required Future<void> Function() remove,
-  RouteViewScope? scope,
+  required RouteViewScope scope,
 }) async {
-  bool current() =>
-      context.mounted && isCurrent() && scope?.isCurrent() != false;
+  bool current() => context.mounted && scope.isCurrent();
   if (!current() ||
       !await _confirmLedgerAccountDeletion(context, name, scope)) {
     return false;

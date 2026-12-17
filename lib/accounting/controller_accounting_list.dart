@@ -575,6 +575,19 @@ class ControllerAccountingList extends SafeChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> refreshAfterMainCurrencyChange(
+    String accountId, {
+    required bool Function() isCurrent,
+    Future<void> Function(String)? refreshSummary,
+  }) async {
+    if (!isCurrent()) return;
+    final generation = _accountGeneration;
+    await refreshAccount(accountId, onlyThisAccount: true);
+    if (_isCurrent(generation) && isCurrent()) {
+      await refreshSummary?.call(accountId);
+    }
+  }
+
   /*更改記帳帳戶的主要幣別*/
   Future<bool> changeMainCurrency({
     required String accountId,

@@ -55,25 +55,20 @@ class WidgetsMemoryList extends StatelessWidget {
           event: event,
           loc: loc,
         );
-        final current = _captureScope();
-        VoidCallback scoped(VoidCallback action) => () {
-          if (current()) action();
-        };
-        return WidgetsMemoryCard(
-          key: ValueKey(eventViewModel.id),
+        final current = controllerEvent.captureDataScope();
+        return WidgetsMemoryCard.summary(
+          isCurrent: current,
           weather: (
             changes: controllerEvent,
             read: controllerEvent.getForecast,
           ),
           eventViewModel: eventViewModel,
-          onTap: scoped(
-            () => _showEventDialog(
-              context: context,
-              eventViewModel: eventViewModel,
-            ),
+          onTap: () => _showEventDialog(
+            context: context,
+            eventViewModel: eventViewModel,
           ),
           onDelete: eventViewModel.canDelete
-              ? scoped(() async {
+              ? () async {
                   await onDeletePressed(
                     context: context,
                     controller: controllerEvent,
@@ -81,44 +76,26 @@ class WidgetsMemoryList extends StatelessWidget {
                     scope: (changes: auth, isCurrent: current),
                     closeSource: false,
                   );
-                })
+                }
               : null,
-          onAccounting: scoped(
-            () => context.read<ControllerAccountingList>().handleAccounting(
-              context: context,
-              eventId: eventViewModel.id,
-              eventName: event.name,
-            ),
-          ),
+          onAccounting: () =>
+              context.read<ControllerAccountingList>().handleAccounting(
+                context: context,
+                eventId: eventViewModel.id,
+                eventName: event.name,
+              ),
           onPoints: pointsAllowed
               ? () => _openPoints(context, event, current)
               : null,
-          onCopy: scoped(() => _copyMemory(context, event, summary: true)),
-          onOpenLink: scoped(() => controllerEvent.onOpenLink(eventViewModel)),
-          onOpenMap: scoped(() => controllerEvent.onOpenMap(eventViewModel)),
+          onCopy: () => _copyMemory(context, event, summary: true),
+          onOpenLink: () => controllerEvent.onOpenLink(eventViewModel),
+          onOpenMap: () => controllerEvent.onOpenMap(eventViewModel),
           onEdit: eventViewModel.canDelete
-              ? scoped(() => _editMemory(context, eventViewModel))
+              ? () => _editMemory(context, eventViewModel)
               : null,
-          showSubEvents: false,
         );
       },
     );
-  }
-
-  bool Function() _captureScope() {
-    final scope = (
-      auth.currentAccount,
-      auth.preferredStorage,
-      auth.personalDataRevision,
-    );
-    return () =>
-        !auth.notifierDisposed &&
-        (
-              auth.currentAccount,
-              auth.preferredStorage,
-              auth.personalDataRevision,
-            ) ==
-            scope;
   }
 
   Future<void> _openPoints(
@@ -138,7 +115,7 @@ class WidgetsMemoryList extends StatelessWidget {
     EventItem? detail,
     bool closeDetails = false,
   }) async {
-    final active = _captureScope();
+    final active = controllerEvent.captureDataScope();
     bool current() => context.mounted && active();
     final EventItem event;
     try {
@@ -217,7 +194,7 @@ class WidgetsMemoryList extends StatelessWidget {
     required BuildContext context,
     required EventViewModel eventViewModel,
   }) {
-    final current = _captureScope();
+    final current = controllerEvent.captureDataScope();
     showMemoryDetails(
       context: context,
       scope: (changes: auth, isCurrent: current),

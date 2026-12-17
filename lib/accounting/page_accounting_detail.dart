@@ -4,6 +4,7 @@ import 'package:life_pilot/record_statistics/widgets_ledger_record_sliver.dart';
 import 'package:life_pilot/record_statistics/widgets_ledger_detail_header.dart';
 import 'package:life_pilot/record_statistics/model_linked_entry_draft.dart';
 import 'package:flutter/material.dart';
+import 'package:life_pilot/record_statistics/model_ledger_record_tile.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_list_viewport.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_detail_app_bar.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_record_tile.dart';
@@ -128,7 +129,6 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
   }
 
   void _applyExplorer() {
-    _filters.applyKeyword(_recordSearchController.text);
     final controller = context.read<ControllerAccountingDetail>();
     final loc = AppLocalizations.of(context)!;
     unawaited(
@@ -279,15 +279,11 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
       points: false,
       category: _filters.category,
       direction: _filters.positive,
-      onDirectionSelected: (value) {
-        setState(() => _filters.positive = value);
-        _applyExplorer();
-      },
+      onDirectionSelected: (value) =>
+          _filters.selectDirection(value, _applyExplorer),
       onSearchChanged: _changeExplorerKeyword,
-      onCategorySelected: (value) {
-        setState(() => _filters.category = value);
-        _applyExplorer();
-      },
+      onCategorySelected: (value) =>
+          _filters.selectCategory(value, _applyExplorer),
       totals: controller.explorerTotals,
       currency: controller.currentCurrency ?? account.currency,
     );
@@ -315,14 +311,17 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
       onLoadMore: controller.loadMore,
       recordBuilder: (context, index) {
         final record = visibleRecords[index];
-        return WidgetsLedgerRecordTile(
+        return WidgetsLedgerRecordTile.fromData(
           key: ValueKey(record.id),
-          description: record.description,
-          date: record.date,
-          primaryCategory: record.primaryCategory,
-          value: record.value,
-          points: false,
-          currency: record.currency,
+          data: LedgerRecordTileData(
+            id: record.id,
+            description: record.description,
+            date: record.date,
+            primaryCategory: record.primaryCategory,
+            value: record.value,
+            points: false,
+            currency: record.currency,
+          ),
           onDelete: () => _deleteRecord(controller, record.id),
           onEdit: () async {
             final isCurrent = controller.captureWriteScope();
@@ -358,8 +357,10 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
     final current = controller.captureWriteScope();
     await runLedgerRecordDeletion(
       context,
-      scope: scope,
-      isCurrent: current,
+      scope: (
+        changes: Listenable.merge([scope.changes, controller]),
+        isCurrent: () => scope.isCurrent() && current(),
+      ),
       remove: () => controller.deleteAccountingDetail(detailId),
       errorMessage: (error) => subscriptionErrorMessage(loc, error),
     );

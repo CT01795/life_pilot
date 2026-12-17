@@ -2,24 +2,19 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:life_pilot/calendar/model_calendar_creation_date.dart';
-import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
-import 'package:life_pilot/calendar/widgets_calendar_day_frame.dart';
 import 'package:life_pilot/calendar/widgets_calendar_memory_flow.dart';
 import 'package:life_pilot/calendar/controller_offline_calendar.dart';
 import 'package:life_pilot/calendar/calendar_day_rollover.dart';
-import 'package:life_pilot/calendar/controller_calendar_memory_selection.dart';
 import 'package:life_pilot/calendar/controller_calendar_ui.dart'
     show editCalendarReminderSettings, runCalendarDayOpen;
 import 'package:life_pilot/calendar/page_calendar_add.dart';
 import 'package:life_pilot/calendar/widgets_calendar_editor_flow.dart';
 import 'package:life_pilot/calendar/widgets_calendar.dart';
-import 'package:life_pilot/calendar/widgets_calendar_day_card.dart';
-import 'package:life_pilot/calendar/widgets_calendar_trailing.dart';
+import 'package:life_pilot/calendar/widgets_calendar_day_view.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/event_copy_flow.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/date_time.dart';
-import 'package:life_pilot/event/widgets_event_deletion.dart';
 
 class PageOfflineCalendar extends StatefulWidget {
   const PageOfflineCalendar({
@@ -135,105 +130,63 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
   Future<void> _showDay(DateTime day, bool Function() isCurrent) async {
     final access = _controller.records.access;
     final controller = _controller;
-    final memories = ControllerCalendarMemorySelection.forDay(
-      controller.records.calendarMemoryIds,
-      changes: controller,
-      events: () => controller.eventsOfDay(day),
-      isCurrent: isCurrent,
-    );
-    try {
-      await showDialog<void>(
-        context: context,
-        builder: (dialog) => WidgetsRouteScope(
-          changes: access,
-          isCurrent: isCurrent,
-          child: ListenableBuilder(
-            listenable: _controller,
-            builder: (dialog, _) {
-              final events = _controller.eventsOfDay(day);
-              return CalendarDayDialogFrame(
-                date: day,
-                count: events.length,
-                onClose: () => Navigator.pop(dialog),
-                onAdd: () => unawaited(_edit(day, dialog: dialog)),
-                eventBuilder: (_, index) {
-                  final event = events[index];
-                  return CalendarDayCard(
-                    key: ValueKey(event.id),
-                    event: event,
-                    canDelete: !event.isHoliday,
-                    offline: true,
-                    onCopy: event.isHoliday || widget.onCopy == null
-                        ? null
-                        : () => unawaited(widget.onCopy!(event)),
-                    onAccounting: event.isHoliday || widget.onAccounting == null
-                        ? null
-                        : () => unawaited(widget.onAccounting!(event, dialog)),
-                    onPoints: event.isHoliday || widget.onPoints == null
-                        ? null
-                        : () => unawaited(widget.onPoints!(event, dialog)),
-                    trailing: event.isHoliday
-                        ? null
-                        : CalendarDayActionBinding(
-                            event: event,
-                            memories: memories,
-                            isCurrent: () => dialog.mounted && isCurrent(),
-                            saveMemory: () => runCalendarMemorySave(
-                              dialog,
-                              eventName: event.name,
-                              scope: (changes: access, isCurrent: isCurrent),
-                              readExisting: () async =>
-                                  (await _controller.records.calendarMemoryIds({
-                                    event.id,
-                                  })).contains(event.id),
-                              save: (replace) async {
-                                await _controller.records.addCalendarMemory(
-                                  event.id,
-                                  day,
-                                  replaceExisting: replace,
-                                );
-                                return true;
-                              },
-                            ),
-                            alarm: () => editCalendarReminderSettings(
-                              context: dialog,
-                              event: event,
-                              scope: (changes: access, isCurrent: isCurrent),
-                              save: (settings) =>
-                                  _controller.saveReminderSettings(
-                                    event: event,
-                                    settings: settings,
-                                  ),
-                            ),
-                            edit: () => unawaited(
-                              _edit(day, event: event, dialog: dialog),
-                            ),
-                          ),
-                    onDelete: event.isHoliday
-                        ? null
-                        : () => _deleteEvent(dialog, event, isCurrent),
-                  );
-                },
-              );
-            },
-          ),
-        ),
-      );
-    } finally {
-      memories.dispose();
-    }
-  }
-
-  Future<void> _deleteEvent(
-    BuildContext dialog,
-    EventItem event,
-    bool Function() isCurrent,
-  ) async {
-    await runEventDeletionWithResult(
-      dialog,
-      name: event.name,
-      scope: (changes: _controller.records.access, isCurrent: isCurrent),
-      remove: () => _controller.delete(event),
+    final scope = (changes: access, isCurrent: isCurrent);
+    await showDialog<void>(
+      context: context,
+      builder: (_) => CalendarDayView(
+        date: day,
+        changes: controller,
+        scope: scope,
+        offline: true,
+        events: () => controller.eventsOfDay(day),
+        readMemories: controller.records.calendarMemoryIds,
+        onAdd: (dialog) => unawaited(_edit(day, dialog: dialog)),
+        actions: (dialog, event) {
+          if (event.isHoliday) {
+            return const CalendarDayActions(canDelete: false);
+          }
+          return CalendarDayActions(
+            canDelete: true,
+            delete: () => controller.delete(event),
+            onCopy: widget.onCopy == null
+                ? null
+                : () => unawaited(widget.onCopy!(event)),
+            onAccounting: widget.onAccounting == null
+                ? null
+                : () => unawaited(widget.onAccounting!(event, dialog)),
+            onPoints: widget.onPoints == null
+                ? null
+                : () => unawaited(widget.onPoints!(event, dialog)),
+            saveMemory: () => runCalendarMemorySave(
+              dialog,
+              eventName: event.name,
+              scope: scope,
+              readExisting: () async =>
+                  (await controller.records.calendarMemoryIds({
+                    event.id,
+                  })).contains(event.id),
+              save: (replace) async {
+                await controller.records.addCalendarMemory(
+                  event.id,
+                  day,
+                  replaceExisting: replace,
+                );
+                return true;
+              },
+            ),
+            alarm: () => editCalendarReminderSettings(
+              context: dialog,
+              event: event,
+              scope: scope,
+              save: (settings) => controller.saveReminderSettings(
+                event: event,
+                settings: settings,
+              ),
+            ),
+            edit: () => unawaited(_edit(day, event: event, dialog: dialog)),
+          );
+        },
+      ),
     );
   }
 
@@ -291,19 +244,15 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
                 },
                 itemBuilder: (context, index) {
                   final displayed = _monthOf(index);
-                  return CalendarMonthRows(
+                  return CalendarMonthGrid(
                     key: ValueKey(displayed),
+                    month: displayed,
                     weeks: _controller.grid.getWeeks(displayed),
-                    buildWeek: (index, week) => CalendarWeekGrid(
-                      week: week,
-                      displayedMonth: displayed,
-                      weekEvents: _controller.grid.eventRowsForWeek(
-                        displayed,
-                        index,
-                      ),
-                      onDayPressed: _openDay,
-                      eventColor: (_) => Colors.lightBlue,
-                    ),
+                    changes: _controller,
+                    readRows: (index) =>
+                        _controller.grid.eventRowsForWeek(displayed, index),
+                    onDayPressed: (_, day) => _openDay(day),
+                    eventColor: (_) => Colors.lightBlue,
                   );
                 },
               ),

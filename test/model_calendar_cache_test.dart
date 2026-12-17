@@ -1,7 +1,39 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/calendar/model_calendar.dart';
+import 'package:life_pilot/event/model_event_item.dart';
 
 void main() {
+  test('deleting from a cached month refreshes the grid and day list', () {
+    final model = ModelCalendar();
+    final october = DateTime(2026, 10);
+    final november = DateTime(2026, 11);
+    final kept = EventItem(id: 'kept', startDate: october);
+    final removed = EventItem(
+      id: 'removed',
+      startDate: october,
+      endDate: november,
+    );
+    model.cacheMonthEvents(october, [kept, removed]);
+    model.cacheMonthEvents(november, [removed]);
+
+    List<EventItem> firstWeek(DateTime month) =>
+        model.eventRowsForWeek(month, 0).map((row) => row.event).toList();
+
+    expect(firstWeek(october), unorderedEquals([kept, removed]));
+    expect(firstWeek(november), [removed]);
+
+    model.removeEvent(removed);
+
+    expect(model.monthSnapshot(october), [kept]);
+    expect(model.monthSnapshot(november), isEmpty);
+    expect(model.monthSnapshot(DateTime(2026, 12)), isNull);
+    expect(() => model.monthSnapshot(october)!.clear(), throwsUnsupportedError);
+    expect(firstWeek(october), [kept]);
+    expect(firstWeek(november), isEmpty);
+    expect(model.cachedEventsOfDay(october), [kept]);
+    expect(model.cachedEventsOfDay(november), isEmpty);
+  });
+
   test('invalidating an event clears affected and adjacent month caches', () {
     final model = ModelCalendar();
     for (var month = 8; month <= 11; month++) {

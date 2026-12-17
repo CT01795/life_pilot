@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:life_pilot/record_statistics/model_ledger_record_tile.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/record_categories.dart';
 
@@ -16,6 +17,18 @@ class WidgetsLedgerRecordTile extends StatelessWidget {
     this.onDelete,
     super.key,
   });
+
+  WidgetsLedgerRecordTile.fromData({
+    required LedgerRecordTileData data,
+    super.key,
+    this.onEdit,
+    this.onDelete,
+  }) : description = data.description,
+       date = data.date,
+       primaryCategory = data.primaryCategory,
+       value = data.value,
+       points = data.points,
+       currency = data.currency;
 
   final String description;
   final DateTime? date;

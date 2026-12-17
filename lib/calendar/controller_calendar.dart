@@ -79,7 +79,8 @@ class ControllerCalendar extends SafeChangeNotifier {
     _modelCalendar.currentMonth = value;
   }
 
-  List<EventItem> get events => _modelCalendar.events;
+  List<EventItem>? get visibleMonthSnapshot =>
+      _modelCalendar.monthSnapshot(currentMonth);
 
   ({bool loading, bool failed}) get visibleMonthLoad {
     final feedback = _monthFeedback;
@@ -309,7 +310,6 @@ class ControllerCalendar extends SafeChangeNotifier {
           final ordered = ModelCalendarEventOrdering.ordered(events);
           _previewMonths.add(monthKey);
           _modelCalendar.cacheMonthEvents(targetMonth, ordered);
-          _modelCalendar.setEvents(ordered);
           notifyListeners();
         },
       );
@@ -330,9 +330,6 @@ class ControllerCalendar extends SafeChangeNotifier {
       }
       _previewMonths.remove(monthKey);
       final isCurrentMonth = currentMonth.toMonthKey() == monthKey;
-      if (isCurrentMonth) {
-        _modelCalendar.setEvents(ordered);
-      }
       if (notify && isCurrentMonth && !showProgress) {
         notifyListeners();
       }
@@ -486,8 +483,6 @@ class ControllerCalendar extends SafeChangeNotifier {
     if (_modelCalendar.hasMonthSnapshot(key) &&
         !_previewMonths.contains(key) &&
         !visibleMonthLoad.failed) {
-      // ✅ 同步更新 events
-      _modelCalendar.setMonthFromCache(key);
       notifyListeners();
     } else {
       try {
@@ -706,41 +701,34 @@ class ControllerCalendar extends SafeChangeNotifier {
 
   Future<void> publishCopiedEvent(EventItem event) async {
     _checkSavedRecurrence(event);
-    final affected = _modelCalendar.publishCopiedEvent(event);
-    final month = DateTimeFormatter.monthOnly(currentMonth);
-    final key = month.toMonthKey();
-    _invalidateMonthReads(affected);
-    if (!affected.contains(key)) return;
-    if (!_modelCalendar.hasMonthSnapshot(key) || _previewMonths.contains(key)) {
-      notifyListeners();
-      await retryVisibleMonth();
-    } else {
-      notifyListeners();
-    }
+    await _publishMonthMutation(_modelCalendar.publishCopiedEvent(event));
   }
 
   Future<void> onEditEvent({
     required EventItem event,
     required EventItem? updatedEvent,
   }) async {
-    if (updatedEvent == null) return;
+    if (updatedEvent == null || notifierDisposed) return;
     _checkSavedRecurrence(updatedEvent);
+    await _publishMonthMutation(
+      _modelCalendar.publishEditedEvent(event, updatedEvent),
+    );
+  }
+
+  Future<void> _publishMonthMutation(Set<String> affected) async {
     final generation = _dataGeneration;
     final scope = _currentDataScopeKey(auth);
-    // 移除快取
-    invalidateEventCache(startDate: event.startDate, endDate: event.endDate);
-    invalidateEventCache(
-      startDate: updatedEvent.startDate,
-      endDate: updatedEvent.endDate,
-    );
-    final newMonth = DateTimeFormatter.monthOnly(updatedEvent.startDate!);
-    final oldMonth = DateTimeFormatter.monthOnly(event.startDate!);
-    final now = DateTimeFormatter.monthOnly(currentMonth);
-    await reloadEvents(month: now, notify: true);
-    if (newMonth != oldMonth) {
-      for (final month in {newMonth, oldMonth}..remove(now)) {
-        unawaited(_preloadMonth(month, generation, scope));
-      }
+    final visible = currentMonth.toMonthKey();
+    _invalidateMonthReads(affected);
+    if (!affected.contains(visible)) return;
+    final incomplete =
+        !_modelCalendar.hasMonthSnapshot(visible) ||
+        _previewMonths.contains(visible);
+    notifyListeners();
+    if (incomplete &&
+        _isCurrentDataScope(generation, scope) &&
+        currentMonth.toMonthKey() == visible) {
+      await retryVisibleMonth();
     }
   }
 
@@ -757,16 +745,17 @@ class ControllerCalendar extends SafeChangeNotifier {
       tableName: _tableName,
     );
     if (_isCurrentDataScope(generation, scope)) {
-      _invalidateMonthReads(
-        event.startDate == null && event.endDate == null
-            ? _reloadTokensByMonth.keys.toList()
-            : ModelCalendar.affectedMonthKeys(
-                startDate: event.startDate,
-                endDate: event.endDate,
-              ),
-      );
-      _modelCalendar.removeEvent(event);
-      notifyListeners();
+      final affected = {
+        ..._modelCalendar.removeEvent(event),
+        if (event.startDate == null && event.endDate == null)
+          ..._reloadTokensByMonth.keys
+        else
+          ...ModelCalendar.affectedMonthKeys(
+            startDate: event.startDate,
+            endDate: event.endDate,
+          ),
+      };
+      unawaited(_publishMonthMutation(affected));
     }
     // Reminder cleanup is still needed after the view has switched accounts.
     return ControllerNotification.afterReminderCancellation(

@@ -44,6 +44,45 @@ EventItem _memory(int count, {bool withLinks = false}) => EventItem(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  for (final offline in [false, true]) {
+    testWidgets(
+      'summary uses its ID and ignores stale taps (offline=$offline)',
+      (tester) async {
+        var current = true;
+        var taps = 0;
+        final model = EventViewModel.buildEventViewModel(
+          event: _memory(1),
+          parentLocation: '',
+          canDelete: false,
+          loc: AppLocalizationsEn(),
+          tableName: TableNames.memoryTrace,
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: WidgetsMemoryCard.summary(
+                eventViewModel: model,
+                offline: offline,
+                isCurrent: () => current,
+                onTap: () => taps++,
+              ),
+            ),
+          ),
+        );
+        expect(find.byKey(const ValueKey('parent')), findsOneWidget);
+        expect(find.text('Child 0'), findsNothing);
+        await tester.tap(find.text('Parent'));
+        expect(taps, 1);
+        current = false;
+        await tester.tap(find.text('Parent'));
+        expect(taps, 1);
+      },
+    );
+  }
+
   test('view model only formats child records when accessed', () {
     final loc = _CountingLocale();
     final model = EventViewModel.buildEventViewModel(

@@ -301,25 +301,20 @@ class _AccountCard extends StatelessWidget {
                     auth.dataScope == scope &&
                     routeScope.isCurrent();
                 return LedgerCurrencyActionButton(
-                  isCurrent: current,
-                  scope: routeScope,
+                  scope: (changes: routeScope.changes, isCurrent: current),
                   save: (selected) => controller.changeMainCurrency(
                     accountId: account.id,
                     currency: selected,
                   ),
-                  refresh: () async {
-                    await controller.refreshAccount(
-                      account.id,
-                      onlyThisAccount: true,
-                    );
-                    if (!current()) return;
-                    final dashboard = context.read<ControllerDashboard?>();
-                    if (dashboard != null &&
-                        dashboard.setting.accountingAccountId == account.id &&
-                        dashboard.sharedLedger(points: false) == null) {
-                      await dashboard.refreshAccounting(accountId: account.id);
-                    }
-                  },
+                  refresh: () => controller.refreshAfterMainCurrencyChange(
+                    account.id,
+                    isCurrent: current,
+                    refreshSummary: current()
+                        ? context
+                              .read<ControllerDashboard?>()
+                              ?.refreshAccountingIfSelected
+                        : null,
+                  ),
                 );
               },
             ),
@@ -335,12 +330,16 @@ class _AccountCard extends StatelessWidget {
               color: Colors.redAccent,
               onPressed: () async {
                 final scope = auth.dataScope;
+                final routeScope = capturePersonalDataRouteScope(
+                  context.read<ControllerAuth>(),
+                );
                 await runLedgerAccountDeletion(
                   context,
                   name: account.accountName,
-                  isCurrent: () => auth.dataScope == scope,
-                  scope: capturePersonalDataRouteScope(
-                    context.read<ControllerAuth>(),
+                  scope: (
+                    changes: Listenable.merge([auth, routeScope.changes]),
+                    isCurrent: () =>
+                        auth.dataScope == scope && routeScope.isCurrent(),
                   ),
                   remove: () => controller.deleteAccount(accountId: account.id),
                 );

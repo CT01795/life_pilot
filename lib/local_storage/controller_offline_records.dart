@@ -22,7 +22,9 @@ import 'package:life_pilot/utils/extension.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
 import 'package:life_pilot/local_storage/model_offline_ledger_entry.dart';
+import 'package:life_pilot/record_statistics/controller_ledger_pagination.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
+import 'package:life_pilot/record_statistics/model_ledger_record_tile.dart';
 import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
 import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
 import 'package:life_pilot/local_storage/repository_local_record_history.dart';
@@ -31,8 +33,14 @@ import 'package:life_pilot/utils/record_categories.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/utils/model_record_entry_defaults.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_dashboard_schedule_query.dart';
+import 'package:life_pilot/pages/home/model/dashboard/model_offline_home_summary.dart';
 import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
 import 'package:uuid/uuid.dart';
+
+typedef OfflineLedgerPageRow = ({
+  Map<String, dynamic> source,
+  LedgerRecordTileData? display,
+});
 
 /// An editor is permanently bound to its original unlocked user and cannot
 /// begin or finish a transaction on behalf of the next unlocked user.
@@ -122,11 +130,15 @@ final class ControllerOfflineRecords {
     _ => throw ArgumentError.value(kind),
   };
 
-  Future<void> selectHomeLedger(OfflineRecordKind kind, String? id) async {
+  Future<OfflineHomeLedgerTarget?> selectHomeLedger(
+    OfflineRecordKind kind,
+    String? id,
+  ) async {
     await access.confirmActive(profile);
     final key = _homeAccountKey(kind);
     final resource = TableNames.dashboardSetting;
     final owner = profile.account;
+    OfflineHomeLedgerTarget? selected;
     await _store.writeOfflineAtomically(
       profile: profile,
       assertActive: _ensureCurrent,
@@ -134,6 +146,16 @@ final class ControllerOfflineRecords {
         final row = id == null ? null : await read(kind.resource, id);
         if (id != null && !_usableLedger(row)) {
           throw StateError('offline_entry_account_required');
+        }
+        if (id != null) {
+          selected = (
+            id: id,
+            name: parseOptionalStringValue(row?['account']),
+            currency: kind.needsCurrency
+                ? parseOptionalStringValue(row?['main_currency']) ??
+                      currencyList.first
+                : '',
+          );
         }
         final current = await read(resource, owner);
         await write(resource, owner, {
@@ -145,6 +167,7 @@ final class ControllerOfflineRecords {
       },
     );
     if (identical(access.active, profile)) selectLedgerDraftAccount(kind, id);
+    return selected;
   }
 
   Future<List<Map<String, dynamic>>> readHomeLedgerPreview(
@@ -378,7 +401,7 @@ final class ControllerOfflineRecords {
     return (rows: rows, positive: positive, negative: negative);
   }
 
-  Future<LedgerExplorerPage<Map<String, dynamic>>> readLedgerPage(
+  Future<LedgerExplorerPage<Map<String, dynamic>>> _readLedgerPage(
     OfflineRecordKind kind, {
     required LedgerExplorerFilter filter,
     required int offset,
@@ -418,6 +441,41 @@ final class ControllerOfflineRecords {
     );
   }
 
+  Future<LedgerExplorerPage<OfflineLedgerPageRow>> readWorkspaceLedgerPage(
+    OfflineRecordKind kind, {
+    required LedgerExplorerFilter filter,
+    required int offset,
+    String? parentId,
+    AccountCategory? accountCategory,
+  }) async {
+    final page = await _readLedgerPage(
+      kind,
+      filter: filter,
+      offset: offset,
+      parentId: parentId,
+      accountCategory: accountCategory,
+    );
+    return page.map(
+      (row) => (
+        source: row,
+        display: kind.isEntry
+            ? LedgerRecordTileData(
+                id: row['id'] as String,
+                description: parseStringValue(row['description']),
+                date: tryParseDateTimeValue(row['date'], toLocal: true),
+                primaryCategory: parseStringValue(
+                  row['primary_category'],
+                  fallback: RecordCategories.uncategorized,
+                ),
+                value: tryParseNumValue(row['value']),
+                points: kind == OfflineRecordKind.pointsEntry,
+                currency: parseOptionalStringValue(row['currency']),
+              )
+            : null,
+      ),
+    );
+  }
+
   Future<Map<String, dynamic>> createLinkedLedger(
     OfflineRecordKind kind,
     AccountCategory category,
@@ -454,6 +512,29 @@ final class ControllerOfflineRecords {
       assertCurrent: _ensureCurrent,
       offlineProfile: profile,
     );
+  }
+
+  /// A retry reads the persisted currency; it never resends the write or
+  /// publishes a stale choice captured before a more recent change.
+  Future<void> refreshAfterAccountingCurrencyChange(
+    String id, {
+    required ControllerLedgerPagination<OfflineLedgerPageRow> pages,
+    required bool Function() isCurrent,
+    required Future<void> Function(String) refreshSummary,
+  }) async {
+    if (!isCurrent()) return;
+    final row = await readDetail(OfflineRecordKind.accounting, id);
+    if (!isCurrent()) return;
+    final currency = parseOptionalStringValue(row['main_currency']);
+    await pages.reconcileVisibleRows(
+      (row) => row.source['id'] == id
+          ? (
+              source: {...row.source, 'main_currency': currency},
+              display: row.display,
+            )
+          : row,
+    );
+    if (isCurrent()) await refreshSummary(id);
   }
 
   Future<bool> switchAccountingCurrency(String id, String currency) async {

@@ -213,7 +213,8 @@ void main() {
       startDate: DateTime(2026, 10, 9),
     );
     loader = _MonthLoader();
-    model.setEvents([event]);
+    model.currentMonth = DateTime(2026, 10);
+    model.cacheMonthEvents(model.currentMonth, [event]);
     controller = ControllerCalendar(
       modelCalendar: model,
       monthLoader: loader,
@@ -358,6 +359,44 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(card(event.id).onPoints, isNull);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('deleting the final online row leaves the day and add action', (
+    tester,
+  ) async {
+    final date = event.startDate!;
+    model.cacheMonthEvents(DateTime(date.year, date.month), [event]);
+    final loc = lookupAppLocalizations(const Locale('en'));
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: controller,
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: CalendarEventsDialog(
+              controllerCalendar: controller,
+              date: date,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byTooltip(loc.delete));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, loc.delete));
+    await tester.pumpAndSettle();
+    expect(service.calls, 1);
+    await tester.runAsync(() async {
+      service.deleted.complete();
+      await service.deleted.future;
+    });
+    await tester.pumpAndSettle();
+    expect(model.getEventsOfDay(date), isEmpty);
+    expect(find.byKey(ValueKey(event.id)), findsNothing);
+    expect(find.text(loc.calendarDayEmpty), findsOneWidget);
+    expect(find.byTooltip(loc.add), findsOneWidget);
   });
 
   testWidgets('holiday retry stays in place while the month remains visible', (
@@ -507,11 +546,11 @@ void main() {
     final pending = controller.deleteEvent(event);
     expect(service.owner, 'one@example.com');
     expect(notifications.cancelled, isEmpty);
-    expect(model.events, [event]);
+    expect(model.monthSnapshot(model.currentMonth), [event]);
     service.deleted.complete();
     await pending;
     expect(notifications.cancelled, ['event']);
-    expect(model.events, isEmpty);
+    expect(model.monthSnapshot(DateTime(2026, 10)), isEmpty);
   });
 
   test('failed deletion preserves reminders and visible data', () async {
@@ -520,7 +559,7 @@ void main() {
     service.deleted.completeError(StateError('denied'));
     await result;
     expect(notifications.cancelled, isEmpty);
-    expect(model.events, [event]);
+    expect(model.monthSnapshot(model.currentMonth), [event]);
   });
 
   test('a reminder retry does not send a second calendar deletion', () async {
@@ -528,7 +567,7 @@ void main() {
     final pending = controller.deleteEvent(event);
     service.deleted.complete();
     final result = await pending;
-    expect(model.events, isEmpty);
+    expect(model.monthSnapshot(DateTime(2026, 10)), isEmpty);
     expect(result.retryReminder, isNotNull);
     notifications.cancelSucceeds = true;
     expect(await result.retryReminder!(), isTrue);
@@ -540,18 +579,27 @@ void main() {
     'late month read cannot restore a deleted row or discard its peers',
     () async {
       final month = DateTime(2026, 10);
-      final kept = EventItem(id: 'kept', name: 'kept', startDate: month);
+      final day = event.startDate!;
+      final kept = EventItem(id: 'kept', name: 'kept', startDate: day);
       controller.currentMonth = month;
-      model.setEvents([event, kept]);
       model.cacheMonthEvents(month, [event, kept]);
+      final week = model
+          .getWeeks(month)
+          .indexWhere((week) => week.contains(day));
+      Iterable<String> gridIds() =>
+          model.eventRowsForWeek(month, week).map((row) => row.event.id);
+      expect(gridIds(), unorderedEquals([event.id, kept.id]));
       final old = controller.reloadEvents();
       final deletion = controller.deleteEvent(event);
       service.deleted.complete();
       await deletion;
+      expect(gridIds(), [kept.id]);
+      expect(model.getEventsOfDay(day), [kept]);
       loader.pending.complete([event, kept]);
       await old;
-      expect(model.events, [kept]);
-      expect(model.getEventsOfDay(month), [kept]);
+      expect(model.monthSnapshot(model.currentMonth), [kept]);
+      expect(gridIds(), [kept.id]);
+      expect(model.getEventsOfDay(day), [kept]);
     },
   );
 
@@ -566,14 +614,18 @@ void main() {
           auth.account = 'two@example.com';
         }
         controller.updateAuth(auth);
-        final replacement = EventItem(id: event.id, name: 'new');
-        model.setEvents([replacement]);
+        final replacement = EventItem(
+          id: event.id,
+          name: 'new',
+          startDate: event.startDate,
+        );
+        model.cacheMonthEvents(model.currentMonth, [replacement]);
         var updates = 0;
         controller.addListener(() => updates++);
         service.deleted.complete();
         await pending;
         expect(notifications.cancelled, ['event']);
-        expect(model.events, [replacement]);
+        expect(model.monthSnapshot(model.currentMonth), [replacement]);
         expect(updates, 0);
       },
     );
@@ -589,11 +641,15 @@ void main() {
       expect(notifications.cancelled, ['event']);
       auth.account = 'two@example.com';
       controller.updateAuth(auth);
-      final replacement = EventItem(id: event.id, name: 'new');
-      model.setEvents([replacement]);
+      final replacement = EventItem(
+        id: event.id,
+        name: 'new',
+        startDate: event.startDate,
+      );
+      model.cacheMonthEvents(model.currentMonth, [replacement]);
       notifications.pending!.complete();
       await pending;
-      expect(model.events, [replacement]);
+      expect(model.monthSnapshot(model.currentMonth), [replacement]);
     },
   );
 
@@ -605,7 +661,7 @@ void main() {
       service.deleted.complete();
       await pending;
       expect(notifications.cancelled, ['event']);
-      expect(model.events, [event]);
+      expect(model.monthSnapshot(model.currentMonth), [event]);
       await controller.deleteEvent(event);
       expect(service.calls, 1);
     },

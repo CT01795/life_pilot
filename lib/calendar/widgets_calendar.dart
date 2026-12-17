@@ -202,12 +202,23 @@ class CalendarBody extends StatelessWidget {
                 final monthToShow = controllerCalendar.pageIndexToMonth(
                   index: index,
                 );
-                return CalendarMonthView(
-                  key: ValueKey(monthToShow.toMonthKey()), // ✅ 用顯示月份決定 key
-                  controllerCalendar: controllerCalendar,
-                  displayedMonth: monthToShow,
-                  onMonthChanged: () =>
-                      pageController.showMonth(controllerCalendar.pageIndex),
+                return CalendarMonthGrid(
+                  key: ValueKey(monthToShow.toMonthKey()),
+                  month: monthToShow,
+                  weeks: controllerCalendar.getWeeks(month: monthToShow),
+                  changes: controllerCalendar,
+                  readRows: (week) => controllerCalendar.getEventRowsForWeek(
+                    month: monthToShow,
+                    weekIndex: week,
+                  ),
+                  onDayPressed: (context, date) => openDayDialog(
+                    context,
+                    controllerCalendar,
+                    date,
+                    onMonthChanged: () =>
+                        pageController.showMonth(controllerCalendar.pageIndex),
+                  ),
+                  eventColor: controllerCalendar.eventOwnerColor,
                 );
               },
             ),
@@ -312,24 +323,6 @@ class CalendarViewport extends StatelessWidget {
   );
 }
 
-class CalendarMonthRows extends StatelessWidget {
-  const CalendarMonthRows({
-    super.key,
-    required this.weeks,
-    required this.buildWeek,
-  });
-  final List<List<DateTime>> weeks;
-  final Widget Function(int, List<DateTime>) buildWeek;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      for (var index = 0; index < weeks.length; index++)
-        Expanded(child: buildWeek(index, weeks[index])),
-    ],
-  );
-}
-
 class WeekDayHeader extends StatelessWidget {
   final bool isCurrentMonth;
 
@@ -381,71 +374,94 @@ class WeekDayHeader extends StatelessWidget {
   }
 }
 
-class CalendarMonthView extends StatelessWidget {
-  final ControllerCalendar controllerCalendar;
-  final DateTime displayedMonth;
-  final VoidCallback? onMonthChanged;
-
-  const CalendarMonthView({
+/// The same month grid observes either controller without knowing its source.
+class CalendarMonthGrid extends StatelessWidget {
+  const CalendarMonthGrid({
     super.key,
-    required this.controllerCalendar,
-    required this.displayedMonth,
-    this.onMonthChanged,
+    required this.month,
+    required this.weeks,
+    required this.changes,
+    required this.readRows,
+    required this.onDayPressed,
+    required this.eventColor,
   });
 
-  @override
-  Widget build(BuildContext context) {
-    final weeks = controllerCalendar.getWeeks(month: displayedMonth);
+  final DateTime month;
+  final List<List<DateTime>> weeks;
+  final Listenable changes;
+  final List<EventWithRow> Function(int) readRows;
+  final Future<void> Function(BuildContext, DateTime) onDayPressed;
+  final Color Function(EventItem) eventColor;
 
-    return CalendarMonthRows(
-      weeks: weeks,
-      buildWeek: (index, week) => WeekRow(
-        controllerCalendar: controllerCalendar,
-        week: week,
-        displayedMonth: displayedMonth,
-        weekIndex: index,
-        onMonthChanged: onMonthChanged,
-      ),
-    );
-  }
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      for (var index = 0; index < weeks.length; index++)
+        Expanded(child: _buildWeek(index, weeks[index])),
+    ],
+  );
+
+  Widget _buildWeek(int index, List<DateTime> week) => _ObservedCalendarWeek(
+    changes: changes,
+    readRows: () => readRows(index),
+    buildGrid: (context, rows) => CalendarWeekGrid(
+      week: week,
+      displayedMonth: month,
+      weekEvents: rows,
+      onDayPressed: (date) => onDayPressed(context, date),
+      eventColor: eventColor,
+    ),
+  );
 }
 
-class WeekRow extends StatelessWidget {
-  final ControllerCalendar controllerCalendar;
-  final List<DateTime> week;
-  final DateTime displayedMonth;
-  final int weekIndex; // ✅ 提升為屬性
-  final VoidCallback? onMonthChanged;
-  const WeekRow({
-    super.key,
-    required this.controllerCalendar,
-    required this.week,
-    required this.displayedMonth,
-    required this.weekIndex,
-    this.onMonthChanged,
+class _ObservedCalendarWeek extends StatefulWidget {
+  const _ObservedCalendarWeek({
+    required this.changes,
+    required this.readRows,
+    required this.buildGrid,
   });
 
+  final Listenable changes;
+  final List<EventWithRow> Function() readRows;
+  final Widget Function(BuildContext, List<EventWithRow>) buildGrid;
+
   @override
-  Widget build(BuildContext context) =>
-      Selector<ControllerCalendar, List<EventWithRow>>(
-        selector: (_, controller) => controller.getEventRowsForWeek(
-          month: displayedMonth,
-          weekIndex: weekIndex,
-        ),
-        shouldRebuild: (prev, next) => !listEquals(prev, next),
-        builder: (context, weekEvents, _) => CalendarWeekGrid(
-          week: week,
-          displayedMonth: displayedMonth,
-          weekEvents: weekEvents,
-          onDayPressed: (date) => openDayDialog(
-            context,
-            controllerCalendar,
-            date,
-            onMonthChanged: onMonthChanged,
-          ),
-          eventColor: controllerCalendar.eventOwnerColor,
-        ),
-      );
+  State<_ObservedCalendarWeek> createState() => _ObservedCalendarWeekState();
+}
+
+class _ObservedCalendarWeekState extends State<_ObservedCalendarWeek> {
+  late List<EventWithRow> _rows;
+
+  @override
+  void initState() {
+    super.initState();
+    _rows = widget.readRows();
+    widget.changes.addListener(_onChanged);
+  }
+
+  @override
+  void didUpdateWidget(_ObservedCalendarWeek oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.changes != widget.changes) {
+      oldWidget.changes.removeListener(_onChanged);
+      widget.changes.addListener(_onChanged);
+    }
+    _rows = widget.readRows();
+  }
+
+  void _onChanged() {
+    final rows = widget.readRows();
+    if (!listEquals(_rows, rows)) setState(() => _rows = rows);
+  }
+
+  @override
+  void dispose() {
+    widget.changes.removeListener(_onChanged);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.buildGrid(context, _rows);
 }
 
 /// Presentation of a seven-day row, independent of the data source.

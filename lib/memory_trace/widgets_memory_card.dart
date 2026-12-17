@@ -33,6 +33,7 @@ class WidgetsMemoryCard extends StatelessWidget {
   final bool showSubEvents;
   final bool showFullDescription;
   final bool offline;
+  final bool Function()? isCurrent;
 
   const WidgetsMemoryCard({
     super.key,
@@ -50,21 +51,45 @@ class WidgetsMemoryCard extends StatelessWidget {
     this.showSubEvents = true,
     this.showFullDescription = false,
     this.offline = false,
-  });
+  }) : isCurrent = null;
+
+  /// Both memory lists use the same row identity and stale-action guard.
+  WidgetsMemoryCard.summary({
+    required this.eventViewModel,
+    required this.isCurrent,
+    this.weather,
+    this.onTap,
+    this.onDelete,
+    this.onEdit,
+    this.onAccounting,
+    this.onPoints,
+    this.onCopy,
+    this.onOpenMap,
+    this.onOpenLink,
+    this.offline = false,
+  }) : onOpenSubLink = null,
+       showFullDescription = false,
+       showSubEvents = false,
+       super(key: ValueKey(eventViewModel.id));
 
   @override
   Widget build(BuildContext context) {
+    VoidCallback? scoped(VoidCallback? action) => action == null
+        ? null
+        : () {
+            if (context.mounted && (isCurrent?.call() ?? true)) action();
+          };
     return _WidgetsMemoryCardBody(
       weather: offline ? null : weather,
       eventViewModel: eventViewModel,
-      onTap: onTap,
-      onDelete: onDelete,
-      onEdit: onEdit,
-      onAccounting: onAccounting,
-      onPoints: onPoints,
-      onCopy: onCopy,
-      onOpenMap: onOpenMap,
-      onOpenLink: onOpenLink,
+      onTap: scoped(onTap),
+      onDelete: scoped(onDelete),
+      onEdit: scoped(onEdit),
+      onAccounting: scoped(onAccounting),
+      onPoints: scoped(onPoints),
+      onCopy: scoped(onCopy),
+      onOpenMap: scoped(onOpenMap),
+      onOpenLink: scoped(onOpenLink),
       onOpenSubLink: onOpenSubLink,
       showSubEvents: showSubEvents,
       showFullDescription: showFullDescription,

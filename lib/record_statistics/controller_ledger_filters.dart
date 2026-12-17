@@ -9,8 +9,22 @@ class ControllerLedgerFilters {
   Timer? _pending;
   String _keyword = '';
   String get keyword => _keyword;
-  String? category;
-  bool? positive;
+  String? _category;
+  String? get category => _category;
+  bool? _positive;
+  bool? get positive => _positive;
+
+  void selectCategory(String? value, void Function() apply) {
+    if (_category == value) return;
+    _category = value;
+    apply();
+  }
+
+  void selectDirection(bool? value, void Function() apply) {
+    if (_positive == value) return;
+    _positive = value;
+    apply();
+  }
 
   void applyKeyword(String text) {
     cancelPending();
@@ -19,16 +33,24 @@ class ControllerLedgerFilters {
 
   void reset() {
     applyKeyword('');
-    category = null;
-    positive = null;
+    _category = null;
+    _positive = null;
   }
 
   void debounce(String text, void Function() apply) {
     cancelPending();
-    if (normalizeStringValue(text).isEmpty) {
+    final keyword = normalizeStringValue(text);
+    if (keyword == _keyword) return;
+    void commit() {
+      _pending = null;
+      _keyword = keyword;
       apply();
+    }
+
+    if (keyword.isEmpty) {
+      commit();
     } else {
-      _pending = Timer(const Duration(milliseconds: 250), apply);
+      _pending = Timer(const Duration(milliseconds: 250), commit);
     }
   }
 
