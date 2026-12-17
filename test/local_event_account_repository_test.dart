@@ -124,13 +124,15 @@ void main() {
         },
       );
       test(
-        'invalid newest linked account does not select an older account',
+        'invalid newest linked account falls back with ID as the date tie-break',
         () async {
           await account('old');
           await account('new', valid: false);
+          await account('middle');
           await detail('d1', 'old', '2026-10-19');
-          await detail('d2', 'new', '2026-10-20');
-          expect(await find(), isNull);
+          await detail('d2', 'middle', '2026-10-19');
+          await detail('d3', 'new', '2026-10-20');
+          expect((await find())?['id'], 'middle');
         },
       );
       test(

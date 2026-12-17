@@ -19,7 +19,6 @@ import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 
 import 'package:life_pilot/utils/app_navigator.dart';
-import 'package:life_pilot/utils/widgets/widgets_export_feedback.dart';
 import 'package:life_pilot/utils/widgets/widgets_search_panel.dart';
 
 class MemoryGenericEventPage extends StatefulWidget {
@@ -203,22 +202,12 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
         onRefresh: _controller.refreshMemory,
         isRefreshing: loadState.$1,
         exportState: _appBarHandler.exportState,
-        onExport: () async {
-          final scope = capturePersonalDataRouteScope(widget.auth);
-          if (!await confirmMemoryExportScope(
-                context,
-                storage: widget.auth.preferredStorage,
-                scope: scope,
-              ) ||
-              !mounted ||
-              !scope.isCurrent()) {
-            return;
-          }
-          final result = await _appBarHandler.exportEvents(loc);
-          if (mounted && scope.isCurrent()) {
-            AppNavigator.showSnackBar(fileExportMessage(loc, result));
-          }
-        },
+        onExport: () => runMemoryExport(
+          context,
+          storage: widget.auth.preferredStorage,
+          scope: capturePersonalDataRouteScope(widget.auth),
+          export: () => _appBarHandler.exportEvents(loc),
+        ),
         onUpload: widget.auth.isSysAdmin
             ? () async {
                 AppNavigator.showSnackBar(

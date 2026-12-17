@@ -458,6 +458,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dataCleanupRefreshFailed => 'Data was deleted, but the affected views could not be refreshed.';
 
   @override
+  String get dataCleanupRemindersFailed => 'Some reminders could not be removed from this device.';
+
+  @override
   String get ledgerCurrencySaveFailed => 'Could not change the account currency.';
 
   @override

@@ -162,6 +162,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       _ledgerCategories[kind] ?? AccountCategory.personal;
   OfflineRecordKind _kind = OfflineRecordKind.calendar;
   bool _atHome = true;
+  Object _memoryViewVisit = Object();
   bool _homeScheduleExpanded = true;
   bool _memoryShowMap = false;
   ControllerOfflineCalendar? _calendar;
@@ -246,6 +247,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
 
   void _section(OfflineRecordKind kind, [Map<String, dynamic>? parent]) {
     if (!widget.profile.allowsResource(kind.resource)) return;
+    _memoryViewVisit = Object();
     if (kind.isEntry) {
       _controller.selectLedgerDraftAccount(
         kind.parent!,
@@ -386,6 +388,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   }
 
   void _showHome() {
+    _memoryViewVisit = Object();
     _filters.cancelPending();
     setState(() {
       _atHome = true;
@@ -807,23 +810,30 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   Future<void> _exportDevice({bool memoriesOnly = false}) async {
     final loc = AppLocalizations.of(context)!;
     final exporter = context.read<ServiceExportPlatform>();
-    final scope = _ledgerRouteScope(
-      () => !_atHome && _kind == OfflineRecordKind.memories,
-    );
-    if (memoriesOnly &&
-        !await confirmMemoryExportScope(
-          context,
-          storage: DataStorageLocation.local,
-          scope: scope,
-        )) {
+    if (memoriesOnly) {
+      final visit = _memoryViewVisit;
+      final scope = _ledgerRouteScope(
+        () =>
+            identical(_memoryViewVisit, visit) &&
+            !_atHome &&
+            _kind == OfflineRecordKind.memories,
+      );
+      await runMemoryExport(
+        context,
+        storage: DataStorageLocation.local,
+        scope: (
+          changes: Listenable.merge([scope.changes, _ledgerPages]),
+          isCurrent: scope.isCurrent,
+        ),
+        export: () => _deviceExport.export(
+          exporter: exporter,
+          loc: loc,
+          memoriesOnly: true,
+        ),
+      );
       return;
     }
-    if (!mounted || (memoriesOnly && !scope.isCurrent())) return;
-    final result = await _deviceExport.export(
-      exporter: exporter,
-      loc: loc,
-      memoriesOnly: memoriesOnly,
-    );
+    final result = await _deviceExport.export(exporter: exporter, loc: loc);
     if (!mounted || !identical(widget.access.active, widget.profile)) return;
     ScaffoldMessenger.of(
       context,
@@ -856,7 +866,12 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                   cleanup: SubscriptionDataCleanup(
                     dateOnly: true,
                     offlineController: controller,
-                    offlineChanges: changes,
+                    onOfflineCommitted: (changed) {
+                      if (mounted &&
+                          changed.contains(PersonalCleanupModule.memories)) {
+                        _memory.invalidateAfterCleanup();
+                      }
+                    },
                     onOfflineRefresh: _refreshAfterOfflineCleanup,
                   ),
                 ),

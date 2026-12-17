@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/event/model_event_deletion_result.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/logger.dart';
 import 'package:life_pilot/utils/service/platforms/notification_util.dart';
@@ -15,6 +16,25 @@ class ControllerNotification {
   ServiceNotificationPlatform get service => _service;
 
   ControllerNotification({required this._service});
+
+  static Future<EventDeletionResult> afterReminderCancellation(
+    Future<bool> Function() cancel,
+  ) async {
+    Future<bool> attempt() async {
+      try {
+        return await cancel();
+      } catch (error, stackTrace) {
+        logger.w(
+          'Deleted event reminder could not be cancelled',
+          error: error,
+          stackTrace: stackTrace,
+        );
+        return false;
+      }
+    }
+
+    return EventDeletionResult(retryReminder: await attempt() ? null : attempt);
+  }
 
   Future<void> initialize() async {
     await _service.initialize();

@@ -2,11 +2,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
+import 'package:life_pilot/calendar/controller_notification.dart';
 import 'package:life_pilot/calendar/controller_calendar_ui.dart' as calendar_ui;
 import 'package:life_pilot/calendar/widgets_calendar_memory_flow.dart';
 import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/event/controller_event_ui.dart' as event_ui;
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/event/model_event_deletion_result.dart';
+import 'package:life_pilot/event/widgets_event_deletion.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/l10n/app_localizations_en.dart';
 import 'package:life_pilot/utils/app_navigator.dart';
@@ -16,7 +19,7 @@ class _PendingActions {
   int deletes = 0;
   final deleted = Completer<void>();
   final duplicate = Completer<bool>();
-  Future<void> deleteEvent(EventItem event) {
+  Future<void> persistDeletion() {
     deletes++;
     return deleted.future;
   }
@@ -31,15 +34,74 @@ class _PendingActions {
 
 class _Calendar extends _PendingActions implements ControllerCalendar {
   @override
+  Future<EventDeletionResult> deleteEvent(EventItem event) async {
+    await persistDeletion();
+    return const EventDeletionResult();
+  }
+
+  @override
   Future<Set<String>> calendarMemoryIds(Set<String> ids) async =>
       await duplicate.future ? ids : {};
 }
 
-class _Events extends _PendingActions implements ControllerEvent {}
+class _Events extends _PendingActions implements ControllerEvent {
+  @override
+  Future<void> deleteEvent(EventItem event) => persistDeletion();
+}
 
 void main() {
   final loc = AppLocalizationsEn();
   final event = EventItem(id: 'a', name: 'Event');
+  testWidgets(
+    'confirmed deletion reports reminder failure and retries only the reminder',
+    (tester) async {
+      var deletes = 0;
+      var cancellations = 0;
+      final active = ValueNotifier(true);
+      addTearDown(active.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                child: const Text('Remove calendar event'),
+                onPressed: () => runEventDeletionWithResult(
+                  context,
+                  name: event.name,
+                  scope: (changes: active, isCurrent: () => active.value),
+                  remove: () async {
+                    deletes++;
+                    return ControllerNotification.afterReminderCancellation(
+                      () async => ++cancellations > 1,
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Remove calendar event'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, loc.delete));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(loc.deleteOk), findsOneWidget);
+      expect(
+        find.textContaining(loc.dataCleanupRemindersFailed),
+        findsOneWidget,
+      );
+      await tester.tap(find.text(loc.retry));
+      await tester.pumpAndSettle();
+      expect(find.text(loc.deleteOk), findsOneWidget);
+      expect(find.textContaining(loc.dataCleanupRemindersFailed), findsNothing);
+      expect(deletes, 1);
+      expect(cancellations, 2);
+    },
+  );
+
   for (final calendar in [true, false]) {
     group(calendar ? 'calendar UI' : 'event/memory UI', () {
       late _PendingActions actions;

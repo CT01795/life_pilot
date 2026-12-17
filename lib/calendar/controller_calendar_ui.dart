@@ -67,7 +67,7 @@ Future<void> onDeletePressed({
   required EventItem event,
   required RouteViewScope scope,
 }) async {
-  await runEventDeletion(
+  await runEventDeletionWithResult(
     context,
     name: event.name,
     scope: scope,

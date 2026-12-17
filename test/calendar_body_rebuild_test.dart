@@ -47,11 +47,7 @@ class _Calendar extends ControllerCalendar {
   @override
   Future<void> retryVisibleMonth() async => retries++;
   @override
-  Future<void> init() async {}
-  @override
-  Future<void> syncCompletedEventReminders() async {}
-  @override
-  Future<void> showTodayNotifications() async {}
+  Future<void> init({bool Function()? isViewCurrent}) async {}
   @override
   Future<void> goToMonth({required DateTime month}) async {
     currentMonth = month;

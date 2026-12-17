@@ -212,6 +212,17 @@ class _AccountCard extends StatelessWidget {
           return const SizedBox.shrink();
           // 或 return Center(child: CircularProgressIndicator());
         }
+        final session = context.read<ControllerAuth>();
+        final dataScope = capturePersonalDataRouteScope(session);
+        final accountRevision = session.accountScopeRevision;
+        final imageScope = (
+          changes: Listenable.merge([dataScope.changes, session.offline]),
+          isCurrent: () =>
+              dataScope.isCurrent() &&
+              session.accountScopeRevision == accountRevision &&
+              !session.isOfflineUnlocked,
+        );
+        final storage = auth.dataScope.storage;
 
         return WidgetsLedgerAccountCard(
           title: account.accountName == auth.account
@@ -234,9 +245,7 @@ class _AccountCard extends StatelessWidget {
             }
           },
           image: AccountImageTile(
-            previewScope: capturePersonalDataRouteScope(
-              context.read<ControllerAuth>(),
-            ),
+            previewScope: imageScope,
             name: account.accountName,
             imageBytes: account.masterGraphUrl,
             loadThumbnail: () => const RepositoryAccountImage().read(
@@ -244,12 +253,15 @@ class _AccountCard extends StatelessWidget {
               accountId: account.id,
               owner: auth.account ?? '',
               thumbnail: true,
-              storage: auth.dataScope.storage,
+              storage: storage,
+              isCurrent: imageScope.isCurrent,
             ),
             loadImage: () => const RepositoryAccountImage().read(
               table: TableNames.pointRecordAccount,
               accountId: account.id,
               owner: auth.account ?? '',
+              storage: storage,
+              isCurrent: imageScope.isCurrent,
             ),
             changeImage: () async {
               final scope = auth.dataScope;

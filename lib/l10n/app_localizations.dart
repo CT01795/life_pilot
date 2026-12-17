@@ -975,6 +975,10 @@ abstract class AppLocalizations {
   /// **'Data was deleted, but the affected views could not be refreshed.'**
   String get dataCleanupRefreshFailed;
 
+  /// In en, this message translates to:
+  /// **'Some reminders could not be removed from this device.'**
+  String get dataCleanupRemindersFailed;
+
   /// No description provided for @ledgerCurrencySaveFailed.
   ///
   /// In en, this message translates to:

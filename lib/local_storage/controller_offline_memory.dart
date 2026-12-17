@@ -125,6 +125,21 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
   Future<void> refresh() => _reload();
   Future<void> loadMore() => _read(append: true);
 
+  /// A committed cleanup makes even a hidden list's snapshot obsolete.
+  /// Keep the filters so re-entering the page starts with the same selection.
+  void invalidateAfterCleanup() {
+    if (notifierDisposed || !_active) return;
+    if (_debounce?.isActive == true) {
+      search.updateSearchKeywords(textController.text.trim());
+    }
+    _debounce?.cancel();
+    _generation++;
+    _clearSnapshot();
+    loading = _loadingMore = false;
+    error = _loadMoreError = null;
+    notifyListeners();
+  }
+
   bool get _active => identical(records.access.active, records.profile);
 
   void _clearSnapshot() {

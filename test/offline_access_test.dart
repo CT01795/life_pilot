@@ -334,7 +334,8 @@ void main() {
             'thumbnail_base64': 'new cover',
           },
         );
-        await store.backfillOfflineLedgerThumbnail(
+        await store.backfillLocalLedgerThumbnail(
+          owner: a,
           profile: profile,
           resource: kind.resource,
           id: id,
@@ -343,7 +344,8 @@ void main() {
           thumbnail: 'stale cover',
           assertCurrent: () => access.assertActive(profile),
         );
-        await store.backfillOfflineLedgerThumbnail(
+        await store.backfillLocalLedgerThumbnail(
+          owner: a,
           profile: profile,
           resource: kind.resource,
           id: id,
@@ -849,6 +851,56 @@ void main() {
     },
   );
 
+  test(
+    'PIN linked accounts rank eligible details by date and ID after edits',
+    () async {
+      await enroll(a, aPin);
+      expect(await access.unlock(a, aPin), isTrue);
+      final records = ControllerOfflineRecords(
+        access,
+        access.active!,
+        store: store,
+      );
+      for (final kind in [
+        OfflineRecordKind.accounting,
+        OfflineRecordKind.points,
+      ]) {
+        Future<void> account(String id, bool valid) => store.put(
+          owner: a,
+          resource: kind.resource,
+          id: id,
+          data: {'id': id, 'account': id, 'is_valid': valid},
+        );
+        Future<void> detail(String id, String account, String date) =>
+            store.put(
+              owner: a,
+              resource: kind.child!.resource,
+              id: id,
+              data: {
+                'id': id,
+                'account_id': account,
+                'event_id': 'trip',
+                'date': date,
+                'value': 3,
+              },
+            );
+        Future<Object?> selected() async =>
+            (await records.linkedLedger(kind, 'trip'))?['id'];
+        await account('earlier', true);
+        await account('later', true);
+        await account('disabled', false);
+        await detail('detail-1', 'earlier', '2026-10-19');
+        await detail('detail-2', 'later', '2026-10-19');
+        await detail('detail-3', 'disabled', '2026-10-20');
+        expect(await selected(), 'later');
+        await detail('detail-1', 'earlier', '2026-10-21');
+        expect(await selected(), 'earlier');
+        await account('trip', true);
+        expect(await selected(), 'trip');
+      }
+    },
+  );
+
   for (final kind in [
     OfflineRecordKind.accountingEntry,
     OfflineRecordKind.pointsEntry,
@@ -1211,9 +1263,34 @@ void main() {
       expect(controller.events.map((e) => e.id), ['memory-41', 'memory-42']);
       expect(controller.cityCounts, {'台北': 40, '台南': 2});
       expect(controller.paging.hasMore, isFalse);
+      final gate = Completer<void>();
+      final captured = Completer<void>();
+      memoryStore.afterRead = () {
+        captured.complete();
+        return gate.future;
+      };
+      final incoming = controller.refresh();
+      await captured.future;
+      final readsBeforeCleanup = memoryStore.reads;
+      await ControllerOfflineRecords(
+        access,
+        access.active!,
+        store: store,
+      ).delete(OfflineRecordKind.memories, 'memory-41');
+      controller.invalidateAfterCleanup();
+      expect(controller.events, isEmpty);
+      expect(controller.hasSnapshot, isFalse);
+      expect(controller.search.searchFilter.keywords, 'hidden keyword');
+      expect(controller.selectedCity, '台南');
+      expect(memoryStore.reads, readsBeforeCleanup);
+      gate.complete();
+      await incoming;
+      expect(controller.events, isEmpty);
+      await controller.refresh();
+      expect(controller.events.map((event) => event.id), ['memory-42']);
       await change(() => controller.selectCity(null));
       await change(() => controller.updateEnd(DateTime(2026, 11, 21)));
-      expect(controller.events.length, 33);
+      expect(controller.events.length, 32);
       expect(controller.events.first.id, 'memory-10');
       await change(controller.clear);
       expect(controller.events.first.id, 'memory-0');
@@ -2945,6 +3022,8 @@ class _MemoryReadStore extends LocalDataStore {
   _MemoryReadStore(super.database) : super.withDatabase();
 
   bool failNext = false;
+  int reads = 0;
+  Future<void> Function()? afterRead;
 
   @override
   Future<OfflineMemoryPage> readOfflineMemoryPage({
@@ -2955,11 +3034,12 @@ class _MemoryReadStore extends LocalDataStore {
     String? city,
     required int limit,
   }) async {
+    reads++;
     if (failNext) {
       failNext = false;
       throw StateError('memory_read_failed');
     }
-    return super.readOfflineMemoryPage(
+    final page = await super.readOfflineMemoryPage(
       profile: profile,
       search: search,
       offset: offset,
@@ -2967,6 +3047,10 @@ class _MemoryReadStore extends LocalDataStore {
       city: city,
       limit: limit,
     );
+    final pause = afterRead;
+    afterRead = null;
+    if (pause != null) await pause();
+    return page;
   }
 }
 

@@ -24,8 +24,10 @@ import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/provider_locale.dart';
 import 'package:life_pilot/utils/service/service_weather.dart';
+import 'package:sembast/sembast_memory.dart';
 
 class _Auth extends ControllerAuth {
+  _Auth({super.localStore});
   String account = 'one@example.com';
   DataStorageLocation storage = DataStorageLocation.cloud;
   @override
@@ -34,6 +36,8 @@ class _Auth extends ControllerAuth {
   DataStorageLocation get preferredStorage => storage;
   @override
   bool get isSysAdmin => false;
+  @override
+  bool get accountVerificationBlocked => false;
 }
 
 class _Service extends ServiceEvent {
@@ -114,12 +118,32 @@ class _Modules extends ServiceModule {
   }) async => [if (pointsAllowed) 'pointsRecord'];
 }
 
-class _Notifications implements ControllerNotification {
+class _TodayRemindersPlatform implements ServiceNotificationPlatform {
+  final shown = <String>[];
+
+  @override
+  Future<List<EventNotification>> getTodayEventNotifications({
+    required List<EventItem> events,
+    required String close,
+  }) async {
+    shown.addAll(events.map((event) => event.id));
+    return [];
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Notifications extends ControllerNotification {
+  _Notifications() : this._(_TodayRemindersPlatform());
+  _Notifications._(this.platform) : super(service: platform);
+  final _TodayRemindersPlatform platform;
   final cancelled = <String>[];
   Completer<void>? pending;
   Set<String>? reminderIds;
   bool failDeviceUpdate = false;
   bool deviceUpdated = true;
+  bool cancelSucceeds = true;
   @override
   Future<bool> syncEventReminder({
     required EventItem event,
@@ -139,11 +163,8 @@ class _Notifications implements ControllerNotification {
   }) async {
     cancelled.add(eventId);
     await pending?.future;
-    return NotificationResult(success: true);
+    return NotificationResult(success: cancelSucceeds);
   }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _MonthLoader extends ServiceCalendarMonth {
@@ -172,8 +193,15 @@ void main() {
   late ProviderLocale locale;
   late EventItem event;
   late _MonthLoader loader;
-  setUp(() {
-    auth = _Auth();
+  late Database db;
+  late LocalDataStore store;
+  var databaseSequence = 0;
+  setUp(() async {
+    db = await databaseFactoryMemory.openDatabase(
+      'calendar-reminder-test-${databaseSequence++}',
+    );
+    store = LocalDataStore.withDatabase(db);
+    auth = _Auth(localStore: store);
     service = _Service();
     notifications = _Notifications();
     model = ModelCalendar();
@@ -199,11 +227,79 @@ void main() {
       closeText: 'Close',
     );
   });
-  tearDown(() {
+  tearDown(() async {
     if (!controller.notifierDisposed) controller.dispose();
     locale.dispose();
     auth.dispose();
+    await db.close();
   });
+
+  for (final hasTodayCache in [false, true]) {
+    test(
+      'calendar open reads only missing today data (cached=$hasTodayCache)',
+      () async {
+        auth.storage = DataStorageLocation.local;
+        controller.updateAuth(auth);
+        notifications.reminderIds = {};
+        final now = DateTime.now();
+        final today = DateUtils.dateOnly(now);
+        final selected = DateTime(today.year, today.month - 3);
+        controller.currentMonth = selected;
+        final elapsed = now.subtract(const Duration(minutes: 5));
+        final upcoming = EventItem(
+          id: 'today-reminder',
+          name: 'Reminder',
+          account: auth.account,
+          startDate: DateUtils.dateOnly(elapsed),
+          startTime: TimeOfDay.fromDateTime(elapsed),
+          endDate: DateTime(today.year, today.month, today.day + 1),
+          endTime: const TimeOfDay(hour: 10, minute: 0),
+        );
+        if (hasTodayCache) model.cacheMonthEvents(today, [upcoming]);
+        final open = controller.init();
+        loader.pending.complete([]);
+        await Future<void>.delayed(Duration.zero);
+        service.dayRows.complete([upcoming]);
+        await open;
+        expect(controller.currentMonth, selected);
+        expect(service.dayReads, hasTodayCache ? isEmpty : [(today, today)]);
+        expect(notifications.platform.shown, ['today-reminder']);
+      },
+    );
+  }
+
+  test(
+    'signed-in device reminders read pending IDs outside the month cache',
+    () async {
+      auth.storage = DataStorageLocation.local;
+      controller.updateAuth(auth);
+      for (final (id, owner, completed) in [
+        ('outside-month', auth.account, true),
+        ('incomplete', auth.account, false),
+        ('not-pending', auth.account, true),
+        ('other-owner', 'other@example.com', true),
+      ]) {
+        await store.put(
+          owner: owner,
+          resource: TableNames.calendarEvents,
+          id: id,
+          data: {'id': id, 'account': owner, 'is_completed': completed},
+        );
+      }
+      notifications.reminderIds = {
+        'outside-month',
+        'incomplete',
+        'other-owner',
+      };
+      await Future.wait([
+        controller.syncCompletedEventReminders(),
+        controller.syncCompletedEventReminders(),
+      ]);
+      expect(notifications.cancelled, ['outside-month']);
+      expect(loader.calls, 0);
+      expect(service.reminderCandidates, isEmpty);
+    },
+  );
 
   testWidgets('calendar points require a live grant and event ownership', (
     tester,
@@ -425,6 +521,19 @@ void main() {
     await result;
     expect(notifications.cancelled, isEmpty);
     expect(model.events, [event]);
+  });
+
+  test('a reminder retry does not send a second calendar deletion', () async {
+    notifications.cancelSucceeds = false;
+    final pending = controller.deleteEvent(event);
+    service.deleted.complete();
+    final result = await pending;
+    expect(model.events, isEmpty);
+    expect(result.retryReminder, isNotNull);
+    notifications.cancelSucceeds = true;
+    expect(await result.retryReminder!(), isTrue);
+    expect(notifications.cancelled, ['event', 'event']);
+    expect(service.calls, 1);
   });
 
   test(

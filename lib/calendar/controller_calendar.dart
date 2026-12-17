@@ -11,6 +11,7 @@ import 'package:life_pilot/calendar/controller_page_calendar_add.dart';
 import 'package:life_pilot/calendar/model_calendar.dart';
 import 'package:life_pilot/calendar/model_calendar_recurrence.dart';
 import 'package:life_pilot/calendar/repository_calendar_recurrence.dart';
+import 'package:life_pilot/calendar/repository_local_calendar_reminders.dart';
 import 'package:life_pilot/calendar/model_calendar_event_ordering.dart';
 import 'package:life_pilot/calendar/model_calendar_month_query.dart';
 import 'package:life_pilot/calendar/service_calendar_month.dart';
@@ -26,6 +27,7 @@ import 'package:life_pilot/utils/date_time.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/extension.dart';
 import 'package:life_pilot/utils/logger.dart';
+import 'package:life_pilot/event/model_event_deletion_result.dart';
 import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
 import 'package:life_pilot/utils/model_event_weather.dart';
 import 'package:life_pilot/utils/model_weather_forecast_window.dart';
@@ -245,10 +247,16 @@ class ControllerCalendar extends SafeChangeNotifier {
       generation == _dataGeneration &&
       scope == _currentDataScopeKey(auth);
 
-  Future<void> init() async {
+  Future<void> init({bool Function()? isViewCurrent}) async {
+    final scope = captureCalendarMemoryScope();
+    bool current() => scope() && (isViewCurrent?.call() ?? true);
+    if (!current()) return;
     await goToMonth(month: currentMonth);
+    if (!current()) return;
     unawaited(checkRecurringEvents());
     notifyListeners();
+    await syncCompletedEventReminders();
+    if (current()) await _showTodayNotifications(current);
   }
 
   // ------------------------
@@ -542,6 +550,17 @@ class ControllerCalendar extends SafeChangeNotifier {
   // ------------------------
   var _recurrenceRequests = RefreshRequestCoordinator();
   DateTime? _checkedRecurrenceDay;
+  final _backgroundDayReads = <(int, DateTime), Future<List<EventItem>>>{};
+
+  Future<List<EventItem>> _readBackgroundDay(DateTime day) {
+    final key = (_dataGeneration, day);
+    return _backgroundDayReads.putIfAbsent(
+      key,
+      () => readEventsForConflict(day).whenComplete(() {
+        _backgroundDayReads.remove(key);
+      }),
+    );
+  }
 
   Future<void> checkRecurringEvents({bool force = false}) async {
     if (notifierDisposed) return;
@@ -594,12 +613,17 @@ class ControllerCalendar extends SafeChangeNotifier {
             acceptsMonth: (month) =>
                 !_previewMonths.contains(month.toMonthKey()),
           );
-    final candidates = (cached ?? await readEventsForConflict(today))
-        .where(
-          (event) =>
-              isOwnEvent(event) && ModelCalendarRecurrence.isDue(event, today),
-        )
-        .toList();
+    final candidates =
+        (cached ??
+                await (readFresh
+                    ? readEventsForConflict(today)
+                    : _readBackgroundDay(today)))
+            .where(
+              (event) =>
+                  isOwnEvent(event) &&
+                  ModelCalendarRecurrence.isDue(event, today),
+            )
+            .toList();
     if (!isCurrent()) return false;
     if (candidates.isEmpty) return true;
     final repository = RepositoryCalendarRecurrence(
@@ -721,8 +745,8 @@ class ControllerCalendar extends SafeChangeNotifier {
   }
 
   // ✅ 刪除事件，並更新列表與通知 UI
-  Future<void> deleteEvent(EventItem event) async {
-    if (notifierDisposed) return;
+  Future<EventDeletionResult> deleteEvent(EventItem event) async {
+    if (notifierDisposed) return const EventDeletionResult();
     final generation = _dataGeneration;
     final scope = _currentDataScopeKey(auth);
     final account = auth?.currentAccount ?? '';
@@ -745,7 +769,11 @@ class ControllerCalendar extends SafeChangeNotifier {
       notifyListeners();
     }
     // Reminder cleanup is still needed after the view has switched accounts.
-    await _controllerNotification.cancelAllEventReminders(eventId: event.id);
+    return ControllerNotification.afterReminderCancellation(
+      () async => (await _controllerNotification.cancelAllEventReminders(
+        eventId: event.id,
+      )).success,
+    );
   }
 
   Future<bool> saveEventWithNotification({
@@ -952,17 +980,34 @@ class ControllerCalendar extends SafeChangeNotifier {
 
   Future<void> syncCompletedEventReminders() async {
     if (kIsWeb || _tableName != TableNames.calendarEvents) return;
-    final account = auth?.currentAccount?.trim();
-    if (account == null || account.isEmpty || auth!.isAnonymous) return;
+    final session = auth;
+    final account = session?.currentAccount?.trim();
+    if (session == null ||
+        account == null ||
+        account.isEmpty ||
+        session.isAnonymous) {
+      return;
+    }
 
     final generation = _dataGeneration;
-    final storage = auth!.preferredStorage;
-    final scope = (generation, normalizeText(account), storage);
+    final storage = session.preferredStorage;
+    final accountRevision = session.accountScopeRevision;
+    final scope = (
+      generation,
+      normalizeText(account),
+      storage,
+      session,
+      accountRevision,
+    );
     final active = _completedReminderSync;
     if (active != null && active.scope == scope) return active.request;
     bool isCurrent() =>
         !notifierDisposed &&
+        !session.notifierDisposed &&
+        identical(auth, session) &&
         generation == _dataGeneration &&
+        session.accountScopeRevision == accountRevision &&
+        !session.accountVerificationBlocked &&
         normalizeText(auth?.currentAccount) == scope.$2 &&
         auth?.preferredStorage == storage;
 
@@ -970,20 +1015,16 @@ class ControllerCalendar extends SafeChangeNotifier {
       try {
         final pending = await _controllerNotification.pendingReminderEventIds();
         if (!isCurrent() || pending?.isEmpty == true) return;
+        if (storage == DataStorageLocation.local && pending == null) return;
         final completedIds = storage == DataStorageLocation.local
-            ? _modelCalendar.events
-                  .where(
-                    (event) =>
-                        event.isCompleted &&
-                        (pending == null || pending.contains(event.id)),
-                  )
-                  .map((event) => event.id)
-                  .toList(growable: false)
+            ? await RepositoryLocalCalendarReminders(
+                session.offline.profiles.store,
+              ).completedIds(owner: account, pending: pending!)
             : await _serviceEvent.getCompletedCalendarEventIds(
                 account: account,
                 pendingEventIds: pending,
               );
-        for (final eventId in completedIds) {
+        for (final eventId in completedIds.toSet()) {
           if (!isCurrent()) return;
           await _controllerNotification.cancelAllEventReminders(
             eventId: eventId,
@@ -1008,20 +1049,55 @@ class ControllerCalendar extends SafeChangeNotifier {
     return sync;
   }
 
-  Future<void> showTodayNotifications() async {
-    final account = auth?.currentAccount;
-    if (_tableName != TableNames.calendarEvents || account == null) return;
+  Future<void> _showTodayNotifications(bool Function() isViewCurrent) async {
+    final session = auth;
+    final account = session?.currentAccount;
+    if (_tableName != TableNames.calendarEvents ||
+        session == null ||
+        account == null ||
+        account.isEmpty ||
+        session.isAnonymous) {
+      return;
+    }
     final generation = _dataGeneration;
+    final accountRevision = session.accountScopeRevision;
+    final dataRevision = session.personalDataRevision;
     final reminderRevision = webReminderRevision;
-    await _controllerNotification.presentTodayEvents(
-      account: account,
-      events: _modelCalendar.events,
-      closeText: closeText,
-      isCurrent: () =>
-          !notifierDisposed &&
-          generation == _dataGeneration &&
-          reminderRevision == webReminderRevision,
-    );
+    bool current() =>
+        isViewCurrent() &&
+        identical(auth, session) &&
+        !session.notifierDisposed &&
+        !session.accountVerificationBlocked &&
+        accountRevision == session.accountScopeRevision &&
+        dataRevision == session.personalDataRevision &&
+        generation == _dataGeneration &&
+        reminderRevision == webReminderRevision;
+    if (!current()) return;
+    try {
+      final today = DateUtils.dateOnly(DateTime.now());
+      final events =
+          _modelCalendar.cachedEventsOfDay(
+            today,
+            acceptsMonth: (month) =>
+                !_previewMonths.contains(month.toMonthKey()),
+          ) ??
+          await _readBackgroundDay(today);
+      if (!current() || !DateUtils.isSameDay(today, DateTime.now())) return;
+      await _controllerNotification.presentTodayEvents(
+        account: account,
+        events: events,
+        closeText: closeText,
+        isCurrent: current,
+      );
+    } catch (error, stackTrace) {
+      if (current()) {
+        logger.w(
+          'Could not read today’s calendar reminders',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
+    }
   }
 
   @override

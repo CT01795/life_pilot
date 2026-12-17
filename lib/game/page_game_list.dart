@@ -26,7 +26,6 @@ import 'package:life_pilot/game/social/page_game_social_questions.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/widgets/widgets_adaptive_button.dart';
 import 'package:life_pilot/game/model_game_item.dart';
-import 'package:life_pilot/game/model_game_user.dart';
 import 'package:life_pilot/game/grammar/page_game_grammar.dart';
 import 'package:life_pilot/game/puzzle_map/page_game_puzzle_map.dart';
 import 'package:life_pilot/game/sentence/page_game_sentence.dart';
@@ -65,7 +64,6 @@ class PageGameList extends StatefulWidget {
 
 class _PageGameListState extends State<PageGameList> {
   late final ControllerGameProgress _progressController;
-  int get unlockedMaxLevel => _progressController.unlockedMaxLevel;
   // 範例遊戲類別與遊戲名稱
   late final ControllerGameList controllerGameList;
   late final ServiceGame _serviceGame;
@@ -73,12 +71,8 @@ class _PageGameListState extends State<PageGameList> {
   String? selectedGameName;
   int? selectedLevel;
   String selectedQuestionBank = 'admin';
-  List<ModelGameUser> get userProgress => _progressController.records;
   bool _isOpeningGame = false;
   final _launch = ControllerGameLaunch();
-  bool get _isLoadingProgress => _progressController.isLoading;
-  bool get _isLoadingMoreProgress => _progressController.isLoadingMore;
-  bool get _hasMoreProgress => _progressController.hasMore;
   late final bool _isQuestionBankAdmin;
   bool _isLocalStorage = false;
 
@@ -838,6 +832,11 @@ class _PageGameListState extends State<PageGameList> {
         : null;
     final levelList = gameMap?[selectedGameName];
     final recentStats = _progressController.summary;
+    final unlockedMaxLevel = _progressController.unlockedMaxLevel;
+    final userProgress = _progressController.records;
+    final isLoadingProgress = _progressController.isLoading;
+    final isLoadingMoreProgress = _progressController.isLoadingMore;
+    final hasMoreProgress = _progressController.hasMore;
 
     return shell(
       Padding(
@@ -965,7 +964,7 @@ class _PageGameListState extends State<PageGameList> {
                 recentBestScore: recentStats.bestScore,
                 recentAttempts: recentStats.attempts,
                 recentPassed: recentStats.passed,
-                isLoading: _isLoadingProgress,
+                isLoading: isLoadingProgress,
               ),
             ],
             if (_isQuestionBankAdmin) ...[
@@ -1164,14 +1163,14 @@ class _PageGameListState extends State<PageGameList> {
             const Divider(),
             if (_progressController.loadError != null)
               WidgetsLoadError(onRetry: _loadUserProgress),
-            if (_isLoadingProgress && userProgress.isNotEmpty)
+            if (isLoadingProgress && userProgress.isNotEmpty)
               LinearProgressIndicator(
                 key: const ValueKey('game-progress-refreshing'),
                 semanticsLabel: loc.refreshList,
               ),
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 180),
-              child: _isLoadingProgress && userProgress.isEmpty
+              child: isLoadingProgress && userProgress.isEmpty
                   ? const Center(
                       key: ValueKey('loading'),
                       child: CircularProgressIndicator(),
@@ -1180,8 +1179,8 @@ class _PageGameListState extends State<PageGameList> {
                         _progressController.loadError != null
                   ? const SizedBox.shrink(key: ValueKey('failed'))
                   : userProgress.isEmpty &&
-                        !_hasMoreProgress &&
-                        !_isLoadingMoreProgress
+                        !hasMoreProgress &&
+                        !isLoadingMoreProgress
                   ? Center(
                       key: const ValueKey('empty'),
                       child: Text(loc.gameNoRecords),
@@ -1197,12 +1196,12 @@ class _PageGameListState extends State<PageGameList> {
                       itemBuilder: (context, index) {
                         if (index == userProgress.length) {
                           return WidgetsLoadMore(
-                            hasMore: _hasMoreProgress,
-                            loading: _isLoadingMoreProgress,
+                            hasMore: hasMoreProgress,
+                            loading: isLoadingMoreProgress,
                             count: userProgress.length,
                             error: _progressController.loadMoreError,
                             enabled:
-                                !_isLoadingProgress &&
+                                !isLoadingProgress &&
                                 _progressController.loadError == null,
                             scope: (selectedCategory, selectedGameName),
                             onLoadMore: _progressController.loadMore,

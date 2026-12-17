@@ -16,6 +16,20 @@ int compareRecordRowsNewestFirst(RecordRow a, RecordRow b) =>
 bool isReservedRecordRow(RecordRow row) =>
     row['primary_category'] == reservedRecordCategory;
 
+/// Mirrors the cloud lookup: full record date descending, then ID descending.
+List<String> rankLinkedLedgerAccountIds(Iterable<RecordRow> rows) {
+  final ordered = rows.toList()
+    ..sort((a, b) {
+      final byDate = compareRecordRowsNewestFirst(a, b);
+      return byDate != 0
+          ? byDate
+          : parseStringValue(b['id']).compareTo(parseStringValue(a['id']));
+    });
+  return {
+    for (final row in ordered) ?parseOptionalStringValue(row['account_id']),
+  }.toList(growable: false);
+}
+
 RecordRow? latestRecordRowWhere(
   Iterable<RecordRow> rows,
   bool Function(RecordRow row) matches,
@@ -29,9 +43,3 @@ RecordRow? latestRecordRowWhere(
   }
   return latest;
 }
-
-RecordRow? latestRecordRowForEvent(Iterable<RecordRow> rows, String eventId) =>
-    latestRecordRowWhere(
-      rows,
-      (row) => parseStringValue(row['event_id']) == eventId,
-    );
