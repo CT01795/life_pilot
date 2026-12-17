@@ -18,6 +18,7 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/provider_locale.dart';
+import 'package:life_pilot/utils/service/service_notification/service_notification_platform.dart';
 import 'package:life_pilot/utils/service/service_weather.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:provider/provider.dart';
@@ -39,6 +40,21 @@ class _Auth extends ControllerAuth {
 }
 
 class _Notifications implements ControllerNotification {
+  final pending = Completer<bool>();
+
+  @override
+  Future<bool> syncEventReminder({
+    required EventItem event,
+    String? previousEventId,
+    bool initializeFirst = false,
+    bool cancelOnly = false,
+  }) => pending.future;
+
+  @override
+  Future<NotificationResult> cancelAllEventReminders({
+    required String eventId,
+  }) async => NotificationResult(success: true);
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -66,6 +82,34 @@ class _Model extends ModelCalendar {
   final List<DateTime> requests = [];
 }
 
+class _Events extends ServiceEvent {
+  _Events(this.model);
+  final _Model model;
+  int saves = 0;
+
+  @override
+  Future<void> saveEvent({
+    required String currentAccount,
+    required EventItem event,
+    required bool isNew,
+    required String tableName,
+    String? originalAccount,
+    bool? originalIsApproved,
+  }) async {
+    expect(isNew, isTrue);
+    expect(tableName, TableNames.calendarEvents);
+    saves++;
+    model.saved.add(event);
+  }
+
+  @override
+  Future<void> deleteEvent({
+    required String currentAccount,
+    required EventItem event,
+    required String tableName,
+  }) async => model.saved.removeWhere((row) => row.id == event.id);
+}
+
 class _Loader extends ServiceCalendarMonth {
   final _Model model;
   _Loader(this.model);
@@ -83,12 +127,11 @@ class _Loader extends ServiceCalendarMonth {
   }
 }
 
-// Simulate the saved editor result without calling Supabase or plugins; the
-// real copy flow publishes the saved event to the calendar.
+// Drive the editor's real save controller without invoking plugins.
 class _SavedEditor extends NavigatorObserver {
-  _SavedEditor(this.model, {this.cancel = false});
-  final _Model model;
+  _SavedEditor({this.cancel = false});
   final bool cancel;
+  bool? deviceUpdated;
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
@@ -98,11 +141,11 @@ class _SavedEditor extends NavigatorObserver {
         ? routeContent.child
         : routeContent;
     if (page is! PageCalendarAdd) return;
-    scheduleMicrotask(() {
+    scheduleMicrotask(() async {
       final copy = page.templateEvent!;
       if (!cancel) {
-        model.saved.add(copy);
-        expect(page.publishCopyOnReturn, isTrue);
+        deviceUpdated = await page.controllerCalendar!
+            .saveEventWithNotification(newEvent: copy);
       }
       navigator!.pop(cancel ? null : copy);
     });
@@ -220,12 +263,14 @@ void main() {
           model.cacheMonthEvents(DateTime(2026, 9), [shared]);
           model.cacheMonthEvents(DateTime(2026, 11), [shared]);
           final loader = _Loader(model);
+          final events = _Events(model);
+          final notifications = _Notifications();
           final calendar = ControllerCalendar(
             modelCalendar: model,
             monthLoader: loader,
-            serviceEvent: ServiceEvent(),
+            serviceEvent: events,
             auth: auth,
-            controllerNotification: _Notifications(),
+            controllerNotification: notifications,
             serviceWeather: ServiceWeather(),
             localeProvider: locale,
             tableName: TableNames.calendarEvents,
@@ -237,7 +282,7 @@ void main() {
             auth.dispose();
             locale.dispose();
           });
-          final observer = _SavedEditor(model, cancel: cancel);
+          final observer = _SavedEditor(cancel: cancel);
           EventItem? returned;
           await tester.pumpWidget(
             MultiProvider(
@@ -281,13 +326,28 @@ void main() {
           )!;
           await tester.tap(find.text(loc.personalEvent));
           await tester.pumpAndSettle();
+          if (!cancel) {
+            expect(returned, isNull);
+            expect(events.saves, 1);
+            expect(gridIds(model), contains(model.saved.last.id));
+            expect(find.byType(PageCalendarAdd), findsOneWidget);
+          }
           if (obsoleteRead != null) {
+            await calendar.deleteEvent(own);
             loader.read!.complete([own, shared]);
             await obsoleteRead;
             await tester.pumpAndSettle();
+            expect(gridIds(model), isNot(contains(own.id)));
+          }
+          if (!cancel) {
+            notifications.pending.complete(false);
+            await tester.pumpAndSettle();
+            expect(observer.deviceUpdated, isFalse);
+            expect(events.saves, 1);
           }
           if (cancel) {
             expect(returned, isNull);
+            expect(events.saves, 0);
             expect(model.requests, isEmpty);
             expect(gridIds(model), {'own', 'shared'});
             expect(model.cachedEventsOfDay(DateTime(2026, 9, 15)), isNotNull);
@@ -300,7 +360,7 @@ void main() {
             expect(calendar.currentMonth, month);
             expect(
               gridIds(model),
-              containsAll(['own', 'shared', returned!.id]),
+              unorderedEquals([if (!crossMonth) 'own', 'shared', returned!.id]),
             );
             expect(
               calendar

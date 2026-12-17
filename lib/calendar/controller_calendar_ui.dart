@@ -35,9 +35,11 @@ Future<void> onAddEventPressed({
     existingEvent: null,
     initialDate: date,
   ),
-  onSaved: (saved, destination) async {
-    await controller.addEvent(saved, stayOnCurrentMonth: destination == null);
-    if (context.mounted) onMonthChanged?.call();
+  onSaved: (_, destination) async {
+    if (destination == null) return;
+    final current = controller.captureCalendarMemoryScope();
+    await controller.goToMonth(month: destination);
+    if (context.mounted && current()) onMonthChanged?.call();
   },
   fromDayDialog: closeDay,
 );

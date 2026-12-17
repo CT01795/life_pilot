@@ -677,34 +677,6 @@ class ControllerCalendar extends SafeChangeNotifier {
     }
   }
 
-  // ------------------------
-  // 事件操作
-  // ------------------------
-  Future<void> addEvent(
-    EventItem newEvent, {
-    bool stayOnCurrentMonth = true,
-  }) async {
-    _checkSavedRecurrence(newEvent);
-    invalidateEventCache(
-      startDate: newEvent.startDate,
-      endDate: newEvent.endDate,
-    );
-    final start = newEvent.startDate;
-    if (!stayOnCurrentMonth && start != null) {
-      await goToMonth(month: DateTimeFormatter.monthOnly(start));
-      return;
-    }
-    // Re-read the current month without navigating or reusing a snapshot.
-    await reloadEvents(
-      month: DateTimeFormatter.monthOnly(_modelCalendar.currentMonth),
-    );
-  }
-
-  Future<void> publishCopiedEvent(EventItem event) async {
-    _checkSavedRecurrence(event);
-    await _publishMonthMutation(_modelCalendar.publishCopiedEvent(event));
-  }
-
   Future<void> _publishMonthMutation(Set<String> affected) async {
     final generation = _dataGeneration;
     final scope = _currentDataScopeKey(auth);
@@ -764,7 +736,6 @@ class ControllerCalendar extends SafeChangeNotifier {
     EventItem? oldEvent,
     required EventItem newEvent,
     bool isNew = true,
-    bool preserveMonthSnapshots = false,
   }) async {
     final current = captureCalendarMemoryScope();
     if (!current()) throw StateError('Calendar scope changed');
@@ -778,19 +749,13 @@ class ControllerCalendar extends SafeChangeNotifier {
       tableName: _tableName,
     );
     if (!current()) return false;
-    if (!isNew) {
-      _checkSavedRecurrence(newEvent);
-      unawaited(
-        _publishMonthMutation(
-          _modelCalendar.publishEditedEvent(oldEvent!, newEvent),
-        ),
-      );
-    } else if (!preserveMonthSnapshots) {
-      invalidateEventCache(
-        startDate: newEvent.startDate,
-        endDate: newEvent.endDate,
-      );
-    }
+    unawaited(
+      _publishMonthMutation(
+        isNew
+            ? _modelCalendar.publishCopiedEvent(newEvent)
+            : _modelCalendar.publishEditedEvent(oldEvent!, newEvent),
+      ),
+    );
     if (!current()) return false;
     try {
       return isNew
@@ -803,6 +768,8 @@ class ControllerCalendar extends SafeChangeNotifier {
         stackTrace: stackTrace,
       );
       return false;
+    } finally {
+      if (current()) _checkSavedRecurrence(newEvent);
     }
   }
 

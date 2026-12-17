@@ -45,6 +45,7 @@ import 'package:life_pilot/local_storage/widgets_device_data_actions.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_card.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_dialog.dart';
 import 'package:life_pilot/event/widgets_event_editor_flow.dart';
+import 'package:life_pilot/event/widgets_event_read_retry.dart';
 import 'package:life_pilot/event/widgets_event_deletion.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_list.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_results.dart';
@@ -1048,33 +1049,45 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   }) async {
     if (_openingMemory) return;
     _openingMemory = true;
+    final access = widget.access;
+    final profile = widget.profile;
+    bool current() =>
+        mounted &&
+        (detailDialog?.mounted ?? true) &&
+        _kind == OfflineRecordKind.memories &&
+        identical(access.active, profile) &&
+        profile.validAt(DateTime.now());
+    final scope = (changes: access, isCurrent: current);
     try {
-      bool current() =>
-          mounted &&
-          (detailDialog?.mounted ?? true) &&
-          _kind == OfflineRecordKind.memories &&
-          identical(widget.access.active, widget.profile) &&
-          widget.profile.validAt(DateTime.now());
-      final detail = id == null || existing != null
-          ? null
-          : await _controller.readEventDetail(OfflineRecordKind.memories, id);
-      if (!current()) return;
+      final detail =
+          existing ??
+          (id == null
+              ? null
+              : await readEventWithRetry(
+                  detailDialog ?? context,
+                  scope: scope,
+                  read: () => _controller.readEventDetail(
+                    OfflineRecordKind.memories,
+                    id,
+                  ),
+                ));
+      if (!current() || (id != null && detail == null)) return;
       await openEventEditor(
         detailDialog ?? context,
         builder: (_) => PageMemoryAdd.offline(
-          offlineOwner: widget.profile.account,
+          offlineOwner: profile.account,
           saveOffline: _controller.saveMemory,
-          existingEvent: existing ?? detail,
+          existingEvent: detail,
           isCurrent: current,
         ),
-        scope: (changes: widget.access, isCurrent: current),
+        scope: scope,
         closeSource: detailDialog == null
             ? null
             : () => Navigator.of(detailDialog).pop(),
         onSaved: (_) => _memory.refresh(),
       );
     } catch (_) {
-      if (!mounted) return;
+      if (!current()) return;
       final loc = AppLocalizations.of(context)!;
       ScaffoldMessenger.of(
         context,

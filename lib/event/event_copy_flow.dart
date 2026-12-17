@@ -8,6 +8,7 @@ import 'package:life_pilot/event/model_event.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/page_event_add.dart';
 import 'package:life_pilot/event/service_event.dart';
+import 'package:life_pilot/event/widgets_event_read_retry.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/memory_trace/page_memory_add.dart';
 import 'package:life_pilot/utils/const.dart';
@@ -104,7 +105,6 @@ Future<EventCopyDestination?> _showEventCopyDestinationSheet(
 }
 
 typedef EventCopyResult = ({EventCopyDestination destination, EventItem event});
-typedef EventCopyEditor = ({WidgetBuilder builder, VoidCallback? dispose});
 
 /// Keep the source visible after cancellation and only close its own route.
 Future<void> copyFromEventDetails<T>(
@@ -126,7 +126,11 @@ Future<EventCopyResult?> runEventCopyFlow({
   Iterable<EventCopyDestination> destinations = EventCopyDestination.values,
   required RouteViewScope scope,
   required Future<EventItem> Function() loadSource,
-  required EventCopyEditor Function(EventCopyDestination, EventItem) editorFor,
+  required ({WidgetBuilder builder, VoidCallback? dispose}) Function(
+    EventCopyDestination,
+    EventItem,
+  )
+  editorFor,
 }) async {
   final options = destinations.toList(growable: false);
   bool current() => context.mounted && scope.isCurrent();
@@ -138,35 +142,12 @@ Future<EventCopyResult?> runEventCopyFlow({
     protectedScope,
   );
   if (destination == null || !current()) return null;
-  EventItem source;
-  while (true) {
-    try {
-      source = await loadSource();
-      break;
-    } catch (_) {
-      if (!current()) return null;
-      final loc = AppLocalizations.of(context)!;
-      final retry = await showProtectedDialog<bool>(
-        context: context,
-        scope: protectedScope,
-        builder: (dialog) => AlertDialog(
-          content: Text(loc.dashboardLoadFailed),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog, false),
-              child: Text(loc.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialog, true),
-              child: Text(loc.retry),
-            ),
-          ],
-        ),
-      );
-      if (retry != true || !current()) return null;
-    }
-  }
-  if (!current()) return null;
+  final source = await readEventWithRetry(
+    context,
+    scope: protectedScope,
+    read: loadSource,
+  );
+  if (source == null || !current()) return null;
 
   final editor = editorFor(
     destination,
@@ -214,7 +195,6 @@ Future<EventItem?> copyEventToAnotherPage({
           builder: (_) => PageCalendarAdd(
             controllerCalendar: calendar,
             templateEvent: template,
-            publishCopyOnReturn: true,
           ),
           dispose: null,
         );
@@ -245,12 +225,8 @@ Future<EventItem?> copyEventToAnotherPage({
   );
   if (result == null || !isCurrent()) return null;
   final (destination: destination, event: created) = result;
-  if (destination == EventCopyDestination.calendar) {
-    final calendar = context.read<ControllerCalendar>();
-    if (!calendar.notifierDisposed) {
-      await calendar.publishCopiedEvent(created);
-    }
-  } else if (sourceController != null &&
+  if (destination != EventCopyDestination.calendar &&
+      sourceController != null &&
       destination.tableName == sourceController.fromTableName &&
       !sourceController.notifierDisposed) {
     if (destination == EventCopyDestination.memory) {
