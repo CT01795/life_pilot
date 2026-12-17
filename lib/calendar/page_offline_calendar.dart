@@ -91,7 +91,6 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
         profile.validAt(DateTime.now());
     return openCalendarEditor(
       dialog ?? context,
-      isCurrent: current,
       scope: (changes: controller.records.access, isCurrent: current),
       isNew: event == null,
       visibleMonth: () => controller.month,

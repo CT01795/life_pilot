@@ -5,6 +5,7 @@ import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
 import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/event/widgets_event_editor_flow.dart';
 import 'package:life_pilot/subscription/model_personal_date_cleanup.dart';
 import 'package:life_pilot/memory_trace/page_memory_add.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_results.dart';
@@ -105,17 +106,18 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
     await _safeLoadEvents();
   }
 
-  Future<void> _onAddPressed(BuildContext context) async {
-    final newEvent = await Navigator.of(context).push<EventItem?>(
-      MaterialPageRoute(
-        builder: (_) => PageMemoryAdd(controllerEvent: _controller),
-      ),
+  Future<void> _openNewMemory(BuildContext context) {
+    final scope = capturePersonalDataRouteScope(widget.auth);
+    final controller = _controller;
+    bool current() =>
+        context.mounted && !controller.notifierDisposed && scope.isCurrent();
+    return openEventEditor(
+      context,
+      scope: (changes: scope.changes, isCurrent: current),
+      builder: (_) =>
+          PageMemoryAdd(controllerEvent: controller, isCurrent: current),
+      onSaved: (_) => controller.refreshMemory(),
     );
-
-    if (newEvent != null) {
-      await widget.auth.refreshSubscriptionUsage();
-      await _controller.refreshMemory();
-    }
   }
 
   void _showCityList(String? city) {
@@ -123,14 +125,30 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
     _controller.selectMemoryCity(city);
   }
 
-  Widget _buildSearchPanel(AppLocalizations loc, BuildContext context) {
+  Widget _buildSearchPanel(AppLocalizations loc) {
     if (!widget.controllerEvent.showSearchPanel) {
       return const SizedBox.shrink();
     }
 
     return buildEventSearchPanel(
       loc: loc,
-      context: context,
+      captureDateScope: () {
+        final controller = _controller;
+        final scope = capturePersonalDataRouteScope(widget.auth);
+        return (
+          changes: Listenable.merge([
+            scope.changes,
+            controller,
+            _appBarHandler,
+          ]),
+          isCurrent: () =>
+              mounted &&
+              !controller.notifierDisposed &&
+              identical(_controller, controller) &&
+              controller.showSearchPanel &&
+              scope.isCurrent(),
+        );
+      },
       showDate: true,
       filter: _controller.modelEvent.searchFilter,
       textController: _controller.searchController,
@@ -179,7 +197,7 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
 
     return Scaffold(
       appBar: WidgetsMemoryToolbar(
-        onAdd: () => _onAddPressed(context),
+        onAdd: () => _openNewMemory(context),
         canAdd: !loadState.$1,
         onSearch: _appBarHandler.toggleSearchPanel,
         onRefresh: _controller.refreshMemory,
@@ -218,7 +236,7 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
             animation: _appBarHandler,
             builder: (_, _) => Selector<ControllerEvent, int>(
               selector: (_, controller) => controller.filterRevision,
-              builder: (_, _, _) => _buildSearchPanel(loc, context),
+              builder: (_, _, _) => _buildSearchPanel(loc),
             ),
           ),
           Expanded(

@@ -112,7 +112,7 @@ Future<AccountingPreview?> showAccountingRecordDialog(
                         ).format(selectedDate),
                       ),
                       onTap: () async {
-                        final picked = await showDatePicker(
+                        final picked = await showScopedDatePicker(
                           context: context,
                           initialDate: selectedDate,
                           firstDate: DateTime(2000),
@@ -139,7 +139,7 @@ Future<AccountingPreview?> showAccountingRecordDialog(
                         ).formatTimeOfDay(TimeOfDay.fromDateTime(selectedDate)),
                       ),
                       onTap: () async {
-                        final picked = await showTimePicker(
+                        final picked = await showScopedTimePicker(
                           context: context,
                           initialTime: TimeOfDay.fromDateTime(selectedDate),
                         );

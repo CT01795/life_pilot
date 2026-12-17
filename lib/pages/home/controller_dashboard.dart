@@ -57,8 +57,6 @@ class ControllerDashboard extends SafeChangeNotifier {
         ({String id, int request, Object token, bool loading, bool failed})
       >{};
 
-  bool get loading => _sectionLoadingCounts.isNotEmpty;
-
   bool isLoading(DashboardSection section) =>
       (_sectionLoadingCounts[section] ?? 0) > 0;
 

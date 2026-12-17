@@ -4,6 +4,16 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
+void showEventCompletionAccountsChanged(BuildContext context) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(
+        AppLocalizations.of(context)!.eventCompletionAccountsChanged,
+      ),
+    ),
+  );
+}
+
 void showEventCompletionFeedback(
   BuildContext context,
   ModelEventCompletionResult result, {
@@ -47,6 +57,7 @@ void showEventCompletionFeedback(
           if (result.memoryAlreadyExists) loc.eventCompletionMemoryKept,
           if (result.reminderUpdateFailed)
             loc.calendarCompletionReminderNotUpdated,
+          if (result.linkedAccountChanged) loc.eventCompletionAccountsChanged,
           ?pendingLabel,
         ].join('\n'),
       ),

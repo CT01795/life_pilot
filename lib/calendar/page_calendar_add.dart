@@ -14,6 +14,7 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/utils/event_latln.dart';
 import 'package:life_pilot/utils/extension.dart';
 import 'package:life_pilot/utils/widgets/widgets_confirmation_dialog.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:provider/provider.dart';
 import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 import 'package:life_pilot/subscription/widgets_quota_guidance.dart';
@@ -97,7 +98,14 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
   }
 
   Future<void> _saveEvent(AppLocalizations loc) async {
-    if (_isSaving) return;
+    final routeScope = WidgetsRouteScope.maybeOf(context);
+    final calendarCurrent = widget.controllerCalendar
+        ?.captureCalendarMemoryScope();
+    bool isCurrent() =>
+        mounted &&
+        routeScope?.isCurrent() != false &&
+        calendarCurrent?.call() != false;
+    if (_isSaving || !isCurrent()) return;
     if (controllerAdd.hasInvalidDates) {
       await showEventDateAlert(context);
       return;
@@ -105,7 +113,6 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     setState(() => _isSaving = true);
-    final isCurrent = widget.controllerCalendar?.captureCalendarMemoryScope();
     try {
       FocusScope.of(context).unfocus();
 
@@ -118,7 +125,7 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
               widget.controllerCalendar!.readEventsForConflict,
         );
       } catch (_) {
-        if (context.mounted && isCurrent?.call() != false) {
+        if (isCurrent()) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(loc.dashboardLoadFailed),
@@ -131,18 +138,19 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
         }
         return;
       }
-      if (!mounted || isCurrent?.call() == false) return;
+      if (!isCurrent()) return;
       if (conflicts.isNotEmpty) {
         final details = conflicts
             .take(3)
             .map((conflict) => _conflictLabel(conflict))
             .join('\n');
         final shouldContinue = await showConfirmationDialog(
+          context: context,
           content: loc.scheduleConflictBeforeSave(conflicts.length, details),
           confirmText: loc.continueLabel,
           cancelText: loc.cancel,
         );
-        if (!shouldContinue || !mounted || isCurrent?.call() == false) return;
+        if (!shouldContinue || !isCurrent()) return;
       }
       final saveOffline = widget.saveOffline;
       final bool deviceUpdated;
@@ -153,7 +161,7 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
         );
       } else {
         event = await ClusterItem.getLatLngFromAddressItem(event);
-        if (!mounted || isCurrent?.call() == false) return;
+        if (!isCurrent()) return;
         deviceUpdated = await widget.controllerCalendar!
             .saveEventWithNotification(
               oldEvent: widget.existingEvent ?? event,
@@ -165,7 +173,7 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
       final hasReminderChange =
           event.reminderOptions.isNotEmpty ||
           widget.existingEvent?.reminderOptions.isNotEmpty == true;
-      if (!mounted || isCurrent?.call() == false) return;
+      if (!isCurrent()) return;
       AppNavigator.showSnackBar(
         hasReminderChange && !deviceUpdated
             ? '${loc.eventSaved}\n${loc.alarmSettingsSavedDeviceNotUpdated}'
@@ -177,9 +185,12 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
           _allowPop = true;
         });
         await Future<void>.delayed(Duration.zero);
-        if (context.mounted) Navigator.pop(context, event);
+        if (isCurrent() && ModalRoute.of(context)?.isCurrent == true) {
+          Navigator.pop(context, event);
+        }
       }
     } on EventSaveException catch (error) {
+      if (!isCurrent()) return;
       final message = switch (error.error) {
         EventSaveError.missingName => loc.eventSaveError,
         EventSaveError.duplicate => loc.eventAlreadyExists,
@@ -187,16 +198,16 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
       };
       AppNavigator.showErrorBar(message);
     } catch (error) {
+      if (!isCurrent()) return;
       final message = subscriptionErrorMessage(loc, error);
-      if (mounted &&
-          isCurrent?.call() != false &&
-          await showCloudQuotaGuidance(
-            context,
-            message: message,
-            resource: cloudQuotaResource(error),
-          )) {
+      if (await showCloudQuotaGuidance(
+        context,
+        message: message,
+        resource: cloudQuotaResource(error),
+      )) {
         return;
       }
+      if (!isCurrent()) return;
       AppNavigator.showErrorBar(
         message.isNotEmpty ? message : loc.eventSaveFailed,
       );
@@ -375,7 +386,7 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
                     loc: loc,
                     date: dStart,
                     onTap: () async {
-                      final picked = await showDatePicker(
+                      final picked = await showScopedDatePicker(
                         context: context,
                         initialDate: dStart ?? DateTime.now(),
                         firstDate: DateTime(2000),
@@ -398,7 +409,7 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
                     loc: loc,
                     date: dEnd,
                     onTap: () async {
-                      final picked = await showDatePicker(
+                      final picked = await showScopedDatePicker(
                         context: context,
                         initialDate: dEnd ?? DateTime.now(),
                         firstDate: DateTime(2000),
@@ -424,7 +435,7 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
                     loc: loc,
                     time: tStart,
                     onTap: () async {
-                      final picked = await showTimePicker(
+                      final picked = await showScopedTimePicker(
                         context: context,
                         initialTime: tStart ?? TimeOfDay.now(),
                       );
@@ -442,7 +453,7 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
                     loc: loc,
                     time: tEnd,
                     onTap: () async {
-                      final picked = await showTimePicker(
+                      final picked = await showScopedTimePicker(
                         context: context,
                         initialTime: tEnd ?? TimeOfDay.now(),
                       );
@@ -540,6 +551,7 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
                     final event = ctl
                         .subEvents[index]; // 假設你有 subEvents list 裡的 item 為 event
                     final shouldDelete = await showConfirmationDialog(
+                      context: context,
                       content: loc.deleteNumberedItem(index + 1, event.name),
                       confirmText: loc.delete,
                       cancelText: loc.cancel,

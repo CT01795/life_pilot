@@ -2,11 +2,6 @@ import 'package:life_pilot/pages/home/model/event/model_event_completion_result.
 import 'package:life_pilot/calendar/model_calendar_completion_status.dart';
 import 'package:life_pilot/utils/logger.dart';
 
-typedef DashboardCompletionWrite = ({
-  Set<EventCompletionItem> items,
-  Future<void> Function() save,
-});
-
 /// Coordinates the separate online writes without retrying ambiguous results.
 final class ControllerDashboardEventCompletion {
   const ControllerDashboardEventCompletion();
@@ -15,7 +10,11 @@ final class ControllerDashboardEventCompletion {
     required bool Function() isCurrent,
     required Future<CalendarCompletionStatus> Function() completeSchedule,
     required Future<bool> Function() cancelReminder,
-    required List<DashboardCompletionWrite> writes,
+    required List<
+      ({Set<EventCompletionItem> items, Future<void> Function() save})
+    >
+    writes,
+    bool Function(Set<EventCompletionItem>)? canWrite,
     Future<bool> Function()? saveMemoryIfAbsent,
   }) async {
     if (!isCurrent()) return null;
@@ -43,9 +42,12 @@ final class ControllerDashboardEventCompletion {
         : _attempt(() async {
             memoryInserted = await saveMemoryIfAbsent();
           });
-    final results = await Future.wait([
+    // Null means nothing was submitted, unlike an unconfirmed response.
+    final results = await Future.wait<bool?>([
       for (final write in writes)
-        isCurrent() ? _attempt(write.save) : Future.value(false),
+        isCurrent() && canWrite?.call(write.items) != false
+            ? _attempt(write.save)
+            : Future<bool?>.value(),
     ]);
     final reminderUpdated = await reminder;
     final memoryConfirmed = await memory;
@@ -54,7 +56,9 @@ final class ControllerDashboardEventCompletion {
     final unconfirmed = <EventCompletionItem>{};
     if (memoryConfirmed == false) unconfirmed.add(EventCompletionItem.memory);
     for (var i = 0; i < writes.length; i++) {
-      (results[i] ? saved : unconfirmed).addAll(writes[i].items);
+      if (results[i] case final confirmed?) {
+        (confirmed ? saved : unconfirmed).addAll(writes[i].items);
+      }
     }
     return ModelEventCompletionResult(
       memorySaved:
@@ -64,6 +68,7 @@ final class ControllerDashboardEventCompletion {
       expenseSaved: saved.contains(EventCompletionItem.expense),
       pointsSaved: saved.contains(EventCompletionItem.points),
       reminderUpdateFailed: !reminderUpdated,
+      linkedAccountChanged: results.contains(null),
       unconfirmed: Set.unmodifiable(unconfirmed),
     );
   }

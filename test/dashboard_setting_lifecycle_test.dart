@@ -329,7 +329,7 @@ void main() {
         await pending;
         expect(model.setting.toJson(), saved.toJson());
         expect(repository.reads, greaterThan(0));
-        expect(model.loading, isFalse);
+        expect(DashboardSection.values.where(model.isLoading), isEmpty);
       },
     );
   }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
 import 'package:life_pilot/game/controller_puzzle_challenge.dart';
 import 'package:life_pilot/game/grammar/page_game_grammar.dart';
 import 'package:life_pilot/game/sentence/page_game_sentence.dart';
@@ -7,9 +8,9 @@ import 'package:life_pilot/game/service_offline_game.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/speaking/page_game_speaking.dart';
 import 'package:life_pilot/game/translation/page_game_translation.dart';
-import 'package:life_pilot/game/widgets_offline_game_lease.dart';
 import 'package:life_pilot/game/word_search/page_game_word_search.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:provider/provider.dart';
 
 /// Common post-win navigation for the five puzzle views.
@@ -25,15 +26,15 @@ Future<void> finishPuzzleRound(
 
   final challenge = ControllerPuzzleChallenge.forLevel(level);
   final auth = offline == null ? context.read<ControllerAuth?>() : null;
-  final account = auth?.currentAccount;
-  final storage = auth?.preferredStorage;
-  final revision = auth?.personalDataRevision;
-  bool canContinue() =>
-      offline?.isUnlocked ??
-      (auth?.notifierDisposed != true &&
-          auth?.currentAccount == account &&
-          auth?.preferredStorage == storage &&
-          auth?.personalDataRevision == revision);
+  final RouteViewScope scope = offline != null
+      ? (changes: offline.leaseChanges, isCurrent: () => offline.isUnlocked)
+      : auth != null
+      ? capturePersonalDataRouteScope(auth)
+      : (changes: Listenable.merge(const []), isCurrent: () => true);
+  if (!scope.isCurrent()) {
+    Navigator.pop(context, true);
+    return;
+  }
   final available = offline == null
       ? await ControllerPuzzleChallenge.canOfferOnline(
           service: context.read<ServiceGame?>() ?? ServiceGame(),
@@ -45,13 +46,14 @@ Future<void> finishPuzzleRound(
           challenge: challenge,
         );
   if (!isCurrent()) return;
-  if (!available || !canContinue()) {
+  if (!available || !scope.isCurrent()) {
     Navigator.pop(context, true);
     return;
   }
   final loc = AppLocalizations.of(context)!;
-  final accepted = await showDialog<bool>(
+  final accepted = await showProtectedDialog<bool>(
     context: context,
+    scope: scope,
     builder: (dialog) => AlertDialog(
       title: Text(loc.gamePassed),
       content: Text(loc.puzzleChallengePrompt),
@@ -68,7 +70,7 @@ Future<void> finishPuzzleRound(
     ),
   );
   if (!isCurrent()) return;
-  if (accepted != true || !canContinue()) {
+  if (accepted != true || !scope.isCurrent()) {
     Navigator.pop(context, true);
     return;
   }
@@ -118,9 +120,11 @@ Future<void> finishPuzzleRound(
             gameLevel: level,
           ),
         };
-        return offline == null
-            ? page
-            : WidgetsOfflineGameLease(service: offline, child: page);
+        return WidgetsRouteScope(
+          changes: scope.changes,
+          isCurrent: scope.isCurrent,
+          child: page,
+        );
       },
     ),
   );

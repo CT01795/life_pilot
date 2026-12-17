@@ -58,6 +58,47 @@ void main() {
   );
 
   for (final points in [false, true]) {
+    testWidgets(
+      'a paused details action stays visible but disabled (points=$points)',
+      (tester) async {
+        final loc = lookupAppLocalizations(const Locale('en'));
+        var opens = 0;
+        Widget app({required bool switching}) => MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: DashboardLedgerCard(
+              points: points,
+              state: (
+                accountId: 'account',
+                currency: points ? '' : 'TWD',
+                today: 0,
+                total: 0,
+                summaryRevision: null,
+                summary: (loading: false, failed: false),
+                preview: (loading: false, failed: false),
+                rows: const [],
+              ),
+              isExpanded: true,
+              onExpansionChanged: (_) {},
+              selector: const SizedBox.shrink(),
+              onQuickAdd: null,
+              onOpen: switching ? null : () => opens++,
+              onRetrySummary: () async {},
+              onRetryPreview: () async {},
+            ),
+          ),
+        );
+        await tester.pumpWidget(app(switching: true));
+        final button = find.widgetWithText(TextButton, loc.clickHereToSeeMore);
+        expect(tester.widget<TextButton>(button).onPressed, isNull);
+        await tester.pumpWidget(app(switching: false));
+        await tester.tap(button);
+        expect(opens, 1);
+      },
+    );
+
     testWidgets('preview failure does not replace totals (points=$points)', (
       tester,
     ) async {

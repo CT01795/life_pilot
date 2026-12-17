@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/widgets/widgets_record_explorer.dart';
-import 'package:life_pilot/utils/widgets/widgets_record_input.dart';
 
 /// Shared arrangement only; account and storage-specific actions are inputs.
 class WidgetsLedgerDetailHeader extends StatelessWidget {
@@ -11,6 +10,7 @@ class WidgetsLedgerDetailHeader extends StatelessWidget {
     this.summary,
     required this.datePicker,
     required this.onManualEntry,
+    this.openingManualEntry = false,
     this.voiceAction,
     required this.filters,
     required this.loading,
@@ -22,6 +22,7 @@ class WidgetsLedgerDetailHeader extends StatelessWidget {
   final Widget? usage, summary, voiceAction;
   final Widget datePicker, filters;
   final VoidCallback? onManualEntry;
+  final bool openingManualEntry;
   final VoidCallback onRetry;
   final bool loading, failed, empty;
 
@@ -43,7 +44,10 @@ class WidgetsLedgerDetailHeader extends StatelessWidget {
             ),
           ),
         datePicker,
-        WidgetsLedgerManualEntryButton(onPressed: onManualEntry),
+        _LedgerManualEntryButton(
+          onPressed: onManualEntry,
+          opening: openingManualEntry,
+        ),
         ?voiceAction,
         filters,
         WidgetsLedgerResultStatus(
@@ -58,4 +62,32 @@ class WidgetsLedgerDetailHeader extends StatelessWidget {
       ],
     );
   }
+}
+
+class _LedgerManualEntryButton extends StatelessWidget {
+  const _LedgerManualEntryButton({
+    required this.onPressed,
+    required this.opening,
+  });
+
+  final VoidCallback? onPressed;
+  final bool opening;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: FilledButton.tonalIcon(
+        onPressed: opening ? null : onPressed,
+        icon: opening
+            ? const SizedBox.square(
+                dimension: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.edit_outlined),
+        label: Text(AppLocalizations.of(context)!.manualEntry),
+      ),
+    ),
+  );
 }

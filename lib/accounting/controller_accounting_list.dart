@@ -435,7 +435,6 @@ class ControllerAccountingList extends SafeChangeNotifier {
   /*建立新的記帳帳戶*/
   Future<ModelAccountingAccount> createAccount({
     required String name,
-    String? eventId,
     AccountCategory? accountCategory,
     String? requestedCurrency,
   }) async {
@@ -458,7 +457,6 @@ class ControllerAccountingList extends SafeChangeNotifier {
       user: user,
       currency: currency,
       category: destination,
-      eventId: eventId,
     );
     if (_isCurrent(generation) && category == selectedCategory) {
       if (accountCategory != null) {

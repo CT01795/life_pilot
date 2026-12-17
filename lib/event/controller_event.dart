@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:life_pilot/memory_trace/model_memory_browse_selection.dart';
 import 'package:life_pilot/memory_trace/model_memory_paging.dart';
 
 import 'package:flutter/material.dart';
@@ -71,6 +72,25 @@ class ControllerEvent extends SafeChangeNotifier {
   Map<String, int> _memoryCityCounts = const {};
   int _memoryMatchCount = 0;
   String? get memoryCity => _memoryCity;
+  MemoryBrowseSelection get memoryBrowseSelection => (
+    keywords: _searchDebounce?.isActive == true
+        ? _searchController.text.trim()
+        : _modelEvent.searchFilter.keywords,
+    startDate: _modelEvent.searchFilter.startDate,
+    endDate: _modelEvent.searchFilter.endDate,
+    city: _memoryCity,
+    showSearch: _modelEvent.showSearchPanel,
+  );
+
+  void restoreMemoryBrowse(MemoryBrowseSelection selection) {
+    _modelEvent.updateStartDate(selection.startDate);
+    _modelEvent.updateEndDate(selection.endDate);
+    _modelEvent.updateSearchKeywords(selection.keywords);
+    _modelEvent.setSearchPanelVisible(selection.showSearch);
+    _searchController.text = selection.keywords;
+    _memoryCity = selection.city;
+  }
+
   Map<String, int> get memoryCityCounts => _memoryCityCounts;
   int get memoryMatchCount => _memoryMatchCount;
   List<EventItem> get memoryBrowserEvents => _modelEvent.events;
@@ -153,7 +173,8 @@ class ControllerEvent extends SafeChangeNotifier {
   }
 
   String get _currentDataScopeKey =>
-      '${auth.currentAccount ?? ''}|${auth.preferredStorage.name}';
+      '${auth.currentAccount ?? ''}|${auth.preferredStorage.name}|'
+      '${auth.accountScopeRevision}|${auth.accountVerificationBlocked}';
 
   void _handleAuthChange() {
     final nextKey = _currentDataScopeKey;
@@ -187,6 +208,9 @@ class ControllerEvent extends SafeChangeNotifier {
     _weatherPreloadQueue = Future<void>.value();
     _invalidateViewModelCache();
     _modelEvent.resetForDataScope();
+    _searchDebounce?.cancel();
+    _searchDebounce = null;
+    _searchController.clear();
     if (!_disposed) notifyListeners();
   }
 
@@ -700,26 +724,20 @@ class ControllerEvent extends SafeChangeNotifier {
     );
   }
 
-  Future<void> loadEvents({bool force = false}) => _requestEvents(force: force);
+  Future<void> refreshMemory() => loadEvents(force: true);
 
-  Future<void> refreshMemory() =>
-      _requestEvents(force: true, keepMemoryCity: true);
-
-  Future<void> _requestEvents({
-    required bool force,
-    bool keepMemoryCity = false,
-  }) {
+  Future<void> loadEvents({bool force = false}) {
     if (_disposed) return Future<void>.value();
     _handleAuthChange();
     if (force && _eventLoads.isRunning) _eventLoadRevision++;
     final generation = _dataScopeGeneration;
     return _eventLoads.run(() async {
       if (!_isCurrentDataScope(generation)) return;
-      await _loadEvents(keepMemoryCity: keepMemoryCity);
+      await _loadEvents();
     }, force: force);
   }
 
-  Future<void> _loadEvents({required bool keepMemoryCity}) async {
+  Future<void> _loadEvents() async {
     if (_disposed) return;
     final generation = _dataScopeGeneration;
     final revision = ++_eventLoadRevision;
@@ -738,18 +756,11 @@ class ControllerEvent extends SafeChangeNotifier {
         final retainedCount = _nextCloudOffset > _cloudPageSize
             ? _nextCloudOffset
             : _cloudPageSize;
-        var page = await _readMemoryBrowser(
+        final page = await _readMemoryBrowser(
           offset: 0,
           limit: retainedCount.clamp(1, 50),
         );
         if (!_isCurrentEventLoad(generation, revision)) return;
-        if (!keepMemoryCity &&
-            _memoryCity != null &&
-            !page.cities.containsKey(_memoryCity)) {
-          _memoryCity = null;
-          page = await _readMemoryBrowser(offset: 0);
-          if (!_isCurrentEventLoad(generation, revision)) return;
-        }
         final refreshed = <EventItem>[...page.events];
         var hasMore = page.hasMore;
         // The first RPC already covers the requested range up to its cap.

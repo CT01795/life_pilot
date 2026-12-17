@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:life_pilot/event/controller_appbar_actions.dart';
 import 'package:life_pilot/apps/controller_page_main.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
 import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/event/model_event_item.dart';
@@ -122,14 +123,21 @@ class _GenericEventPageState extends State<GenericEventPage> {
     });
   }
 
-  Widget _buildSearchPanel(AppLocalizations loc, BuildContext context) {
+  Widget _buildSearchPanel(AppLocalizations loc) {
     if (!_controller.showSearchPanel) {
       return const SizedBox.shrink();
     }
 
     return buildEventSearchPanel(
       loc: loc,
-      context: context,
+      captureDateScope: () {
+        final scope = capturePersonalDataRouteScope(widget.auth);
+        return (
+          changes: Listenable.merge([scope.changes, _controller]),
+          isCurrent: () =>
+              mounted && _controller.showSearchPanel && scope.isCurrent(),
+        );
+      },
       showDate: _controller.fromTableName != TableNames.recommendPlaces,
       filter: _controller.modelEvent.searchFilter,
       textController: _controller.searchController,
@@ -272,7 +280,7 @@ class _GenericEventPageState extends State<GenericEventPage> {
                   animation: _appBarHandler,
                   builder: (_, _) => Selector<ControllerEvent, int>(
                     selector: (_, controller) => controller.filterRevision,
-                    builder: (_, _, _) => _buildSearchPanel(loc, context),
+                    builder: (_, _, _) => _buildSearchPanel(loc),
                   ),
                 ),
                 Expanded(

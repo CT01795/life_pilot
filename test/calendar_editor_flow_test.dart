@@ -6,6 +6,7 @@ import 'package:life_pilot/calendar/widgets_calendar_editor_flow.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/app_navigator.dart' show scaffoldMessengerKey;
+import 'package:life_pilot/utils/widgets/widgets_confirmation_dialog.dart';
 
 void main() {
   testWidgets('a saved offline event returns even if its reminder fails', (
@@ -123,7 +124,10 @@ void main() {
                     TextButton(
                       onPressed: () => openCalendarEditor(
                         day,
-                        isCurrent: () => true,
+                        scope: (
+                          changes: const AlwaysStoppedAnimation(true),
+                          isCurrent: () => true,
+                        ),
                         isNew: false,
                         visibleMonth: () => DateTime(2026, 12),
                         fromDayDialog: true,
@@ -174,7 +178,7 @@ void main() {
   });
 
   testWidgets(
-    'expired editor scope closes only the editor under a newer dialog',
+    'expired editor scope closes the editor and its confirmation under sign-in',
     (tester) async {
       final active = ValueNotifier(true);
       addTearDown(active.dispose);
@@ -186,14 +190,25 @@ void main() {
               builder: (context) => TextButton(
                 onPressed: () => openCalendarEditor(
                   context,
-                  isCurrent: () => active.value,
                   scope: (changes: active, isCurrent: () => active.value),
                   isNew: false,
                   visibleMonth: () => DateTime(2026, 12),
-                  builder: (context) {
-                    editorContext = context;
-                    return const Scaffold(body: Text('Private schedule'));
-                  },
+                  builder: (_) => Scaffold(
+                    body: Builder(
+                      builder: (context) {
+                        editorContext = context;
+                        return TextButton(
+                          onPressed: () => showConfirmationDialog(
+                            context: context,
+                            content: 'Private conflict details',
+                            confirmText: 'Continue',
+                            cancelText: 'Cancel',
+                          ),
+                          child: const Text('Private schedule'),
+                        );
+                      },
+                    ),
+                  ),
                   onSaved: (_, _) async =>
                       fail('expired editor must not publish'),
                 ),
@@ -206,6 +221,9 @@ void main() {
       await tester.tap(find.text('Open editor'));
       await tester.pumpAndSettle();
       expect(find.text('Private schedule'), findsOneWidget);
+      await tester.tap(find.text('Private schedule'));
+      await tester.pumpAndSettle();
+      expect(find.text('Private conflict details'), findsOneWidget);
       showDialog<void>(
         context: editorContext,
         builder: (_) => const AlertDialog(content: Text('Sign in again')),
@@ -214,6 +232,10 @@ void main() {
       active.value = false;
       await tester.pumpAndSettle();
       expect(find.text('Private schedule', skipOffstage: false), findsNothing);
+      expect(
+        find.text('Private conflict details', skipOffstage: false),
+        findsNothing,
+      );
       expect(find.text('Sign in again'), findsOneWidget);
     },
   );
@@ -231,7 +253,10 @@ void main() {
                 builder: (context) => TextButton(
                   onPressed: () => openCalendarEditor(
                     context,
-                    isCurrent: () => true,
+                    scope: (
+                      changes: const AlwaysStoppedAnimation(true),
+                      isCurrent: () => true,
+                    ),
                     isNew: true,
                     visibleMonth: () => DateTime(2026, 12),
                     builder: (editor) => Scaffold(

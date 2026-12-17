@@ -596,10 +596,11 @@ void main() {
     expect(find.textContaining('Cached schedule'), findsOneWidget);
   });
 
-  testWidgets('shared dashboard retry calls only the injected action', (
+  testWidgets('retrying a dashboard section leaves other sections in place', (
     tester,
   ) async {
     var retries = 0;
+    var wholePageRefreshes = 0;
     await tester.pumpWidget(
       MaterialApp(
         locale: const Locale('zh'),
@@ -607,19 +608,32 @@ void main() {
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: Scaffold(
           body: DashboardBody(
-            failed: true,
             onRefresh: () async {
-              retries++;
+              wholePageRefreshes++;
             },
-            sections: const [Text('stale data')],
+            sections: [
+              const Text('Accounting summary'),
+              TodayScheduleCard(
+                isExpanded: true,
+                onExpansionChanged: (_) {},
+                events: const [],
+                hasLoadFailed: true,
+                onRetry: () async {
+                  retries++;
+                },
+                onOpenCalendar: () {},
+              ),
+            ],
           ),
         ),
       ),
     );
-    expect(find.text('stale data'), findsNothing);
+    expect(find.text('Accounting summary'), findsOneWidget);
     await tester.tap(find.text(loc.retry));
     await tester.pumpAndSettle();
     expect(retries, 1);
+    expect(wholePageRefreshes, 0);
+    expect(find.text('Accounting summary'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

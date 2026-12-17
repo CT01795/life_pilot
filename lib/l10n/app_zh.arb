@@ -1440,6 +1440,8 @@
   "@eventCompleted": {"description": "行程完成後的成功訊息"},
   "eventCompletionNotConfirmed": "無法確認行程是否已完成。請先到行事曆確認，再決定是否重試。",
   "@eventCompletionNotConfirmed": {"description": "Shown when the completion of a schedule cannot be confirmed"},
+  "eventCompletionAccountsChanged": "常用帳戶已變更或正在切換。請確認目前所選帳戶，再補登尚未新增的明細。",
+  "@eventCompletionAccountsChanged": {"description": "Shown when a schedule completion could not be confirmed due to account changes"},
   "eventCompletionRolledBack": "行程與所選明細均未儲存。",
   "@eventCompletionRolledBack": {"description": "Shown when a schedule completion was rolled back"},
   "eventCompletionUnconfirmed": "未確認：{items}",

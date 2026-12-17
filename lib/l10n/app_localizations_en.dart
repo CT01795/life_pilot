@@ -2329,6 +2329,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get eventCompletionNotConfirmed => 'Schedule completion could not be confirmed. Check the calendar before trying again.';
 
   @override
+  String get eventCompletionAccountsChanged => 'A preferred account changed or is being updated. Check the selected accounts before adding any remaining records.';
+
+  @override
   String get eventCompletionRolledBack => 'The schedule and selected records were not saved.';
 
   @override

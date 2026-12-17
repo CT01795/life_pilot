@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/widgets/widgets_confirmation_dialog.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 class EventEditorPopGuard extends StatefulWidget {
   const EventEditorPopGuard({
@@ -25,8 +26,10 @@ class _EventEditorPopGuardState extends State<EventEditorPopGuard> {
     if (_confirming || widget.saving || !widget.hasChanges) return;
     _confirming = true;
     final loc = AppLocalizations.of(context)!;
+    final scope = WidgetsRouteScope.maybeOf(context);
     try {
       final discard = await showConfirmationDialog(
+        context: context,
         content: loc.unsavedChangesPrompt,
         confirmText: loc.discardChanges,
         cancelText: loc.cancel,
@@ -39,7 +42,9 @@ class _EventEditorPopGuardState extends State<EventEditorPopGuard> {
       }
       setState(() => _discarded = true);
       await Future<void>.delayed(Duration.zero);
-      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+      if (mounted &&
+          scope?.isCurrent() != false &&
+          ModalRoute.of(context)?.isCurrent == true) {
         Navigator.of(context).pop();
       }
     } finally {

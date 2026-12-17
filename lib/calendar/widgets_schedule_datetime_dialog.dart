@@ -8,9 +8,6 @@ class ScheduleDateTimeChoice {
 
   final DateTime date;
   final TimeOfDay time;
-
-  DateTime get dateTime =>
-      DateTime(date.year, date.month, date.day, time.hour, time.minute);
 }
 
 DateTime initialRecommendedScheduleDate({

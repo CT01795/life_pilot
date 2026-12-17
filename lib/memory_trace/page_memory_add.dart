@@ -16,6 +16,7 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/utils/event_latln.dart';
 import 'package:life_pilot/utils/extension.dart';
 import 'package:life_pilot/utils/widgets/widgets_confirmation_dialog.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/utils/widgets/widgets_adaptive_button.dart';
 import 'package:provider/provider.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
@@ -51,8 +52,8 @@ class PageMemoryAdd extends StatefulWidget {
     this.existingEvent,
     this.templateEvent,
     this.initialDate,
-  }) : controllerEvent = null,
-       isCurrent = null;
+    this.isCurrent,
+  }) : controllerEvent = null;
 
   @override
   State<PageMemoryAdd> createState() => _PageMemoryAddState();
@@ -101,7 +102,12 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
   }
 
   Future<void> _saveEvent(AppLocalizations loc) async {
-    if (_isSaving || widget.isCurrent?.call() == false) return;
+    final scope = WidgetsRouteScope.maybeOf(context);
+    bool isCurrent() =>
+        mounted &&
+        scope?.isCurrent() != false &&
+        widget.isCurrent?.call() != false;
+    if (_isSaving || !isCurrent()) return;
     if (controllerAdd.hasInvalidDates) {
       await showEventDateAlert(context);
       return;
@@ -118,7 +124,7 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
         await saveOffline(event, isNew: widget.existingEvent == null);
       } else {
         event = await ClusterItem.getLatLngFromAddressItem(event);
-        if (!mounted || widget.isCurrent?.call() == false) return;
+        if (!isCurrent()) return;
         await widget.controllerEvent!.saveEvent(
           oldEvent: widget.existingEvent ?? event,
           newEvent: event,
@@ -126,6 +132,7 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
         );
       }
 
+      if (!isCurrent()) return;
       AppNavigator.showSnackBar(loc.eventSaved);
       if (context.mounted) {
         setState(() {
@@ -133,9 +140,12 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
           _allowPop = true;
         });
         await Future<void>.delayed(Duration.zero);
-        if (context.mounted) Navigator.pop(context, event);
+        if (isCurrent() && ModalRoute.of(context)?.isCurrent == true) {
+          Navigator.pop(context, event);
+        }
       }
     } on EventSaveException catch (error) {
+      if (!isCurrent()) return;
       final message = switch (error.error) {
         EventSaveError.missingName => loc.eventSaveError,
         EventSaveError.duplicate => loc.eventAlreadyExists,
@@ -143,7 +153,7 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
       };
       AppNavigator.showErrorBar(message);
     } catch (error) {
-      if (!mounted) return;
+      if (!isCurrent()) return;
       final message = subscriptionErrorMessage(loc, error);
       if (await showCloudQuotaGuidance(
         context,
@@ -152,7 +162,7 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
       )) {
         return;
       }
-      if (!mounted) return;
+      if (!isCurrent()) return;
       AppNavigator.showErrorBar(
         message.isEmpty ? loc.eventSaveFailed : message,
       );
@@ -390,7 +400,7 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
                     loc: loc,
                     date: dStart,
                     onTap: () async {
-                      final picked = await showDatePicker(
+                      final picked = await showScopedDatePicker(
                         context: context,
                         initialDate: dStart ?? DateTime.now(),
                         firstDate: DateTime(2000),
@@ -413,7 +423,7 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
                     loc: loc,
                     date: dEnd,
                     onTap: () async {
-                      final picked = await showDatePicker(
+                      final picked = await showScopedDatePicker(
                         context: context,
                         initialDate: dEnd ?? DateTime.now(),
                         firstDate: DateTime(2000),
@@ -439,7 +449,7 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
                     loc: loc,
                     time: tStart,
                     onTap: () async {
-                      final picked = await showTimePicker(
+                      final picked = await showScopedTimePicker(
                         context: context,
                         initialTime: tStart ?? TimeOfDay.now(),
                       );
@@ -457,7 +467,7 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
                     loc: loc,
                     time: tEnd,
                     onTap: () async {
-                      final picked = await showTimePicker(
+                      final picked = await showScopedTimePicker(
                         context: context,
                         initialTime: tEnd ?? TimeOfDay.now(),
                       );
@@ -556,6 +566,7 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
                         .subEvents[index]; // 假設你有 subEvents list 裡的 item 為 event
 
                     final shouldDelete = await showConfirmationDialog(
+                      context: context,
                       content: loc.deleteNumberedItem(index + 1, event.name),
                       confirmText: loc.delete,
                       cancelText: loc.cancel,

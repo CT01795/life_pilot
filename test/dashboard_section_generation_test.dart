@@ -141,7 +141,8 @@ void main() {
       () async {
         var changed = false;
         controller.addListener(() {
-          if (!changed && controller.loading) {
+          if (!changed &&
+              controller.isLoading(DashboardSection.todaySchedule)) {
             changed = true;
             controller.switchAccount('other');
           }
@@ -149,7 +150,7 @@ void main() {
         await controller.refreshCore(account: 'user');
         expect(repository.calls, isEmpty);
         expect(repository.settingsReads, 0);
-        expect(controller.loading, isFalse);
+        expect(DashboardSection.values.where(controller.isLoading), isEmpty);
       },
     );
   }
@@ -185,7 +186,7 @@ void main() {
         await waiting;
         expect(controller.setting.recommendEventCity, 'new');
         expect(settingsReady, isTrue);
-        expect(controller.loading, isFalse);
+        expect(DashboardSection.values.where(controller.isLoading), isEmpty);
       },
     );
   }
@@ -229,13 +230,13 @@ void main() {
           }
           repository.pending.first.fail();
           await checked;
-          expect(controller.loading, isFalse);
+          expect(controller.isLoading(section), isFalse);
           expect(controller.hasFailed(section), isFalse);
           if (change == 'none') {
             final retry = refreshSection();
             repository.pending.last.succeed();
             await retry;
-            expect(controller.loading, isFalse);
+            expect(controller.isLoading(section), isFalse);
           }
         },
       );
@@ -253,7 +254,7 @@ void main() {
         });
         await refreshSection();
         expect(repository.calls[section] ?? 0, 0);
-        expect(controller.loading, isFalse);
+        expect(controller.isLoading(section), isFalse);
       },
     );
 
@@ -272,7 +273,7 @@ void main() {
         await first;
         await newer;
         expect(repository.calls[section], 1);
-        expect(controller.loading, isFalse);
+        expect(controller.isLoading(section), isFalse);
       },
     );
 
@@ -291,7 +292,7 @@ void main() {
         }
         repository.pending.single.succeed();
         await pending;
-        expect(controller.loading, false);
+        expect(controller.isLoading(section), isFalse);
       },
     );
     test(
@@ -315,7 +316,7 @@ void main() {
         repository.pending.first.fail();
         await first;
         expect(controller.hasFailed(section), false);
-        expect(controller.loading, false);
+        expect(controller.isLoading(section), isFalse);
       },
     );
   }
@@ -340,7 +341,7 @@ void main() {
         }
         repository.pending.single.succeed();
         await pending;
-        expect(controller.loading, false);
+        expect(controller.isLoading(section), isFalse);
       },
     );
   }
@@ -363,7 +364,7 @@ void main() {
         reason: '$section',
       );
     }
-    expect(controller.loading, false);
+    expect(DashboardSection.values.where(controller.isLoading), isEmpty);
   });
 
   test(
@@ -385,7 +386,7 @@ void main() {
       repository.pending.last.succeed();
       await retry;
       expect(controller.hasFailed(DashboardSection.recommendEvents), false);
-      expect(controller.loading, false);
+      expect(controller.isLoading(DashboardSection.recommendEvents), isFalse);
     },
   );
 }

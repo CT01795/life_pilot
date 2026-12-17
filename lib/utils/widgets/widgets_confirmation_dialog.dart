@@ -3,36 +3,36 @@ import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/calendar/widgets_schedule_datetime_dialog.dart';
 import 'package:life_pilot/utils/app_navigator.dart' as app_navigator;
 import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 Future<bool> showConfirmationDialog({
+  BuildContext? context,
   required String content,
   required String confirmText,
   required String cancelText,
 }) async {
-  final navigator = app_navigator.navigatorKey.currentState;
-  if (navigator == null) {
-    // 沒有 navigator，直接回傳 false 或 throw
-    return false;
-  }
+  final source = context ?? app_navigator.navigatorKey.currentState?.context;
+  if (source == null || !source.mounted) return false;
+  final scope = WidgetsRouteScope.maybeOf(source);
 
-  return await showDialog<bool>(
-        context: navigator.context,
-        barrierDismissible: true,
-        builder: (context) => AlertDialog(
-          content: Text(content),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: Text(confirmText, style: TextStyle(color: Colors.red)),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: Text(cancelText, style: TextStyle(color: Colors.black)),
-            ),
-          ],
+  final confirmed = await showProtectedDialog<bool>(
+    context: source,
+    scope: scope,
+    builder: (context) => AlertDialog(
+      content: Text(content),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text(confirmText, style: TextStyle(color: Colors.red)),
         ),
-      ) ??
-      false;
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(cancelText, style: TextStyle(color: Colors.black)),
+        ),
+      ],
+    ),
+  );
+  return confirmed == true && source.mounted && scope?.isCurrent() != false;
 }
 
 Future<ScheduleDateTimeChoice?> confirmEventTransfer({

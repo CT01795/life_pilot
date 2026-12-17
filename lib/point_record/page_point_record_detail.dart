@@ -11,6 +11,7 @@ import 'package:life_pilot/record_statistics/widgets_record_totals.dart';
 import 'package:life_pilot/record_statistics/model_record_statistics.dart';
 import 'package:life_pilot/record_statistics/controller_ledger_filters.dart';
 import 'package:life_pilot/record_statistics/model_ledger_entry_date.dart';
+import 'package:life_pilot/record_statistics/controller_ledger_entry_opening.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
@@ -98,7 +99,7 @@ class _PagePointRecordDetailViewState
   final TextEditingController _speechTextController = TextEditingController();
   final TextEditingController _recordSearchController = TextEditingController();
   final _newRecordDate = ModelLedgerEntryDate();
-  bool _openingManualEntry = false;
+  final _entryOpening = ControllerLedgerEntryOpening();
   final _filters = ControllerLedgerFilters();
 
   @override
@@ -241,12 +242,15 @@ class _PagePointRecordDetailViewState
               summary: _buildSummary(account, controller),
               datePicker: WidgetsRecordDateTimePicker(
                 value: _newRecordDate.value,
-                onChanged: (value) =>
-                    setState(() => _newRecordDate.select(value)),
+                enabled: !_entryOpening.isOpening,
+                onChanged: (value) {
+                  if (!_entryOpening.isOpening) {
+                    setState(() => _newRecordDate.select(value));
+                  }
+                },
               ),
-              onManualEntry: _openingManualEntry
-                  ? null
-                  : () => _addManualRecord(context, controller),
+              onManualEntry: () => _addManualRecord(context, controller),
+              openingManualEntry: _entryOpening.isOpening,
               voiceAction: _buildMicButton(context, controller),
               filters: _buildRecordExplorer(controller),
               loading: controller.isLoading,
@@ -481,10 +485,11 @@ class _PagePointRecordDetailViewState
     BuildContext context,
     ControllerPointRecordDetail controller,
   ) async {
-    if (_openingManualEntry) return;
     final isCurrent = controller.captureWriteScope();
-    final date = _newRecordDate.value;
-    setState(() => _openingManualEntry = true);
+    if (!isCurrent()) return;
+    final date = _entryOpening.begin(_newRecordDate.value);
+    if (date == null) return;
+    setState(() {});
     try {
       ModelPointRecordDetail? latest;
       try {
@@ -518,7 +523,8 @@ class _PagePointRecordDetailViewState
       if (record == null || !mounted || !isCurrent()) return;
       setState(() => _newRecordDate.didSave(created: true));
     } finally {
-      if (mounted) setState(() => _openingManualEntry = false);
+      _entryOpening.finish();
+      if (mounted) setState(() {});
     }
   }
 

@@ -915,6 +915,7 @@ class _PageEventAddState extends State<PageEventAdd> {
                     final event = ctl
                         .subEvents[index]; // 假設你有 subEvents list 裡的 item 為 event
                     final shouldDelete = await showConfirmationDialog(
+                      context: context,
                       content: loc.deleteNumberedItem(index + 1, event.name),
                       confirmText: loc.delete,
                       cancelText: loc.cancel,

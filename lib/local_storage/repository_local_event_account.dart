@@ -1,4 +1,6 @@
 import 'package:life_pilot/local_storage/local_data_store.dart';
+import 'package:life_pilot/accounting/model_ledger_account_category.dart';
+import 'package:life_pilot/auth/model_offline_profile.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/record_row_utils.dart';
 import 'package:life_pilot/utils/value_parser.dart';
@@ -9,6 +11,37 @@ class RepositoryLocalEventAccount {
   final LocalDataStore _store;
   RepositoryLocalEventAccount({LocalDataStore? store})
     : _store = store ?? LocalDataStore.instance;
+
+  Future<Map<String, dynamic>?> findOffline({
+    required OfflineProfile profile,
+    required String eventId,
+    required String accountResource,
+    required String detailResource,
+  }) async {
+    profile.requireResource(accountResource);
+    profile.requireResource(detailResource);
+    Future<Map<String, dynamic>?> read(String id) => _store.readOnlyRow(
+      owner: profile.account,
+      resource: accountResource,
+      id: id,
+    );
+
+    // New accounts use the event ID, like cloud accounts. Older accounts
+    // keep their IDs and remain discoverable through the offline detail index.
+    final direct = await read(eventId);
+    if (ModelLedgerAccountCategory.isActive(direct)) return direct;
+    final accountIds = await _store.readOfflineEventLedgerIds(
+      profile: profile,
+      resource: detailResource,
+      eventId: eventId,
+    );
+    for (final id in accountIds) {
+      if (id == eventId) continue;
+      final account = await read(id);
+      if (ModelLedgerAccountCategory.isActive(account)) return account;
+    }
+    return null;
+  }
 
   Future<Map<String, dynamic>?> find({
     required String owner,

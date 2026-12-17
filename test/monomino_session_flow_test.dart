@@ -124,7 +124,11 @@ void main() {
       'reset restores inventory steps and highlights while keeping fixed arrow',
       () {
         session.place(0, 0, null, null, Direction.right);
-        level.highlightPath(level.solutionPath);
+        level.highlightSolution();
+        expect(
+          level.board.expand((row) => row).any((tile) => tile.isHighlighted),
+          isTrue,
+        );
         session.reset();
         expect(session.usedSteps, 0);
         expect(session.remainingTiles.length, 3);

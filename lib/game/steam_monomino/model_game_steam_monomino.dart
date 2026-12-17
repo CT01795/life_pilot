@@ -61,8 +61,6 @@ class ModelGameMonominoLevel {
     _generateLevel();
   }
 
-  List<Point<int>> getSolutionPath() => solutionPath;
-
   void _generateLevel() {
     board = List.generate(
       rows,
@@ -396,8 +394,8 @@ class ModelGameMonominoLevel {
     }
   }
 
-  void highlightPath(List<Point<int>> path) {
-    for (final p in path) {
+  void highlightSolution() {
+    for (final p in solutionPath) {
       board[p.x][p.y].isHighlighted = true;
     }
   }

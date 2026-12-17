@@ -7,6 +7,39 @@ import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 
 void main() {
   test(
+    'retry retains the failed filter before pending input is applied',
+    () async {
+      final access = ValueNotifier(true);
+      final pager = ControllerLedgerPagination<String>(
+        canRead: () => access.value,
+        accessChanges: access,
+      );
+      addTearDown(() {
+        pager.dispose();
+        access.dispose();
+      });
+      final queries = <String>[];
+      var fail = true;
+      Future<void> apply(String filter) => pager.start((_) async {
+        queries.add(filter);
+        if (fail) throw StateError('read failed');
+        return LedgerExplorerPage(rows: [filter], nextOffset: null);
+      }, scope: filter);
+      await apply('first search');
+      final viewport = pager.viewportRevision;
+      const pendingInput = 'new search';
+      fail = false;
+      await pager.retry();
+      expect(queries, ['first search', 'first search']);
+      expect(pager.viewportRevision, same(viewport));
+      expect(pager.page!.rows, ['first search']);
+      await apply(pendingInput);
+      expect(pager.page!.rows, [pendingInput]);
+      expect(pager.viewportRevision, isNot(same(viewport)));
+    },
+  );
+
+  test(
     'currency refresh supersedes an old page read and retries only reads',
     () async {
       final access = ValueNotifier(true);

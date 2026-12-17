@@ -31,6 +31,8 @@ class _Auth extends ControllerAuth {
   @override
   String get currentAccount => owner;
   @override
+  bool get accountVerificationBlocked => false;
+  @override
   bool get isSysAdmin => false;
   @override
   DataStorageLocation get preferredStorage =>
@@ -130,6 +132,48 @@ void main() {
   tearDown(() {
     if (!controller.notifierDisposed) controller.dispose();
     auth.dispose();
+  });
+
+  testWidgets('changing account closes a new memory under sign-in', (
+    tester,
+  ) async {
+    final navigator = GlobalKey<NavigatorState>();
+    final loc = lookupAppLocalizations(const Locale('en'));
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<ControllerAuth>.value(value: auth),
+          ChangeNotifierProvider<ControllerEvent>.value(value: controller),
+          Provider<ServiceExportPlatform>.value(value: _Export()),
+          Provider<ServiceExportExcel>.value(value: ServiceExportExcel()),
+        ],
+        child: MaterialApp(
+          navigatorKey: navigator,
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: MemoryGenericEventPage(controllerEvent: controller, auth: auth),
+        ),
+      ),
+    );
+    await tester.pump();
+    service.browserReads.single.result.complete(page([]));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(loc.eventAdd));
+    await tester.pumpAndSettle();
+    expect(find.byType(PageMemoryAdd), findsOneWidget);
+    navigator.currentState!.push<void>(
+      MaterialPageRoute(
+        builder: (_) => const Scaffold(body: Text('Sign in again')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    auth.owner = 'two@example.com';
+    auth.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(find.byType(PageMemoryAdd, skipOffstage: false), findsNothing);
+    expect(find.text('Sign in again'), findsOneWidget);
+    expect(service.browserReads, hasLength(1));
   });
 
   testWidgets('search stays editable when the first memory page fails', (
@@ -328,6 +372,46 @@ void main() {
       expect(controller.memoryCity, '台中');
       expect(controller.memoryBrowserEvents, isEmpty);
       expect(service.browserReads, hasLength(2));
+    },
+  );
+
+  test(
+    'reopening restores filters but not data from another storage scope',
+    () async {
+      final main = ControllerPageMain(
+        auth: auth,
+        initialLocale: const Locale('en'),
+        loc: lookupAppLocalizations(const Locale('en')),
+        serviceModule: _Modules(),
+      );
+      addTearDown(main.dispose);
+      final originalScope = main.memoryBrowse.scope;
+      final filter = (
+        keywords: 'trip',
+        startDate: now,
+        endDate: now.add(const Duration(days: 1)),
+        city: '台中',
+        showSearch: true,
+      );
+      main.rememberMemoryBrowse(originalScope, filter);
+      controller.restoreMemoryBrowse(main.memoryBrowse.selection!);
+      final load = controller.loadEvents();
+      expect(service.browserReads.single.city, '台中');
+      expect(controller.searchController.text, 'trip');
+      service.browserReads.single.result.complete(page([]));
+      await load;
+      expect(controller.memoryBrowseSelection, filter);
+      expect(controller.memoryBrowserEvents, isEmpty);
+      expect(service.browserReads, hasLength(1));
+
+      auth.local = false;
+      auth.notifyListeners();
+      expect(main.memoryBrowse.selection, isNull);
+      expect(controller.searchController.text, isEmpty);
+      auth.local = true;
+      auth.notifyListeners();
+      main.rememberMemoryBrowse(originalScope, filter);
+      expect(main.memoryBrowse.selection, isNull);
     },
   );
 

@@ -41,6 +41,16 @@ class OnlineDashboardLedgerCard extends StatelessWidget {
     final shared = data.shared;
     final scope = controller.scopeRevision;
     bool current() => context.mounted && controller.scopeRevision == scope;
+    final accountId = state.accountId;
+    final sharedId = shared?.id;
+    final canOpen = controller.quickEntry.captureLedgerAction(
+      points: points,
+      readTarget: () => (
+        controller.ledgerCard(points: points).accountId,
+        controller.sharedLedger(points: points)?.id,
+      ),
+      isSessionCurrent: current,
+    );
 
     return DashboardLedgerCard(
       points: points,
@@ -60,21 +70,22 @@ class OnlineDashboardLedgerCard extends StatelessWidget {
                     : openHomeAccountingQuickAdd(context),
               );
             },
-      onOpen: () {
-        if (!current()) return;
-        if (controller.sharedLedger(points: points) != null ||
-            controller.ledgerCard(points: points).accountId != null) {
-          unawaited(
-            points
-                ? openHomePointDetails(context)
-                : openHomeAccountingDetails(context),
-          );
-        } else {
-          context.read<ControllerPageMain>().changePage(
-            points ? PageType.pointsRecord : PageType.accountRecords,
-          );
-        }
-      },
+      onOpen: data.switching
+          ? null
+          : () {
+              if (!canOpen()) return;
+              if (sharedId != null || accountId != null) {
+                unawaited(
+                  points
+                      ? openHomePointDetails(context)
+                      : openHomeAccountingDetails(context),
+                );
+              } else {
+                context.read<ControllerPageMain>().changePage(
+                  points ? PageType.pointsRecord : PageType.accountRecords,
+                );
+              }
+            },
       onRetrySummary: () async {
         if (!current()) return;
         final account = context.read<ModelAuthView>().account;

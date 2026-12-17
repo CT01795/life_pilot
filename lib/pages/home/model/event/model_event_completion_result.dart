@@ -12,6 +12,7 @@ class ModelEventCompletionResult {
     this.rolledBack = false,
     this.skippedStatus,
     this.reminderUpdateFailed = false,
+    this.linkedAccountChanged = false,
     this.unconfirmed = const {},
   });
 
@@ -32,6 +33,7 @@ class ModelEventCompletionResult {
   final bool rolledBack;
   final CalendarCompletionStatus? skippedStatus;
   final bool reminderUpdateFailed;
+  final bool linkedAccountChanged;
   final bool memorySaved;
   final bool memoryAlreadyExists;
   final bool incomeSaved;
@@ -52,6 +54,7 @@ class ModelEventCompletionResult {
         rolledBack: rolledBack,
         skippedStatus: skippedStatus,
         reminderUpdateFailed: failed,
+        linkedAccountChanged: linkedAccountChanged,
         unconfirmed: unconfirmed,
       );
 }

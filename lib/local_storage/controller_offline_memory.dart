@@ -59,10 +59,15 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
     unawaited(_reload());
   }
 
-  void show(EventSearchLabels labels, {bool refresh = false}) {
+  void open(EventSearchLabels labels) {
+    _labels = labels;
+    unawaited(refresh());
+  }
+
+  void configure(EventSearchLabels labels) {
     final changed = _labels != labels;
     _labels = labels;
-    if (!_started || refresh || changed && hasFilters) unawaited(_reload());
+    if (!_started || changed && hasFilters) unawaited(_reload());
   }
 
   void toggleSearch() {
@@ -117,7 +122,7 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
   }
 
   Future<void> _reload() => _read(append: false);
-  Future<void> refresh() => _read(append: false, keepCity: true);
+  Future<void> refresh() => _reload();
   Future<void> loadMore() => _read(append: true);
 
   bool get _active => identical(records.access.active, records.profile);
@@ -135,13 +140,18 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
     if (_active || notifierDisposed) return;
     _generation++;
     _debounce?.cancel();
+    textController.clear();
+    search.clearSearchAll();
+    search.setSearchPanelVisible(false);
+    selectedCity = null;
+    _started = false;
     _clearSnapshot();
     loading = _loadingMore = false;
     error = _loadMoreError = null;
     notifyListeners();
   }
 
-  Future<void> _read({required bool append, bool keepCity = false}) async {
+  Future<void> _read({required bool append}) async {
     final labels = _labels;
     if (labels == null ||
         notifierDisposed ||
@@ -190,22 +200,7 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
         limit: limit + 1,
       );
       if (!current()) return;
-      var pageRows = page.rows;
-      var resolvedCity = scope.city;
-      if (!append) {
-        if (!keepCity &&
-            scope.city != null &&
-            !page.cityCounts.containsKey(scope.city)) {
-          pageRows = (await records.readMemoryPage(
-            lookup,
-            offset: 0,
-            includeCounts: false,
-            limit: limit + 1,
-          )).rows;
-          if (!current()) return;
-          resolvedCity = null;
-        }
-      }
+      final pageRows = page.rows;
       final visible = pageRows.take(limit);
       final seen = {
         if (append)
@@ -217,16 +212,9 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
           if (seen.add(row['id'] as String)) EventItem.fromJson(json: row),
       ]);
       if (!append) {
-        selectedCity = resolvedCity;
         cityCounts = page.cityCounts;
         totalMatches = page.total;
-        _publishedScope = (
-          keywords: scope.keywords,
-          start: scope.start,
-          end: scope.end,
-          city: resolvedCity,
-          labels: scope.labels,
-        );
+        _publishedScope = scope;
       }
       _offset = (append ? _offset : 0) + visible.length;
       events = nextEvents;
