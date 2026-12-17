@@ -294,6 +294,7 @@
   "dataCleanupChooseModules": "選擇要清理的模組",
   "@dataCleanupChooseModules": {"description": "Label for dataCleanupChooseModules"},
   "dataCleanupRefreshFailed": "資料已清理，但相關畫面未能更新。",
+  "dataCleanupRemindersFailed": "此裝置上有部分提醒未能取消。",
   "ledgerCurrencySaveFailed": "無法變更帳戶主幣別。",
   "@ledgerCurrencySaveFailed": {"description": "Label for ledgerCurrencySaveFailed"},
   "ledgerCurrencyRefreshFailed": "主幣別已儲存，但帳戶摘要未能更新。",

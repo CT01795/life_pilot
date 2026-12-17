@@ -458,6 +458,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get dataCleanupRefreshFailed => '데이터를 삭제했지만 관련 화면을 새로 고치지 못했습니다.';
 
   @override
+  String get dataCleanupRemindersFailed => '이 기기에서 일부 알림을 취소하지 못했습니다.';
+
+  @override
   String get ledgerCurrencySaveFailed => '계정의 기본 통화를 변경할 수 없습니다.';
 
   @override

@@ -298,6 +298,7 @@
   "dataCleanupChooseModules": "정리할 모듈 선택",
   "@dataCleanupChooseModules": {"description": "Label for dataCleanupChooseModules"},
   "dataCleanupRefreshFailed": "데이터를 삭제했지만 관련 화면을 새로 고치지 못했습니다.",
+  "dataCleanupRemindersFailed": "이 기기에서 일부 알림을 취소하지 못했습니다.",
   "ledgerCurrencySaveFailed": "계정의 기본 통화를 변경할 수 없습니다.",
   "@ledgerCurrencySaveFailed": {"description": "Label for ledgerCurrencySaveFailed"},
   "ledgerCurrencyRefreshFailed": "기본 통화는 저장됐지만 계정 요약을 새로 고치지 못했습니다.",

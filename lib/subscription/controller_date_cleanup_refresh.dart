@@ -5,9 +5,79 @@ typedef DateCleanupRefresh =
       Set<PersonalCleanupModule> modules,
     );
 
+/// Follow-up work for an already committed deletion. It can never delete data.
+final class ControllerDateCleanupFollowUp {
+  ControllerDateCleanupFollowUp(
+    Set<PersonalCleanupModule> changed,
+    Iterable<String> calendarIds,
+  ) : _refresh = _DateCleanupRefresh(changed),
+      _pendingReminders = calendarIds.toSet();
+
+  final _DateCleanupRefresh _refresh;
+  final Set<String> _pendingReminders;
+  bool _running = false;
+  bool get hasRefreshFailures => _refresh.hasFailures;
+  bool get hasReminderFailures => _pendingReminders.isNotEmpty;
+
+  Future<bool> run({
+    required DateCleanupRefresh refresh,
+    required bool Function() isCurrent,
+    required Future<void> Function() initializeReminders,
+    required Future<bool> Function(String) cancelReminder,
+    Future<Set<String>?> Function()? listReminders,
+  }) async {
+    if (_running || !isCurrent()) return false;
+    _running = true;
+    try {
+      await Future.wait([
+        _refresh.run(refresh, isCurrent: isCurrent),
+        _cancelReminders(
+          initializeReminders,
+          cancelReminder,
+          isCurrent,
+          listReminders,
+        ),
+      ]);
+      return isCurrent();
+    } finally {
+      _running = false;
+    }
+  }
+
+  Future<void> _cancelReminders(
+    Future<void> Function() initialize,
+    Future<bool> Function(String) cancel,
+    bool Function() isCurrent,
+    Future<Set<String>?> Function()? list,
+  ) async {
+    if (!isCurrent() || _pendingReminders.isEmpty) return;
+    try {
+      await initialize();
+    } catch (_) {
+      return; // Retain all IDs for retry if the device service cannot start.
+    }
+    if (!isCurrent()) return;
+    try {
+      final scheduled = await list?.call();
+      if (!isCurrent()) return;
+      if (scheduled != null) _pendingReminders.retainAll(scheduled);
+    } catch (_) {
+      // Listing is optional; individual cancellations are still idempotent.
+    }
+    for (final id in _pendingReminders.toList()) {
+      if (!isCurrent()) return;
+      try {
+        if (await cancel(id)) _pendingReminders.remove(id);
+      } catch (_) {
+        // Keep this ID, but continue with the other reminders.
+      }
+    }
+  }
+}
+
 /// A committed cleanup only retries reads, and only for modules still pending.
-final class ControllerDateCleanupRefresh {
-  ControllerDateCleanupRefresh(Set<PersonalCleanupModule> changed)
+final class _DateCleanupRefresh {
+  _DateCleanupRefresh(Set<PersonalCleanupModule> changed)
     : _pending = Set.of(changed);
 
   Set<PersonalCleanupModule> _pending;

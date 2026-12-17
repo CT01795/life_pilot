@@ -1713,8 +1713,9 @@ class LocalDataStore {
   }
 
   /// Save a device-only derivative if neither the original nor the cover changed.
-  Future<void> backfillOfflineLedgerThumbnail({
-    required OfflineProfile profile,
+  Future<void> backfillLocalLedgerThumbnail({
+    required String owner,
+    OfflineProfile? profile,
     required String resource,
     required String id,
     required String expectedImage,
@@ -1725,11 +1726,19 @@ class LocalDataStore {
     if (!_isLedgerAccountResource(resource)) {
       throw ArgumentError.value(resource, 'resource');
     }
-    profile.requireResource(resource);
+    profile?.requireResource(resource);
     final database = await _db;
     await database.transaction((txn) async {
-      await _assertOfflineWrite(txn, profile.account, profile, assertCurrent);
-      final record = _records.record(_recordKey(profile.account, resource, id));
+      assertCurrent();
+      if (profile != null) {
+        await _assertOfflineWrite(txn, owner, profile, assertCurrent);
+      } else {
+        final location = await _settings
+            .record('${owner.toLowerCase()}::preferred_location')
+            .get(txn);
+        if (_storedLocation(location) != DataStorageLocation.local) return;
+      }
+      final record = _records.record(_recordKey(owner, resource, id));
       final snapshot = await record.get(txn);
       final row = snapshot?['data'];
       if (row is! Map ||
@@ -1748,6 +1757,7 @@ class LocalDataStore {
           'thumbnail_base64': thumbnail,
         },
       });
+      assertCurrent();
     });
   }
 

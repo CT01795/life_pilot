@@ -458,6 +458,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get dataCleanupRefreshFailed => 'データは削除されましたが、関連画面を更新できませんでした。';
 
   @override
+  String get dataCleanupRemindersFailed => 'この端末の一部のリマインダーを取り消せませんでした。';
+
+  @override
   String get ledgerCurrencySaveFailed => '口座の基準通貨を変更できませんでした。';
 
   @override

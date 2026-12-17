@@ -294,6 +294,7 @@
   "dataCleanupChooseModules": "整理するモジュールを選択",
   "@dataCleanupChooseModules": {"description": "Label for dataCleanupChooseModules"},
   "dataCleanupRefreshFailed": "データは削除されましたが、関連画面を更新できませんでした。",
+  "dataCleanupRemindersFailed": "この端末の一部のリマインダーを取り消せませんでした。",
   "ledgerCurrencySaveFailed": "口座の基準通貨を変更できませんでした。",
   "@ledgerCurrencySaveFailed": {"description": "Label for ledgerCurrencySaveFailed"},
   "ledgerCurrencyRefreshFailed": "基準通貨は保存されましたが、口座の集計を更新できませんでした。",

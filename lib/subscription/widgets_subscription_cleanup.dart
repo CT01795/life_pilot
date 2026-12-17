@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:life_pilot/calendar/controller_notification.dart';
 import 'package:life_pilot/subscription/controller_personal_date_cleanup.dart';
 import 'package:life_pilot/subscription/controller_date_cleanup_refresh.dart';
@@ -21,14 +22,14 @@ class SubscriptionDataCleanup extends StatefulWidget {
     this.dateRepository = const RepositoryPersonalDateCleanup(),
     this.dateOnly = false,
     this.offlineController,
-    this.offlineChanges,
+    this.onOfflineCommitted,
     this.onOfflineRefresh,
-  }) : assert(offlineController == null || dateOnly && offlineChanges != null);
+  }) : assert(offlineController == null || dateOnly);
   final ServiceSubscription? service;
   final RepositoryPersonalDateCleanup dateRepository;
   final bool dateOnly;
   final ControllerPersonalDateCleanup? offlineController;
-  final Listenable? offlineChanges;
+  final void Function(Set<PersonalCleanupModule>)? onOfflineCommitted;
   final DateCleanupRefresh? onOfflineRefresh;
 
   @override
@@ -158,17 +159,11 @@ class _SubscriptionDataCleanupState extends State<SubscriptionDataCleanup> {
         PersonalCleanupModule.points => loc.pointsRecord,
       };
 
-  Widget _protect(ControllerPersonalDateCleanup controller, Widget child) =>
-      WidgetsRouteScope(
-        changes: widget.offlineChanges ?? controller.changes,
-        isCurrent: () => controller.isCurrent,
-        child: child,
-      );
-
   Future<PersonalDateCleanupPreview?> _reviewDateCleanup(
     ControllerPersonalDateCleanup controller,
     PersonalDateCleanupAttempt attempt,
     AppLocalizations loc,
+    RouteViewScope scope,
   ) async {
     final label = MaterialLocalizations.of(
       context,
@@ -182,17 +177,15 @@ class _SubscriptionDataCleanupState extends State<SubscriptionDataCleanup> {
         : loc.dataStorageCloud;
     var changed = false;
     while (mounted && controller.isCurrent) {
-      final preview = await showDialog<PersonalDateCleanupPreview>(
+      final preview = await showProtectedDialog<PersonalDateCleanupPreview>(
         context: context,
-        builder: (_) => _protect(
-          controller,
-          _DateCleanupPreviewDialog(
-            attempt: attempt,
-            dateLabel: label,
-            moduleLabels: labels,
-            storageLabel: storage,
-            changed: changed,
-          ),
+        scope: scope,
+        builder: (_) => _DateCleanupPreviewDialog(
+          attempt: attempt,
+          dateLabel: label,
+          moduleLabels: labels,
+          storageLabel: storage,
+          changed: changed,
         ),
       );
       if (preview == null || !mounted || !controller.isCurrent) return null;
@@ -208,50 +201,49 @@ class _SubscriptionDataCleanupState extends State<SubscriptionDataCleanup> {
   Future<Set<PersonalCleanupModule>?> _selectModules(
     AppLocalizations loc,
     ControllerPersonalDateCleanup controller,
+    RouteViewScope scope,
   ) {
     final selected = <PersonalCleanupModule>{};
-    return showDialog<Set<PersonalCleanupModule>>(
+    return showProtectedDialog<Set<PersonalCleanupModule>>(
       context: context,
-      builder: (dialog) => _protect(
-        controller,
-        StatefulBuilder(
-          builder: (context, update) => AlertDialog(
-            title: Text(loc.dataCleanupChooseModules),
-            scrollable: true,
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final module in controller.allowedModules)
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(_moduleLabel(loc, module)),
-                    value: selected.contains(module),
-                    onChanged: (value) => update(() {
-                      if (value == true) {
-                        selected.add(module);
-                      } else {
-                        selected.remove(module);
-                      }
-                    }),
-                  ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialog),
-                child: Text(loc.cancel),
-              ),
-              FilledButton(
-                onPressed: selected.isEmpty
-                    ? null
-                    : () => Navigator.pop(
-                        dialog,
-                        Set<PersonalCleanupModule>.unmodifiable(selected),
-                      ),
-                child: Text(loc.continueLabel),
-              ),
+      scope: scope,
+      builder: (dialog) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: Text(loc.dataCleanupChooseModules),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final module in controller.allowedModules)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(_moduleLabel(loc, module)),
+                  value: selected.contains(module),
+                  onChanged: (value) => update(() {
+                    if (value == true) {
+                      selected.add(module);
+                    } else {
+                      selected.remove(module);
+                    }
+                  }),
+                ),
             ],
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: Text(loc.cancel),
+            ),
+            FilledButton(
+              onPressed: selected.isEmpty
+                  ? null
+                  : () => Navigator.pop(
+                      dialog,
+                      Set<PersonalCleanupModule>.unmodifiable(selected),
+                    ),
+              child: Text(loc.continueLabel),
+            ),
+          ],
         ),
       ),
     );
@@ -265,43 +257,31 @@ class _SubscriptionDataCleanupState extends State<SubscriptionDataCleanup> {
     final controller =
         offline ?? ControllerPersonalDateCleanup(auth!, widget.dateRepository);
     if (!controller.isCurrent) return;
+    final scope = (
+      changes: controller.changes,
+      isCurrent: () => mounted && controller.isCurrent,
+    );
     final loc = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.maybeOf(context);
     final offlineRefresh = widget.onOfflineRefresh;
+    final offlineCommitted = widget.onOfflineCommitted;
     final today = DateUtils.dateOnly(DateTime.now());
     setState(() => _busy = true);
     try {
-      final date = await showDatePicker(
+      final date = await showScopedDatePicker(
         context: context,
         initialDate: DateTime(today.year, today.month, 1),
         firstDate: DateTime(1900),
         lastDate: today,
         helpText: loc.dataCleanupByDate,
-        builder: (_, child) => _protect(controller, child!),
+        scope: scope,
       );
       if (date == null || !mounted || !controller.isCurrent) return;
-      final modules = await _selectModules(loc, controller);
+      final modules = await _selectModules(loc, controller, scope);
       if (modules == null || !mounted || !controller.isCurrent) return;
       final attempt = controller.prepare(date, modules);
-      final result = await _reviewDateCleanup(controller, attempt, loc);
+      final result = await _reviewDateCleanup(controller, attempt, loc, scope);
       if (result == null || !controller.isCurrent) return;
-      if (notifications != null && result.calendarIds.isNotEmpty) {
-        try {
-          await notifications.initialize();
-          final pending = await notifications.pendingReminderEventIds();
-          if (pending != null) {
-            for (final id in result.calendarIds) {
-              if (!controller.isCurrent) break;
-              if (pending.contains(id)) {
-                await notifications.cancelAllEventReminders(eventId: id);
-              }
-            }
-          }
-        } catch (_) {
-          // Notification cleanup must not report the committed data deletion as failed.
-        }
-      }
-      if (!controller.isCurrent) return;
       final changed =
           result.changedModules ??
           modules
@@ -312,34 +292,54 @@ class _SubscriptionDataCleanupState extends State<SubscriptionDataCleanup> {
               )
               .toSet();
       final revision = auth?.invalidateAfterDateCleanup(changed);
+      if (offline != null) offlineCommitted?.call(changed);
       bool current() =>
           controller.sameAccountAndStorage &&
-          (auth == null || auth.personalDataRevision == revision);
-      final pendingRefresh = ControllerDateCleanupRefresh(changed);
-      Future<void> refresh() async {
-        final performed = await pendingRefresh.run(
-          auth?.refreshAfterDateCleanup ??
+          (auth == null ||
+              (!auth.accountVerificationBlocked &&
+                  auth.personalDataRevision == revision));
+      final followUp = ControllerDateCleanupFollowUp(
+        changed,
+        notifications == null || kIsWeb ? const [] : result.calendarIds,
+      );
+      Future<void> finishCleanup() async {
+        final performed = await followUp.run(
+          refresh:
+              auth?.refreshAfterDateCleanup ??
               offlineRefresh ??
               (_) async => const <PersonalCleanupModule>{},
           isCurrent: current,
+          initializeReminders: () async {
+            await notifications?.initialize();
+          },
+          listReminders: notifications?.pendingReminderEventIds,
+          cancelReminder: (id) async =>
+              (await notifications?.cancelAllEventReminders(
+                eventId: id,
+              ))?.success ??
+              false,
         );
         if (!performed) return;
         if (!current() || messenger == null || !messenger.mounted) return;
-        final refreshed = !pendingRefresh.hasFailures;
         final done = loc.dataCleanupDateDone(result.reclaimed, result.monthly);
         messenger.showSnackBar(
           SnackBar(
             content: Text(
-              refreshed ? done : '$done\n${loc.dataCleanupRefreshFailed}',
+              [
+                done,
+                if (followUp.hasReminderFailures)
+                  loc.dataCleanupRemindersFailed,
+                if (followUp.hasRefreshFailures) loc.dataCleanupRefreshFailed,
+              ].join('\n'),
             ),
-            action: refreshed
-                ? null
-                : SnackBarAction(label: loc.retry, onPressed: refresh),
+            action: followUp.hasReminderFailures || followUp.hasRefreshFailures
+                ? SnackBarAction(label: loc.retry, onPressed: finishCleanup)
+                : null,
           ),
         );
       }
 
-      await refresh();
+      await finishCleanup();
     } catch (error) {
       if (mounted && controller.isCurrent) {
         final message = error.toString();

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:life_pilot/accounting/model_account_thumbnail.dart';
+import 'package:life_pilot/accounting/repository_local_ledger_image.dart';
 import 'package:life_pilot/utils/service/service_image_thumbnail.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/utils/graph.dart';
@@ -10,7 +11,8 @@ import 'package:life_pilot/utils/supabase.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class RepositoryAccountImage {
-  const RepositoryAccountImage();
+  const RepositoryAccountImage({this._localStore});
+  final LocalDataStore? _localStore;
   static final _thumbnailQueues =
       Expando<
         Map<(String, String?, String), Map<String, Completer<String?>>>
@@ -178,17 +180,34 @@ class RepositoryAccountImage {
     required String owner,
     bool thumbnail = false,
     DataStorageLocation? storage,
+    bool Function()? isCurrent,
   }) async {
     final client = supabase;
     final actor = client.auth.currentUser;
     if (actor?.email?.toLowerCase() != owner.toLowerCase()) return null;
-    final local = LocalDataStore.instance;
+    final local = _localStore ?? LocalDataStore.instance;
     final storedLocally =
         (storage ?? await local.preferredLocation(owner)) ==
         DataStorageLocation.local;
-    if (client.auth.currentUser?.id != actor?.id) return null;
+    bool current() =>
+        client.auth.currentUser?.id == actor?.id &&
+        client.auth.currentUser?.email?.toLowerCase() == owner.toLowerCase() &&
+        isCurrent?.call() != false;
+    if (!current()) return null;
+    if (storedLocally) {
+      return RepositoryLocalLedgerImage(local).read(
+        owner: owner,
+        resource: table,
+        id: accountId,
+        thumbnail: thumbnail,
+        backfill: isCurrent != null,
+        assertCurrent: () {
+          if (!current()) throw StateError('Account image scope changed');
+        },
+      );
+    }
     final token = client.auth.currentSession?.accessToken;
-    if (thumbnail && !storedLocally && token != null) {
+    if (thumbnail && token != null) {
       final encoded = await _queueThumbnail(
         client,
         token,
@@ -196,7 +215,9 @@ class RepositoryAccountImage {
         owner,
         accountId,
       );
-      if (client.auth.currentSession?.accessToken != token) return null;
+      if (!current() || client.auth.currentSession?.accessToken != token) {
+        return null;
+      }
       return decodeBase64InIsolate(encoded);
     }
     final column = thumbnail ? 'thumbnail_base64' : 'master_graph_url';
@@ -207,16 +228,15 @@ class RepositoryAccountImage {
         .eq('created_by', owner)
         .eq('is_valid', true)
         .maybeSingle();
-    final row = storedLocally
-        ? await local.readOnlyRow(owner: owner, resource: table, id: accountId)
-        : await readCloud(thumbnail ? column : '$column,thumbnail_base64');
-    if (client.auth.currentUser?.id != actor?.id) return null;
+    final row = await readCloud(
+      thumbnail ? column : '$column,thumbnail_base64',
+    );
+    if (!current()) return null;
     final encoded = row?[column] as String?;
     final bytes = decodeBase64InIsolate(encoded);
-    if (client.auth.currentUser?.id != actor?.id) return null;
+    if (!current()) return null;
     final previous = row?['thumbnail_base64'] as String?;
-    if (!storedLocally &&
-        !thumbnail &&
+    if (!thumbnail &&
         actor != null &&
         encoded != null &&
         bytes != null &&

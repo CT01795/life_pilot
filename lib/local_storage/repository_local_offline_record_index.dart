@@ -373,6 +373,23 @@ abstract final class RepositoryLocalOfflineRecordIndex {
         .record(_linkKey(owner, resource, eventId))
         .get(txn);
     final counts = row?['counts'] as Map?;
-    return counts?.keys.whereType<String>().toList(growable: false) ?? const [];
+    final candidates =
+        counts?.keys.whereType<String>().toList(growable: false) ??
+        const <String>[];
+    if (candidates.length < 2) return candidates;
+    final snapshots = await _summaries.find(
+      txn,
+      finder: Finder(
+        filter: Filter.and([
+          _scope(owner, resource),
+          Filter.equals('data.event_id', eventId),
+        ]),
+      ),
+    );
+    return rankLinkedLedgerAccountIds(
+      snapshots.map(
+        (row) => Map<String, dynamic>.from(row.value['data'] as Map),
+      ),
+    );
   });
 }

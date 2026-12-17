@@ -39,10 +39,8 @@ class _PageCalendarState extends State<PageCalendar> {
     _isInitialized = true;
 
     // ⚡ async load，不阻塞 build
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await controller.init();
-      await controller.syncCompletedEventReminders();
-      await controller.showTodayNotifications();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(controller.init(isViewCurrent: () => mounted));
     });
   }
 

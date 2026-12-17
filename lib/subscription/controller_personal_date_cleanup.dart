@@ -7,7 +7,7 @@ import 'package:life_pilot/subscription/model_personal_date_cleanup.dart';
 import 'package:life_pilot/subscription/repository_personal_date_cleanup.dart';
 
 final class ControllerPersonalDateCleanup {
-  ControllerPersonalDateCleanup(ControllerAuth auth, this.repository)
+  ControllerPersonalDateCleanup(ControllerAuth auth, this._repository)
     : _auth = auth,
       _access = null,
       _profile = null,
@@ -18,7 +18,7 @@ final class ControllerPersonalDateCleanup {
   ControllerPersonalDateCleanup.offline(
     ControllerOfflineAccess access,
     OfflineProfile profile,
-    this.repository,
+    this._repository,
   ) : _auth = null,
       _access = access,
       _profile = profile,
@@ -29,7 +29,7 @@ final class ControllerPersonalDateCleanup {
   final ControllerAuth? _auth;
   final ControllerOfflineAccess? _access;
   final OfflineProfile? _profile;
-  final RepositoryPersonalDateCleanup repository;
+  final RepositoryPersonalDateCleanup _repository;
   final String? account;
   final DataStorageLocation storage;
   final int revision;
@@ -83,7 +83,7 @@ final class ControllerPersonalDateCleanup {
     if (_profile case final profile?) {
       await _access!.confirmActive(profile);
       guard();
-      return repository.runOffline(
+      return _repository.runOffline(
         profile: profile,
         cutoff: cutoff,
         modules: selected,
@@ -91,7 +91,7 @@ final class ControllerPersonalDateCleanup {
         confirmedToken: confirmedToken,
       );
     }
-    return repository.run(
+    return _repository.run(
       owner: account!,
       storage: storage,
       cutoff: cutoff,

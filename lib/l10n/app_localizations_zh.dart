@@ -458,6 +458,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get dataCleanupRefreshFailed => '資料已清理，但相關畫面未能更新。';
 
   @override
+  String get dataCleanupRemindersFailed => '此裝置上有部分提醒未能取消。';
+
+  @override
   String get ledgerCurrencySaveFailed => '無法變更帳戶主幣別。';
 
   @override

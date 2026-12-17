@@ -292,6 +292,7 @@
   "dataCleanupChooseModules": "Choose modules to clean up",
   "@dataCleanupChooseModules": {"description": "Label for dataCleanupChooseModules"},
   "dataCleanupRefreshFailed": "Data was deleted, but the affected views could not be refreshed.",
+  "dataCleanupRemindersFailed": "Some reminders could not be removed from this device.",
   "ledgerCurrencySaveFailed": "Could not change the account currency.",
   "@ledgerCurrencySaveFailed": {"description": "Label for ledgerCurrencySaveFailed"},
   "ledgerCurrencyRefreshFailed": "Currency saved, but the account summary could not be refreshed.",

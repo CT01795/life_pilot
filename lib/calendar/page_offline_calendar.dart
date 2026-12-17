@@ -229,7 +229,7 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
     EventItem event,
     bool Function() isCurrent,
   ) async {
-    await runEventDeletion(
+    await runEventDeletionWithResult(
       dialog,
       name: event.name,
       scope: (changes: _controller.records.access, isCurrent: isCurrent),

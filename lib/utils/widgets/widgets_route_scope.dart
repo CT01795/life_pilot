@@ -7,6 +7,7 @@ Future<DateTime?> showScopedDatePicker({
   required DateTime initialDate,
   required DateTime firstDate,
   required DateTime lastDate,
+  String? helpText,
   RouteViewScope? scope,
 }) => _showScopedPicker(
   context,
@@ -16,6 +17,7 @@ Future<DateTime?> showScopedDatePicker({
     initialDate: initialDate,
     firstDate: firstDate,
     lastDate: lastDate,
+    helpText: helpText,
     builder: builder,
   ),
 );

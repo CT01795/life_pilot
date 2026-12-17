@@ -1,6 +1,6 @@
-import 'package:flutter/foundation.dart' show compute, Uint8List;
+import 'package:flutter/foundation.dart' show Uint8List;
 import 'package:life_pilot/accounting/repository_account_image.dart';
-import 'package:life_pilot/accounting/model_account_thumbnail.dart';
+import 'package:life_pilot/accounting/repository_local_ledger_image.dart';
 import 'package:life_pilot/accounting/model_ledger_account_category.dart';
 import 'package:life_pilot/auth/controller_offline_access.dart';
 import 'package:life_pilot/auth/model_offline_profile.dart';
@@ -8,6 +8,7 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
 import 'package:life_pilot/calendar/model_calendar_completion_status.dart';
 import 'package:life_pilot/calendar/model_calendar_recurrence.dart';
+import 'package:life_pilot/calendar/repository_local_calendar_reminders.dart';
 import 'package:life_pilot/accounting/model_ledger_account_option.dart';
 import 'package:life_pilot/accounting/repository_ledger_account_options.dart';
 import 'package:life_pilot/event/event_date_range.dart';
@@ -27,8 +28,6 @@ import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
 import 'package:life_pilot/local_storage/repository_local_record_history.dart';
 import 'package:life_pilot/local_storage/repository_local_event_account.dart';
 import 'package:life_pilot/utils/record_categories.dart';
-import 'package:life_pilot/utils/graph.dart';
-import 'package:life_pilot/utils/service/service_image_thumbnail.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/utils/model_record_entry_defaults.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_dashboard_schedule_query.dart';
@@ -46,7 +45,6 @@ final class ControllerOfflineRecords {
   final ControllerOfflineAccess access;
   final OfflineProfile profile;
   final LocalDataStore _store;
-  final _ledgerThumbnailJobs = <(OfflineRecordKind, String)>{};
   final _ledgerStatisticsRevisions = <(OfflineRecordKind, String), int>{};
   final _ledgerModuleRevisions = <OfflineRecordKind, int>{};
   final _draftTargets = <OfflineRecordKind, (String?, Object)>{};
@@ -661,61 +659,17 @@ final class ControllerOfflineRecords {
   }) async {
     profile.requireResource(kind.resource);
     if (!kind.isLedger) throw ArgumentError('offline_entry_account_required');
-    final row = await readDetail(kind, id);
-    if (!_usableLedger(row)) return null;
-    final value = row[thumbnail ? 'thumbnail_base64' : 'master_graph_url'];
-    if (value is! String || value.isEmpty || value.startsWith('http')) {
-      return null;
-    }
-    final encoded = value.startsWith('data:') ? value.split(',').last : value;
-    final bytes = await compute(decodeBase64InIsolate, encoded);
     await access.confirmActive(profile);
-    final previous = row['thumbnail_base64'];
-    if (!thumbnail &&
-        bytes != null &&
-        (ModelAccountThumbnail.longestEdge(
-                  previous is String ? previous : null,
-                ) ??
-                0) <
-            ModelAccountThumbnail.edge) {
-      unawaited(_backfillLedgerThumbnail(kind, id, value, previous, bytes));
-    }
+    final bytes = await RepositoryLocalLedgerImage(_store).read(
+      owner: profile.account,
+      profile: profile,
+      resource: kind.resource,
+      id: id,
+      thumbnail: thumbnail,
+      assertCurrent: _ensureCurrent,
+    );
+    await access.confirmActive(profile);
     return bytes;
-  }
-
-  Future<void> _backfillLedgerThumbnail(
-    OfflineRecordKind kind,
-    String id,
-    String original,
-    Object? previous,
-    Uint8List bytes,
-  ) async {
-    final job = (kind, id);
-    if (!_ledgerThumbnailJobs.add(job)) return;
-    try {
-      final thumbnail = await encodeImageThumbnail(bytes);
-      if (thumbnail == null ||
-          (ModelAccountThumbnail.longestEdge(thumbnail) ?? 0) <=
-              (ModelAccountThumbnail.longestEdge(
-                    previous is String ? previous : null,
-                  ) ??
-                  0)) {
-        return;
-      }
-      await _store.backfillOfflineLedgerThumbnail(
-        profile: profile,
-        resource: kind.resource,
-        id: id,
-        expectedImage: original,
-        expectedThumbnail: previous,
-        thumbnail: thumbnail,
-        assertCurrent: _ensureCurrent,
-      );
-    } catch (_) {
-      // A missing thumbnail must not prevent opening the original.
-    } finally {
-      _ledgerThumbnailJobs.remove(job);
-    }
   }
 
   Future<void> saveLedgerImage(
@@ -888,12 +842,9 @@ final class ControllerOfflineRecords {
     await access.confirmActive(profile);
     final resource = OfflineRecordKind.calendar.resource;
     profile.requireResource(resource);
-    final found = await _store.existingRecordIds(
-      owner: profile.account,
-      resource: resource,
-      ids: pending,
-      matches: (row) => row['is_completed'] == true,
-    );
+    final found = await RepositoryLocalCalendarReminders(
+      _store,
+    ).completedIds(owner: profile.account, pending: pending);
     await access.confirmActive(profile);
     return found;
   }

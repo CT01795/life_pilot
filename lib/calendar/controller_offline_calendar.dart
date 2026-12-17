@@ -14,6 +14,7 @@ import 'package:life_pilot/local_storage/controller_offline_records.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/utils/logger.dart';
+import 'package:life_pilot/event/model_event_deletion_result.dart';
 import 'package:life_pilot/utils/extension.dart';
 
 class ControllerOfflineCalendar extends SafeChangeNotifier {
@@ -104,7 +105,21 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
   Future<List<EventItem>> readEventsForConflict(DateTime day) =>
       records.readCalendarWindow(day, day);
 
+  Future<void>? _reminderCheck;
+
   Future<void> checkTodayReminders(String closeText) async {
+    final active = _reminderCheck;
+    if (active != null) return active;
+    final request = _checkTodayReminders(closeText);
+    _reminderCheck = request;
+    try {
+      await request;
+    } finally {
+      if (identical(_reminderCheck, request)) _reminderCheck = null;
+    }
+  }
+
+  Future<void> _checkTodayReminders(String closeText) async {
     final notification = notifications;
     if (notification == null || notifierDisposed) return;
     final profile = records.profile;
@@ -434,7 +449,7 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     }
   }
 
-  Future<void> delete(EventItem event) async {
+  Future<EventDeletionResult> delete(EventItem event) async {
     await records.delete(OfflineRecordKind.calendar, event.id);
     if (!notifierDisposed && canAdd) {
       grid.removeEvent(event);
@@ -446,7 +461,10 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
         notifyListeners();
       }
     }
-    await _syncReminder(event, cancelled: true);
+    if (notifications == null) return const EventDeletionResult();
+    return ControllerNotification.afterReminderCancellation(
+      () => _syncReminder(event, cancelled: true),
+    );
   }
 
   Future<bool> _syncReminder(EventItem event, {required bool cancelled}) =>

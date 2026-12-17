@@ -6,7 +6,7 @@ import 'package:life_pilot/utils/record_row_utils.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 
 /// Resolves event-linked local accounts without UI or authentication state.
-/// Prefer a direct account ID; otherwise use the latest linked detail only.
+/// Prefer a direct account ID; otherwise use the newest eligible linked detail.
 class RepositoryLocalEventAccount {
   final LocalDataStore _store;
   RepositoryLocalEventAccount({LocalDataStore? store})
@@ -66,15 +66,15 @@ class RepositoryLocalEventAccount {
       matches: (row) => parseStringValue(row['event_id']) == eventId,
       cacheScope: eventId,
     );
-    final accountId = parseOptionalStringValue(
-      latestRecordRowForEvent(details, eventId)?['account_id'],
-    );
-    if (accountId == null) return null;
-    final linked = await _store.readOnlyRow(
-      owner: owner,
-      resource: accountResource,
-      id: accountId,
-    );
-    return valid(linked, accountId) ? linked : null;
+    for (final accountId in rankLinkedLedgerAccountIds(details)) {
+      if (accountId == eventId) continue;
+      final linked = await _store.readOnlyRow(
+        owner: owner,
+        resource: accountResource,
+        id: accountId,
+      );
+      if (valid(linked, accountId)) return linked;
+    }
+    return null;
   }
 }

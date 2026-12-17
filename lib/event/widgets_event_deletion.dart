@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/event/model_event_deletion_result.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/logger.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
@@ -8,6 +9,23 @@ Future<bool> runEventDeletion(
   BuildContext context, {
   required String name,
   required Future<void> Function() remove,
+  required RouteViewScope scope,
+  String? Function(Object)? explainError,
+}) => runEventDeletionWithResult(
+  context,
+  name: name,
+  scope: scope,
+  explainError: explainError,
+  remove: () async {
+    await remove();
+    return const EventDeletionResult();
+  },
+);
+
+Future<bool> runEventDeletionWithResult(
+  BuildContext context, {
+  required String name,
+  required Future<EventDeletionResult> Function() remove,
   required RouteViewScope scope,
   String? Function(Object)? explainError,
 }) async {
@@ -33,7 +51,7 @@ Future<bool> runEventDeletion(
   );
   if (confirmed != true || !canShow()) return false;
 
-  void notify(String message, {bool failed = false}) {
+  void notify(String message, {bool failed = false, VoidCallback? onRetry}) {
     if (!canShow()) return;
     ScaffoldMessenger.maybeOf(context)
       ?..hideCurrentSnackBar()
@@ -41,17 +59,49 @@ Future<bool> runEventDeletion(
         SnackBar(
           content: Text(message),
           backgroundColor: failed ? Theme.of(context).colorScheme.error : null,
+          action: onRetry == null
+              ? null
+              : SnackBarAction(label: loc.retry, onPressed: onRetry),
         ),
       );
   }
 
+  final EventDeletionResult result;
   try {
-    await remove();
+    result = await remove();
   } catch (error, stackTrace) {
     logger.e('Delete event failed', error: error, stackTrace: stackTrace);
     notify(explainError?.call(error) ?? loc.deleteError, failed: true);
     return false;
   }
-  notify(loc.deleteOk);
+  final retryReminder = result.retryReminder;
+  if (retryReminder == null) {
+    notify(loc.deleteOk);
+  } else {
+    var running = false;
+    var updated = false;
+    Future<void> retry() async {
+      if (running || updated || !canShow()) return;
+      running = true;
+      try {
+        updated = await retryReminder();
+        if (updated) {
+          notify(loc.deleteOk);
+        } else {
+          notify(
+            '${loc.deleteOk}\n${loc.dataCleanupRemindersFailed}',
+            onRetry: retry,
+          );
+        }
+      } finally {
+        running = false;
+      }
+    }
+
+    notify(
+      '${loc.deleteOk}\n${loc.dataCleanupRemindersFailed}',
+      onRetry: retry,
+    );
+  }
   return true;
 }
