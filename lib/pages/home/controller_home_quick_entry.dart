@@ -44,6 +44,16 @@ final class ControllerHomeQuickEntry {
     required Future<void> Function() open,
   }) => switchingLedger(points: points) ? Future<void>.value() : _run(open);
 
+  bool Function() captureLedgerAction<T>({
+    required bool points,
+    required T Function() readTarget,
+    required bool Function() isSessionCurrent,
+  }) => captureSelection(
+    readSelection: () => (readTarget(), selectionRevision(points: points)),
+    isSessionCurrent: () =>
+        isSessionCurrent() && !switchingLedger(points: points),
+  );
+
   /// Capture selection identity, not the version of its displayed summary.
   static bool Function() captureSelection<T>({
     required T Function() readSelection,

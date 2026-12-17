@@ -333,7 +333,6 @@ class ControllerPointRecordList extends SafeChangeNotifier {
 
   Future<ModelPointRecordAccount> createAccount({
     required String name,
-    String? eventId,
     AccountCategory? accountCategory,
   }) async {
     if (notifierDisposed) throw StateError('Controller disposed');
@@ -345,7 +344,6 @@ class ControllerPointRecordList extends SafeChangeNotifier {
       user: auth?.currentAccount ?? '',
       currency: null,
       category: destination,
-      eventId: eventId,
     );
     if (_isCurrent(generation) && category == selectedCategory) {
       if (accountCategory != null) {

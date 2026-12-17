@@ -2,35 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/record_date_time.dart';
-
-class WidgetsLedgerManualEntryButton extends StatelessWidget {
-  const WidgetsLedgerManualEntryButton({super.key, required this.onPressed});
-
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-    child: Align(
-      alignment: Alignment.centerLeft,
-      child: FilledButton.tonalIcon(
-        onPressed: onPressed,
-        icon: const Icon(Icons.edit_outlined),
-        label: Text(AppLocalizations.of(context)!.manualEntry),
-      ),
-    ),
-  );
-}
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 class WidgetsRecordDateTimePicker extends StatelessWidget {
   const WidgetsRecordDateTimePicker({
     super.key,
     required this.value,
     required this.onChanged,
+    this.enabled = true,
+    this.captureScope,
   });
 
   final DateTime value;
   final ValueChanged<DateTime> onChanged;
+  final bool enabled;
+  final RouteViewScope Function()? captureScope;
 
   @override
   Widget build(BuildContext context) {
@@ -47,30 +33,36 @@ class WidgetsRecordDateTimePicker extends StatelessWidget {
             label: Text(
               '${loc.recordDate}: ${DateFormat.yMd(locale).format(value)}',
             ),
-            onPressed: () async {
-              final picked = await showDatePicker(
-                context: context,
-                initialDate: value,
-                firstDate: DateTime(2000),
-                lastDate: DateTime.now().add(const Duration(days: 3650)),
-              );
-              if (picked == null || !context.mounted) return;
-              onChanged(replaceRecordDate(value, picked));
-            },
+            onPressed: !enabled
+                ? null
+                : () async {
+                    final picked = await showScopedDatePicker(
+                      context: context,
+                      scope: captureScope?.call(),
+                      initialDate: value,
+                      firstDate: DateTime(2000),
+                      lastDate: DateTime.now().add(const Duration(days: 3650)),
+                    );
+                    if (picked == null || !context.mounted) return;
+                    onChanged(replaceRecordDate(value, picked));
+                  },
           ),
           OutlinedButton.icon(
             icon: const Icon(Icons.access_time),
             label: Text(
               '${loc.recordTime}: ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(value))}',
             ),
-            onPressed: () async {
-              final picked = await showTimePicker(
-                context: context,
-                initialTime: TimeOfDay.fromDateTime(value),
-              );
-              if (picked == null || !context.mounted) return;
-              onChanged(replaceRecordTime(value, picked));
-            },
+            onPressed: !enabled
+                ? null
+                : () async {
+                    final picked = await showScopedTimePicker(
+                      context: context,
+                      scope: captureScope?.call(),
+                      initialTime: TimeOfDay.fromDateTime(value),
+                    );
+                    if (picked == null || !context.mounted) return;
+                    onChanged(replaceRecordTime(value, picked));
+                  },
           ),
         ],
       ),

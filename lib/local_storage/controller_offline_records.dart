@@ -25,6 +25,7 @@ import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
 import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
 import 'package:life_pilot/local_storage/repository_local_record_history.dart';
+import 'package:life_pilot/local_storage/repository_local_event_account.dart';
 import 'package:life_pilot/utils/record_categories.dart';
 import 'package:life_pilot/utils/graph.dart';
 import 'package:life_pilot/utils/service/service_image_thumbnail.dart';
@@ -105,22 +106,16 @@ final class ControllerOfflineRecords {
     if (!kind.isLedger || eventId.isEmpty) {
       throw ArgumentError('Invalid ledger link');
     }
-    profile.requireResource(kind.resource);
     await access.confirmActive(profile);
-    final accountIds = await _store.readOfflineEventLedgerIds(
-      profile: profile,
-      resource: kind.child!.resource,
-      eventId: eventId,
-    );
-    for (final id in accountIds) {
-      final account = await _row(kind, id);
-      if (account != null && _usableLedger(account)) {
-        await access.confirmActive(profile);
-        return account;
-      }
-    }
+    final account = await RepositoryLocalEventAccount(store: _store)
+        .findOffline(
+          profile: profile,
+          eventId: eventId,
+          accountResource: kind.resource,
+          detailResource: kind.child!.resource,
+        );
     await access.confirmActive(profile);
-    return null;
+    return account;
   }
 
   static String _homeAccountKey(OfflineRecordKind kind) => switch (kind) {
@@ -429,14 +424,17 @@ final class ControllerOfflineRecords {
     OfflineRecordKind kind,
     AccountCategory category,
     String name, {
+    required String eventId,
     String? currency,
   }) async {
-    if (!kind.isLedger) throw ArgumentError('Not a ledger account');
+    if (!kind.isLedger || eventId.trim().isEmpty) {
+      throw ArgumentError('Invalid ledger link');
+    }
     final created = await _save(kind, {
       'account': name,
       'category': category.name,
       if (kind.needsCurrency) 'main_currency': currency ?? currencyList.first,
-    });
+    }, newId: eventId);
     _ensureCurrent();
     return created;
   }
@@ -487,6 +485,7 @@ final class ControllerOfflineRecords {
     Map<String, Object?> fields, {
     String? id,
     String? parentId,
+    String? newId,
   }) async {
     _ensureCurrent();
     final previous = id == null ? null : await _row(kind, id);
@@ -501,7 +500,7 @@ final class ControllerOfflineRecords {
       }
     }
     await access.confirmActive(profile);
-    final recordId = id ?? const Uuid().v4();
+    final recordId = id ?? newId ?? const Uuid().v4();
     final now = DateTime.now().toUtc().toIso8601String();
     final values = <String, Object?>{
       if (kind.isEvent) ...{'account': profile.account, 'is_completed': false},
@@ -767,9 +766,6 @@ final class ControllerOfflineRecords {
     return {'id': row['id'], 'main_currency': row['main_currency']};
   }
 
-  Future<EventItem> readMemoryDetail(String id) =>
-      readEventDetail(OfflineRecordKind.memories, id);
-
   Future<EventItem> readEventDetail(OfflineRecordKind kind, String id) async {
     if (!kind.isEvent) throw ArgumentError.value(kind, 'kind');
     return EventItem.fromJson(json: await readDetail(kind, id));
@@ -989,14 +985,22 @@ final class ControllerOfflineRecords {
     String expenseCategory = RecordCategories.uncategorized,
     int? points,
     String pointCategory = RecordCategories.uncategorized,
+    bool Function()? canWriteLinkedRecords,
   }) async {
     await access.confirmActive(profile);
     var memorySaved = false;
     var memoryAlreadyExists = false;
     var status = CalendarCompletionStatus.completedNow;
+    final hasLinkedRecords =
+        income != null || expense != null || points != null;
     await _store.writeOfflineAtomically(
       profile: profile,
-      assertActive: _ensureCurrent,
+      assertActive: () {
+        _ensureCurrent();
+        if (hasLinkedRecords && canWriteLinkedRecords?.call() == false) {
+          throw StateError('The selected home ledger changed.');
+        }
+      },
       operation: (read, write) async {
         final source = await read(TableNames.calendarEvents, id);
         if (source == null) {

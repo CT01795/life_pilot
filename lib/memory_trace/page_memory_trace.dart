@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/apps/controller_page_main.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/event/model_event.dart';
 import 'package:life_pilot/event/controller_event.dart';
@@ -17,6 +18,8 @@ class PageMemoryTrace extends StatefulWidget {
 
 class _PageMemoryTraceState extends State<PageMemoryTrace> {
   late final ControllerEvent _controllerEvent;
+  ControllerPageMain? _main;
+  Object? _browseScope;
 
   @override
   void initState() {
@@ -30,10 +33,31 @@ class _PageMemoryTraceState extends State<PageMemoryTrace> {
       toTableName: '',
       modelEvent: ModelEvent(),
     );
+    _main = context.read<ControllerPageMain?>();
+    final browse = _main?.memoryBrowse;
+    _browseScope = browse?.scope;
+    if (browse?.selection case final selection?) {
+      _controllerEvent.restoreMemoryBrowse(selection);
+    }
+    _controllerEvent.addListener(_rememberBrowse);
+  }
+
+  void _rememberBrowse() {
+    final main = _main;
+    final scope = _browseScope;
+    if (main == null || main.notifierDisposed || scope == null) return;
+    final current = main.memoryBrowse.scope;
+    if (!identical(current, scope)) {
+      _browseScope = current;
+      return;
+    }
+    main.rememberMemoryBrowse(scope, _controllerEvent.memoryBrowseSelection);
   }
 
   @override
   void dispose() {
+    _rememberBrowse();
+    _controllerEvent.removeListener(_rememberBrowse);
     _controllerEvent.dispose(); // ✅ 確保釋放資源
     super.dispose();
   }

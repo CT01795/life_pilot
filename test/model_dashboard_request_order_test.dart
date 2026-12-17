@@ -33,7 +33,7 @@ void main() {
         _setting().copyWith(recommendEventCity: '台中'),
       );
       await settings;
-      expect(model.loading, true);
+      expect(model.isLoading(DashboardSection.accounting), isTrue);
       await model.refreshRecommendEvent(account: 'user');
       expect(repository.eventCity, '台中');
       expect(repository.settings.length, 1);

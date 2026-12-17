@@ -1,6 +1,5 @@
 import 'package:life_pilot/memory_trace/model_memory_paging.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_paging.dart';
-import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/accounting/accounting_account_navigation.dart';
 import 'package:life_pilot/point_record/point_record_account_navigation.dart';
@@ -149,24 +148,25 @@ class WidgetsMemoryList extends StatelessWidget {
       return;
     }
     if (!current()) return;
+    bool canEdit() =>
+        current() &&
+        !controllerEvent.notifierDisposed &&
+        model.canDelete &&
+        controllerEvent.canDelete(
+          account: event.account ?? '',
+          isApproved: event.isApproved,
+        );
     await openEventEditor(
       context,
-      builder: (_) => WidgetsRouteScope(
-        changes: auth,
-        isCurrent: current,
-        child: PageMemoryAdd(
-          controllerEvent: controllerEvent,
-          existingEvent: event.copyWith(),
-          isCurrent: current,
-        ),
+      builder: (_) => PageMemoryAdd(
+        controllerEvent: controllerEvent,
+        existingEvent: event.copyWith(),
+        isCurrent: canEdit,
       ),
-      isCurrent: () =>
-          current() &&
-          model.canDelete &&
-          controllerEvent.canDelete(
-            account: event.account ?? '',
-            isApproved: event.isApproved,
-          ),
+      scope: (
+        changes: Listenable.merge([auth, controllerEvent]),
+        isCurrent: canEdit,
+      ),
       onSaved: (saved) =>
           controllerEvent.onEditEvent(event: event, updatedEvent: saved),
       closeSource: closeDetails ? () => Navigator.of(context).pop() : null,

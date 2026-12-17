@@ -39,6 +39,7 @@ class _HomeRecordScope {
           !auth.notifierDisposed &&
           !dashboard.notifierDisposed &&
           auth.dataScope == dataScope &&
+          !dashboard.quickEntry.switchingLedger(points: points) &&
           dashboard.sharedLedger(points: points) == null,
     );
   }
@@ -212,9 +213,9 @@ Future<void> _openHomeAccountingQuickAdd(BuildContext context) async {
 }
 
 Future<void> openHomeAccountingDetails(BuildContext context) async {
-  final shared = context.read<ControllerDashboard>().sharedLedger(
-    points: false,
-  );
+  final dashboard = context.read<ControllerDashboard>();
+  if (dashboard.quickEntry.switchingLedger(points: false)) return;
+  final shared = dashboard.sharedLedger(points: false);
   if (shared != null) {
     await openSharedLedger(
       context,
@@ -225,7 +226,6 @@ Future<void> openHomeAccountingDetails(BuildContext context) async {
     );
     return;
   }
-  final dashboard = context.read<ControllerDashboard>();
   final auth = context.read<ModelAuthView>();
   final scope = _HomeRecordScope(auth, dashboard, points: false);
   final accountId = dashboard.setting.accountingAccountId;
@@ -356,7 +356,9 @@ Future<void> _openHomePointQuickAdd(BuildContext context) async {
 }
 
 Future<void> openHomePointDetails(BuildContext context) async {
-  final shared = context.read<ControllerDashboard>().sharedLedger(points: true);
+  final dashboard = context.read<ControllerDashboard>();
+  if (dashboard.quickEntry.switchingLedger(points: true)) return;
+  final shared = dashboard.sharedLedger(points: true);
   if (shared != null) {
     await openSharedLedger(
       context,
@@ -367,7 +369,6 @@ Future<void> openHomePointDetails(BuildContext context) async {
     );
     return;
   }
-  final dashboard = context.read<ControllerDashboard>();
   final auth = context.read<ModelAuthView>();
   final scope = _HomeRecordScope(auth, dashboard, points: true);
   final accountId = dashboard.setting.pointAccountId;

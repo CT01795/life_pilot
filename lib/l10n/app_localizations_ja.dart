@@ -2329,6 +2329,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get eventCompletionNotConfirmed => '予定の完了を確認できませんでした。再試行する前にカレンダーで確認してください。';
 
   @override
+  String get eventCompletionAccountsChanged => 'よく使うアカウントが変更されたか、切り替え中です。選択中のアカウントを確認してから、未登録の明細を追加してください。';
+
+  @override
   String get eventCompletionRolledBack => '予定と選択した明細は保存されませんでした。';
 
   @override

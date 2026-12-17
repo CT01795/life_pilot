@@ -87,7 +87,7 @@ class ControllerGameSteamMonomino extends SafeChangeNotifier {
 
   void showHint() {
     if (notifierDisposed) return;
-    level.highlightPath(level.getSolutionPath());
+    level.highlightSolution();
     notifyListeners();
   }
 

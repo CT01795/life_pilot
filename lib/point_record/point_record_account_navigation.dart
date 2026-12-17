@@ -61,10 +61,13 @@ extension _PointRecordAccountNavigation on ControllerPointRecordList {
             );
     if (!current()) return;
     final accountService = context.read<ServicePointRecord>();
-    final scopeChanges = Listenable.merge([auth, grantChanges]);
+    final routeScope = (
+      changes: Listenable.merge([auth, grantChanges, this]),
+      isCurrent: current,
+    );
     final changed = await openLinkedLedgerDetail<ModelPointRecordAccount>(
       context: context,
-      scope: (changes: scopeChanges, isCurrent: current),
+      scope: routeScope,
       findAccount: () => findAccountByEventId(eventId: eventId),
       pickAccount: () => showLinkedLedgerPicker<ModelPointRecordAccount>(
         context,
@@ -74,8 +77,7 @@ extension _PointRecordAccountNavigation on ControllerPointRecordList {
             createLinkedAccount(draft.category, draft.name, eventId: eventId),
         idOf: (row) => row.id,
         nameOf: (row) => row.accountName,
-        isCurrent: current,
-        lease: scopeChanges,
+        scope: routeScope,
       ),
       buildDetail: (_, account, markChanged) => PagePointRecordDetail(
         service: accountService,

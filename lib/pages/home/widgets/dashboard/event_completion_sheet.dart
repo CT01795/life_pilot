@@ -357,7 +357,7 @@ class _EventCompletionSheetState extends State<_EventCompletionSheet> {
                     label: loc.recordDate,
                     value: DateFormat.yMMMd(loc.localeName).format(_recordDate),
                     onPressed: () async {
-                      final value = await showDatePicker(
+                      final value = await showScopedDatePicker(
                         context: context,
                         initialDate: _recordDate,
                         firstDate: DateTime(1900),
@@ -374,7 +374,7 @@ class _EventCompletionSheetState extends State<_EventCompletionSheet> {
                       label: loc.recordTime,
                       value: _recordTime.format(context),
                       onPressed: () async {
-                        final value = await showTimePicker(
+                        final value = await showScopedTimePicker(
                           context: context,
                           initialTime: _recordTime,
                         );

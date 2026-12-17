@@ -475,8 +475,10 @@ void main() {
         OfflineRecordKind.accounting,
         AccountCategory.project,
         'Trip wallet',
+        eventId: 'trip-event',
         currency: 'JPY',
       );
+      expect(account['id'], 'trip-event');
       final stored = await store.readOnlyRow(
         owner: a,
         resource: TableNames.accountingAccount,
@@ -495,6 +497,65 @@ void main() {
       );
     },
   );
+
+  test('offline linked ledgers reopen before any detail is written', () async {
+    await enroll(a, aPin);
+    expect(await access.unlock(a, aPin), isTrue);
+    final records = ControllerOfflineRecords(
+      access,
+      access.active!,
+      store: store,
+    );
+    const eventId = 'new-event';
+    for (final kind in [
+      OfflineRecordKind.accounting,
+      OfflineRecordKind.points,
+    ]) {
+      expect(await records.linkedLedger(kind, eventId), isNull);
+      final created = await records.createLinkedLedger(
+        kind,
+        AccountCategory.personal,
+        'Event account',
+        eventId: eventId,
+      );
+      expect(created['id'], eventId);
+      final reopened = await records.linkedLedger(kind, eventId);
+      expect(reopened?['id'], created['id']);
+      expect(
+        await records.readLedgerRows(kind.child!, parentId: eventId),
+        isEmpty,
+      );
+      await expectLater(
+        records.createLinkedLedger(
+          kind,
+          AccountCategory.personal,
+          'Different name',
+          eventId: eventId,
+        ),
+        throwsStateError,
+      );
+      expect(
+        (await records.linkedLedger(kind, eventId))?['account'],
+        'Event account',
+      );
+    }
+    access.lock();
+    await enroll(b, bPin);
+    expect(await access.unlock(b, bPin), isTrue);
+    final other = ControllerOfflineRecords(
+      access,
+      access.active!,
+      store: store,
+    );
+    expect(
+      await other.linkedLedger(OfflineRecordKind.accounting, eventId),
+      isNull,
+    );
+    await expectLater(
+      records.linkedLedger(OfflineRecordKind.accounting, eventId),
+      throwsStateError,
+    );
+  });
 
   testWidgets('offline menu opens the shared cleanup page and lock closes it', (
     tester,
@@ -1088,7 +1149,7 @@ void main() {
       }
 
       await change(
-        () => controller.show((
+        () => controller.open((
           free: 'Free',
           pay: 'Paid',
           indoor: 'Indoor',
@@ -2288,14 +2349,17 @@ void main() {
         ),
         isNew: true,
       );
-      Future<ModelEventCompletionResult> complete(String account) =>
-          records.completeWithRecords(
-            id: 'calendar-transaction',
-            recordedAt: day,
-            addToMemory: true,
-            accountingId: account,
-            expense: 100,
-          );
+      Future<ModelEventCompletionResult> complete(
+        String account, {
+        bool Function()? canWrite,
+      }) => records.completeWithRecords(
+        id: 'calendar-transaction',
+        recordedAt: day,
+        addToMemory: true,
+        accountingId: account,
+        expense: 100,
+        canWriteLinkedRecords: canWrite,
+      );
       await expectLater(complete('missing'), throwsStateError);
       expect(
         await records.calendarMemoryIds({'calendar-transaction'}),
@@ -2313,6 +2377,22 @@ void main() {
         resource: OfflineRecordKind.accounting.resource,
         id: 'wallet',
         data: {'id': 'wallet', 'account': 'Wallet', 'is_valid': true},
+      );
+      var scopeChecks = 0;
+      await expectLater(
+        complete('wallet', canWrite: () => ++scopeChecks < 4),
+        throwsStateError,
+      );
+      expect(
+        await records.calendarMemoryIds({'calendar-transaction'}),
+        isEmpty,
+      );
+      expect(
+        await records.readLedgerRows(
+          OfflineRecordKind.accountingEntry,
+          parentId: 'wallet',
+        ),
+        isEmpty,
       );
       final result = await complete('wallet');
       expect(result.memorySaved, isTrue);

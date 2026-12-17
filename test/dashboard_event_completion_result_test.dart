@@ -8,6 +8,40 @@ import 'package:life_pilot/pages/home/widgets/dashboard/event_completion_feedbac
 import 'package:life_pilot/pages/home/widgets/dashboard/event_completion_sheet.dart';
 
 void main() {
+  test(
+    'a changed ledger skips its write after schedule confirmation',
+    () async {
+      var accountingCurrent = true;
+      var savedPoints = false;
+      final result = await const ControllerDashboardEventCompletion().complete(
+        isCurrent: () => true,
+        completeSchedule: () async {
+          accountingCurrent = false;
+          return CalendarCompletionStatus.completedNow;
+        },
+        cancelReminder: () async => true,
+        canWrite: (items) =>
+            !items.contains(EventCompletionItem.expense) || accountingCurrent,
+        writes: [
+          (
+            items: {EventCompletionItem.expense},
+            save: () async => fail('must not submit against the old account'),
+          ),
+          (
+            items: {EventCompletionItem.points},
+            save: () async {
+              savedPoints = true;
+            },
+          ),
+        ],
+      );
+      expect(result?.scheduleSaved, isTrue);
+      expect(result?.linkedAccountChanged, isTrue);
+      expect(result?.unconfirmed, isEmpty);
+      expect(savedPoints, isTrue);
+    },
+  );
+
   test('existing memory is confirmed without a new write or retry', () async {
     final result = await const ControllerDashboardEventCompletion().complete(
       isCurrent: () => true,

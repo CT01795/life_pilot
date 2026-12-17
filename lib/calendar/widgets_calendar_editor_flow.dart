@@ -8,8 +8,7 @@ import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 Future<void> openCalendarEditor(
   BuildContext context, {
   required WidgetBuilder builder,
-  required bool Function() isCurrent,
-  RouteViewScope? scope,
+  required RouteViewScope scope,
   required bool isNew,
   required DateTime Function() visibleMonth,
   required Future<void> Function(EventItem, DateTime?) onSaved,
@@ -17,7 +16,6 @@ Future<void> openCalendarEditor(
 }) => openEventEditor(
   context,
   builder: builder,
-  isCurrent: isCurrent,
   scope: scope,
   onSaved: (saved) {
     final start = saved.startDate;

@@ -2329,6 +2329,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get eventCompletionNotConfirmed => '일정이 완료되었는지 확인하지 못했습니다. 다시 시도하기 전에 캘린더를 확인하세요.';
 
   @override
+  String get eventCompletionAccountsChanged => '자주 쓰는 계정이 변경되었거나 전환 중입니다. 선택된 계정을 확인한 뒤 아직 추가하지 않은 내역을 등록하세요.';
+
+  @override
   String get eventCompletionRolledBack => '일정과 선택한 내역이 저장되지 않았습니다.';
 
   @override

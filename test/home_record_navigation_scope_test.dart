@@ -285,6 +285,37 @@ class _Fixture {
 }
 
 void main() {
+  for (final points in [false, true]) {
+    testWidgets(
+      'home details wait for a preferred account switch (points=$points)',
+      (tester) async {
+        final f = _Fixture();
+        addTearDown(f.dispose);
+        await tester.pumpWidget(f.app(isPoints: points, quick: false));
+        await tester.pumpAndSettle();
+        final gate = Completer<void>();
+        final change = f.dashboard.changeHomeLedgerSelection(
+          points: points,
+          save: () => gate.future,
+        );
+        await tester.tap(find.text('Open'));
+        await f.operation;
+        expect(f.accounting.idReads + f.points.idReads, 0);
+        expect(f.navigation.currentState!.requested, isEmpty);
+        gate.complete();
+        await change;
+
+        await tester.tap(find.text('Open'));
+        expect(f.accounting.idReads + f.points.idReads, 1);
+        f.complete();
+        await tester.pumpAndSettle();
+        expect(f.navigation.currentState!.requested, hasLength(1));
+        f.navigation.currentState!.result.complete(null);
+        await f.operation;
+      },
+    );
+  }
+
   testWidgets('home buttons share a single quick entry through cancellation', (
     tester,
   ) async {

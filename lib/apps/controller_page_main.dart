@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:life_pilot/memory_trace/model_memory_browse_selection.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/apps/service_module.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
@@ -169,6 +170,7 @@ class ControllerPageMain extends SafeChangeNotifier {
           nextIsAdmin != _wasAdmin ||
           nextIsVendor != _wasVendor;
       _auth = auth;
+      _syncMemoryBrowseScope();
       if (sessionChanged) {
         _moduleRequest++;
         _moduleLoads = RefreshRequestCoordinator();
@@ -191,6 +193,36 @@ class ControllerPageMain extends SafeChangeNotifier {
     }
     if (sessionChanged) unawaited(_reloadModules());
     if (changed) _notifyDebounced();
+  }
+
+  Object? _memoryBrowseKey;
+  Object _memoryBrowseScope = Object();
+  MemoryBrowseSelection? _memoryBrowseSelection;
+
+  void _syncMemoryBrowseScope() {
+    final key = (
+      auth,
+      auth.currentAccount,
+      auth.preferredStorage,
+      auth.accountScopeRevision,
+      auth.isLoggedIn,
+      auth.accountVerificationBlocked,
+    );
+    if (key == _memoryBrowseKey) return;
+    _memoryBrowseKey = key;
+    _memoryBrowseScope = Object();
+    _memoryBrowseSelection = null;
+  }
+
+  ({Object scope, MemoryBrowseSelection? selection}) get memoryBrowse {
+    _syncMemoryBrowseScope();
+    return (scope: _memoryBrowseScope, selection: _memoryBrowseSelection);
+  }
+
+  void rememberMemoryBrowse(Object scope, MemoryBrowseSelection selection) {
+    if (!notifierDisposed && identical(memoryBrowse.scope, scope)) {
+      _memoryBrowseSelection = selection;
+    }
   }
 
   void _validateSelectedPage() {

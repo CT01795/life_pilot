@@ -1440,6 +1440,8 @@
   "@eventCompleted": {"description": "Success message shown after completing a schedule"},
   "eventCompletionNotConfirmed": "Schedule completion could not be confirmed. Check the calendar before trying again.",
   "@eventCompletionNotConfirmed": {"description": "Shown when a schedule completion could not be confirmed"},
+  "eventCompletionAccountsChanged": "A preferred account changed or is being updated. Check the selected accounts before adding any remaining records.",
+  "@eventCompletionAccountsChanged": {"description": "Shown when a schedule completion could not be confirmed due to account changes"},
   "eventCompletionRolledBack": "The schedule and selected records were not saved.",
   "@eventCompletionRolledBack": {"description": "Shown when a schedule completion was rolled back"},
   "eventCompletionUnconfirmed": "Not confirmed: {items}",

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_load_failure.dart';
 import 'package:life_pilot/utils/const.dart';
 
 void revealDashboardSection(
@@ -26,15 +25,11 @@ class DashboardBody extends StatelessWidget {
     required this.onRefresh,
     this.scrollKey,
     this.sections = const [],
-    this.loading = false,
-    this.failed = false,
   });
 
   final Future<void> Function() onRefresh;
   final PageStorageKey<Object>? scrollKey;
   final List<Widget> sections;
-  final bool loading;
-  final bool failed;
 
   @override
   Widget build(BuildContext context) => RefreshIndicator(
@@ -51,15 +46,10 @@ class DashboardBody extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (failed)
-                  DashboardLoadFailure(onRetry: onRefresh)
-                else if (loading)
-                  const Center(child: CircularProgressIndicator())
-                else
-                  for (var i = 0; i < sections.length; i++) ...[
-                    if (i > 0) Gaps.h16,
-                    sections[i],
-                  ],
+                for (var i = 0; i < sections.length; i++) ...[
+                  if (i > 0) Gaps.h16,
+                  sections[i],
+                ],
               ],
             ),
           ),

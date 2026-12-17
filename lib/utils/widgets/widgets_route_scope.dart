@@ -2,6 +2,60 @@ import 'package:flutter/material.dart';
 
 typedef RouteViewScope = ({Listenable changes, bool Function() isCurrent});
 
+Future<DateTime?> showScopedDatePicker({
+  required BuildContext context,
+  required DateTime initialDate,
+  required DateTime firstDate,
+  required DateTime lastDate,
+  RouteViewScope? scope,
+}) => _showScopedPicker(
+  context,
+  scope,
+  (builder) => showDatePicker(
+    context: context,
+    initialDate: initialDate,
+    firstDate: firstDate,
+    lastDate: lastDate,
+    builder: builder,
+  ),
+);
+
+Future<TimeOfDay?> showScopedTimePicker({
+  required BuildContext context,
+  required TimeOfDay initialTime,
+  RouteViewScope? scope,
+}) => _showScopedPicker(
+  context,
+  scope,
+  (builder) => showTimePicker(
+    context: context,
+    initialTime: initialTime,
+    builder: builder,
+  ),
+);
+
+Future<T?> _showScopedPicker<T>(
+  BuildContext context,
+  RouteViewScope? scope,
+  Future<T?> Function(TransitionBuilder?) showPicker,
+) async {
+  if (!context.mounted) return null;
+  final inherited = WidgetsRouteScope.maybeOf(context);
+  final scopes = [?inherited, ?scope];
+  bool current() => scopes.every((scope) => scope.isCurrent());
+  if (!current()) return null;
+  final result = await showPicker(
+    scopes.isEmpty
+        ? null
+        : (_, child) => WidgetsRouteScope(
+            changes: Listenable.merge(scopes.map((scope) => scope.changes)),
+            isCurrent: current,
+            child: child!,
+          ),
+  );
+  return context.mounted && current() ? result : null;
+}
+
 Future<T?> showProtectedDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -49,10 +103,16 @@ class WidgetsRouteScope extends StatelessWidget {
   final bool Function() isCurrent;
   final Widget child;
 
+  static RouteViewScope? maybeOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_InheritedRouteScope>()?.scope;
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: changes,
-    child: child,
+    child: _InheritedRouteScope(
+      scope: (changes: changes, isCurrent: isCurrent),
+      child: child,
+    ),
     builder: (context, child) {
       if (isCurrent()) return child!;
       final route = ModalRoute.of(context);
@@ -64,4 +124,14 @@ class WidgetsRouteScope extends StatelessWidget {
       return const SizedBox.shrink();
     },
   );
+}
+
+class _InheritedRouteScope extends InheritedWidget {
+  const _InheritedRouteScope({required this.scope, required super.child});
+
+  final RouteViewScope scope;
+
+  @override
+  bool updateShouldNotify(_InheritedRouteScope oldWidget) =>
+      scope != oldWidget.scope;
 }

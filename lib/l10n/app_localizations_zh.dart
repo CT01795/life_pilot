@@ -2329,6 +2329,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get eventCompletionNotConfirmed => '無法確認行程是否已完成。請先到行事曆確認，再決定是否重試。';
 
   @override
+  String get eventCompletionAccountsChanged => '常用帳戶已變更或正在切換。請確認目前所選帳戶，再補登尚未新增的明細。';
+
+  @override
   String get eventCompletionRolledBack => '行程與所選明細均未儲存。';
 
   @override

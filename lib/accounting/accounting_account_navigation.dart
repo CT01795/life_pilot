@@ -32,9 +32,13 @@ extension AccountingAccountNavigation on ControllerAccountingList {
               auth?.preferredStorage,
               auth?.personalDataRevision,
             );
+    final routeScope = (
+      changes: Listenable.merge([auth, this]),
+      isCurrent: current,
+    );
     final changed = await openLinkedLedgerDetail<ModelAccountingAccount>(
       context: context,
-      scope: (changes: Listenable.merge([auth, this]), isCurrent: current),
+      scope: routeScope,
       findAccount: () => findAccountByEventId(eventId: eventId),
       pickAccount: () => showLinkedLedgerPicker<ModelAccountingAccount>(
         context,
@@ -48,8 +52,7 @@ extension AccountingAccountNavigation on ControllerAccountingList {
         ),
         idOf: (row) => row.id,
         nameOf: (row) => row.accountName,
-        isCurrent: current,
-        lease: auth,
+        scope: routeScope,
       ),
       buildDetail: (_, account, markChanged) => PageAccountingDetail(
         service: accountService,

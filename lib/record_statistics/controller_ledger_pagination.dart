@@ -204,6 +204,13 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
     }
   }
 
+  /// Retry the same reader/filter, not the text currently in the search box.
+  Future<void> retry() {
+    final reader = _reader;
+    if (reader == null || loading || error == null) return Future.value();
+    return start(reader, scope: _scope);
+  }
+
   Future<void> loadMore() {
     if (notifierDisposed || !canRead()) return Future.value();
     if (_append != null) return _append!;

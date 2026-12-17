@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:life_pilot/event/model_search_filter.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
-import 'package:life_pilot/utils/widgets/widgets_date_button.dart';
+import 'package:life_pilot/utils/extension.dart';
+import 'package:life_pilot/utils/widgets/widgets_adaptive_button.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 Widget buildEventSearchPanel({
-  required BuildContext context,
   required AppLocalizations loc,
+  required RouteViewScope Function() captureDateScope,
   required SearchFilter filter,
   required TextEditingController textController,
   required bool showDate,
@@ -65,21 +67,17 @@ Widget buildEventSearchPanel({
           Gaps.h8,
           LayoutBuilder(
             builder: (context, constraints) {
-              final startDate = widgetsDateButton(
-                context: context,
+              final startDate = _SearchDateButton(
                 date: filter.startDate,
                 label: loc.startDate,
-                icon: Icons.date_range,
                 onDateChanged: onStart,
-                loc: loc,
+                captureScope: captureDateScope,
               );
-              final endDate = widgetsDateButton(
-                context: context,
+              final endDate = _SearchDateButton(
                 date: filter.endDate,
                 label: loc.endDate,
-                icon: Icons.date_range,
                 onDateChanged: onEnd,
-                loc: loc,
+                captureScope: captureDateScope,
               );
               if (constraints.maxWidth < 520) {
                 return Column(children: [startDate, Gaps.h8, endDate]);
@@ -96,5 +94,58 @@ Widget buildEventSearchPanel({
         ],
       ],
     ),
+  );
+}
+
+class _SearchDateButton extends StatelessWidget {
+  const _SearchDateButton({
+    required this.date,
+    required this.label,
+    required this.onDateChanged,
+    required this.captureScope,
+  });
+
+  final DateTime? date;
+  final String label;
+  final ValueChanged<DateTime?> onDateChanged;
+  final RouteViewScope Function() captureScope;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: ElevatedButton.icon(
+          icon: const Icon(Icons.date_range),
+          label: AdaptiveButtonLabel(
+            date?.formatDateString(passYear: true, formatShow: true) ?? label,
+          ),
+          onPressed: () async {
+            final scope = captureScope();
+            final picked = await showScopedDatePicker(
+              context: context,
+              initialDate: date ?? DateTime.now(),
+              firstDate: DateTime(2000),
+              lastDate: DateTime(2100),
+              scope: scope,
+            );
+            if (!context.mounted ||
+                !scope.isCurrent() ||
+                picked == null ||
+                DateUtils.isSameDay(picked, date)) {
+              return;
+            }
+            onDateChanged(picked);
+          },
+        ),
+      ),
+      if (date != null)
+        IconButton(
+          icon: const Icon(Icons.clear),
+          tooltip: AppLocalizations.of(context)!.dateClear,
+          onPressed: () {
+            if (captureScope().isCurrent()) onDateChanged(null);
+          },
+        ),
+    ],
   );
 }

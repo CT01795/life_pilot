@@ -8,25 +8,19 @@ Future<void> openEventEditor(
   BuildContext context, {
   required WidgetBuilder builder,
   required Future<void> Function(EventItem) onSaved,
-  bool Function()? isCurrent,
-  RouteViewScope? scope,
+  required RouteViewScope scope,
   VoidCallback? closeSource,
 }) async {
-  bool visible() =>
-      context.mounted &&
-      isCurrent?.call() != false &&
-      scope?.isCurrent() != false &&
-      ModalRoute.of(context)?.isCurrent == true;
+  bool current() => context.mounted && scope.isCurrent();
+  bool visible() => current() && ModalRoute.of(context)?.isCurrent == true;
   if (!visible()) return;
   final saved = await Navigator.of(context).push<EventItem>(
     MaterialPageRoute(
-      builder: (editor) => scope == null
-          ? builder(editor)
-          : WidgetsRouteScope(
-              changes: scope.changes,
-              isCurrent: () => scope.isCurrent() && isCurrent?.call() != false,
-              child: Builder(builder: builder),
-            ),
+      builder: (_) => WidgetsRouteScope(
+        changes: scope.changes,
+        isCurrent: current,
+        child: Builder(builder: builder),
+      ),
     ),
   );
   if (saved == null || !visible()) return;

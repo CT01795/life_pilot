@@ -28,7 +28,10 @@ void main() {
                       child: const Text('Edit memory'),
                       onPressed: () => openEventEditor(
                         dialog,
-                        isCurrent: () => true,
+                        scope: (
+                          changes: const AlwaysStoppedAnimation(true),
+                          isCurrent: () => true,
+                        ),
                         closeSource: () => Navigator.pop(dialog),
                         onSaved: (event) async {
                           updates.add(event);

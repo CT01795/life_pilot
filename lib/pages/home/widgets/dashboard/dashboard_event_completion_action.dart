@@ -6,6 +6,7 @@ import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/pages/home/controller_dashboard_event_completion.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/pages/home/controller_dashboard.dart';
+import 'package:life_pilot/pages/home/controller_home_quick_entry.dart';
 import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
 import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/event_completion_feedback.dart';
@@ -42,7 +43,38 @@ Future<void> completeDashboardEvent(
       auth.currentAccount == account &&
       routeScope.isCurrent() &&
       !dashboard.notifierDisposed;
-  if (!isCurrent()) return;
+  bool Function() captureTarget({required bool points, required String? id}) {
+    String? selectedId() => points
+        ? dashboard.setting.pointAccountId
+        : dashboard.setting.accountingAccountId;
+    return ControllerHomeQuickEntry.captureSelection(
+      readSelection: () => (
+        selectedId(),
+        dashboard.quickEntry.selectionRevision(points: points),
+      ),
+      isSessionCurrent: () =>
+          isCurrent() &&
+          !dashboard.quickEntry.switchingLedger(points: points) &&
+          selectedId() == id,
+    );
+  }
+
+  final accountingCurrent = captureTarget(
+    points: false,
+    id: accountingAccountId,
+  );
+  final pointsCurrent = showPoints
+      ? captureTarget(points: true, id: pointAccountId)
+      : isCurrent;
+  bool targetsCurrent() => accountingCurrent() && pointsCurrent();
+  bool checkTargets() {
+    if (!isCurrent()) return false;
+    if (targetsCurrent()) return true;
+    showEventCompletionAccountsChanged(context);
+    return false;
+  }
+
+  if (!checkTargets()) return;
   (bool, String)? accountingDefault;
   (bool, String)? pointDefault;
   try {
@@ -60,7 +92,7 @@ Future<void> completeDashboardEvent(
       stackTrace: stackTrace,
     );
   }
-  if (!isCurrent()) return;
+  if (!checkTargets()) return;
   final choice = await showEventCompletionSheet(
     context,
     eventName: e.name,
@@ -68,14 +100,17 @@ Future<void> completeDashboardEvent(
     accountingCurrency: accountingCurrency,
     pointAccountName: pointAccountName,
     allowPoints: showPoints,
-    scope: routeScope,
+    scope: (
+      changes: Listenable.merge([routeScope.changes, dashboard]),
+      isCurrent: targetsCurrent,
+    ),
     initialAccountingIsIncome: accountingDefault?.$1 ?? false,
     initialAccountingCategory:
         accountingDefault?.$2 ?? RecordCategories.uncategorized,
     initialPointsArePositive: pointDefault?.$1 ?? true,
     initialPointCategory: pointDefault?.$2 ?? RecordCategories.uncategorized,
   );
-  if (choice == null || !isCurrent() || !context.mounted) {
+  if (!checkTargets() || choice == null || !context.mounted) {
     return;
   }
   final notifications = context.read<ControllerNotification?>();
@@ -94,6 +129,9 @@ Future<void> completeDashboardEvent(
   );
   final result = await const ControllerDashboardEventCompletion().complete(
     isCurrent: isCurrent,
+    canWrite: (items) => items.contains(EventCompletionItem.points)
+        ? pointsCurrent()
+        : accountingCurrent(),
     completeSchedule: () => dashboard.completeEvent(
       id: e.id,
       account: account,

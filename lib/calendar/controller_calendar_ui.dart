@@ -28,7 +28,6 @@ Future<void> onAddEventPressed({
   bool closeDay = false,
 }) => openCalendarEditor(
   context,
-  isCurrent: controller.captureCalendarMemoryScope(),
   scope: _calendarEditorScope(controller),
   isNew: true,
   visibleMonth: () => controller.currentMonth,
@@ -50,7 +49,6 @@ Future<void> onEditPressed({
   required EventItem event,
 }) => openCalendarEditor(
   context,
-  isCurrent: controller.captureCalendarMemoryScope(),
   scope: _calendarEditorScope(controller),
   isNew: false,
   visibleMonth: () => controller.currentMonth,

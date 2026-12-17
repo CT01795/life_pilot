@@ -4401,6 +4401,12 @@ abstract class AppLocalizations {
   /// **'Schedule completion could not be confirmed. Check the calendar before trying again.'**
   String get eventCompletionNotConfirmed;
 
+  /// No description provided for @eventCompletionAccountsChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'A preferred account changed or is being updated. Check the selected accounts before adding any remaining records.'**
+  String get eventCompletionAccountsChanged;
+
   /// Shown when a schedule completion was rolled back
   ///
   /// In en, this message translates to:

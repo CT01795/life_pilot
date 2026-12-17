@@ -47,12 +47,11 @@ void main() {
     final places = model.refreshRecommendPlace(account: 'user');
     repository.events.single.complete([]);
     await events;
-    expect(model.loading, true);
     expect(model.isLoading(DashboardSection.recommendEvents), false);
     expect(model.isLoading(DashboardSection.recommendPlaces), true);
     repository.places.single.complete([]);
     await places;
-    expect(model.loading, false);
+    expect(model.isLoading(DashboardSection.recommendPlaces), false);
   });
 
   test('late superseded completion publishes final loading state', () async {
@@ -60,13 +59,15 @@ void main() {
     final second = model.refreshRecommendEvent(account: 'user');
     repository.events[1].complete([RecommendedEvent(id: 'new', name: 'new')]);
     await second;
-    expect(model.loading, true);
+    expect(model.isLoading(DashboardSection.recommendEvents), true);
     final observed = <bool>[];
-    model.addListener(() => observed.add(model.loading));
+    model.addListener(
+      () => observed.add(model.isLoading(DashboardSection.recommendEvents)),
+    );
     repository.events.first.complete([]);
     await first;
     expect(model.state.recommendEvents.single.id, 'new');
-    expect(model.loading, false);
+    expect(model.isLoading(DashboardSection.recommendEvents), false);
     expect(observed.last, false);
   });
 
@@ -86,7 +87,7 @@ void main() {
       }
       await pending;
       expect(model.hasFailed(DashboardSection.recommendEvents), false);
-      expect(model.loading, false);
+      expect(model.isLoading(DashboardSection.recommendEvents), false);
       expect(updates, 0);
     });
   }
@@ -105,7 +106,7 @@ void main() {
     repository.events[0].completeError(StateError('old failure'));
     await first;
     expect(model.hasFailed(DashboardSection.recommendEvents), false);
-    expect(model.loading, false);
+    expect(model.isLoading(DashboardSection.recommendEvents), false);
   });
 
   test('wrong-account and disposed retries never start a query', () async {

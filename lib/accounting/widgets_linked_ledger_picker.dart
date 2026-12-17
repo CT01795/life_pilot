@@ -23,28 +23,18 @@ Future<T?> showLinkedLedgerPicker<T>(
   required Future<T> Function(LedgerAccountDraft) create,
   required String Function(T) idOf,
   required String Function(T) nameOf,
-  required bool Function() isCurrent,
-  Listenable? lease,
-}) => showDialog<T>(
+  required RouteViewScope scope,
+}) => showProtectedDialog<T>(
   context: context,
-  builder: (_) {
-    final picker = _LinkedLedgerPicker<T>(
-      points: points,
-      load: load,
-      create: create,
-      idOf: idOf,
-      nameOf: nameOf,
-      isCurrent: isCurrent,
-      lease: lease,
-    );
-    return lease == null
-        ? picker
-        : WidgetsRouteScope(
-            changes: lease,
-            isCurrent: isCurrent,
-            child: picker,
-          );
-  },
+  scope: scope,
+  builder: (_) => _LinkedLedgerPicker<T>(
+    points: points,
+    load: load,
+    create: create,
+    idOf: idOf,
+    nameOf: nameOf,
+    scope: scope,
+  ),
 );
 
 class _LinkedLedgerPicker<T> extends StatefulWidget {
@@ -54,15 +44,13 @@ class _LinkedLedgerPicker<T> extends StatefulWidget {
     required this.create,
     required this.idOf,
     required this.nameOf,
-    required this.isCurrent,
-    this.lease,
+    required this.scope,
   });
   final bool points;
   final LinkedLedgerLoader<T> load;
   final Future<T> Function(LedgerAccountDraft) create;
   final String Function(T) idOf, nameOf;
-  final bool Function() isCurrent;
-  final Listenable? lease;
+  final RouteViewScope scope;
 
   @override
   State<_LinkedLedgerPicker<T>> createState() => _LinkedLedgerPickerState<T>();
@@ -80,7 +68,7 @@ class _LinkedLedgerPickerState<T> extends State<_LinkedLedgerPicker<T>> {
   void initState() {
     super.initState();
     _paging = ControllerLedgerPickerPaging(
-      isCurrent: () => mounted && widget.isCurrent(),
+      isCurrent: () => mounted && widget.scope.isCurrent(),
       keyOf: widget.idOf,
       read: _query(),
     );
@@ -88,7 +76,7 @@ class _LinkedLedgerPickerState<T> extends State<_LinkedLedgerPicker<T>> {
   }
 
   bool _current(int generation) =>
-      mounted && generation == _paging.revision && widget.isCurrent();
+      mounted && generation == _paging.revision && widget.scope.isCurrent();
 
   LedgerPickerReader<T, int> _query() {
     final category = _category;
@@ -112,19 +100,19 @@ class _LinkedLedgerPickerState<T> extends State<_LinkedLedgerPicker<T>> {
   }
 
   Future<void> _create() async {
-    if (_creating || !widget.isCurrent()) return;
+    if (_creating || !widget.scope.isCurrent()) return;
     final generation = _paging.revision;
     final category = _category;
     setState(() => _creating = true);
     try {
       T? created;
-      final lease = widget.lease;
       final saved = await Navigator.of(context, rootNavigator: true).push(
         protectedDialogRoute<bool>(
           context: context,
-          scope: lease == null
-              ? null
-              : (changes: lease, isCurrent: () => _current(generation)),
+          scope: (
+            changes: Listenable.merge([widget.scope.changes, _paging]),
+            isCurrent: () => _current(generation),
+          ),
           builder: (_) => WidgetsLedgerAccountForm(
             category: category,
             isPoints: widget.points,
@@ -207,7 +195,9 @@ class _LinkedLedgerPickerState<T> extends State<_LinkedLedgerPicker<T>> {
                   onTap: _creating
                       ? null
                       : () {
-                          if (widget.isCurrent()) Navigator.pop(context, row);
+                          if (widget.scope.isCurrent()) {
+                            Navigator.pop(context, row);
+                          }
                         },
                 ),
               ),

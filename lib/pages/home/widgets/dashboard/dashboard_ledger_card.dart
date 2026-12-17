@@ -29,8 +29,7 @@ class DashboardLedgerCard extends StatelessWidget {
   final DashboardLedgerCardState state;
   final ValueChanged<bool> onExpansionChanged;
   final Widget selector;
-  final VoidCallback? onQuickAdd;
-  final VoidCallback onOpen;
+  final VoidCallback? onQuickAdd, onOpen;
   final Future<void> Function() onRetrySummary, onRetryPreview;
   final Widget? totals, sharedPreview;
   static final _formatters = <(String, bool), NumberFormat>{};
