@@ -805,8 +805,12 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     );
   }
 
-  Future<void> _exportDevice({bool memoriesOnly = false}) async {
-    final loc = AppLocalizations.of(context)!;
+  Future<void> _exportDevice({
+    BuildContext? source,
+    bool memoriesOnly = false,
+  }) async {
+    final origin = source ?? context;
+    final loc = AppLocalizations.of(origin)!;
     final exporter = context.read<ServiceExportPlatform>();
     if (memoriesOnly) {
       final visit = _memoryViewVisit;
@@ -831,11 +835,12 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       );
       return;
     }
-    final result = await _deviceExport.export(exporter: exporter, loc: loc);
-    if (!mounted || !identical(widget.access.active, widget.profile)) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(fileExportMessage(loc, result))));
+    final scope = _ledgerRouteScope();
+    await runExportWithRouteFeedback(
+      origin,
+      isCurrent: scope.isCurrent,
+      export: () => _deviceExport.export(exporter: exporter, loc: loc),
+    );
   }
 
   Future<void> _openOfflineStorageSettings() async {
@@ -860,7 +865,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                 choice: const DataStorageChoice.deviceOnly(),
                 actions: DeviceDataActions(
                   exportState: _deviceExport,
-                  onExport: _exportDevice,
+                  onExport: () => _exportDevice(source: context),
                   cleanup: SubscriptionDataCleanup(
                     dateOnly: true,
                     offlineController: controller,

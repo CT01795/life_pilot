@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:life_pilot/l10n/app_localizations.dart';
-
 import 'package:life_pilot/utils/const.dart';
 
 // -------------------- DateTime Compare --------------------
@@ -121,85 +119,4 @@ class DateTimeFormatter {
       return DateTime(dt!.year, dt.month, dt.day, td!.hour, td.minute);
     }
   }
-}
-
-Future<void> showMonthYearPicker({
-  required BuildContext context,
-  required DateTime initialDate,
-  required void Function(DateTime) onChanged,
-}) async {
-  int selectedYear = initialDate.year;
-  int selectedMonth = initialDate.month;
-  final years = List.generate(20, (i) => DateTime.now().year - 4 + i);
-  await showDialog(
-    context: context,
-    barrierDismissible: true,
-    builder: (context) {
-      return AlertDialog(
-        backgroundColor: Colors.white,
-        content: StatefulBuilder(
-          builder: (context, setState) {
-            return Row(
-              children: [
-                // 年份選擇
-                Expanded(
-                  child: DropdownButton<int>(
-                    isExpanded: true,
-                    value: selectedYear,
-                    items: years
-                        .map(
-                          (y) => DropdownMenuItem(
-                            value: y,
-                            child: Center(child: Text('$y')),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (value) {
-                      if (value != null) {
-                        setState(() {
-                          selectedYear = value;
-                        });
-                        //onChanged(DateTime(selectedYear, selectedMonth));
-                      }
-                    },
-                  ),
-                ),
-                Gaps.w8,
-                // 月份選擇
-                Expanded(
-                  child: DropdownButton<int>(
-                    isExpanded: true,
-                    value: selectedMonth,
-                    items: List.generate(12, (index) {
-                      return DropdownMenuItem(
-                        value: index + 1,
-                        child: Center(child: Text((index + 1).toString())),
-                      );
-                    }),
-                    onChanged: (value) {
-                      if (value != null) {
-                        setState(() {
-                          selectedMonth = value;
-                        });
-                        //onChanged(DateTime(selectedYear, selectedMonth));
-                      }
-                    },
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              onChanged(DateTime(selectedYear, selectedMonth));
-              Navigator.pop(context);
-            },
-            child: Text(AppLocalizations.of(context)!.go),
-          ),
-        ],
-      );
-    },
-  );
 }

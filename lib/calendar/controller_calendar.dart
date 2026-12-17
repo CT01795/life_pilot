@@ -174,6 +174,7 @@ class ControllerCalendar extends SafeChangeNotifier {
   }
 
   static final DateTime _baseDate = DateTime(1911, 1);
+  int get firstMonthYear => _baseDate.year;
   int get pageIndex =>
       (currentMonth.year - _baseDate.year) * 12 +
       (currentMonth.month - _baseDate.month);

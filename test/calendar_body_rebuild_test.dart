@@ -60,7 +60,11 @@ void main() {
   testWidgets('shared header formats regional Chinese and opens month picker', (
     tester,
   ) async {
-    final month = DateTime(DateTime.now().year, 3);
+    final month = DateTime(1995, 3);
+    final active = ValueNotifier(true);
+    addTearDown(active.dispose);
+    final selected = <DateTime>[];
+    final loc = lookupAppLocalizations(const Locale('zh', 'TW'));
     await tester.pumpWidget(
       MaterialApp(
         locale: const Locale('zh', 'TW'),
@@ -74,7 +78,10 @@ void main() {
             onToday: () {},
             onAdd: null,
             onSharing: null,
-            onMonthSelected: (_) {},
+            firstYear: 1911,
+            captureMonthScope: () =>
+                (changes: active, isCurrent: () => active.value),
+            onMonthSelected: selected.add,
           ),
         ),
       ),
@@ -84,6 +91,22 @@ void main() {
     await tester.tap(label);
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text(loc.cancel));
+    await tester.pumpAndSettle();
+    expect(selected, isEmpty);
+    await tester.tap(label);
+    await tester.pumpAndSettle();
+    active.value = false;
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog, skipOffstage: false), findsNothing);
+    expect(selected, isEmpty);
+    active.value = true;
+    await tester.tap(label);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(loc.go));
+    await tester.pumpAndSettle();
+    expect(selected, [month]);
   });
 
   testWidgets('shared month pager follows swipes and direct month selection', (

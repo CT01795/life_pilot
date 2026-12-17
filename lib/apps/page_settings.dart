@@ -60,17 +60,17 @@ class _PageSettingsState extends State<PageSettings> {
       return;
     }
     final loc = AppLocalizations.of(context)!;
-    final result = await _export.export(
-      auth: auth,
-      scope: scope,
-      exporter: context.read<ServiceExportPlatform>(),
-      loc: loc,
+    final exporter = context.read<ServiceExportPlatform>();
+    await runExportWithRouteFeedback(
+      context,
+      isCurrent: () => ControllerPersonalExport.canExport(auth, scope),
+      export: () => _export.export(
+        auth: auth,
+        scope: scope,
+        exporter: exporter,
+        loc: loc,
+      ),
     );
-    if (mounted && ControllerPersonalExport.canExport(auth, scope)) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(fileExportMessage(loc, result))));
-    }
   }
 
   @override

@@ -35,7 +35,7 @@ class PageOfflineCalendar extends StatefulWidget {
 class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
   ControllerOfflineCalendar get _controller => widget.controller;
   CalendarDayRollover? _rollover;
-  static const _baseYear = 1900;
+  static const _baseYear = ControllerOfflineCalendar.firstMonthYear;
   int _pageOf(DateTime date) => (date.year - _baseYear) * 12 + date.month - 1;
   DateTime _monthOf(int page) => DateTime(_baseYear, page + 1);
   late final _pager = CalendarMonthPageController(
@@ -210,6 +210,18 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
         children: [
           CalendarAppBar(
             month: month,
+            firstYear: _baseYear,
+            captureMonthScope: () {
+              final calendar = _controller;
+              return (
+                changes: calendar.records.access,
+                isCurrent: () =>
+                    mounted &&
+                    identical(calendar, _controller) &&
+                    !calendar.notifierDisposed &&
+                    calendar.canAdd,
+              );
+            },
             onPrevious: () => _step(-1),
             onNext: () => _step(1),
             onToday: () => unawaited(_goTo(DateTime.now())),

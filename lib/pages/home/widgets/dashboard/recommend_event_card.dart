@@ -19,6 +19,8 @@ import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/extension.dart';
 import 'package:provider/provider.dart';
 
+import 'package:life_pilot/calendar/widgets_schedule_datetime_dialog.dart';
+
 class RecommendEventCard extends StatelessWidget {
   final bool isExpanded;
   final bool hasRequestedData;
@@ -37,16 +39,26 @@ class RecommendEventCard extends StatelessWidget {
     required String account,
     required AppLocalizations loc,
   }) async {
+    final auth = context.read<ModelAuthView>();
+    final initialScope = auth.dataScope;
+    bool current() =>
+        context.mounted &&
+        auth.dataScope == initialScope &&
+        initialScope.account == account &&
+        !auth.accountVerificationBlocked;
+    if (!current()) return;
+    final scope = (changes: auth, isCurrent: current);
     final calendar = context.read<CalendarService>();
     final tracking = context.read<EventTrackingService>();
     try {
       final schedule = await chooseRecommendationSchedule(
         context: context,
+        scope: scope,
         title: event.name,
         sourceDate: event.startDate,
         sourceTime: event.startTime,
       );
-      if (schedule == null || !context.mounted) return;
+      if (schedule == null || !current()) return;
 
       var addedEvent = await calendar.addRecommendedEventToCal(
         account: account,
@@ -54,9 +66,14 @@ class RecommendEventCard extends StatelessWidget {
         scheduledDate: schedule.date,
         scheduledTime: schedule.time,
       );
-      if (!context.mounted) return;
+      if (!current()) return;
       if (addedEvent == null) {
-        if (!await confirmRecommendationDuplicate(loc: loc) || !context.mounted) {
+        if (!await confirmRecommendationDuplicate(
+              context: context,
+              loc: loc,
+              scope: scope,
+            ) ||
+            !current()) {
           return;
         }
         addedEvent = await calendar.addRecommendedEventToCal(
@@ -67,7 +84,7 @@ class RecommendEventCard extends StatelessWidget {
           allowDuplicate: true,
         );
       }
-      if (addedEvent == null || !context.mounted) return;
+      if (addedEvent == null || !current()) return;
       publishAddedCalendarEvent(
         context: context,
         event: addedEvent,

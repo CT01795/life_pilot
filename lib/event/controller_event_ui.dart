@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
+import 'package:life_pilot/calendar/widgets_schedule_datetime_dialog.dart';
 import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/event/event_delete_exception.dart';
 import 'package:life_pilot/event/page_event_add.dart';
@@ -86,6 +87,9 @@ Future<void> onMemoryCheckboxChanged({
   required EventItem event,
   required AppLocalizations loc,
 }) async {
+  final session = controller.captureDataScope();
+  bool current() => context.mounted && session();
+  if (!current()) return;
   final tmpValue = value ?? false;
 
   // 取消選擇直接 toggle
@@ -105,15 +109,17 @@ Future<void> onMemoryCheckboxChanged({
     );
   }
 
-  if (!context.mounted) return;
-  // 顯示確認對話框
-  final schedule = await confirmEventTransfer(
+  if (!current()) return;
+  final scope = (changes: controller.auth, isCurrent: current);
+  final schedule = await chooseRecommendationSchedule(
     context: context,
-    event: event,
-    loc: loc,
-    isAlreadyAdded: isAlreadyAdded,
+    title: event.name,
+    sourceDate: event.startDate,
+    sourceTime: event.startTime,
+    description: isAlreadyAdded ? loc.scheduleDuplicateConfirmation : null,
+    scope: scope,
   );
-  if (!context.mounted) return;
+  if (!current()) return;
 
   if (schedule != null) {
     final scheduledEvent = event.copyWith(
@@ -132,14 +138,16 @@ Future<void> onMemoryCheckboxChanged({
         scheduledEvent,
         true,
       );
-      if (!context.mounted) return;
+      if (!current()) return;
       if (isAlreadyAdded) {
         final confirmed = await showConfirmationDialog(
+          context: context,
+          scope: scope,
           content: loc.scheduleDuplicateConfirmation,
           confirmText: loc.add,
           cancelText: loc.cancel,
         );
-        if (!context.mounted) return;
+        if (!current()) return;
         if (!confirmed) {
           controller.toggleEventSelection(event.id, false);
           return;
@@ -151,7 +159,7 @@ Future<void> onMemoryCheckboxChanged({
       isAlreadyAdded,
       scheduledEvent,
     );
-    if (!context.mounted) return;
+    if (!current()) return;
     if (addedEvent != null && context.mounted) {
       context.read<ControllerCalendar>().invalidateEventCache(
         startDate: addedEvent.startDate,

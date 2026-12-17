@@ -9,6 +9,56 @@ import 'package:life_pilot/utils/service/export/model_file_export.dart';
 import 'package:life_pilot/utils/widgets/widgets_export_feedback.dart';
 
 void main() {
+  testWidgets(
+    'leaving settings does not display the completed export on home',
+    (tester) async {
+      final loc = lookupAppLocalizations(const Locale('en'));
+      final export = ControllerFileExport();
+      addTearDown(export.dispose);
+      final file = Completer<String?>();
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (settings) => Scaffold(
+                      body: TextButton(
+                        onPressed: () => runExportWithRouteFeedback(
+                          settings,
+                          isCurrent: () => true,
+                          export: () => export.run(() => file.future),
+                        ),
+                        child: const Text('Start export'),
+                      ),
+                    ),
+                  ),
+                ),
+                child: const Text('Open settings'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open settings'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Start export'));
+      await tester.pump();
+      expect(export.running, isTrue);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      file.complete('device.xlsx');
+      await tester.pumpAndSettle();
+      expect(export.running, isFalse);
+      expect(find.textContaining(loc.exportSuccess), findsNothing);
+      expect(find.text('Open settings'), findsOneWidget);
+    },
+  );
+
   testWidgets('memory toolbar shows busy and does not start a second export', (
     tester,
   ) async {

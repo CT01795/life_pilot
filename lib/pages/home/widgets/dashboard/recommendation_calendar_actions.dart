@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
-import 'package:life_pilot/calendar/widgets_schedule_datetime_dialog.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/pages/home/controller_dashboard.dart';
 import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
@@ -8,39 +7,20 @@ import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 import 'package:life_pilot/subscription/widgets_quota_guidance.dart';
 import 'package:life_pilot/utils/logger.dart';
 import 'package:life_pilot/utils/widgets/widgets_confirmation_dialog.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:provider/provider.dart';
 
-Future<ScheduleDateTimeChoice?> chooseRecommendationSchedule({
+Future<bool> confirmRecommendationDuplicate({
   required BuildContext context,
-  required String title,
-  DateTime? sourceDate,
-  TimeOfDay? sourceTime,
-  String? description,
-}) {
-  final now = DateTime.now();
-  final initialDate = initialRecommendedScheduleDate(
-    sourceDate: sourceDate,
-    currentDateTime: now,
-  );
-  return showScheduleDateTimeDialog(
-    context,
-    title: title,
-    description: description,
-    initialDate: initialDate,
-    initialTime: initialRecommendedScheduleTime(
-      selectedDate: initialDate,
-      sourceTime: sourceTime,
-      currentDateTime: now,
-    ),
-  );
-}
-
-Future<bool> confirmRecommendationDuplicate({required AppLocalizations loc}) =>
-    showConfirmationDialog(
-      content: loc.scheduleDuplicateConfirmation,
-      confirmText: loc.add,
-      cancelText: loc.cancel,
-    );
+  required AppLocalizations loc,
+  required RouteViewScope scope,
+}) => showConfirmationDialog(
+  context: context,
+  scope: scope,
+  content: loc.scheduleDuplicateConfirmation,
+  confirmText: loc.add,
+  cancelText: loc.cancel,
+);
 
 void publishAddedCalendarEvent({
   required BuildContext context,

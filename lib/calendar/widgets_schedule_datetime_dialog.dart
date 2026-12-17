@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
@@ -35,19 +36,48 @@ TimeOfDay initialRecommendedScheduleTime({
   return sourceMinutes > currentMinutes ? sourceTime : currentTime;
 }
 
+Future<ScheduleDateTimeChoice?> chooseRecommendationSchedule({
+  required BuildContext context,
+  required String title,
+  DateTime? sourceDate,
+  TimeOfDay? sourceTime,
+  String? description,
+  RouteViewScope? scope,
+}) {
+  final now = DateTime.now();
+  final date = initialRecommendedScheduleDate(
+    sourceDate: sourceDate,
+    currentDateTime: now,
+  );
+  return showScheduleDateTimeDialog(
+    context,
+    title: title,
+    description: description,
+    initialDate: date,
+    initialTime: initialRecommendedScheduleTime(
+      selectedDate: date,
+      sourceTime: sourceTime,
+      currentDateTime: now,
+    ),
+    scope: scope,
+  );
+}
+
 Future<ScheduleDateTimeChoice?> showScheduleDateTimeDialog(
   BuildContext context, {
   required String title,
   required DateTime initialDate,
   required TimeOfDay initialTime,
   String? description,
+  RouteViewScope? scope,
 }) {
   var selectedDate = DateUtils.dateOnly(initialDate);
   var selectedTime = initialTime;
   final loc = AppLocalizations.of(context)!;
 
-  return showDialog<ScheduleDateTimeChoice>(
+  return showProtectedDialog<ScheduleDateTimeChoice>(
     context: context,
+    scope: scope ?? WidgetsRouteScope.maybeOf(context),
     builder: (dialogContext) => StatefulBuilder(
       builder: (context, setState) => AlertDialog(
         scrollable: true,
@@ -69,13 +99,15 @@ Future<ScheduleDateTimeChoice?> showScheduleDateTimeDialog(
                 label: loc.recordDate,
                 value: DateFormat.yMMMd(loc.localeName).format(selectedDate),
                 onPressed: () async {
-                  final value = await showDatePicker(
+                  final value = await showScopedDatePicker(
                     context: context,
                     initialDate: selectedDate,
                     firstDate: DateTime(1900),
                     lastDate: DateTime(2200),
                   );
-                  if (value != null) setState(() => selectedDate = value);
+                  if (context.mounted && value != null) {
+                    setState(() => selectedDate = value);
+                  }
                 },
               ),
               _SchedulePickerRow(
@@ -83,11 +115,13 @@ Future<ScheduleDateTimeChoice?> showScheduleDateTimeDialog(
                 label: loc.recordTime,
                 value: selectedTime.format(context),
                 onPressed: () async {
-                  final value = await showTimePicker(
+                  final value = await showScopedTimePicker(
                     context: context,
                     initialTime: selectedTime,
                   );
-                  if (value != null) setState(() => selectedTime = value);
+                  if (context.mounted && value != null) {
+                    setState(() => selectedTime = value);
+                  }
                 },
               ),
             ],
