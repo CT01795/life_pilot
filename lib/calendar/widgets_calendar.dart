@@ -10,8 +10,8 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/utils/const.dart';
-import 'package:life_pilot/utils/date_time.dart'
-    show DateTimeCompare, showMonthYearPicker;
+import 'package:life_pilot/utils/date_time.dart' show DateTimeCompare;
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/utils/extension.dart';
 import 'package:provider/provider.dart';
 
@@ -23,6 +23,8 @@ class CalendarAppBar extends StatelessWidget {
   final VoidCallback? onAdd;
   final VoidCallback? onSharing;
   final ValueChanged<DateTime> onMonthSelected;
+  final RouteViewScope Function()? captureMonthScope;
+  final int firstYear;
 
   const CalendarAppBar({
     super.key,
@@ -33,6 +35,8 @@ class CalendarAppBar extends StatelessWidget {
     required this.onAdd,
     required this.onSharing,
     required this.onMonthSelected,
+    this.captureMonthScope,
+    this.firstYear = 1900,
   });
 
   @override
@@ -111,11 +115,22 @@ class CalendarAppBar extends StatelessWidget {
             ),
             Gaps.w8,
             GestureDetector(
-              onTap: () => showMonthYearPicker(
-                context: context,
-                initialDate: month,
-                onChanged: onMonthSelected,
-              ),
+              onTap: () async {
+                final scope = captureMonthScope?.call();
+                final route = ModalRoute.of(context);
+                final picked = await _pickMonth(
+                  context,
+                  month,
+                  firstYear,
+                  scope,
+                );
+                if (picked != null &&
+                    context.mounted &&
+                    route?.isCurrent != false &&
+                    scope?.isCurrent() != false) {
+                  onMonthSelected(picked);
+                }
+              },
               child: Padding(
                 padding: EdgeInsets.symmetric(
                   horizontal: isSmallScreen ? 4 : 8,
@@ -140,6 +155,71 @@ class CalendarAppBar extends StatelessWidget {
       ),
     );
   }
+}
+
+Future<DateTime?> _pickMonth(
+  BuildContext context,
+  DateTime initial,
+  int firstYear,
+  RouteViewScope? scope,
+) {
+  var year = initial.year;
+  var month = initial.month;
+  final recent = DateTime.now().year;
+  final lastYear = year > recent + 15 ? year : recent + 15;
+  final startYear = year < firstYear ? year : firstYear;
+  return showProtectedDialog<DateTime>(
+    context: context,
+    scope: scope,
+    builder: (dialog) {
+      final loc = AppLocalizations.of(dialog)!;
+      return AlertDialog(
+        content: StatefulBuilder(
+          builder: (context, update) => Row(
+            children: [
+              Expanded(
+                child: DropdownButton<int>(
+                  isExpanded: true,
+                  value: year,
+                  items: [
+                    for (var value = startYear; value <= lastYear; value++)
+                      DropdownMenuItem(value: value, child: Text('$value')),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) update(() => year = value);
+                  },
+                ),
+              ),
+              Gaps.w8,
+              Expanded(
+                child: DropdownButton<int>(
+                  isExpanded: true,
+                  value: month,
+                  items: [
+                    for (var value = 1; value <= 12; value++)
+                      DropdownMenuItem(value: value, child: Text('$value')),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) update(() => month = value);
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(loc.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, DateTime(year, month)),
+            child: Text(loc.go),
+          ),
+        ],
+      );
+    },
+  );
 }
 
 // --- Calendar Body Widget ---

@@ -45,6 +45,10 @@ class _Calendar extends _PendingActions implements ControllerCalendar {
 
 class _Events extends _PendingActions implements ControllerEvent {
   @override
+  bool Function() captureDataScope() =>
+      () => true;
+
+  @override
   Future<void> deleteEvent(EventItem event) => persistDeletion();
 }
 

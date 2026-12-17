@@ -72,6 +72,14 @@ class _PageCalendarState extends State<PageCalendar> {
                   builder: (context) {
                     return CalendarAppBar(
                       month: month,
+                      firstYear: controller.firstMonthYear,
+                      captureMonthScope: () => (
+                        changes: Listenable.merge([
+                          controller,
+                          controller.auth,
+                        ]),
+                        isCurrent: controller.captureCalendarMemoryScope(),
+                      ),
                       onPrevious: () =>
                           _navigateMonth(controller.previousMonth),
                       onNext: () => _navigateMonth(controller.nextMonth),

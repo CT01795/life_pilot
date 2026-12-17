@@ -1,23 +1,21 @@
 import 'package:flutter/material.dart';
-import 'package:life_pilot/utils/value_parser.dart';
-import 'package:life_pilot/calendar/widgets_schedule_datetime_dialog.dart';
 import 'package:life_pilot/utils/app_navigator.dart' as app_navigator;
-import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 Future<bool> showConfirmationDialog({
   BuildContext? context,
+  RouteViewScope? scope,
   required String content,
   required String confirmText,
   required String cancelText,
 }) async {
   final source = context ?? app_navigator.navigatorKey.currentState?.context;
   if (source == null || !source.mounted) return false;
-  final scope = WidgetsRouteScope.maybeOf(source);
+  final activeScope = scope ?? WidgetsRouteScope.maybeOf(source);
 
   final confirmed = await showProtectedDialog<bool>(
     context: source,
-    scope: scope,
+    scope: activeScope,
     builder: (context) => AlertDialog(
       content: Text(content),
       actions: [
@@ -32,34 +30,7 @@ Future<bool> showConfirmationDialog({
       ],
     ),
   );
-  return confirmed == true && source.mounted && scope?.isCurrent() != false;
-}
-
-Future<ScheduleDateTimeChoice?> confirmEventTransfer({
-  required BuildContext context,
-  required var event,
-  required AppLocalizations loc,
-  required bool isAlreadyAdded,
-}) async {
-  final now = DateTime.now();
-  final initialDate = initialRecommendedScheduleDate(
-    sourceDate: event.startDate is DateTime
-        ? event.startDate as DateTime
-        : null,
-    currentDateTime: now,
-  );
-  final initialTime = initialRecommendedScheduleTime(
-    selectedDate: initialDate,
-    sourceTime: event.startTime is TimeOfDay
-        ? event.startTime as TimeOfDay
-        : null,
-    currentDateTime: now,
-  );
-  return showScheduleDateTimeDialog(
-    context,
-    title: parseStringValue(event.name),
-    initialDate: initialDate,
-    initialTime: initialTime,
-    description: isAlreadyAdded ? loc.scheduleDuplicateConfirmation : null,
-  );
+  return confirmed == true &&
+      source.mounted &&
+      activeScope?.isCurrent() != false;
 }

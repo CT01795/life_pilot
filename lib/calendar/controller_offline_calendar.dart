@@ -44,6 +44,7 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     _clearSnapshots();
   }
 
+  static const firstMonthYear = 1900;
   DateTime get month => grid.currentMonth;
   String get account => records.profile.account;
   bool get canAdd =>
