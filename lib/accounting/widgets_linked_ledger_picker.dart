@@ -6,6 +6,7 @@ import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_account_form.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/accounting/controller_ledger_picker_paging.dart';
+import 'package:life_pilot/accounting/widgets_ledger_account_actions.dart';
 import 'package:life_pilot/accounting/widgets_ledger_picker_results.dart';
 
 typedef LinkedLedgerLoader<T> =
@@ -19,6 +20,7 @@ typedef LinkedLedgerLoader<T> =
 Future<T?> showLinkedLedgerPicker<T>(
   BuildContext context, {
   required bool points,
+  String? currency,
   required LinkedLedgerLoader<T> load,
   required Future<T> Function(LedgerAccountDraft) create,
   required String Function(T) idOf,
@@ -29,6 +31,7 @@ Future<T?> showLinkedLedgerPicker<T>(
   scope: scope,
   builder: (_) => _LinkedLedgerPicker<T>(
     points: points,
+    currency: currency,
     load: load,
     create: create,
     idOf: idOf,
@@ -40,6 +43,7 @@ Future<T?> showLinkedLedgerPicker<T>(
 class _LinkedLedgerPicker<T> extends StatefulWidget {
   const _LinkedLedgerPicker({
     required this.points,
+    required this.currency,
     required this.load,
     required this.create,
     required this.idOf,
@@ -47,6 +51,7 @@ class _LinkedLedgerPicker<T> extends StatefulWidget {
     required this.scope,
   });
   final bool points;
+  final String? currency;
   final LinkedLedgerLoader<T> load;
   final Future<T> Function(LedgerAccountDraft) create;
   final String Function(T) idOf, nameOf;
@@ -106,28 +111,18 @@ class _LinkedLedgerPickerState<T> extends State<_LinkedLedgerPicker<T>> {
     setState(() => _creating = true);
     try {
       T? created;
-      final saved = await Navigator.of(context, rootNavigator: true).push(
-        protectedDialogRoute<bool>(
-          context: context,
-          scope: (
-            changes: Listenable.merge([widget.scope.changes, _paging]),
-            isCurrent: () => _current(generation),
-          ),
-          builder: (_) => WidgetsLedgerAccountForm(
-            category: category,
-            isPoints: widget.points,
-            editCategory: true,
-            editCurrency: !widget.points,
-            onSave: (draft) async {
-              if (!_current(generation)) {
-                throw StateError('Account scope changed');
-              }
-              created = await widget.create(draft);
-            },
-          ),
+      final saved = await showLedgerAccountCreator(
+        context,
+        scope: (
+          changes: Listenable.merge([widget.scope.changes, _paging]),
+          isCurrent: () => _current(generation),
         ),
+        category: category,
+        points: widget.points,
+        currency: widget.currency,
+        onSave: (draft) async => created = await widget.create(draft),
       );
-      if (saved == true && created != null && _current(generation)) {
+      if (saved && created != null && _current(generation)) {
         Navigator.pop(context, created);
       }
     } finally {

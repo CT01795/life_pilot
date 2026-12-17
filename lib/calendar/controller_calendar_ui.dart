@@ -55,8 +55,6 @@ Future<void> onEditPressed({
     controllerCalendar: controller,
     existingEvent: event.copyWith(),
   ),
-  onSaved: (saved, _) =>
-      controller.onEditEvent(event: event, updatedEvent: saved),
   fromDayDialog: true,
 );
 

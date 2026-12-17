@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:life_pilot/calendar/widgets_calendar_day_card.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/widgets_offline_event_reference.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
-import 'package:life_pilot/utils/const.dart';
 
 void main() {
-  testWidgets('online reference actions delegate map and link separately', (
+  testWidgets('calendar online references delegate map and link separately', (
     tester,
   ) async {
     final opened = <String>[];
@@ -18,13 +18,20 @@ void main() {
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
-          body: WidgetsEventReferenceActions(
-            onAddress: () => opened.add('map'),
-            onLink: () => opened.add('link'),
+          body: CalendarDayCard(
+            event: EventItem(
+              id: 'calendar',
+              name: 'Test event',
+              location: 'Local street',
+              masterUrl: 'https://example.invalid/event',
+            ),
+            onOpenMap: (_) => opened.add('map'),
+            onOpenLink: (_) => opened.add('link'),
           ),
         ),
       ),
     );
+    expect(find.byType(WidgetsEventReferenceActions), findsOneWidget);
     expect(find.text(loc.offlineCopyAddress), findsNothing);
     await tester.tap(find.text(loc.openMap));
     await tester.tap(find.text(loc.openEventLink));
@@ -32,7 +39,7 @@ void main() {
   });
 
   testWidgets(
-    'offline references only send the displayed text to the clipboard',
+    'calendar offline references only send displayed text to the clipboard',
     (tester) async {
       final copied = <String>[];
       final messenger =
@@ -59,22 +66,21 @@ void main() {
           supportedLocales: AppLocalizations.supportedLocales,
           locale: const Locale('en'),
           home: Scaffold(
-            body: Builder(
-              builder: (context) {
-                return WidgetsOfflineEventReference(
-                  event: EventViewModel.buildEventViewModel(
-                    event: event,
-                    parentLocation: '',
-                    canDelete: false,
-                    loc: AppLocalizations.of(context)!,
-                    tableName: TableNames.calendarEvents,
-                  ),
-                );
-              },
+            body: CalendarDayCard(
+              event: event,
+              offline: true,
+              weather: (
+                changes: const AlwaysStoppedAnimation(false),
+                read: ({required locationDisplay}) =>
+                    fail('Must not read weather offline'),
+              ),
+              onOpenMap: (_) => fail('Must not open a map offline'),
+              onOpenLink: (_) => fail('Must not open a link offline'),
             ),
           ),
         ),
       );
+      expect(find.byType(WidgetsEventReferenceActions), findsOneWidget);
       await tester.tap(find.text('Copy address'));
       await tester.pump();
       await tester.tap(find.text('Copy link'));

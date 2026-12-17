@@ -9,6 +9,7 @@ import 'package:life_pilot/auth/repository_offline_profiles.dart';
 import 'package:life_pilot/auth/widgets_account_verification_gate.dart';
 import 'package:life_pilot/auth/widgets_offline_access.dart';
 import 'package:life_pilot/calendar/controller_offline_calendar.dart';
+import 'package:life_pilot/calendar/controller_notification.dart';
 import 'package:life_pilot/calendar/page_offline_calendar.dart';
 import 'package:life_pilot/calendar/widgets_calendar_day_view.dart';
 import 'package:life_pilot/event/model_event_item.dart';
@@ -67,6 +68,25 @@ class _CountingStore extends LocalDataStore {
   }
 }
 
+class _PendingCalendarReminders implements ControllerNotification {
+  final started = Completer<void>();
+  final result = Completer<bool>();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+
+  @override
+  Future<bool> syncEventReminder({
+    required EventItem event,
+    String? previousEventId,
+    bool initializeFirst = false,
+    bool cancelOnly = false,
+  }) {
+    started.complete();
+    return result.future;
+  }
+}
+
 void main() {
   late Database db;
   late LocalDataStore store;
@@ -111,8 +131,8 @@ void main() {
       final day = DateTime(2026, 10, 8);
       final event = EventItem(id: 'remove-me', name: 'Old', startDate: day);
       final kept = EventItem(id: 'keep-me', name: 'Kept', startDate: day);
-      await calendar.save(event, isNew: true);
-      await calendar.save(kept, isNew: true);
+      await records.saveCalendarEvent(event, isNew: true);
+      await records.saveCalendarEvent(kept, isNew: true);
       await calendar.goTo(month);
       final week = calendar.grid
           .getWeeks(month)
@@ -225,7 +245,7 @@ void main() {
             events: () => const [],
             readMemories: (_) async => {},
             onAdd: (_) => added = true,
-            actions: (_, _) => const CalendarDayActions(canDelete: false),
+            actions: (_, _) => const CalendarDayActions(),
           ),
         ),
       ),
@@ -276,14 +296,11 @@ void main() {
         startDate: copyDay,
       );
       await controller.save(copy, isNew: true);
-      expect(controller.eventsOfDay(copyDay), isEmpty);
-      await controller.publishSavedEvent(copy);
       expect(controller.eventsOfDay(copyDay).single.id, copy.id);
       expect(controller.month, DateTime(2026, 9));
 
       final moved = event.copyWith(newStartDate: movedDay);
       await controller.save(moved, isNew: false);
-      await controller.publishSavedEvent(moved, previous: event);
       expect(controller.eventsOfDay(originalDay), isEmpty);
       expect(controller.eventsOfDay(movedDay).single.id, event.id);
 
@@ -295,6 +312,62 @@ void main() {
       expect(controller.eventsOfDay(movedDay), isEmpty);
       await late;
       expect(controller.grid.hasMonthSnapshot('2026-10'), isFalse);
+    },
+  );
+
+  test(
+    'offline edit publishes to both months before reminders or a stale read',
+    () async {
+      final store = _CountingStore(db);
+      final access = ControllerOfflineAccess(RepositoryOfflineProfiles(store));
+      addTearDown(access.dispose);
+      await store.setPreferredLocation(account, DataStorageLocation.local);
+      await access.profiles.enroll(
+        account: account,
+        userId: 'offline-calendar-user',
+        pin: '12345678',
+        planEnd: null,
+        isCurrent: () => true,
+      );
+      expect(await access.unlock(account, '12345678'), isTrue);
+      final records = ControllerOfflineRecords(
+        access,
+        access.active!,
+        store: store,
+      );
+      addTearDown(records.dispose);
+      final reminders = _PendingCalendarReminders();
+      final calendar = ControllerOfflineCalendar(
+        records,
+        notifications: reminders,
+      );
+      addTearDown(calendar.dispose);
+      final before = DateTime(2026, 9, 15);
+      final after = DateTime(2026, 10, 15);
+      final event = EventItem(id: 'move', name: 'Moved', startDate: before);
+      await records.saveCalendarEvent(event, isNew: true);
+      await calendar.goTo(after);
+      await calendar.goTo(before);
+      store.capturedCalendar = Completer<void>();
+      store.releaseCalendar = Completer<void>();
+      final staleRead = calendar.goTo(before);
+      await store.capturedCalendar!.future;
+
+      final save = calendar.save(
+        event.copyWith(newStartDate: after),
+        isNew: false,
+      );
+      await reminders.started.future;
+      expect(reminders.result.isCompleted, isFalse);
+      expect(calendar.eventsOfDay(before), isEmpty);
+      expect(calendar.eventsOfDay(after).single.id, event.id);
+      store.releaseCalendar!.complete();
+      await staleRead;
+      expect(calendar.eventsOfDay(before), isEmpty);
+      expect(calendar.eventsOfDay(after).single.id, event.id);
+      reminders.result.complete(false);
+      expect(await save, isFalse);
+      expect(calendar.eventsOfDay(after).single.id, event.id);
     },
   );
 

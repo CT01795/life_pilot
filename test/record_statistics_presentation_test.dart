@@ -50,7 +50,6 @@ void main() {
         for (var i = 0; i < display.rows.length; i++) {
           final row = display.rows[i];
           expect(row.month, series.months[i].month);
-          expect(row.value, series.values[i]);
           expect(row.valueLabel, 'en:${series.values[i]}');
           expect(row.monthLabel, startsWith('en:'));
         }
@@ -76,7 +75,7 @@ void main() {
       formats: formats,
       currentYear: 2026,
     );
-    expect(display.rows.first.value, -25);
+    expect(display.rows.first.valueLabel, 'en:-25');
     expect(
       display.matches(series: cumulative, formats: formats, currentYear: 2026),
       isFalse,
@@ -86,8 +85,8 @@ void main() {
         series: cumulative,
         formats: formats,
         currentYear: 2026,
-      ).rows.first.value,
-      75,
+      ).rows.first.valueLabel,
+      'en:75',
     );
   });
 

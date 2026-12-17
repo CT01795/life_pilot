@@ -6,9 +6,9 @@ class ControllerGameLaunch {
 
   void selectionChanged() => _selectionRevision++;
 
-  bool Function() capture({
-    required GameLaunchSelection selection,
-    required GameLaunchSelection? Function() currentSelection,
+  bool Function() capture<T>({
+    required T selection,
+    required T? Function() currentSelection,
     required bool Function() isSessionCurrent,
   }) {
     final revision = _selectionRevision;

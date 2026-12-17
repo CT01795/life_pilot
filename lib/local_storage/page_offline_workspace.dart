@@ -8,7 +8,6 @@ import 'package:life_pilot/local_storage/local_data_store.dart'
 import 'package:life_pilot/pages/home/controller_dashboard_event_completion.dart';
 import 'package:life_pilot/pages/home/controller_home_quick_entry.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/home_quick_account_lookup.dart';
-import 'package:life_pilot/utils/widgets/widgets_ledger_account_form.dart';
 import 'package:life_pilot/utils/widgets/widgets_record_input.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_list_viewport.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_actions.dart';
@@ -544,14 +543,14 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       isExpanded: expanded,
       onExpansionChanged: (value) => _setHomeLedgerExpanded(kind, value),
       selector: selector,
-      onOpen: switching || (id != null && account?['id'] != id)
+      onOpen: switching
           ? null
           : () {
               if (!canOpen()) return;
-              if (account == null) {
+              if (id == null) {
                 _section(kind);
               } else {
-                _section(kind.child!, account);
+                unawaited(_openHomeLedgerDetails(kind, id, canOpen));
               }
             },
       onQuickAdd: switching ? null : () => unawaited(_quickAdd(kind)),
@@ -571,6 +570,26 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
             ),
     );
   }
+
+  Future<void> _openHomeLedgerDetails(
+    OfflineRecordKind kind,
+    String id,
+    bool Function() isCurrent,
+  ) => _home.quickEntry.runForLedger(
+    points: kind == OfflineRecordKind.points,
+    open: () async {
+      final scope = (
+        changes: Listenable.merge([widget.access, _home]),
+        isCurrent: isCurrent,
+      );
+      final account = await resolveHomeQuickAccount(
+        context,
+        scope: scope,
+        read: () => _controller.readHomeLedgerAccount(kind, id),
+      );
+      if (account != null && isCurrent()) _section(kind.child!, account);
+    },
+  );
 
   String? _homeAccountName(Map<String, dynamic>? account) {
     final name = parseOptionalStringValue(account?['account']);
@@ -761,7 +780,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       final current = await resolveHomeQuickAccount(
         context,
         scope: scope,
-        read: () => _controller.readQuickEntryAccount(kind, targetId),
+        read: () => _controller.readHomeLedgerAccount(kind, targetId),
       );
       if (current == null || !isCurrent()) return;
       await _editLedgerEntry(
@@ -805,39 +824,37 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     );
   }
 
-  Future<void> _exportDevice({
-    BuildContext? source,
-    bool memoriesOnly = false,
-  }) async {
-    final origin = source ?? context;
-    final loc = AppLocalizations.of(origin)!;
+  Future<void> _exportMemories() async {
+    final loc = AppLocalizations.of(context)!;
     final exporter = context.read<ServiceExportPlatform>();
-    if (memoriesOnly) {
-      final visit = _memoryViewVisit;
-      final scope = _ledgerRouteScope(
-        () =>
-            identical(_memoryViewVisit, visit) &&
-            !_atHome &&
-            _kind == OfflineRecordKind.memories,
-      );
-      await runMemoryExport(
-        context,
-        storage: DataStorageLocation.local,
-        scope: (
-          changes: Listenable.merge([scope.changes, _ledgerPages]),
-          isCurrent: scope.isCurrent,
-        ),
-        export: () => _deviceExport.export(
-          exporter: exporter,
-          loc: loc,
-          memoriesOnly: true,
-        ),
-      );
-      return;
-    }
+    final visit = _memoryViewVisit;
+    final scope = _ledgerRouteScope(
+      () =>
+          identical(_memoryViewVisit, visit) &&
+          !_atHome &&
+          _kind == OfflineRecordKind.memories,
+    );
+    await runMemoryExport(
+      context,
+      storage: DataStorageLocation.local,
+      scope: (
+        changes: Listenable.merge([scope.changes, _ledgerPages]),
+        isCurrent: scope.isCurrent,
+      ),
+      export: () => _deviceExport.export(
+        exporter: exporter,
+        loc: loc,
+        memoriesOnly: true,
+      ),
+    );
+  }
+
+  Future<void> _exportDeviceSettings(BuildContext source) {
+    final loc = AppLocalizations.of(source)!;
+    final exporter = context.read<ServiceExportPlatform>();
     final scope = _ledgerRouteScope();
-    await runExportWithRouteFeedback(
-      origin,
+    return runExportWithRouteFeedback(
+      source,
       isCurrent: scope.isCurrent,
       export: () => _deviceExport.export(exporter: exporter, loc: loc),
     );
@@ -865,7 +882,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                 choice: const DataStorageChoice.deviceOnly(),
                 actions: DeviceDataActions(
                   exportState: _deviceExport,
-                  onExport: () => _exportDevice(source: context),
+                  onExport: () => _exportDeviceSettings(context),
                   cleanup: SubscriptionDataCleanup(
                     dateOnly: true,
                     offlineController: controller,
@@ -987,26 +1004,21 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               category: draft.category,
             ),
           )
-        : await showProtectedDialog<bool>(
-            context: context,
+        : await showLedgerAccountCreator(
+            context,
             scope: scope,
-            builder: (_) => WidgetsLedgerAccountForm(
-              category: _ledgerCategory(kind),
-              isPoints: kind == OfflineRecordKind.points,
-              editCategory: true,
-              editCurrency: kind.needsCurrency,
-              onSave: (draft) async {
-                if (!scope.isCurrent()) {
-                  throw StateError('Account scope changed');
-                }
-                await _controller.save(kind, {
-                  'account': draft.name,
-                  'category': draft.category.name,
-                  if (kind.needsCurrency) 'main_currency': draft.currency,
-                });
-                createdCategory = draft.category;
-              },
-            ),
+            category: _ledgerCategory(kind),
+            points: kind == OfflineRecordKind.points,
+            currency: _controller.newLedgerCurrency(kind),
+            onSave: (draft) async {
+              await _controller.createLedgerAccount(
+                kind,
+                name: draft.name,
+                category: draft.category,
+                currency: draft.currency,
+              );
+              createdCategory = draft.category;
+            },
           );
     if (saved == true &&
         mounted &&
@@ -1370,9 +1382,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
           );
         },
       );
-      if (result?.destination == EventCopyDestination.calendar && isCurrent()) {
-        await _calendarController.publishSavedEvent(result!.event);
-      } else if (result?.destination == EventCopyDestination.memory &&
+      if (result?.destination == EventCopyDestination.memory &&
           sourceKind == OfflineRecordKind.memories &&
           isCurrent()) {
         await _memory.refresh();
@@ -1444,6 +1454,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         pickAccount: () => showLinkedLedgerPicker<Map<String, dynamic>>(
           sourceDialog ?? context,
           points: ledger == OfflineRecordKind.points,
+          currency: _controller.newLedgerCurrency(ledger),
           load: (category, search, offset, limit) => _controller.readLedgerRows(
             ledger,
             accountCategory: category,
@@ -1783,7 +1794,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                           showMap: _memoryShowMap,
                           onToggleMap: () =>
                               setState(() => _memoryShowMap = !_memoryShowMap),
-                          onExport: () => _exportDevice(memoriesOnly: true),
+                          onExport: _exportMemories,
                           exportState: _deviceExport,
                         ),
                       ),

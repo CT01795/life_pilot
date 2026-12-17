@@ -20,7 +20,6 @@ class RecordStatisticsPresentation {
          for (var i = 0; i < series.months.length; i++)
            RecordStatisticsDisplayRow(
              series.months[i].month,
-             series.values[i],
              formats.month(series.months[i].month),
              formats.axisMonth(
                series.months[i].month,
@@ -42,14 +41,12 @@ class RecordStatisticsPresentation {
 
 class RecordStatisticsDisplayRow {
   final DateTime month;
-  final num value;
   final String monthLabel;
   final String axisLabel;
   final String valueLabel;
 
   const RecordStatisticsDisplayRow(
     this.month,
-    this.value,
     this.monthLabel,
     this.axisLabel,
     this.valueLabel,

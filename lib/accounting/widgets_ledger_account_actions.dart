@@ -5,6 +5,7 @@ import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/accounting/model_ledger_account_category.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_account_form.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
+import 'package:life_pilot/utils/enum.dart';
 
 class LedgerAccountEditButton extends StatelessWidget {
   const LedgerAccountEditButton({super.key, required this.onPressed});
@@ -17,6 +18,33 @@ class LedgerAccountEditButton extends StatelessWidget {
     icon: const Icon(Icons.edit_outlined),
     onPressed: onPressed,
   );
+}
+
+Future<bool> showLedgerAccountCreator(
+  BuildContext context, {
+  required bool points,
+  required AccountCategory category,
+  String? currency,
+  required RouteViewScope scope,
+  required Future<void> Function(LedgerAccountDraft) onSave,
+}) async {
+  final saved = await showProtectedDialog<bool>(
+    context: context,
+    scope: scope,
+    builder: (_) => WidgetsLedgerAccountForm(
+      isPoints: points,
+      category: category,
+      editCurrency: !points,
+      currency: currency,
+      onSave: (draft) async {
+        if (!context.mounted || !scope.isCurrent()) {
+          throw StateError('Account scope changed');
+        }
+        await onSave(draft);
+      },
+    ),
+  );
+  return saved == true && context.mounted && scope.isCurrent();
 }
 
 Future<bool?> showLedgerAccountIdentityEditor(
@@ -33,7 +61,6 @@ Future<bool?> showLedgerAccountIdentityEditor(
     initialName: name,
     category: ModelLedgerAccountCategory.normalize(category),
     isPoints: points,
-    editCategory: true,
     editing: true,
     onSave: (draft) async {
       if (scope?.isCurrent() == false) {

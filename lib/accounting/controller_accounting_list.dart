@@ -8,6 +8,7 @@ import 'package:life_pilot/subscription/model_personal_date_cleanup.dart';
 import 'package:life_pilot/record_statistics/controller_ledger_pagination.dart';
 import 'package:life_pilot/record_statistics/model_ledger_account_footer.dart';
 import 'package:life_pilot/utils/enum.dart';
+import 'package:life_pilot/utils/const.dart' show currencyList;
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/utils/refresh_request_coordinator.dart';
 import 'package:life_pilot/accounting/model_accounting_account.dart';
@@ -288,7 +289,10 @@ class ControllerAccountingList extends SafeChangeNotifier {
     if (notify) notifyListeners();
   }
 
+  static String get defaultAccountCurrency => currencyList.first;
+
   String? mainCurrency;
+  String get newAccountCurrency => mainCurrency ?? defaultAccountCurrency;
 
   String? _currentCategory;
   String get category => _currentCategory == null

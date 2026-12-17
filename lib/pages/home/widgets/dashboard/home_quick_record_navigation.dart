@@ -212,9 +212,14 @@ Future<void> _openHomeAccountingQuickAdd(BuildContext context) async {
   }
 }
 
-Future<void> openHomeAccountingDetails(BuildContext context) async {
+Future<void> openHomeAccountingDetails(BuildContext context) =>
+    context.read<ControllerDashboard>().quickEntry.runForLedger(
+      points: false,
+      open: () => _openHomeAccountingDetails(context),
+    );
+
+Future<void> _openHomeAccountingDetails(BuildContext context) async {
   final dashboard = context.read<ControllerDashboard>();
-  if (dashboard.quickEntry.switchingLedger(points: false)) return;
   final shared = dashboard.sharedLedger(points: false);
   if (shared != null) {
     await openSharedLedger(
@@ -232,12 +237,12 @@ Future<void> openHomeAccountingDetails(BuildContext context) async {
   final user = auth.account;
   if (accountId == null || user == null) return;
   final service = context.read<ServiceAccounting>();
-  final account = await service.fetchAccountById(
-    user: user,
-    accountId: accountId,
+  final account = await resolveHomeQuickAccount(
+    context,
+    scope: scope.routeScope,
+    read: () => service.fetchAccountById(user: user, accountId: accountId),
   );
-  if (!context.mounted || !scope.isCurrent) return;
-  if (account == null) return;
+  if (account == null || !context.mounted || !scope.isCurrent) return;
   var changed = false;
   await Navigator.of(context).push<bool>(
     MaterialPageRoute(
@@ -355,9 +360,13 @@ Future<void> _openHomePointQuickAdd(BuildContext context) async {
   }
 }
 
-Future<void> openHomePointDetails(BuildContext context) async {
+Future<void> openHomePointDetails(BuildContext context) => context
+    .read<ControllerDashboard>()
+    .quickEntry
+    .runForLedger(points: true, open: () => _openHomePointDetails(context));
+
+Future<void> _openHomePointDetails(BuildContext context) async {
   final dashboard = context.read<ControllerDashboard>();
-  if (dashboard.quickEntry.switchingLedger(points: true)) return;
   final shared = dashboard.sharedLedger(points: true);
   if (shared != null) {
     await openSharedLedger(
@@ -375,12 +384,12 @@ Future<void> openHomePointDetails(BuildContext context) async {
   final user = auth.account;
   if (accountId == null || user == null) return;
   final service = context.read<ServicePointRecord>();
-  final account = await service.fetchAccountById(
-    user: user,
-    accountId: accountId,
+  final account = await resolveHomeQuickAccount(
+    context,
+    scope: scope.routeScope,
+    read: () => service.fetchAccountById(user: user, accountId: accountId),
   );
-  if (!context.mounted || !scope.isCurrent) return;
-  if (account == null) return;
+  if (account == null || !context.mounted || !scope.isCurrent) return;
   var changed = false;
   await Navigator.of(context).push<bool>(
     MaterialPageRoute(

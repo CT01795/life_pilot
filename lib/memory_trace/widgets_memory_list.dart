@@ -58,6 +58,7 @@ class WidgetsMemoryList extends StatelessWidget {
         final current = controllerEvent.captureDataScope();
         return WidgetsMemoryCard.summary(
           isCurrent: current,
+          weatherScope: (changes: auth, isCurrent: current),
           weather: (
             changes: controllerEvent,
             read: controllerEvent.getForecast,

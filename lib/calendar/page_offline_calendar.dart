@@ -96,8 +96,7 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
         existingEvent: event,
         initialDate: day,
       ),
-      onSaved: (saved, destination) async {
-        await controller.publishSavedEvent(saved, previous: event);
+      onSaved: (_, destination) async {
         if (current() && destination != null) {
           await _goTo(destination);
         }
@@ -143,10 +142,9 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
         onAdd: (dialog) => unawaited(_edit(day, dialog: dialog)),
         actions: (dialog, event) {
           if (event.isHoliday) {
-            return const CalendarDayActions(canDelete: false);
+            return const CalendarDayActions();
           }
           return CalendarDayActions(
-            canDelete: true,
             delete: () => controller.delete(event),
             onCopy: widget.onCopy == null
                 ? null

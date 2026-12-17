@@ -705,17 +705,6 @@ class ControllerCalendar extends SafeChangeNotifier {
     await _publishMonthMutation(_modelCalendar.publishCopiedEvent(event));
   }
 
-  Future<void> onEditEvent({
-    required EventItem event,
-    required EventItem? updatedEvent,
-  }) async {
-    if (updatedEvent == null || notifierDisposed) return;
-    _checkSavedRecurrence(updatedEvent);
-    await _publishMonthMutation(
-      _modelCalendar.publishEditedEvent(event, updatedEvent),
-    );
-  }
-
   Future<void> _publishMonthMutation(Set<String> affected) async {
     final generation = _dataGeneration;
     final scope = _currentDataScopeKey(auth);
@@ -739,6 +728,11 @@ class ControllerCalendar extends SafeChangeNotifier {
     final generation = _dataGeneration;
     final scope = _currentDataScopeKey(auth);
     final account = auth?.currentAccount ?? '';
+    if (account.isEmpty ||
+        event.isHoliday ||
+        !canDelete(account: event.account ?? '')) {
+      throw StateError('Calendar event cannot be deleted in this scope');
+    }
     // Do not cancel a valid reminder when the database rejects the deletion.
     await _serviceEvent.deleteEvent(
       currentAccount: account,
@@ -772,29 +766,44 @@ class ControllerCalendar extends SafeChangeNotifier {
     bool isNew = true,
     bool preserveMonthSnapshots = false,
   }) async {
+    final current = captureCalendarMemoryScope();
+    if (!current()) throw StateError('Calendar scope changed');
+    if (!isNew && oldEvent == null) {
+      throw ArgumentError.notNull('oldEvent');
+    }
     await _serviceEvent.saveEvent(
       currentAccount: auth!.currentAccount ?? '',
       event: newEvent,
       isNew: isNew,
       tableName: _tableName,
     );
-    if (!isNew && oldEvent != null) {
-      invalidateEventCache(
-        startDate: oldEvent.startDate,
-        endDate: oldEvent.endDate,
+    if (!current()) return false;
+    if (!isNew) {
+      _checkSavedRecurrence(newEvent);
+      unawaited(
+        _publishMonthMutation(
+          _modelCalendar.publishEditedEvent(oldEvent!, newEvent),
+        ),
       );
-    }
-    if (!isNew || !preserveMonthSnapshots) {
+    } else if (!preserveMonthSnapshots) {
       invalidateEventCache(
         startDate: newEvent.startDate,
         endDate: newEvent.endDate,
       );
     }
-    if (isNew) {
-      return _controllerNotification.syncEventReminder(event: newEvent);
+    if (!current()) return false;
+    try {
+      return isNew
+          ? await _controllerNotification.syncEventReminder(event: newEvent)
+          : await _refreshNotification(oldEvent: oldEvent!, newEvent: newEvent);
+    } catch (error, stackTrace) {
+      logger.w(
+        'Saved event reminder update failed',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return false;
     }
-    return oldEvent != null &&
-        await _refreshNotification(oldEvent: oldEvent, newEvent: newEvent);
   }
 
   Future<CalendarReminderSaveResult> saveReminderSettings({

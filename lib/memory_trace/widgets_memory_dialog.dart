@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/event/widgets_event_weather.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_card.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
@@ -27,7 +28,7 @@ Future<void> showMemoryDetails({
 }
 
 class WidgetsMemoryDialog extends StatelessWidget {
-  final MemoryForecastSource? weather;
+  final EventForecastSource? weather;
   final bool offline;
   final EventViewModel eventViewModel;
   final VoidCallback? onAccounting;

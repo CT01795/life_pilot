@@ -8,10 +8,10 @@ import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/model_event_deletion_result.dart';
 import 'package:life_pilot/event/widgets_event_deletion.dart';
+import 'package:life_pilot/event/widgets_event_weather.dart';
 
 class CalendarDayActions {
   const CalendarDayActions({
-    required this.canDelete,
     this.ownerColor = Colors.lightBlue,
     this.sharedBy,
     this.delete,
@@ -25,7 +25,6 @@ class CalendarDayActions {
     this.edit,
   });
 
-  final bool canDelete;
   final Color ownerColor;
   final String? sharedBy;
   final Future<EventDeletionResult> Function()? delete;
@@ -46,6 +45,7 @@ class CalendarDayView extends StatefulWidget {
     required this.onAdd,
     required this.actions,
     this.offline = false,
+    this.weather,
     this.canReadMemories,
   });
 
@@ -58,6 +58,7 @@ class CalendarDayView extends StatefulWidget {
   final void Function(BuildContext) onAdd;
   final CalendarDayActions Function(BuildContext, EventItem) actions;
   final bool offline;
+  final EventForecastSource? weather;
 
   @override
   State<CalendarDayView> createState() => _CalendarDayViewState();
@@ -105,7 +106,7 @@ class _CalendarDayViewState extends State<CalendarDayView> {
               key: ValueKey(event.id),
               event: event,
               offline: widget.offline,
-              canDelete: actions.canDelete,
+              weather: widget.weather,
               ownerColor: actions.ownerColor,
               sharedBy: actions.sharedBy,
               onDelete: delete == null

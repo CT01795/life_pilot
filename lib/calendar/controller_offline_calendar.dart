@@ -345,20 +345,29 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
   }
 
   Future<bool> save(EventItem event, {required bool isNew}) async {
-    await records.saveCalendarEvent(event, isNew: isNew);
-    return _syncReminder(event, cancelled: event.isCompleted);
-  }
-
-  Future<void> publishSavedEvent(EventItem event, {EventItem? previous}) async {
-    if (notifierDisposed || !canAdd) return;
-    if (ModelCalendarRecurrence.isDue(event, DateTime.now())) {
+    final (:previous, :saved) = await records.saveCalendarEvent(
+      event,
+      isNew: isNew,
+    );
+    if (notifierDisposed || !canAdd) return false;
+    unawaited(
+      _publishMonthMutation(
+        previous == null
+            ? grid.publishCopiedEvent(saved)
+            : grid.publishEditedEvent(previous, saved),
+      ),
+    );
+    if (notifierDisposed || !canAdd) return false;
+    final deviceUpdated = await _syncReminder(
+      saved,
+      cancelled: saved.isCompleted,
+    );
+    if (!notifierDisposed &&
+        canAdd &&
+        ModelCalendarRecurrence.isDue(saved, DateTime.now())) {
       unawaited(checkRecurringEvents());
     }
-    await _publishMonthMutation(
-      previous == null
-          ? grid.publishCopiedEvent(event)
-          : grid.publishEditedEvent(previous, event),
-    );
+    return deviceUpdated;
   }
 
   Future<void> _publishMonthMutation(Set<String> affected) async {

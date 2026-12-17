@@ -43,6 +43,7 @@ extension AccountingAccountNavigation on ControllerAccountingList {
       pickAccount: () => showLinkedLedgerPicker<ModelAccountingAccount>(
         context,
         points: false,
+        currency: ControllerAccountingList.defaultAccountCurrency,
         load: loadLinkableAccounts,
         create: (draft) => createLinkedAccount(
           draft.category,

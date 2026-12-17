@@ -287,6 +287,33 @@ class _Fixture {
 void main() {
   for (final points in [false, true]) {
     testWidgets(
+      'home details ignore repeat opens until return (points=$points)',
+      (tester) async {
+        final f = _Fixture();
+        addTearDown(f.dispose);
+        await tester.pumpWidget(f.app(isPoints: points, quick: false));
+        await tester.pumpAndSettle();
+        final open = points ? openHomePointDetails : openHomeAccountingDetails;
+        await tester.tap(find.text('Open'));
+        final first = f.operation!;
+        await open(f.context);
+        expect(f.accounting.idReads + f.points.idReads, 1);
+        f.complete();
+        await tester.pumpAndSettle();
+        final navigator = f.navigation.currentState!;
+        await open(f.context);
+        expect(navigator.requested, hasLength(1));
+        expect(f.accounting.idReads + f.points.idReads, 1);
+        navigator.result.complete(null);
+        await first;
+
+        await open(f.context);
+        expect(navigator.requested, hasLength(2));
+        expect(f.accounting.idReads + f.points.idReads, 2);
+      },
+    );
+
+    testWidgets(
       'home details wait for a preferred account switch (points=$points)',
       (tester) async {
         final f = _Fixture();
@@ -444,7 +471,8 @@ void main() {
         await f.operation;
         expect(f.navigation.currentState?.requested ?? [], isEmpty);
         expect(find.byType(AlertDialog), findsNothing);
-        expect(find.byType(SnackBar), quick ? findsOneWidget : findsNothing);
+        final loc = lookupAppLocalizations(const Locale('en'));
+        expect(find.text(loc.ledgerQuickAccountMissing), findsOneWidget);
         expect(f.dashboard.refreshed, 0);
         await tester.pumpWidget(const SizedBox());
       });

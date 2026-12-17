@@ -17,7 +17,6 @@ class WidgetsLedgerAccountForm extends StatefulWidget {
     this.category = AccountCategory.personal,
     this.currency,
     this.isPoints = false,
-    this.editCategory = false,
     this.editCurrency = false,
     this.editing = false,
   });
@@ -25,7 +24,7 @@ class WidgetsLedgerAccountForm extends StatefulWidget {
   final String initialName;
   final AccountCategory category;
   final String? currency;
-  final bool isPoints, editCategory, editCurrency, editing;
+  final bool isPoints, editCurrency, editing;
 
   @override
   State<WidgetsLedgerAccountForm> createState() =>
@@ -95,30 +94,29 @@ class _WidgetsLedgerAccountFormState extends State<WidgetsLedgerAccountForm> {
                         : null,
                     onSaved: (value) => _name = value!.trim(),
                   ),
-                  if (widget.editCategory)
-                    DropdownButtonFormField<AccountCategory>(
-                      initialValue: _category,
-                      decoration: InputDecoration(labelText: loc.categoryLabel),
-                      items: [
-                        for (final choice in ModelLedgerAccountCategory.visible)
-                          DropdownMenuItem(
-                            value: choice,
-                            child: Text(
-                              choice == AccountCategory.personal
-                                  ? loc.accountPersonal
-                                  : widget.isPoints
-                                  ? loc.pointGroup
-                                  : loc.accountProject,
-                            ),
+                  DropdownButtonFormField<AccountCategory>(
+                    initialValue: _category,
+                    decoration: InputDecoration(labelText: loc.categoryLabel),
+                    items: [
+                      for (final choice in ModelLedgerAccountCategory.visible)
+                        DropdownMenuItem(
+                          value: choice,
+                          child: Text(
+                            choice == AccountCategory.personal
+                                ? loc.accountPersonal
+                                : widget.isPoints
+                                ? loc.pointGroup
+                                : loc.accountProject,
                           ),
-                      ],
-                      onChanged: _saving
-                          ? null
-                          : (value) => _category = value ?? _category,
-                    ),
+                        ),
+                    ],
+                    onChanged: _saving
+                        ? null
+                        : (value) => _category = value ?? _category,
+                  ),
                   if (widget.editCurrency)
                     TextFormField(
-                      initialValue: widget.currency ?? 'TWD',
+                      initialValue: widget.currency,
                       enabled: !_saving,
                       decoration: InputDecoration(labelText: loc.currencyLabel),
                       validator: (value) =>
