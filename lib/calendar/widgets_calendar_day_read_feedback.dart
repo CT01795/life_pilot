@@ -8,22 +8,16 @@ class CalendarDayReadFeedback extends StatefulWidget {
 
   final Widget child;
 
-  static RouteViewScope captureSource(
-    BuildContext context,
-    Listenable changes,
-  ) {
+  static bool Function() captureSource(BuildContext context) {
     final host = context
         .findAncestorStateOfType<_CalendarDayReadFeedbackState>();
     host?._clear();
     final revision = host?._routeRevision;
     final route = ModalRoute.of(context);
-    return (
-      changes: changes,
-      isCurrent: () =>
-          context.mounted &&
-          route?.isCurrent != false &&
-          (host == null || (host.mounted && host._routeRevision == revision)),
-    );
+    return () =>
+        context.mounted &&
+        route?.isCurrent != false &&
+        (host == null || (host.mounted && host._routeRevision == revision));
   }
 
   static void show(

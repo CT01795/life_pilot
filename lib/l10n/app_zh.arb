@@ -299,6 +299,8 @@
   "@ledgerCurrencySaveFailed": {"description": "Label for ledgerCurrencySaveFailed"},
   "ledgerCurrencyRefreshFailed": "主幣別已儲存，但帳戶摘要未能更新。",
   "@ledgerCurrencyRefreshFailed": {"description": "Label for ledgerCurrencyRefreshFailed"},
+  "ledgerAccountCreated": "已新增帳戶",
+  "@ledgerAccountCreated": {"description": "Label for ledgerAccountCreated"},
   "dataCleanupRefreshFailed": "資料已清理，但相關畫面未能更新。",
   "@dataCleanupRefreshFailed": {"description": "Label for dataCleanupRefreshFailed"},
   "dataCleanupGameHistory": "遊戲紀錄",

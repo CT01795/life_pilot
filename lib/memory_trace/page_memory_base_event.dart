@@ -108,13 +108,19 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
     final scope = capturePersonalDataRouteScope(widget.auth);
     final controller = _controller;
     bool current() =>
-        context.mounted && !controller.notifierDisposed && scope.isCurrent();
-    return openEventEditor(
-      context,
-      scope: (changes: scope.changes, isCurrent: current),
-      builder: (_) =>
-          PageMemoryAdd(controllerEvent: controller, isCurrent: current),
-      onSaved: (_) => controller.refreshMemory(),
+        context.mounted &&
+        identical(_controller, controller) &&
+        !controller.notifierDisposed &&
+        scope.isCurrent();
+    return controller.memoryEditorOpening.run(
+      isCurrent: current,
+      open: () => openEventEditor(
+        context,
+        scope: (changes: scope.changes, isCurrent: current),
+        builder: (_) =>
+            PageMemoryAdd(controllerEvent: controller, isCurrent: current),
+        onSaved: (_) => controller.refreshMemory(),
+      ),
     );
   }
 

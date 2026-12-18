@@ -28,7 +28,7 @@ class _Notifications implements ControllerNotification {
 }
 
 class _Calendar extends ControllerCalendar {
-  _Calendar(ModelCalendar model, ControllerAuth auth, ProviderLocale locale)
+  _Calendar(this.model, ControllerAuth auth, ProviderLocale locale)
     : super(
         modelCalendar: model,
         serviceEvent: ServiceEvent(),
@@ -40,6 +40,7 @@ class _Calendar extends ControllerCalendar {
         toTableName: TableNames.memoryTrace,
         closeText: 'Close',
       );
+  final ModelCalendar model;
   var status = (loading: false, failed: false);
   int retries = 0;
   @override
@@ -50,7 +51,7 @@ class _Calendar extends ControllerCalendar {
   Future<void> init({bool Function()? isViewCurrent}) async {}
   @override
   Future<void> goToMonth({required DateTime month}) async {
-    currentMonth = month;
+    model.currentMonth = month;
   }
 
   void signal() => notifyListeners();
@@ -201,7 +202,7 @@ void main() {
       await tester.pump();
       expect(find.text('Updated'), findsOneWidget);
       expect(find.text('Original'), findsNothing);
-      controller.currentMonth = DateTime(month.year, month.month + 1);
+      await controller.goToMonth(month: DateTime(month.year, month.month + 1));
       controller.signal();
       await tester.pump();
       expect(

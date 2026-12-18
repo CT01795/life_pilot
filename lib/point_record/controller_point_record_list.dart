@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/accounting/controller_ledger_overview_opening.dart';
+import 'package:life_pilot/accounting/controller_ledger_account_browse.dart';
 import 'package:life_pilot/subscription/model_personal_date_cleanup.dart';
 import 'package:life_pilot/record_statistics/controller_ledger_pagination.dart';
 import 'package:life_pilot/record_statistics/model_ledger_account_footer.dart';
@@ -34,6 +35,7 @@ class ControllerPointRecordList extends SafeChangeNotifier {
   (String, String)? _loadKey;
   Future<void>? get _loadFuture => _loads.pending;
   Timer? _searchDebounce;
+  final _browse = ControllerLedgerAccountBrowse();
   final _accountRefreshes = <String, Object>{};
 
   String? _currentCategory;
@@ -43,6 +45,7 @@ class ControllerPointRecordList extends SafeChangeNotifier {
 
   Future<void> setCategory(String category) async {
     if (notifierDisposed || _currentCategory == category) return;
+    if (this.category != category) _browse.changed();
     _currentCategory = category;
     accounts = [];
 
@@ -84,6 +87,7 @@ class ControllerPointRecordList extends SafeChangeNotifier {
   String searchQuery = '';
 
   void updateSearchQueryDebounced(String value) {
+    _browse.changed();
     _searchDebounce?.cancel();
     _searchDebounce = Timer(
       const Duration(milliseconds: 280),
@@ -96,6 +100,7 @@ class ControllerPointRecordList extends SafeChangeNotifier {
     _searchDebounce = null;
     final normalized = value.trim();
     if (normalized == searchQuery) return;
+    _browse.changed();
     searchQuery = normalized;
     await loadAccounts();
   }
@@ -337,13 +342,25 @@ class ControllerPointRecordList extends SafeChangeNotifier {
     return created;
   }
 
+  bool Function() captureAccountBrowse() {
+    final current = _browse.capture();
+    final generation = _accountGeneration;
+    final selected = (category, searchQuery);
+    return () =>
+        _isCurrent(generation) &&
+        current() &&
+        (category, searchQuery) == selected;
+  }
+
   Future<ModelPointRecordAccount> createAccount({
     required String name,
     AccountCategory? accountCategory,
+    bool Function()? canLocate,
+    void Function()? onSearchCleared,
   }) async {
     if (notifierDisposed) throw StateError('Controller disposed');
-    final generation = _accountGeneration;
     final selectedCategory = category;
+    final browseCurrent = captureAccountBrowse();
     final destination = accountCategory?.name ?? selectedCategory;
     final modelPointRecordAccount = await service.createAccount(
       name: name,
@@ -351,10 +368,13 @@ class ControllerPointRecordList extends SafeChangeNotifier {
       currency: null,
       category: destination,
     );
-    if (_isCurrent(generation) && category == selectedCategory) {
+    if (browseCurrent() && canLocate?.call() != false) {
       if (accountCategory != null) {
         _searchDebounce?.cancel();
+        _searchDebounce = null;
+        if (searchQuery.isNotEmpty) _browse.changed();
         searchQuery = '';
+        onSearchCleared?.call();
       }
       if (destination != selectedCategory) {
         await setCategory(destination);
@@ -454,15 +474,30 @@ class ControllerPointRecordList extends SafeChangeNotifier {
     }
   }
 
-  Future<void> updateAccountImage(String accountId, XFile pickedFile) async {
+  bool Function() captureAccountImageTarget(String accountId) {
+    final browseCurrent = captureAccountBrowse();
+    return () => browseCurrent() && getAccountById(accountId) != null;
+  }
+
+  Future<void> updateAccountImage(
+    String accountId,
+    XFile pickedFile, {
+    bool Function()? isTargetCurrent,
+  }) async {
     if (notifierDisposed) return;
     final generation = _accountGeneration;
+    bool current() =>
+        _isCurrent(generation) && isTargetCurrent?.call() != false;
     Uint8List bytes = await pickedFile.readAsBytes(); // Web / 手機都可以
-    if (!_isCurrent(generation)) return;
+    if (!current()) return;
 
-    await service.uploadAccountImageBytesDirect(accountId, bytes);
+    await service.uploadAccountImageBytesDirect(
+      accountId,
+      bytes,
+      isTargetCurrent: current,
+    );
 
-    if (!_isCurrent(generation)) return;
+    if (!current()) return;
     _imageRevisions.update(
       accountId,
       (revision) => revision + 1,

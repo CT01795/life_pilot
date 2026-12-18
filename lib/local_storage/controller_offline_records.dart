@@ -591,6 +591,7 @@ final class ControllerOfflineRecords {
     String? id,
     String? parentId,
     String? newId,
+    void Function()? assertTargetCurrent,
   }) async {
     _ensureCurrent();
     final previous = id == null ? null : await _row(kind, id);
@@ -643,7 +644,10 @@ final class ControllerOfflineRecords {
       syncState: previous == null
           ? LocalSyncState.localOnly
           : LocalSyncState.modifiedLocally,
-      assertActive: _ensureCurrent,
+      assertActive: () {
+        _ensureCurrent();
+        assertTargetCurrent?.call();
+      },
       expectedExisting: id != null,
     );
     if (kind.isEntry) invalidateLedgerStatistics(kind.parent!, parentId!);
@@ -782,15 +786,32 @@ final class ControllerOfflineRecords {
   Future<void> saveLedgerImage(
     OfflineRecordKind kind,
     String id,
-    Uint8List bytes,
-  ) async {
+    Uint8List bytes, {
+    bool Function()? isTargetCurrent,
+  }) async {
     if (!kind.isLedger) throw ArgumentError('offline_entry_account_required');
     await access.confirmActive(profile);
     final fields = await RepositoryAccountImage.imageFields(bytes);
-    if (!_usableLedger(await _row(kind, id))) {
+    final previous = await _row(kind, id);
+    if (isTargetCurrent?.call() == false) return;
+    if (!_usableLedger(previous)) {
       throw StateError('offline_entry_account_required');
     }
-    await save(kind, fields, id: id);
+    try {
+      await _save(
+        kind,
+        fields,
+        id: id,
+        assertTargetCurrent: () {
+          if (isTargetCurrent?.call() == false) {
+            throw StateError('Image target is no longer current');
+          }
+        },
+      );
+    } catch (_) {
+      if (isTargetCurrent?.call() == false) return;
+      rethrow;
+    }
     if (identical(access.active, profile)) {
       _imageRevisions.update(
         (kind, id),

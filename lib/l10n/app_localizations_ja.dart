@@ -455,9 +455,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get dataCleanupChooseModules => '整理するモジュールを選択';
 
   @override
-  String get dataCleanupRefreshFailed => 'データは削除されましたが、関連画面を更新できませんでした。';
-
-  @override
   String get dataCleanupRemindersFailed => 'この端末の一部のリマインダーを取り消せませんでした。';
 
   @override
@@ -465,6 +462,12 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get ledgerCurrencyRefreshFailed => '基準通貨は保存されましたが、口座の集計を更新できませんでした。';
+
+  @override
+  String get dataCleanupRefreshFailed => 'データは削除されましたが、関連画面を更新できませんでした。';
+
+  @override
+  String get ledgerAccountCreated => '口座を作成しました';
 
   @override
   String get dataCleanupGameHistory => 'ゲーム履歴';

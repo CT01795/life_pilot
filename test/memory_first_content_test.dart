@@ -159,7 +159,32 @@ void main() {
     await tester.pump();
     service.browserReads.single.result.complete(page([]));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip(loc.eventAdd));
+    final editor = Completer<void>();
+    final editing = controller.memoryEditorOpening.run(
+      isCurrent: () => true,
+      open: () => editor.future,
+    );
+    final add = tester
+        .widget<IconButton>(
+          find.byWidgetPredicate(
+            (widget) => widget is IconButton && widget.tooltip == loc.eventAdd,
+          ),
+        )
+        .onPressed!;
+    add();
+    await tester.pumpAndSettle();
+    expect(find.byType(PageMemoryAdd), findsNothing);
+    editor.complete();
+    await editing;
+
+    add();
+    add();
+    await tester.pumpAndSettle();
+    expect(find.byType(PageMemoryAdd, skipOffstage: false), findsOneWidget);
+    navigator.currentState!.pop();
+    await tester.pumpAndSettle();
+    expect(service.browserReads, hasLength(1));
+    add();
     await tester.pumpAndSettle();
     expect(find.byType(PageMemoryAdd), findsOneWidget);
     navigator.currentState!.push<void>(

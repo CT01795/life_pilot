@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:life_pilot/calendar/controller_page_calendar_add.dart';
 import 'package:life_pilot/calendar/page_calendar_add.dart';
 import 'package:life_pilot/calendar/widgets_calendar.dart';
 import 'package:life_pilot/calendar/widgets_calendar_editor_flow.dart';
@@ -7,8 +8,88 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/app_navigator.dart' show scaffoldMessengerKey;
 import 'package:life_pilot/utils/widgets/widgets_confirmation_dialog.dart';
+import 'package:provider/provider.dart';
 
 void main() {
+  testWidgets('conflict retry only reads the original unmodified draft', (
+    tester,
+  ) async {
+    final loc = lookupAppLocalizations(const Locale('en'));
+    final day = DateTime(2026, 12, 9);
+    final nextDay = DateTime(2026, 12, 10);
+    final reads = <DateTime>[];
+    final writes = <EventItem>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        scaffoldMessengerKey: scaffoldMessengerKey,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => Navigator.of(context).push<EventItem>(
+                MaterialPageRoute(
+                  builder: (_) => PageCalendarAdd.offline(
+                    offlineAccount: 'local@example.test',
+                    existingEvent: EventItem(
+                      id: 'draft',
+                      name: 'Appointment',
+                      startDate: day,
+                      endDate: day,
+                      startTime: const TimeOfDay(hour: 10, minute: 0),
+                    ),
+                    loadOfflineEventsOfDay: (date) async {
+                      reads.add(date);
+                      if (reads.length.isOdd) throw StateError('Unavailable');
+                      return [];
+                    },
+                    saveOffline: (event, {required isNew}) async {
+                      writes.add(event);
+                      return true;
+                    },
+                  ),
+                ),
+              ),
+              child: const Text('Edit event'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Edit event'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(loc.save));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(loc.retry));
+    await tester.pumpAndSettle();
+    expect(reads, [day, day]);
+    expect(writes, isEmpty);
+    expect(find.text(loc.retry), findsNothing);
+
+    await tester.tap(find.text(loc.save));
+    await tester.pumpAndSettle();
+    final staleRetry = tester
+        .widget<TextButton>(find.widgetWithText(TextButton, loc.retry))
+        .onPressed!;
+    final controller = tester
+        .element(find.byType(Form))
+        .read<ControllerPageCalendarAdd>();
+    controller.setDate(nextDay, isStart: false);
+    controller.setDate(nextDay, isStart: true);
+    await tester.pumpAndSettle();
+    expect(find.text(loc.retry), findsNothing);
+    staleRetry();
+    await tester.pumpAndSettle();
+    expect(reads, [day, day, day]);
+    expect(writes, isEmpty);
+
+    await tester.tap(find.text(loc.save));
+    await tester.pumpAndSettle();
+    expect(reads.last, nextDay);
+    expect(writes.single.startDate, nextDay);
+  });
+
   testWidgets('a saved offline event returns even if its reminder fails', (
     tester,
   ) async {

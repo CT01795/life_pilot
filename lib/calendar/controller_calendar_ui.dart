@@ -210,10 +210,10 @@ Future<void> runCalendarDayOpen({
   required Future<void> Function(List<EventItem>) onEvents,
 }) async {
   if (!context.mounted) return;
-  final source = CalendarDayReadFeedback.captureSource(context, changes);
-  if (!source.isCurrent()) return;
+  final sourceIsCurrent = CalendarDayReadFeedback.captureSource(context);
+  if (!sourceIsCurrent()) return;
   final request = begin();
-  bool isCurrent() => source.isCurrent() && request();
+  bool isCurrent() => sourceIsCurrent() && request();
   if (!isCurrent()) return;
   List<EventItem>? events;
   try {
@@ -222,7 +222,7 @@ Future<void> runCalendarDayOpen({
     if (!isCurrent()) return;
     CalendarDayReadFeedback.show(
       context,
-      scope: (changes: source.changes, isCurrent: isCurrent),
+      scope: (changes: changes, isCurrent: isCurrent),
       retry: () {
         if (!isCurrent()) return;
         unawaited(

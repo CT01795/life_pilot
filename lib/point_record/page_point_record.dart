@@ -153,12 +153,11 @@ class _PagePointRecordState extends State<_PagePointRecordBody> {
 
   Future<void> _showAddDialog(BuildContext context) async {
     final controller = context.read<ControllerPointRecordList>();
-    final auth = context.read<ModelAuthView>();
-    final scope = auth.dataScope;
+    final canLocate = controller.captureAccountBrowse();
     final routeScope = capturePersonalDataRouteScope(
       context.read<ControllerAuth>(),
     );
-    final saved = await showLedgerAccountCreator(
+    await showLedgerAccountCreator(
       context,
       scope: routeScope,
       points: true,
@@ -166,14 +165,10 @@ class _PagePointRecordState extends State<_PagePointRecordBody> {
       onSave: (draft) => controller.createAccount(
         name: draft.name,
         accountCategory: draft.category,
+        canLocate: () => mounted && routeScope.isCurrent() && canLocate(),
+        onSearchCleared: _accountSearchController.clear,
       ),
     );
-    if (mounted &&
-        saved == true &&
-        auth.dataScope == scope &&
-        controller.searchQuery.isEmpty) {
-      _accountSearchController.clear();
-    }
   }
 }
 
@@ -247,10 +242,20 @@ class _AccountCard extends StatelessWidget {
               isCurrent: imageScope.isCurrent,
             ),
             changeImage: () async {
+              final target = controller.captureAccountImageTarget(account.id);
+              final route = ModalRoute.of(context);
+              bool current() =>
+                  context.mounted &&
+                  route?.isCurrent != false &&
+                  imageScope.isCurrent() &&
+                  target();
               await runLedgerAccountImageChange(
-                isCurrent: () => context.mounted && imageScope.isCurrent(),
-                save: (picked) =>
-                    controller.updateAccountImage(account.id, picked),
+                isCurrent: current,
+                save: (picked) => controller.updateAccountImage(
+                  account.id,
+                  picked,
+                  isTargetCurrent: current,
+                ),
               );
             },
           ),

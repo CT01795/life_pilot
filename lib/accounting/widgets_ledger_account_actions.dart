@@ -44,7 +44,11 @@ Future<bool> showLedgerAccountCreator(
       },
     ),
   );
-  return saved == true && context.mounted && scope.isCurrent();
+  if (saved != true || !context.mounted || !scope.isCurrent()) return false;
+  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+    SnackBar(content: Text(AppLocalizations.of(context)!.ledgerAccountCreated)),
+  );
+  return true;
 }
 
 Future<bool?> showLedgerAccountIdentityEditor(
@@ -53,7 +57,7 @@ Future<bool?> showLedgerAccountIdentityEditor(
   required String category,
   required bool points,
   required Future<void> Function(LedgerAccountDraft) onSave,
-  RouteViewScope? scope,
+  required RouteViewScope scope,
 }) => showProtectedDialog<bool>(
   context: context,
   scope: scope,
@@ -63,7 +67,7 @@ Future<bool?> showLedgerAccountIdentityEditor(
     isPoints: points,
     editing: true,
     onSave: (draft) async {
-      if (scope?.isCurrent() == false) {
+      if (!context.mounted || !scope.isCurrent()) {
         throw StateError('Account scope changed');
       }
       await onSave(draft);

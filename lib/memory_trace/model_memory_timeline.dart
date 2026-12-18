@@ -1,6 +1,6 @@
 import 'package:life_pilot/event/model_event_item.dart';
 
-typedef MemoryTimelineHeader = ({DateTime date, bool month, bool day});
+typedef _MemoryTimelineHeader = ({DateTime date, bool month, bool day});
 
 /// Counts the currently displayed records only. No storage, formatting or UI.
 /// Rebuild after edits; EventItem itself is mutable.
@@ -16,7 +16,7 @@ class ModelMemoryTimeline {
   final Map<int, int> _monthly;
   final int memoryCount;
   final int cityCount;
-  final Map<int, MemoryTimelineHeader> _headers;
+  final Map<int, _MemoryTimelineHeader> _headers;
   int get dayCount => _daily.length;
 
   ModelMemoryTimeline._({
@@ -24,20 +24,21 @@ class ModelMemoryTimeline {
     required Map<int, int> monthly,
     required this.memoryCount,
     required this.cityCount,
-    required Map<int, MemoryTimelineHeader> headers,
+    required Map<int, _MemoryTimelineHeader> headers,
   }) : _daily = Map.unmodifiable(daily),
        _monthly = Map.unmodifiable(monthly),
        _headers = Map.unmodifiable(headers);
 
   /// Only boundaries are stored; ordinary cards need no extra date metadata.
-  MemoryTimelineHeader? headerAt(int index) => _headers[index];
+  ({DateTime date, bool month, bool day})? headerAt(int index) =>
+      _headers[index];
 
   factory ModelMemoryTimeline.fromEvents(Iterable<EventBase> events) {
     final daily = <int, int>{};
     final monthly = <int, int>{};
     final normalizedCities = <String, String>{};
     final cities = <String>{};
-    final headers = <int, MemoryTimelineHeader>{};
+    final headers = <int, _MemoryTimelineHeader>{};
     int? previousDay;
     int? previousMonth;
     int? pendingDay;

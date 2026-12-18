@@ -67,6 +67,7 @@ import 'package:life_pilot/apps/family_handbook_entry.dart';
 import 'package:life_pilot/point_record/widgets_point_record_record_dialog.dart';
 import 'package:life_pilot/record_statistics/model_record_statistics.dart';
 import 'package:life_pilot/record_statistics/controller_ledger_filters.dart';
+import 'package:life_pilot/accounting/controller_ledger_account_browse.dart';
 import 'package:life_pilot/record_statistics/controller_ledger_pagination.dart';
 import 'package:life_pilot/record_statistics/widgets_ledger_record_sliver.dart';
 import 'package:life_pilot/record_statistics/widgets_ledger_detail_header.dart';
@@ -170,6 +171,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   final _homeScheduleKey = GlobalKey();
   final _ledgerSearch = TextEditingController();
   final _filters = ControllerLedgerFilters();
+  final _ledgerBrowse = ControllerLedgerAccountBrowse();
   final _newEntryDate = ModelLedgerEntryDate();
   late final _ledgerPages = ControllerLedgerPagination<OfflineLedgerPageRow>(
     canRead: () => identical(widget.access.active, widget.profile),
@@ -243,6 +245,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
 
   void _section(OfflineRecordKind kind, [Map<String, dynamic>? parent]) {
     if (!widget.profile.allowsResource(kind.resource)) return;
+    _ledgerBrowse.changed();
     _memoryViewVisit = Object();
     if (kind.isEntry) {
       _controller.selectLedgerDraftAccount(
@@ -314,6 +317,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   }
 
   void _applyLedgerSearch(String text) {
+    _ledgerBrowse.changed();
     _filters.applyKeyword(text);
     unawaited(_loadLedger());
   }
@@ -384,6 +388,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   }
 
   void _showHome() {
+    _ledgerBrowse.changed();
     _memoryViewVisit = Object();
     _filters.cancelPending();
     setState(() {
@@ -775,8 +780,10 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     }
   }
 
-  void _searchLedger(String text) =>
-      _filters.debounce(text, () => unawaited(_loadLedger()));
+  void _searchLedger(String text) {
+    _ledgerBrowse.changed();
+    _filters.debounce(text, () => unawaited(_loadLedger()));
+  }
 
   Widget _recordExplorer() {
     final points = !_kind.needsCurrency;
@@ -964,6 +971,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     }
     if (!kind.isLedger) return;
     final scope = _ledgerRouteScope(() => !_atHome && _kind == kind);
+    final canLocate = _ledgerBrowse.capture();
     AccountCategory? createdCategory;
     final saved = id != null
         ? await showLedgerAccountIdentityEditor(
@@ -995,11 +1003,10 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               createdCategory = draft.category;
             },
           );
-    if (saved == true &&
-        mounted &&
-        _kind == kind &&
-        identical(widget.access.active, widget.profile)) {
+    if (saved == true && scope.isCurrent()) {
       if (createdCategory case final category?) {
+        if (!canLocate()) return;
+        _ledgerBrowse.changed();
         _ledgerCategories[kind] = category;
         _ledgerSearch.clear();
         _filters.applyKeyword('');
@@ -1010,6 +1017,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
 
   void _chooseLedgerCategory(AccountCategory category) {
     if (!_kind.isLedger || _ledgerCategory(_kind) == category) return;
+    _ledgerBrowse.changed();
     setState(() {
       _ledgerCategories[_kind] = category;
       _loadLedger();
@@ -1704,14 +1712,26 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   }
 
   Future<void> _changeLedgerImage(OfflineRecordKind kind, String id) async {
-    final current = _ledgerRouteScope(
-      () => !_atHome && _kind == kind,
-    ).isCurrent;
+    final scope = _ledgerRouteScope(() => !_atHome && _kind == kind);
+    final browseCurrent = _ledgerBrowse.capture();
+    final route = ModalRoute.of(context);
+    bool current() =>
+        scope.isCurrent() &&
+        route?.isCurrent != false &&
+        browseCurrent() &&
+        _ledgerPages.page?.rows.any((row) => row.source['id'] == id) == true;
     final changed = await runLedgerAccountImageChange(
       isCurrent: current,
       save: (picked) async {
         final bytes = await picked.readAsBytes();
-        if (current()) await _controller.saveLedgerImage(kind, id, bytes);
+        if (current()) {
+          await _controller.saveLedgerImage(
+            kind,
+            id,
+            bytes,
+            isTargetCurrent: current,
+          );
+        }
       },
     );
     if (changed && current()) setState(() {});

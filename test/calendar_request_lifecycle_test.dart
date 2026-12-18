@@ -81,11 +81,33 @@ void main() {
     locale.dispose();
   });
 
+  test('returning to the same month never reactivates a day request', () async {
+    final original = DateTime(2026, 10);
+    final other = DateTime(2026, 11);
+    model.currentMonth = original;
+    for (final month in [
+      DateTime(2026, 9),
+      original,
+      other,
+      DateTime(2026, 12),
+    ]) {
+      model.cacheMonthEvents(month, []);
+    }
+    final request = controller.beginDayOpen();
+    await controller.goToMonth(month: original);
+    expect(request(), isTrue);
+    await controller.goToMonth(month: other);
+    await controller.goToMonth(month: original);
+    expect(controller.currentMonth, original);
+    expect(request(), isFalse);
+    expect(controller.beginDayOpen()(), isTrue);
+  });
+
   test(
     'holiday retry leaves current calendar records intact and skips an event reread',
     () async {
       final month = DateTime(2026, 10);
-      controller.currentMonth = month;
+      model.currentMonth = month;
       final initial = controller.reloadEvents(month: month);
       model.holidayStatus.single!(false);
       model.requests.single.complete(rows());
@@ -115,7 +137,7 @@ void main() {
     () async {
       final month = DateTime(2026, 10);
       final filler = DateTime(2026, 9, 30);
-      controller.currentMonth = month;
+      model.currentMonth = month;
       model.cacheMonthEvents(month, []);
       expect(await controller.readDayForOpen(filler), isEmpty);
       expect(model.requests, isEmpty);
@@ -128,7 +150,7 @@ void main() {
     () async {
       final month = DateTime(2026, 10);
       final day = DateTime(2026, 9, 30);
-      controller.currentMonth = month;
+      model.currentMonth = month;
       final failure = controller.readDayForOpen(day);
       final checked = expectLater(failure, throwsStateError);
       model.requests.single.completeError(StateError('not loaded'));
@@ -146,7 +168,7 @@ void main() {
     final original = DateTime(2026, 10);
     final destination = DateTime(2026, 11);
     final event = EventItem(id: 'new', name: 'New', startDate: destination);
-    controller.currentMonth = original;
+    model.currentMonth = original;
     final creation = controller.goToMonth(month: destination);
     expect(model.months.first, destination);
     model.requests.first.complete([event]);
@@ -174,7 +196,7 @@ void main() {
     'preview is visible in the grid before the complete month returns',
     () async {
       final month = DateTime(2026, 10);
-      controller.currentMonth = month;
+      model.currentMonth = month;
       final pending = controller.reloadEvents(month: month);
       var updates = 0;
       controller.addListener(() => updates++);
@@ -200,7 +222,7 @@ void main() {
     'failed provisional month is retried instead of treated as complete cache',
     () async {
       final month = DateTime(2026, 10);
-      controller.currentMonth = month;
+      model.currentMonth = month;
       final pending = controller.reloadEvents(month: month);
       model.previews.single!(rows());
       final failed = expectLater(pending, throwsStateError);
@@ -316,7 +338,7 @@ void main() {
     'foreground failure preserves displayed rows and retries only that month',
     () async {
       final month = DateTime(2026, 10);
-      controller.currentMonth = month;
+      model.currentMonth = month;
       model.cacheMonthEvents(month, rows());
       final pending = controller.retryVisibleMonth();
       expect(controller.visibleMonthLoad, (loading: true, failed: false));

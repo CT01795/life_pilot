@@ -305,6 +305,8 @@
   "@ledgerCurrencyRefreshFailed": {"description": "Label for ledgerCurrencyRefreshFailed"},
   "dataCleanupRefreshFailed": "데이터를 삭제했지만 관련 화면을 새로 고치지 못했습니다.",
   "@dataCleanupRefreshFailed": {"description": "Label for dataCleanupRefreshFailed"},
+  "ledgerAccountCreated": "계정이 생성되었습니다",
+  "@ledgerAccountCreated": {"description": "Label for ledgerAccountCreated"},
   "dataCleanupGameHistory": "게임 기록",
   "@dataCleanupGameHistory": {"description": "Label for dataCleanupGameHistory"},
   "dataCleanupGameProgressWarning": "게임 기록을 삭제하면 레벨 진행에 영향을 줄 수 있습니다.",
