@@ -8,7 +8,7 @@ import 'package:life_pilot/event/model_event.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/page_event_add.dart';
 import 'package:life_pilot/event/service_event.dart';
-import 'package:life_pilot/event/widgets_event_read_retry.dart';
+import 'package:life_pilot/utils/widgets/widgets_protected_read_retry.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/memory_trace/page_memory_add.dart';
 import 'package:life_pilot/utils/const.dart';
@@ -142,7 +142,7 @@ Future<EventCopyResult?> runEventCopyFlow({
     protectedScope,
   );
   if (destination == null || !current()) return null;
-  final source = await readEventWithRetry(
+  final source = await readWithProtectedRetry(
     context,
     scope: protectedScope,
     read: loadSource,

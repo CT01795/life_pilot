@@ -18,7 +18,7 @@ class RecordStatisticsPresentation {
        _currentYear = currentYear,
        rows = List.unmodifiable([
          for (var i = 0; i < series.months.length; i++)
-           RecordStatisticsDisplayRow(
+           RecordStatisticsDisplayRow._(
              series.months[i].month,
              formats.month(series.months[i].month),
              formats.axisMonth(
@@ -45,7 +45,7 @@ class RecordStatisticsDisplayRow {
   final String axisLabel;
   final String valueLabel;
 
-  const RecordStatisticsDisplayRow(
+  const RecordStatisticsDisplayRow._(
     this.month,
     this.monthLabel,
     this.axisLabel,

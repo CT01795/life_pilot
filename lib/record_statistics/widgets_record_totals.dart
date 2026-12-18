@@ -9,6 +9,7 @@ import 'package:life_pilot/record_statistics/record_statistics_formats.dart';
 import 'package:life_pilot/record_statistics/page_record_statistics.dart';
 import 'package:life_pilot/record_statistics/service_record_statistics.dart';
 import 'package:life_pilot/record_statistics/service_offline_record_statistics.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 class WidgetsRecordTotals extends StatefulWidget {
   final String accountId;
@@ -39,6 +40,7 @@ class WidgetsRecordTotals extends StatefulWidget {
 class _WidgetsRecordTotalsState extends State<WidgetsRecordTotals> {
   late ControllerRecordStatistics controller;
   bool _reloadScheduled = false;
+  bool _openingChart = false;
   void _create() {
     _reloadScheduled = false;
     controller = ControllerRecordStatistics(
@@ -88,6 +90,36 @@ class _WidgetsRecordTotalsState extends State<WidgetsRecordTotals> {
     super.dispose();
   }
 
+  Future<void> _openChart() async {
+    if (_openingChart || !mounted) return;
+    final source = controller;
+    final target = widget;
+    final inScope = source.captureViewScope();
+    bool current() => mounted && identical(source, controller) && inScope();
+    if (!current()) return;
+    setState(() => _openingChart = true);
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => WidgetsRouteScope(
+            changes: source,
+            isCurrent: current,
+            child: PageRecordStatistics(
+              accountId: target.accountId,
+              accountName: target.accountName,
+              kind: target.kind,
+              currency: target.currency,
+              service: target.service,
+              offline: target.offline,
+            ),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _openingChart = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: controller,
@@ -119,18 +151,7 @@ class _WidgetsRecordTotalsState extends State<WidgetsRecordTotals> {
                 child: TextButton.icon(
                   icon: const Icon(Icons.bar_chart),
                   label: Text(loc.recordStatistics),
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => PageRecordStatistics(
-                        accountId: widget.accountId,
-                        accountName: widget.accountName,
-                        kind: widget.kind,
-                        currency: widget.currency,
-                        service: widget.service,
-                        offline: widget.offline,
-                      ),
-                    ),
-                  ),
+                  onPressed: _openingChart ? null : _openChart,
                 ),
               ),
             ),

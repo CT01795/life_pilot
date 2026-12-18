@@ -46,8 +46,6 @@ typedef DashboardAccountLoader =
       Map<String, dynamic>? cursor,
       String? selectedId,
     });
-typedef DashboardAccountChanged =
-    Future<void> Function(DashboardAccountOption? account);
 
 /// Shared account picker used by the accounting and point dashboard cards.
 ///
@@ -71,7 +69,7 @@ class DashboardAccountSelector extends StatefulWidget {
   final String? selectedAccountId;
   final String? selectedAccountName;
   final DashboardAccountLoader loadAccounts;
-  final DashboardAccountChanged onChanged;
+  final Future<void> Function(DashboardAccountOption? account) onChanged;
   final VoidCallback onOpenAccountPage;
   final String accountPageLabel;
   final Future<void> Function(DashboardAccountOption)? onSharedChanged;
@@ -249,9 +247,10 @@ class _DashboardAccountSelectorState extends State<DashboardAccountSelector> {
 Future<DashboardAccountOption?> pickDashboardAccountForEntry(
   BuildContext context, {
   required DashboardAccountLoader loadAccounts,
-  required bool Function() isCurrent,
-  RouteViewScope? scope,
+  required RouteViewScope scope,
 }) async {
+  bool isCurrent() => context.mounted && scope.isCurrent();
+  if (!isCurrent()) return null;
   final loc = AppLocalizations.of(context)!;
   try {
     DashboardAccountOptionPage? first;
@@ -261,7 +260,7 @@ Future<DashboardAccountOption?> pickDashboardAccountForEntry(
     } catch (error) {
       firstError = error;
     }
-    if (!context.mounted || !isCurrent()) return null;
+    if (!isCurrent()) return null;
     final choice = await _showDashboardAccountDialog(
       context,
       loc,
@@ -279,9 +278,9 @@ Future<DashboardAccountOption?> pickDashboardAccountForEntry(
       },
       scope: scope,
     );
-    return context.mounted && isCurrent() ? choice?.account : null;
+    return isCurrent() ? choice?.account : null;
   } catch (_) {
-    if (context.mounted && isCurrent()) {
+    if (isCurrent()) {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(loc.accountListLoadFailed)));

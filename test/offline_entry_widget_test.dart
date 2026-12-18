@@ -528,7 +528,6 @@ void main() {
               controller: calendar,
               onCopy: (_) async {
                 copyAttempts++;
-                return null;
               },
               onAccounting: (_, dayContext) async {
                 await showDialog<void>(
@@ -699,6 +698,50 @@ void main() {
     expect(completed, event.id);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'schedule card distinguishes first failure from confirmed empty',
+    (tester) async {
+      var retries = 0;
+      Future<void> show({
+        required bool ready,
+        required bool failed,
+        required bool expanded,
+      }) => tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('zh'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: TodayScheduleCard(
+              isExpanded: expanded,
+              onExpansionChanged: (_) {},
+              events: const [],
+              hasSnapshot: ready,
+              hasLoadFailed: failed,
+              onRetry: () async {
+                retries++;
+              },
+              onOpenCalendar: () {},
+            ),
+          ),
+        ),
+      );
+      await show(ready: false, failed: true, expanded: false);
+      await tester.pumpAndSettle();
+      expect(find.text(loc.upcomingSchedule), findsOneWidget);
+      expect(find.text('0'), findsNothing);
+      expect(find.text(loc.noInfoAvailable), findsNothing);
+      await tester.tap(find.text(loc.retry));
+      expect(retries, 1);
+      await show(ready: true, failed: false, expanded: false);
+      await tester.pumpAndSettle();
+      expect(find.text('0'), findsOneWidget);
+      await show(ready: true, failed: false, expanded: true);
+      await tester.pumpAndSettle();
+      expect(find.text(loc.noInfoAvailable), findsOneWidget);
+    },
+  );
 
   testWidgets('schedule retry retains the last successfully loaded events', (
     tester,

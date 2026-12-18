@@ -16,6 +16,7 @@ class TodayScheduleCard extends StatelessWidget {
   final ValueChanged<bool> onExpansionChanged;
   final List<CalendarEvent> events;
   final bool isLoading, hasLoadFailed;
+  final bool hasSnapshot;
   final Future<void> Function()? onRetry;
   final Future<void> Function(CalendarEvent)? onComplete;
   final VoidCallback onOpenCalendar;
@@ -30,6 +31,7 @@ class TodayScheduleCard extends StatelessWidget {
     required this.onOpenCalendar,
     this.isLoading = false,
     this.hasLoadFailed = false,
+    this.hasSnapshot = true,
     this.onRetry,
     this.onComplete,
     this.accountingAvailable = false,
@@ -69,7 +71,8 @@ class TodayScheduleCard extends StatelessWidget {
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (!isExpanded)
+                  if (!isExpanded &&
+                      (hasSnapshot || isLoading && !hasLoadFailed))
                     DashboardHeaderSummary(
                       value: events.length.toString(),
                       tooltip: loc.upcomingSchedule,
@@ -145,7 +148,7 @@ class TodayScheduleCard extends StatelessWidget {
                 const LinearProgressIndicator(),
               if (isLoading && events.isEmpty && !hasLoadFailed)
                 const DashboardSectionLoading()
-              else if (events.isEmpty && !hasLoadFailed)
+              else if (hasSnapshot && events.isEmpty && !hasLoadFailed)
                 ListTile(
                   leading: Icon(Icons.info_outline),
                   title: Text(loc.noInfoAvailable),

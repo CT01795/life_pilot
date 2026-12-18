@@ -5,27 +5,10 @@ import 'package:life_pilot/utils/logger.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 /// Shared confirmation and feedback. The supplied controller owns the write.
-Future<bool> runEventDeletion(
-  BuildContext context, {
-  required String name,
-  required Future<void> Function() remove,
-  required RouteViewScope scope,
-  String? Function(Object)? explainError,
-}) => runEventDeletionWithResult(
-  context,
-  name: name,
-  scope: scope,
-  explainError: explainError,
-  remove: () async {
-    await remove();
-    return const EventDeletionResult();
-  },
-);
-
 Future<bool> runEventDeletionWithResult(
   BuildContext context, {
   required String name,
-  required Future<EventDeletionResult> Function() remove,
+  required Future<EventDeletionResult?> Function() remove,
   required RouteViewScope scope,
   String? Function(Object)? explainError,
 }) async {
@@ -66,7 +49,7 @@ Future<bool> runEventDeletionWithResult(
       );
   }
 
-  final EventDeletionResult result;
+  final EventDeletionResult? result;
   try {
     result = await remove();
   } catch (error, stackTrace) {
@@ -74,6 +57,7 @@ Future<bool> runEventDeletionWithResult(
     notify(explainError?.call(error) ?? loc.deleteError, failed: true);
     return false;
   }
+  if (result == null) return false;
   final retryReminder = result.retryReminder;
   if (retryReminder == null) {
     notify(loc.deleteOk);

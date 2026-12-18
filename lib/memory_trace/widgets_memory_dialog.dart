@@ -3,17 +3,19 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/widgets_event_weather.dart';
+import 'package:life_pilot/memory_trace/controller_memory_opening.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_card.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 Future<void> showMemoryDetails({
   required BuildContext context,
+  required ControllerMemoryOpening opening,
   required RouteViewScope scope,
   required Future<EventItem> Function() read,
   required Widget Function(BuildContext dialog, EventItem event) builder,
-}) async {
-  if (!context.mounted || !scope.isCurrent()) return;
-  await showDialog<void>(
+}) => opening.run(
+  isCurrent: () => context.mounted && scope.isCurrent(),
+  open: () => showDialog<void>(
     context: context,
     barrierColor: const Color.fromARGB(200, 128, 128, 128),
     builder: (dialog) => WidgetsRouteScope(
@@ -24,8 +26,8 @@ Future<void> showMemoryDetails({
         builder: (event) => builder(dialog, event),
       ),
     ),
-  );
-}
+  ),
+);
 
 class WidgetsMemoryDialog extends StatelessWidget {
   final EventForecastSource? weather;

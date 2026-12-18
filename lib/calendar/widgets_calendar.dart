@@ -5,12 +5,12 @@ import 'package:intl/intl.dart';
 import 'package:life_pilot/utils/widgets/widgets_load_error.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
+import 'package:life_pilot/calendar/calendar_day_rollover.dart';
 import 'package:life_pilot/calendar/controller_calendar_ui.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/utils/const.dart';
-import 'package:life_pilot/utils/date_time.dart' show DateTimeCompare;
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/utils/extension.dart';
 import 'package:provider/provider.dart';
@@ -46,7 +46,8 @@ class CalendarAppBar extends StatelessWidget {
     final monthLabel = locale.languageCode == 'zh'
         ? DateFormat('y/M').format(month)
         : DateFormat.yM(locale.toString()).format(month);
-    final monthColor = DateTimeCompare.isCurrentMonth(month)
+    final monthColor =
+        DateUtils.isSameMonth(month, CalendarTodayScope.of(context))
         ? Colors.blueAccent
         : Colors.black;
     final screenWidth = MediaQuery.sizeOf(context).width;
@@ -235,74 +236,62 @@ class CalendarBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Selector<ControllerCalendar, DateTime>(
-      selector: (_, _) => DateUtils.dateOnly(DateTime.now()),
-      builder: (_, _, _) =>
-          Selector<
-            ControllerCalendar,
-            ({
-              bool loading,
-              bool failed,
-              bool holidaysUnavailable,
-              bool retryingHolidays,
-            })
-          >(
-            selector: (_, controller) => (
-              loading: controller.visibleMonthLoad.loading,
-              failed: controller.visibleMonthLoad.failed,
-              holidaysUnavailable: controller.visibleHolidaysUnavailable,
-              retryingHolidays: controller.retryingVisibleHolidays,
+    return Selector<
+      ControllerCalendar,
+      ({
+        bool loading,
+        bool failed,
+        bool holidaysUnavailable,
+        bool retryingHolidays,
+      })
+    >(
+      selector: (_, controller) => (
+        loading: controller.visibleMonthLoad.loading,
+        failed: controller.visibleMonthLoad.failed,
+        holidaysUnavailable: controller.visibleHolidaysUnavailable,
+        retryingHolidays: controller.retryingVisibleHolidays,
+      ),
+      builder: (_, status, pager) => CalendarViewport(
+        weekdayHeader: Selector<ControllerCalendar, DateTime>(
+          selector: (_, controller) => controller.currentMonth,
+          builder: (_, month, _) => WeekDayHeader(month: month),
+        ),
+        loading: status.loading,
+        holidaysUnavailable: status.holidaysUnavailable,
+        retryingHolidays: status.retryingHolidays,
+        onRetryHolidays: controllerCalendar.retryVisibleHolidays,
+        onRetry: status.failed ? controllerCalendar.retryVisibleMonth : null,
+        monthView: pager!,
+      ),
+      child: CalendarMonthPager(
+        controller: pageController,
+        onPageChanged: (index) async {
+          if (index == controllerCalendar.pageIndex) return;
+          final newMonth = controllerCalendar.pageIndexToMonth(index: index);
+          await controllerCalendar.goToMonth(month: newMonth);
+        },
+        itemBuilder: (context, index) {
+          final monthToShow = controllerCalendar.pageIndexToMonth(index: index);
+          return CalendarMonthGrid(
+            key: ValueKey(monthToShow.toMonthKey()),
+            month: monthToShow,
+            weeks: controllerCalendar.getWeeks(month: monthToShow),
+            changes: controllerCalendar,
+            readRows: (week) => controllerCalendar.getEventRowsForWeek(
+              month: monthToShow,
+              weekIndex: week,
             ),
-            builder: (_, status, pager) => CalendarViewport(
-              weekdayHeader: Selector<ControllerCalendar, bool>(
-                selector: (_, controller) =>
-                    DateTimeCompare.isCurrentMonth(controller.currentMonth),
-                builder: (_, current, _) =>
-                    WeekDayHeader(isCurrentMonth: current),
-              ),
-              loading: status.loading,
-              holidaysUnavailable: status.holidaysUnavailable,
-              retryingHolidays: status.retryingHolidays,
-              onRetryHolidays: controllerCalendar.retryVisibleHolidays,
-              onRetry: status.failed
-                  ? controllerCalendar.retryVisibleMonth
-                  : null,
-              monthView: pager!,
+            onDayPressed: (context, date) => openDayDialog(
+              context,
+              controllerCalendar,
+              date,
+              onMonthChanged: () =>
+                  pageController.showMonth(controllerCalendar.pageIndex),
             ),
-            child: CalendarMonthPager(
-              controller: pageController,
-              onPageChanged: (index) async {
-                if (index == controllerCalendar.pageIndex) return;
-                final newMonth = controllerCalendar.pageIndexToMonth(
-                  index: index,
-                );
-                await controllerCalendar.goToMonth(month: newMonth);
-              },
-              itemBuilder: (context, index) {
-                final monthToShow = controllerCalendar.pageIndexToMonth(
-                  index: index,
-                );
-                return CalendarMonthGrid(
-                  key: ValueKey(monthToShow.toMonthKey()),
-                  month: monthToShow,
-                  weeks: controllerCalendar.getWeeks(month: monthToShow),
-                  changes: controllerCalendar,
-                  readRows: (week) => controllerCalendar.getEventRowsForWeek(
-                    month: monthToShow,
-                    weekIndex: week,
-                  ),
-                  onDayPressed: (context, date) => openDayDialog(
-                    context,
-                    controllerCalendar,
-                    date,
-                    onMonthChanged: () =>
-                        pageController.showMonth(controllerCalendar.pageIndex),
-                  ),
-                  eventColor: controllerCalendar.eventOwnerColor,
-                );
-              },
-            ),
-          ),
+            eventColor: controllerCalendar.eventOwnerColor,
+          );
+        },
+      ),
     );
   }
 }
@@ -404,15 +393,17 @@ class CalendarViewport extends StatelessWidget {
 }
 
 class WeekDayHeader extends StatelessWidget {
-  final bool isCurrentMonth;
+  final DateTime month;
 
-  const WeekDayHeader({super.key, required this.isCurrentMonth});
+  const WeekDayHeader({super.key, required this.month});
 
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!; // ✅ 直接讀 context
     final shortestSide = MediaQuery.sizeOf(context).shortestSide;
     final labelSize = (shortestSide * 0.03).clamp(13.0, 20.0);
+    final today = CalendarTodayScope.of(context);
+    final isCurrentMonth = DateUtils.isSameMonth(month, today);
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -427,8 +418,7 @@ class WeekDayHeader extends StatelessWidget {
           loc.weekDaySat,
         ][index];
 
-        bool isTodayWeekDay =
-            isCurrentMonth && DateTime.now().weekday == index + 1;
+        bool isTodayWeekDay = isCurrentMonth && today.weekday % 7 == index;
 
         return Expanded(
           child: Container(
@@ -544,6 +534,40 @@ class _ObservedCalendarWeekState extends State<_ObservedCalendarWeek> {
   Widget build(BuildContext context) => widget.buildGrid(context, _rows);
 }
 
+class _CalendarDateLabel extends StatelessWidget {
+  const _CalendarDateLabel({
+    required this.date,
+    required this.isFromOtherMonth,
+  });
+
+  final DateTime date;
+  final bool isFromOtherMonth;
+
+  @override
+  Widget build(BuildContext context) {
+    if (DateUtils.isSameDay(date, CalendarTodayScope.of(context))) {
+      return Container(
+        padding: Insets.all2,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.blueAccent),
+        ),
+        child: Text(
+          '${date.day}',
+          style: const TextStyle(
+            fontWeight: FontWeight.bold,
+            color: Colors.blueAccent,
+          ),
+        ),
+      );
+    }
+    return Text(
+      '${date.day}',
+      style: TextStyle(color: isFromOtherMonth ? Colors.grey : Colors.black),
+    );
+  }
+}
+
 /// Presentation of a seven-day row, independent of the data source.
 class CalendarWeekGrid extends StatelessWidget {
   const CalendarWeekGrid({
@@ -569,17 +593,12 @@ class CalendarWeekGrid extends StatelessWidget {
         const dateCellHeight = 28.0; // 日期格子高度固定
 
         final eventHeight = 22.0; //eventAreaHeight / maxEventRows;
-        final now = DateTime.now();
         return Stack(
           children: [
             Row(
               //key: weekRowKey,
               children: week.map((date) {
                 bool isFromOtherMonth = date.month != displayedMonth.month;
-                bool isToday =
-                    date.day == now.day &&
-                    date.month == now.month &&
-                    date.year == now.year;
 
                 return Expanded(
                   child: GestureDetector(
@@ -599,31 +618,10 @@ class CalendarWeekGrid extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          isToday
-                              ? Container(
-                                  padding: Insets.all2,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: Colors.blueAccent,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    '${date.day}',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.blueAccent,
-                                    ),
-                                  ),
-                                )
-                              : Text(
-                                  '${date.day}',
-                                  style: TextStyle(
-                                    color: isFromOtherMonth
-                                        ? Colors.grey
-                                        : Colors.black,
-                                  ),
-                                ),
+                          _CalendarDateLabel(
+                            date: date,
+                            isFromOtherMonth: isFromOtherMonth,
+                          ),
                         ],
                       ),
                     ),

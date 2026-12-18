@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:life_pilot/local_storage/local_data_store.dart'
     show DataStorageLocation;
+import 'package:life_pilot/memory_trace/controller_memory_opening.dart';
 import 'package:life_pilot/memory_trace/model_memory_browse_selection.dart';
 import 'package:life_pilot/memory_trace/model_memory_paging.dart';
 
@@ -10,6 +11,7 @@ import 'package:life_pilot/event/controller_page_event_add.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/event/model_event.dart';
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/event/model_event_deletion_result.dart';
 import 'package:life_pilot/event/model_event_page.dart';
 import 'package:life_pilot/event/model_event_load_policy.dart';
 import 'package:life_pilot/event/model_memory_browser_page.dart';
@@ -40,6 +42,8 @@ typedef SubmissionDeletedCallback =
     void Function({required EventItem previous, required bool attraction});
 
 class ControllerEvent extends SafeChangeNotifier {
+  final memoryDetailOpening = ControllerMemoryOpening();
+  final memoryEditorOpening = ControllerMemoryOpening();
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final ControllerAuth auth;
@@ -317,8 +321,8 @@ class ControllerEvent extends SafeChangeNotifier {
   }
 
   // ✅ 刪除事件，並更新列表與通知 UI
-  Future<void> deleteEvent(EventItem event) async {
-    if (_disposed) return;
+  Future<EventDeletionResult?> deleteEvent(EventItem event) async {
+    if (_disposed) return null;
     _handleAuthChange();
     final generation = _dataScopeGeneration;
     final account = auth.currentAccount ?? '';
@@ -328,7 +332,8 @@ class ControllerEvent extends SafeChangeNotifier {
       event: event,
       tableName: _tableName,
     );
-    if (!_isCurrentDataScope(generation)) return;
+    const deleted = EventDeletionResult();
+    if (!_isCurrentDataScope(generation)) return deleted;
     if (_isRecommendedContent) {
       onSubmissionDeleted?.call(
         previous: event,
@@ -346,13 +351,14 @@ class ControllerEvent extends SafeChangeNotifier {
       ..markRemoved(event.id);
     _invalidateViewModel(event.id);
     if (!_disposed) notifyListeners();
-    if (!_isCurrentDataScope(generation)) return;
+    if (!_isCurrentDataScope(generation)) return deleted;
     if (_tableName == TableNames.memoryTrace) {
       unawaited(refreshMemory());
       unawaited(retryMemoryUsage());
     } else if (_tableName == TableNames.calendarEvents) {
       await auth.refreshSubscriptionUsage();
     }
+    return deleted;
   }
 
   Future<void> retryMemoryUsage() async {

@@ -87,13 +87,7 @@ class WidgetsCalendarCard extends StatelessWidget {
               //overflow: TextOverflow.ellipsis, // 防止文字過長
             ),
           ),
-          if (trailing != null)
-            Builder(
-              builder: (context) {
-                // 這裡的 context 已經在 widget 樹內，可以安全使用 Provider
-                return trailing!;
-              },
-            ),
+          ?trailing,
         ],
       );
     }

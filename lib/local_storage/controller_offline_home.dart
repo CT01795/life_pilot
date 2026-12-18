@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:life_pilot/calendar/controller_notification.dart';
+import 'package:life_pilot/pages/home/controller_dashboard_event_completion.dart';
 import 'package:life_pilot/pages/home/controller_home_quick_entry.dart';
 import 'package:life_pilot/local_storage/controller_offline_records.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
@@ -328,7 +330,9 @@ class ControllerOfflineHome extends SafeChangeNotifier {
     }
   }
 
-  Future<void> refreshAfterCompletion(ModelEventCompletionResult result) async {
+  Future<void> _refreshAfterCompletion(
+    ModelEventCompletionResult result,
+  ) async {
     final now = _now();
     await Future.wait([
       _refresh(OfflineHomeSection.schedule, now),
@@ -336,6 +340,31 @@ class ControllerOfflineHome extends SafeChangeNotifier {
         _refresh(OfflineHomeSection.accounting, now),
       if (result.pointsSaved) _refresh(OfflineHomeSection.points, now),
     ]);
+  }
+
+  /// The transaction has already committed. Only the notification is retryable.
+  Future<ModelEventCompletionResult> finishCompletion(
+    ModelEventCompletionResult result, {
+    required String eventId,
+    required ControllerNotification? notifications,
+    required bool Function() isViewCurrent,
+  }) async {
+    bool current() => !notifierDisposed && _canRead() && isViewCurrent();
+    if (!current()) return result;
+    unawaited(_refreshAfterCompletion(result));
+    if (!result.scheduleSaved || notifications == null) return result;
+    final retry =
+        await ControllerDashboardEventCompletion.cancelCompletedReminder(
+          () async {
+            await notifications.initialize();
+            if (!current()) return false;
+            return (await notifications.cancelAllEventReminders(
+              eventId: eventId,
+            )).success;
+          },
+          isCurrent: current,
+        );
+    return retry == null ? result : result.withReminderRetry(retry);
   }
 
   Future<void> _refresh(OfflineHomeSection section, DateTime now) async {

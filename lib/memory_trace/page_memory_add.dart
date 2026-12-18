@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/event/widgets_event_editor_pop_guard.dart';
 import 'package:life_pilot/event/widgets_event_date_alert.dart';
-import 'dart:convert';
 import 'package:intl/intl.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:life_pilot/event/widgets_event_cover_picker.dart';
 import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/event/controller_page_event_add.dart';
 import 'package:life_pilot/event/event_save_exception.dart';
@@ -60,7 +59,7 @@ class PageMemoryAdd extends StatefulWidget {
 }
 
 class _PageMemoryAddState extends State<PageMemoryAdd> {
-  final ImagePicker _imagePicker = ImagePicker();
+  final _coverPicker = EventCoverPicker();
   late final ControllerPageEventAdd controllerAdd;
   final _formKey = GlobalKey<FormState>();
   final _scrollController = ScrollController();
@@ -334,14 +333,18 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
     );
   }
 
-  Future<void> _pickImage(ControllerPageEventAdd ctl) async {
-    final image = await _imagePicker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 1600,
-      imageQuality: 82,
+  Future<void> _pickImage(ControllerPageEventAdd ctl) {
+    final original = ctl.masterGraphUrl;
+    final active = widget.controllerEvent?.captureDataScope();
+    return _coverPicker.open(
+      context,
+      isCurrent: () =>
+          !_isSaving &&
+          active?.call() != false &&
+          widget.isCurrent?.call() != false &&
+          original == ctl.masterGraphUrl,
+      onSelected: ctl.setMasterGraphUrl,
     );
-    if (image == null) return;
-    ctl.setMasterGraphUrl(base64Encode(await image.readAsBytes()));
   }
 
   String _countryLabel() => AppLocalizations.of(context)!.country;

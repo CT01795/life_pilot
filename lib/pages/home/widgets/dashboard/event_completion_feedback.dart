@@ -49,19 +49,63 @@ void showEventCompletionFeedback(
   final pendingLabel = pending.isEmpty
       ? null
       : loc.eventCompletionUnconfirmed(pending.map(label).join(' · '));
+  final retry = result.retryReminder;
+  final hasReview = pendingLabel != null && onReview != null;
+  bool current() => context.mounted && scope?.isCurrent() != false;
+
+  // Each notification owns its own retry state. A late result must not hide
+  // or redraw whichever notification the messenger happens to show next.
+  var retrying = false;
+  var reminderCancelled = false;
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
-      content: Text(
-        [
-          completed,
-          if (result.memoryAlreadyExists) loc.eventCompletionMemoryKept,
-          if (result.reminderUpdateFailed)
-            loc.calendarCompletionReminderNotUpdated,
-          if (result.linkedAccountChanged) loc.eventCompletionAccountsChanged,
-          ?pendingLabel,
-        ].join('\n'),
+      content: StatefulBuilder(
+        builder: (feedback, setState) {
+          final reminderPending = retry != null && !reminderCancelled;
+          final message = [
+            completed,
+            if (result.memoryAlreadyExists) loc.eventCompletionMemoryKept,
+            if (reminderPending) loc.calendarCompletionReminderNotUpdated,
+            if (reminderCancelled) loc.cancelAlarm,
+            if (result.linkedAccountChanged) loc.eventCompletionAccountsChanged,
+            ?pendingLabel,
+          ].join('\n');
+          if (!reminderPending) return Text(message);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(message),
+              TextButton(
+                style: TextButton.styleFrom(
+                  foregroundColor: Theme.of(
+                    feedback,
+                  ).colorScheme.inversePrimary,
+                ),
+                onPressed: retrying || !current()
+                    ? null
+                    : () async {
+                        if (!current() || retrying) return;
+                        setState(() => retrying = true);
+                        var cancelled = false;
+                        try {
+                          cancelled = await retry();
+                        } finally {
+                          if (feedback.mounted && current()) {
+                            setState(() {
+                              retrying = false;
+                              reminderCancelled = cancelled;
+                            });
+                          }
+                        }
+                      },
+                child: Text(loc.retry),
+              ),
+            ],
+          );
+        },
       ),
-      action: pendingLabel == null || onReview == null
+      action: !hasReview
           ? null
           : SnackBarAction(
               label: loc.review,

@@ -2,11 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:life_pilot/event/widgets_event_read_retry.dart';
+import 'package:life_pilot/utils/widgets/widgets_protected_read_retry.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/widgets_event_editor_flow.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_dialog.dart';
+import 'package:life_pilot/memory_trace/controller_memory_opening.dart';
 import 'package:life_pilot/utils/const.dart';
 
 void main() {
@@ -20,6 +21,7 @@ void main() {
       final loc = lookupAppLocalizations(const Locale('en'));
       const id = 'memory-row';
       final reads = <String>[];
+      final opening = ControllerMemoryOpening();
       EventItem? edited;
       await tester.pumpWidget(
         MaterialApp(
@@ -30,24 +32,45 @@ void main() {
           home: Scaffold(
             body: Builder(
               builder: (context) => TextButton(
-                onPressed: () async {
-                  edited = await readEventWithRetry(
-                    context,
-                    scope: (changes: active, isCurrent: () => active.value),
-                    read: () async {
-                      reads.add(id);
-                      if (reads.length == 1) throw StateError('Read failed');
-                      return EventItem(id: id, name: 'Memory');
-                    },
-                  );
-                },
+                onPressed: () => opening.run(
+                  isCurrent: () => active.value,
+                  open: () async {
+                    final scope = (
+                      changes: active,
+                      isCurrent: () => active.value,
+                    );
+                    edited = await readWithProtectedRetry(
+                      context,
+                      scope: scope,
+                      read: () async {
+                        reads.add(id);
+                        if (reads.length == 1) throw StateError('Read failed');
+                        return EventItem(id: id, name: 'Memory');
+                      },
+                    );
+                    if (edited != null) {
+                      await openEventEditor(
+                        context,
+                        scope: scope,
+                        builder: (_) =>
+                            const Scaffold(body: Text('Draft editor')),
+                      );
+                    }
+                  },
+                ),
                 child: const Text('Edit memory row'),
               ),
             ),
           ),
         ),
       );
-      await tester.tap(find.text('Edit memory row'));
+      final open = tester
+          .widget<TextButton>(
+            find.widgetWithText(TextButton, 'Edit memory row'),
+          )
+          .onPressed!;
+      open();
+      open();
       await tester.pumpAndSettle();
       expect(find.text(loc.dashboardLoadFailed), findsOneWidget);
       expect(edited, isNull);
@@ -63,6 +86,11 @@ void main() {
         navigator.currentState!.pop();
       } else {
         await tester.tap(find.text(loc.retry));
+        await tester.pumpAndSettle();
+        expect(find.text('Draft editor'), findsOneWidget);
+        open();
+        expect(reads, [id, id]);
+        navigator.currentState!.pop();
       }
       await tester.pumpAndSettle();
       expect(find.text('Edit memory row'), findsOneWidget);
@@ -145,6 +173,7 @@ void main() {
   ) async {
     final loc = lookupAppLocalizations(const Locale('en'));
     final requests = <Completer<EventItem>>[];
+    final opening = ControllerMemoryOpening();
     final session = ValueNotifier(true);
     addTearDown(session.dispose);
     await tester.pumpWidget(
@@ -157,6 +186,7 @@ void main() {
             builder: (context) => TextButton(
               onPressed: () => showMemoryDetails(
                 context: context,
+                opening: opening,
                 scope: (changes: session, isCurrent: () => session.value),
                 read: () {
                   final request = Completer<EventItem>();
@@ -172,7 +202,11 @@ void main() {
       ),
     );
     expect(requests, isEmpty);
-    await tester.tap(find.text('Open memory'));
+    final open = tester
+        .widget<TextButton>(find.widgetWithText(TextButton, 'Open memory'))
+        .onPressed!;
+    open();
+    open();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text(loc.memoryTrace), findsOneWidget);
@@ -191,6 +225,13 @@ void main() {
     session.value = false;
     await tester.pumpAndSettle();
     expect(find.text('Loaded memory'), findsNothing);
+    session.value = true;
+    open();
+    await tester.pump();
+    expect(requests, hasLength(3));
+    requests.last.complete(EventItem(id: 'next', name: 'Next memory'));
+    await tester.pumpAndSettle();
+    expect(find.text('Next memory'), findsOneWidget);
   });
 
   for (final editable in [true, false]) {

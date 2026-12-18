@@ -1,10 +1,8 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:life_pilot/event/widgets_event_editor_pop_guard.dart';
 import 'package:life_pilot/event/widgets_event_date_alert.dart';
 import 'package:flutter/services.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:life_pilot/event/widgets_event_cover_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/event/controller_page_event_add.dart';
@@ -45,7 +43,7 @@ class PageEventAdd extends StatefulWidget {
 }
 
 class _PageEventAddState extends State<PageEventAdd> {
-  final ImagePicker _imagePicker = ImagePicker();
+  final _coverPicker = EventCoverPicker();
   final TextEditingController fbTextController = TextEditingController();
   late final ControllerPageEventAdd controllerAdd;
   final _formKey = GlobalKey<FormState>();
@@ -550,14 +548,14 @@ class _PageEventAddState extends State<PageEventAdd> {
     );
   }
 
-  Future<void> _pickEventImage(ControllerPageEventAdd ctl) async {
-    final image = await _imagePicker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 1600,
-      imageQuality: 82,
+  Future<void> _pickEventImage(ControllerPageEventAdd ctl) {
+    final original = ctl.masterGraphUrl;
+    final active = widget.controllerEvent.captureDataScope();
+    return _coverPicker.open(
+      context,
+      isCurrent: () => !_isSaving && active() && original == ctl.masterGraphUrl,
+      onSelected: ctl.setMasterGraphUrl,
     );
-    if (image == null) return;
-    ctl.setMasterGraphUrl(base64Encode(await image.readAsBytes()));
   }
 
   String _imageLabel() => AppLocalizations.of(context)!.coverPhotoOptional;

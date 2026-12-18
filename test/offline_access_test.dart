@@ -390,6 +390,14 @@ void main() {
         );
         expect(row?['master_graph_url'], 'replacement');
         expect(row?['thumbnail_base64'], 'new cover');
+        expect(records.imageRevision(kind, id), 0);
+        await records.saveLedgerImage(kind, id, original);
+        expect(records.imageRevision(kind, id), 1);
+        expect(records.imageRevision(kind, 'other'), 0);
+        expect(
+          await records.readLedgerImage(kind, id, thumbnail: true),
+          isNotEmpty,
+        );
       }
     },
   );
@@ -1438,12 +1446,14 @@ void main() {
       expect(controller.paging.hasMore, isFalse);
       final gate = Completer<void>();
       final captured = Completer<void>();
+      final memoryAction = controller.captureDataScope();
       memoryStore.afterRead = () {
         captured.complete();
         return gate.future;
       };
       final incoming = controller.refresh();
       await captured.future;
+      expect(memoryAction(), isTrue, reason: 'Refresh keeps views open');
       final readsBeforeCleanup = memoryStore.reads;
       await ControllerOfflineRecords(
         access,
@@ -1451,6 +1461,7 @@ void main() {
         store: store,
       ).delete(OfflineRecordKind.memories, 'memory-41');
       controller.invalidateAfterCleanup();
+      expect(memoryAction(), isFalse, reason: 'Cleanup invalidates old views');
       expect(controller.events, isEmpty);
       expect(controller.hasSnapshot, isFalse);
       expect(controller.search.searchFilter.keywords, 'hidden keyword');

@@ -136,8 +136,18 @@ void main() {
       await settle();
       final manage = find.text(loc.myQuestions);
       await tester.ensureVisible(manage);
-      await tester.tap(manage);
+      final openQuestions = tester
+          .widget<OutlinedButton>(
+            find.widgetWithText(OutlinedButton, loc.myQuestions),
+          )
+          .onPressed!;
+      openQuestions();
+      openQuestions();
       await settle();
+      expect(
+        find.byType(PageGameMyQuestions, skipOffstage: false),
+        findsOneWidget,
+      );
       final questionList = tester.widget<PageGameMyQuestions>(
         find.byType(PageGameMyQuestions),
       );

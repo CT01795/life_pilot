@@ -12,6 +12,7 @@ import 'package:life_pilot/accounting/service_ledger_sharing.dart';
 import 'package:life_pilot/record_statistics/widgets_record_totals.dart';
 import 'package:life_pilot/record_statistics/model_record_statistics.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_actions.dart';
+import 'package:life_pilot/accounting/widgets_ledger_overview_navigation.dart';
 import 'package:life_pilot/accounting/controller_accounting_list.dart';
 import 'package:life_pilot/accounting/model_accounting_account.dart';
 import 'package:life_pilot/accounting/page_accounting_detail.dart';
@@ -158,17 +159,11 @@ class _AccountCard extends StatelessWidget {
     final controller = context.read<ControllerAccountingList>();
     final auth = context.watch<ModelAuthView>();
     final loc = AppLocalizations.of(context)!;
-    return Selector<ControllerAccountingList, ModelAccountingAccount?>(
-      selector: (_, c) => c.getAccountById(accountId),
-      shouldRebuild: (prev, next) {
-        if (prev == null && next == null) return false;
-        if (prev == null || next == null) return true;
-        return !identical(prev, next) ||
-            prev.balance != next.balance ||
-            prev.currency != next.currency ||
-            prev.masterGraphUrl != next.masterGraphUrl;
-      },
-      builder: (context, account, _) {
+    return Selector<ControllerAccountingList, (ModelAccountingAccount?, int)>(
+      selector: (_, c) =>
+          (c.getAccountById(accountId), c.imageRevision(accountId)),
+      builder: (context, selection, _) {
+        final (account, revision) = selection;
         if (account == null) {
           return const SizedBox.shrink();
           // 或 return Center(child: CircularProgressIndicator());
@@ -190,30 +185,29 @@ class _AccountCard extends StatelessWidget {
               ? loc.accountDefault
               : account.accountName,
           onOpen: () async {
-            var recordsChanged = false;
-            await Navigator.push<bool>(
-              context,
-              MaterialPageRoute(
-                builder: (_) => PageAccountingDetail(
-                  service: context.read<ServiceAccounting>(),
-                  account: account,
-                  onRecordsChanged: () => recordsChanged = true,
-                ),
+            final service = context.read<ServiceAccounting>();
+            await openLedgerOverviewDetail(
+              context: context,
+              opening: controller.overviewOpening,
+              scope: imageScope,
+              buildDetail: (_, changed) => PageAccountingDetail(
+                service: service,
+                account: account,
+                onRecordsChanged: changed,
               ),
+              refreshAccount: () => controller.refreshAccount(account.id),
             );
-            if (context.mounted && recordsChanged) {
-              await controller.refreshAccount(account.id);
-            }
           },
           image: AccountImageTile(
             previewScope: imageScope,
             name: account.accountName,
-            imageBytes: account.masterGraphUrl,
+            imageRevision: revision,
             loadThumbnail: () => const RepositoryAccountImage().read(
               table: TableNames.accountingAccount,
               accountId: account.id,
               owner: auth.account ?? '',
               thumbnail: true,
+              freshThumbnail: revision != 0,
               storage: storage,
               isCurrent: imageScope.isCurrent,
             ),
@@ -225,12 +219,10 @@ class _AccountCard extends StatelessWidget {
               isCurrent: imageScope.isCurrent,
             ),
             changeImage: () async {
-              final scope = auth.dataScope;
               await runLedgerAccountImageChange(
-                isCurrent: () => context.mounted && auth.dataScope == scope,
-                save: (picked) => context
-                    .read<ControllerAccountingList>()
-                    .updateAccountImage(account.id, picked),
+                isCurrent: () => context.mounted && imageScope.isCurrent(),
+                save: (picked) =>
+                    controller.updateAccountImage(account.id, picked),
               );
             },
           ),

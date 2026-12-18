@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show Uint8List;
 import 'package:life_pilot/accounting/repository_account_image.dart';
+import 'package:life_pilot/accounting/controller_ledger_overview_opening.dart';
 import 'package:life_pilot/accounting/repository_local_ledger_image.dart';
 import 'package:life_pilot/accounting/model_ledger_account_category.dart';
 import 'package:life_pilot/auth/controller_offline_access.dart';
@@ -53,6 +54,11 @@ final class ControllerOfflineRecords {
   final ControllerOfflineAccess access;
   final OfflineProfile profile;
   final LocalDataStore _store;
+  final overviewOpening = ControllerLedgerOverviewOpening();
+  final _imageRevisions = <(OfflineRecordKind, String), int>{};
+
+  int imageRevision(OfflineRecordKind kind, String id) =>
+      _imageRevisions[(kind, id)] ?? 0;
   final _ledgerStatisticsRevisions = <(OfflineRecordKind, String), int>{};
   final _ledgerModuleRevisions = <OfflineRecordKind, int>{};
   final _draftTargets = <OfflineRecordKind, (String?, Object)>{};
@@ -60,6 +66,7 @@ final class ControllerOfflineRecords {
 
   void _clearDraftsWhenLocked() {
     if (!identical(access.active, profile)) {
+      _imageRevisions.clear();
       _draftTargets.clear();
       _draftDefaults.clear();
     }
@@ -67,6 +74,7 @@ final class ControllerOfflineRecords {
 
   void dispose() {
     access.removeListener(_clearDraftsWhenLocked);
+    _imageRevisions.clear();
     _draftTargets.clear();
     _draftDefaults.clear();
   }
@@ -783,6 +791,13 @@ final class ControllerOfflineRecords {
       throw StateError('offline_entry_account_required');
     }
     await save(kind, fields, id: id);
+    if (identical(access.active, profile)) {
+      _imageRevisions.update(
+        (kind, id),
+        (revision) => revision + 1,
+        ifAbsent: () => 1,
+      );
+    }
   }
 
   Future<Map<String, dynamic>> readDetail(

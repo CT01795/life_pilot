@@ -12,11 +12,13 @@ class AccountImageTile extends StatefulWidget {
     this.changeImage,
     this.loadThumbnail,
     this.imageBytes,
+    this.imageRevision,
     this.previewScope,
     super.key,
   });
   final String name;
   final Uint8List? imageBytes;
+  final Object? imageRevision;
   final Future<Uint8List?> Function() loadImage;
   final Future<void> Function()? changeImage;
   final Future<Uint8List?> Function()? loadThumbnail;
@@ -28,6 +30,9 @@ class AccountImageTile extends StatefulWidget {
 
 class _AccountImageTileState extends State<AccountImageTile> {
   late Future<Uint8List?> _cover = _loadCover();
+  Uint8List? _lastCover;
+  int _coverRequest = 0;
+  bool _coverPending = false;
   bool _changing = false;
 
   Future<void> _changeImage() async {
@@ -48,8 +53,31 @@ class _AccountImageTileState extends State<AccountImageTile> {
   }
 
   Future<Uint8List?> _loadCover() async {
-    if (widget.imageBytes case final bytes?) return bytes;
-    return await widget.loadThumbnail?.call();
+    final request = ++_coverRequest;
+    final scope = widget.previewScope;
+    if (scope?.isCurrent() == false) {
+      _coverPending = false;
+      return null;
+    }
+    _coverPending = true;
+    try {
+      final bytes = widget.imageBytes ?? await widget.loadThumbnail?.call();
+      if (mounted && request == _coverRequest && scope?.isCurrent() != false) {
+        _lastCover = bytes;
+        return bytes;
+      }
+      return null;
+    } finally {
+      if (request == _coverRequest) _coverPending = false;
+    }
+  }
+
+  void _retryCover() {
+    if (_coverPending || widget.previewScope?.isCurrent() == false) return;
+    final next = _loadCover();
+    setState(() {
+      _cover = next;
+    });
   }
 
   void _openPreview() {
@@ -78,7 +106,8 @@ class _AccountImageTileState extends State<AccountImageTile> {
   @override
   void didUpdateWidget(covariant AccountImageTile oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.imageBytes, widget.imageBytes)) {
+    if (oldWidget.imageRevision != widget.imageRevision ||
+        !identical(oldWidget.imageBytes, widget.imageBytes)) {
       _cover = _loadCover();
     }
   }
@@ -99,31 +128,55 @@ class _AccountImageTileState extends State<AccountImageTile> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Tooltip(
-              message: loc.previewAccountImage,
-              child: InkWell(
-                onTap: _openPreview,
-                child: FutureBuilder<Uint8List?>(
-                  future: _cover,
-                  builder: (context, snapshot) {
-                    final bytes = widget.imageBytes ?? snapshot.data;
-                    final placeholder = Center(
-                      child: Text(
-                        widget.name.isEmpty ? '' : widget.name.characters.first,
-                        style: Theme.of(context).textTheme.headlineMedium,
+            FutureBuilder<Uint8List?>(
+              future: _cover,
+              builder: (context, snapshot) {
+                final current = widget.previewScope?.isCurrent() != false;
+                final bytes = current ? widget.imageBytes ?? _lastCover : null;
+                final placeholder = Center(
+                  child: Text(
+                    widget.name.isEmpty ? '' : widget.name.characters.first,
+                    style: Theme.of(context).textTheme.headlineMedium,
+                  ),
+                );
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Tooltip(
+                      message: loc.previewAccountImage,
+                      child: InkWell(
+                        onTap: _openPreview,
+                        child: bytes == null
+                            ? placeholder
+                            : Image.memory(
+                                bytes,
+                                fit: BoxFit.cover,
+                                cacheWidth: 320,
+                                errorBuilder: (_, _, _) => placeholder,
+                              ),
                       ),
-                    );
-                    return bytes == null
-                        ? placeholder
-                        : Image.memory(
-                            bytes,
-                            fit: BoxFit.cover,
-                            cacheWidth: 320,
-                            errorBuilder: (_, _, _) => placeholder,
-                          );
-                  },
-                ),
-              ),
+                    ),
+                    if (current &&
+                        snapshot.connectionState == ConnectionState.done &&
+                        snapshot.hasError)
+                      PositionedDirectional(
+                        start: 4,
+                        bottom: 4,
+                        child: IconButton.filledTonal(
+                          tooltip: loc.retry,
+                          style: IconButton.styleFrom(
+                            fixedSize: const Size.square(32),
+                            minimumSize: const Size.square(32),
+                            padding: EdgeInsets.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          icon: const Icon(Icons.refresh, size: 16),
+                          onPressed: _retryCover,
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
             if (widget.changeImage != null)
               PositionedDirectional(
@@ -179,7 +232,12 @@ class _AccountImagePreviewState extends State<_AccountImagePreview> {
           }
           if (snapshot.hasError) {
             return WidgetsLoadError(
-              onRetry: () => setState(() => _image = widget.loadImage()),
+              onRetry: () {
+                final next = widget.loadImage();
+                setState(() {
+                  _image = next;
+                });
+              },
             );
           }
           final bytes = snapshot.data;
