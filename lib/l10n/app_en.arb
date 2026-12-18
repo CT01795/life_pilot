@@ -299,6 +299,8 @@
   "@ledgerCurrencyRefreshFailed": {"description": "Label for ledgerCurrencyRefreshFailed"},
   "dataCleanupRefreshFailed": "Data was deleted, but the affected views could not be refreshed.",
   "@dataCleanupRefreshFailed": {"description": "Label for dataCleanupRefreshFailed"},
+  "ledgerAccountCreated": "Account created",
+  "@ledgerAccountCreated": {"description": "Label for ledgerAccountCreated"},
   "dataCleanupGameHistory": "Game history",
   "@dataCleanupGameHistory": {"description": "Label for dataCleanupGameHistory"},
   "dataCleanupGameProgressWarning": "Removing game history may affect level progress.",

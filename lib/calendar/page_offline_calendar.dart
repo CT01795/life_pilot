@@ -245,9 +245,7 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
                   onRetryHolidays: _controller.canAdd
                       ? _controller.retryVisibleHolidays
                       : null,
-                  onRetry: _controller.error == null
-                      ? null
-                      : () => unawaited(_controller.goTo(month)),
+                  onRetry: _controller.visibleMonthRetry,
                   monthView: CalendarMonthPager(
                     controller: _pager,
                     onPageChanged: (index) {

@@ -12,6 +12,43 @@ import 'package:life_pilot/utils/value_parser.dart';
 import 'package:uuid/uuid.dart';
 
 class ControllerPageCalendarAdd extends ControllerSpeechInput {
+  int _conflictRevision = 0;
+  Future<void> Function()? _conflictRetry;
+  Future<void> Function()? get conflictRetry => _conflictRetry;
+
+  void invalidateDraftConflictCheck() {
+    _conflictRevision++;
+    if (_conflictRetry == null) return;
+    _conflictRetry = null;
+    notifyListeners();
+  }
+
+  /// A retry only checks the very same draft. It never submits it.
+  Future<List<EventItem>?> checkDraftConflicts(
+    EventItem candidate,
+    Future<List<EventItem>> Function(DateTime) loadDay, {
+    required bool Function() isCurrent,
+  }) async {
+    if (notifierDisposed || !isCurrent()) return null;
+    invalidateDraftConflictCheck();
+    final revision = _conflictRevision;
+    bool current() =>
+        !notifierDisposed && revision == _conflictRevision && isCurrent();
+    try {
+      final conflicts = await findScheduleConflicts(candidate, loadDay);
+      return current() ? conflicts : null;
+    } catch (_) {
+      if (!current()) return null;
+      _conflictRetry = () async {
+        if (current()) {
+          await checkDraftConflicts(candidate, loadDay, isCurrent: isCurrent);
+        }
+      };
+      notifyListeners();
+      return null;
+    }
+  }
+
   Future<List<EventItem>> findScheduleConflicts(
     EventItem candidate,
     Future<List<EventItem>> Function(DateTime) loadDay,

@@ -957,17 +957,35 @@ abstract class AppLocalizations {
   /// **'Review and choose excess or all data'**
   String get dataCleanupAction;
 
-  /// No description provided for @dataCleanupByDate.
+  /// Label for dataCleanupByDate
   ///
   /// In en, this message translates to:
   /// **'Clean up personal data by date'**
   String get dataCleanupByDate;
 
-  /// No description provided for @dataCleanupChooseModules.
+  /// Label for dataCleanupChooseModules
   ///
   /// In en, this message translates to:
   /// **'Choose modules to clean up'**
   String get dataCleanupChooseModules;
+
+  /// Label for dataCleanupRemindersFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Some reminders could not be removed from this device.'**
+  String get dataCleanupRemindersFailed;
+
+  /// Label for ledgerCurrencySaveFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not change the account currency.'**
+  String get ledgerCurrencySaveFailed;
+
+  /// Label for ledgerCurrencyRefreshFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Currency saved, but the account summary could not be refreshed.'**
+  String get ledgerCurrencyRefreshFailed;
 
   /// Label for dataCleanupRefreshFailed
   ///
@@ -975,35 +993,25 @@ abstract class AppLocalizations {
   /// **'Data was deleted, but the affected views could not be refreshed.'**
   String get dataCleanupRefreshFailed;
 
-  /// In en, this message translates to:
-  /// **'Some reminders could not be removed from this device.'**
-  String get dataCleanupRemindersFailed;
-
-  /// No description provided for @ledgerCurrencySaveFailed.
+  /// Label for ledgerAccountCreated
   ///
   /// In en, this message translates to:
-  /// **'Could not change the account currency.'**
-  String get ledgerCurrencySaveFailed;
+  /// **'Account created'**
+  String get ledgerAccountCreated;
 
-  /// No description provided for @ledgerCurrencyRefreshFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Currency saved, but the account summary could not be refreshed.'**
-  String get ledgerCurrencyRefreshFailed;
-
-  /// No description provided for @dataCleanupGameHistory.
+  /// Label for dataCleanupGameHistory
   ///
   /// In en, this message translates to:
   /// **'Game history'**
   String get dataCleanupGameHistory;
 
-  /// No description provided for @dataCleanupGameProgressWarning.
+  /// Label for dataCleanupGameProgressWarning
   ///
   /// In en, this message translates to:
   /// **'Removing game history may affect level progress.'**
   String get dataCleanupGameProgressWarning;
 
-  /// No description provided for @dataCleanupDateNothing.
+  /// Label for dataCleanupDateNothing
   ///
   /// In en, this message translates to:
   /// **'No data matches this date.'**
@@ -1021,13 +1029,13 @@ abstract class AppLocalizations {
   /// **'Reduced {reclaimed} records and kept or updated {monthly} monthly totals.'**
   String dataCleanupDateDone(int reclaimed, int monthly);
 
-  /// No description provided for @dataCleanupDateChanged.
+  /// Label for dataCleanupDateChanged
   ///
   /// In en, this message translates to:
   /// **'Data changed. Preview again before confirming.'**
   String get dataCleanupDateChanged;
 
-  /// No description provided for @dataCleanupDateUnavailable.
+  /// Label for dataCleanupDateUnavailable
   ///
   /// In en, this message translates to:
   /// **'Cloud date cleanup is not available yet.'**
@@ -1171,7 +1179,7 @@ abstract class AppLocalizations {
   /// **'Delete failed'**
   String get deleteError;
 
-  /// No description provided for @ledgerRecordDeleted.
+  /// Label for ledgerRecordDeleted
   ///
   /// In en, this message translates to:
   /// **'Record deleted.'**
@@ -3727,7 +3735,7 @@ abstract class AppLocalizations {
   /// **'While subscribed, records and photos on this device have no limit; data does not automatically appear on other devices'**
   String get subscriptionLocalPaidFeature;
 
-  /// No description provided for @subscriptionCloudSubmissionUsage.
+  /// Label for subscriptionCloudSubmissionUsage
   ///
   /// In en, this message translates to:
   /// **'Cloud submission usage'**
@@ -4099,7 +4107,7 @@ abstract class AppLocalizations {
   /// **'Enter account emails, separated by commas or new lines'**
   String get calendarInviteHint;
 
-  /// No description provided for @calendarDayEmpty.
+  /// Label for calendarDayEmpty
   ///
   /// In en, this message translates to:
   /// **'No events on this day.'**
@@ -4405,7 +4413,7 @@ abstract class AppLocalizations {
   /// **'Schedule completion could not be confirmed. Check the calendar before trying again.'**
   String get eventCompletionNotConfirmed;
 
-  /// No description provided for @eventCompletionAccountsChanged.
+  /// Shown when a schedule completion could not be confirmed due to account changes
   ///
   /// In en, this message translates to:
   /// **'A preferred account changed or is being updated. Check the selected accounts before adding any remaining records.'**
@@ -5252,6 +5260,9 @@ abstract class AppLocalizations {
   String get openMap;
 
   /// Opens the event's external link.
+  ///
+  /// In en, this message translates to:
+  /// **'Open link'**
   String get openEventLink;
 
   /// Label for selectCity
@@ -5458,19 +5469,19 @@ abstract class AppLocalizations {
   /// **'Could not load the account list. Please try again later'**
   String get accountListLoadFailed;
 
-  /// No description provided for @ledgerQuickAccountMissing.
+  /// Shown when the account for a quick accounting entry cannot be found
   ///
   /// In en, this message translates to:
   /// **'This account could not be found. Please select an account again.'**
   String get ledgerQuickAccountMissing;
 
-  /// No description provided for @memoryExportCloudScope.
+  /// Exports all memories available to this account in the cloud, with a date limit of 29 days ago through two years from today
   ///
   /// In en, this message translates to:
   /// **'Exports cloud memories dated from 29 days ago through two years from today. Excel is not a complete backup.'**
   String get memoryExportCloudScope;
 
-  /// No description provided for @memoryExportDeviceScope.
+  /// Exports all memories available to this account on this device, with no date limit. Excel is not a complete backup.
   ///
   /// In en, this message translates to:
   /// **'Exports all memories available to this account on this device, with no date limit. Excel is not a complete backup.'**

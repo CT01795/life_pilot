@@ -314,13 +314,17 @@ class ServicePointRecord {
 
   Future<Uint8List> uploadAccountImageBytesDirect(
     String accountId,
-    Uint8List imageBytes,
-  ) async {
+    Uint8List imageBytes, {
+    bool Function()? isTargetCurrent,
+  }) async {
     final owner = _localOwner;
     final fields = await RepositoryAccountImage.imageFields(imageBytes);
     if (_localOwner != owner) throw StateError('Account changed');
     try {
-      if (await _storesLocally) {
+      final useLocalStorage = await _storesLocally;
+      if (isTargetCurrent?.call() == false) return imageBytes;
+      if (_localOwner != owner) throw StateError('Account changed');
+      if (useLocalStorage) {
         await _localEditor.updateFields(
           owner: _localOwner!,
           resource: TableNames.pointRecordAccount,

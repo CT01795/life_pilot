@@ -73,7 +73,7 @@ void main() {
             ),
         ];
         final daily = <int, int>{}, monthly = <int, int>{};
-        final headers = <int, MemoryTimelineHeader>{};
+        final headers = <int, ({DateTime date, bool month, bool day})>{};
         final cities = <String>{};
         int? previousDay, previousMonth;
         for (var i = 0; i < rows.length; i++) {

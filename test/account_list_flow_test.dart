@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:life_pilot/accounting/accounting_account_navigation.dart';
 import 'package:life_pilot/apps/controller_page_main.dart';
@@ -71,6 +73,7 @@ class _Requests {
   int deletes = 0;
   bool deleteFails = false;
   bool createFails = false;
+  Completer<void>? createGate;
   Future<List<String>> fetch(
     String? category, {
     String? searchQuery,
@@ -91,8 +94,28 @@ class _Requests {
   }
 }
 
+class _PendingAccountImage extends XFile {
+  _PendingAccountImage() : super.fromData(Uint8List(0));
+  final bytes = Completer<Uint8List>();
+
+  @override
+  Future<Uint8List> readAsBytes() => bytes.future;
+}
+
 class _Accounting extends ServiceAccounting {
   _Accounting(this.requests);
+  final uploadedImages = <String>[];
+
+  @override
+  Future<Uint8List> uploadAccountImageBytesDirect(
+    String accountId,
+    Uint8List imageBytes, {
+    bool Function()? isTargetCurrent,
+  }) async {
+    if (isTargetCurrent?.call() != false) uploadedImages.add(accountId);
+    return imageBytes;
+  }
+
   final _Requests requests;
   int creates = 0;
   @override
@@ -164,6 +187,7 @@ class _Accounting extends ServiceAccounting {
     requests.creates++;
     if (requests.createFails) throw StateError('create rejected');
     requests.createdDrafts.add((name, category, currency));
+    if (requests.createGate case final gate?) await gate.future;
     return ModelAccountingAccount(
       id: 'new',
       accountName: name,
@@ -243,6 +267,7 @@ class _Points extends ServicePointRecord {
     requests.creates++;
     if (requests.createFails) throw StateError('create rejected');
     requests.createdDrafts.add((name, category, currency));
+    if (requests.createGate case final gate?) await gate.future;
     return ModelPointRecordAccount(
       id: 'new',
       accountName: name,
@@ -900,6 +925,91 @@ void main() {
       expect(pointsRequests.createdDrafts, [('Team', 'project', null)]);
       expect(accountingRequests.categories, ['project']);
       expect(pointsRequests.categories, ['project']);
+    },
+  );
+
+  test(
+    'account creation preserves newer browse intent before and during save',
+    () async {
+      final auth = _Auth();
+      final accountingRequests = _Requests()..immediate = true;
+      final pointsRequests = _Requests()
+        ..immediate = true
+        ..createGate = Completer<void>();
+      final accounting = ControllerAccountingList(
+        service: _Accounting(accountingRequests),
+        auth: auth,
+      );
+      final points = ControllerPointRecordList(
+        service: _Points(pointsRequests),
+        auth: auth,
+      );
+      addTearDown(auth.dispose);
+      addTearDown(accounting.dispose);
+      addTearDown(points.dispose);
+
+      final browse = accounting.captureAccountBrowse();
+      await accounting.applySearchQuery('latest');
+      final account = await accounting.createAccount(
+        name: 'Travel',
+        accountCategory: AccountCategory.project,
+        requestedCurrency: 'USD',
+        canLocate: browse,
+        onSearchCleared: () => fail('must not clear a newer search'),
+      );
+      expect(account.id, 'new');
+      expect(accounting.searchQuery, 'latest');
+      expect(accounting.category, AccountCategory.personal.name);
+
+      final saving = points.createAccount(
+        name: 'Team',
+        accountCategory: AccountCategory.project,
+        onSearchCleared: () => fail('must not clear a pending search'),
+      );
+      points.updateSearchQueryDebounced('queued');
+      pointsRequests.createGate!.complete();
+      expect((await saving).id, 'new');
+      expect(points.category, AccountCategory.personal.name);
+      expect(pointsRequests.categories, isEmpty);
+    },
+  );
+
+  test(
+    'cover upload survives a same-account refresh but not removal',
+    () async {
+      final auth = _Auth();
+      final service = _Accounting(_Requests()..immediate = true);
+      final controller = ControllerAccountingList(service: service, auth: auth);
+      addTearDown(auth.dispose);
+      addTearDown(controller.dispose);
+      await controller.loadAccounts();
+      final id = controller.accounts.single.id;
+      final original = controller.accounts.single;
+      final refreshedTarget = controller.captureAccountImageTarget(id);
+      final refreshedImage = _PendingAccountImage();
+      final upload = controller.updateAccountImage(
+        id,
+        refreshedImage,
+        isTargetCurrent: refreshedTarget,
+      );
+      await controller.loadAccounts(force: true);
+      expect(identical(controller.accounts.single, original), isFalse);
+      refreshedImage.bytes.complete(Uint8List(1));
+      await upload;
+      expect(service.uploadedImages, [id]);
+
+      final removedTarget = controller.captureAccountImageTarget(id);
+      final removedImage = _PendingAccountImage();
+      final removedUpload = controller.updateAccountImage(
+        id,
+        removedImage,
+        isTargetCurrent: removedTarget,
+      );
+      service.requests.allRows = [];
+      await controller.loadAccounts(force: true);
+      removedImage.bytes.complete(Uint8List(1));
+      await removedUpload;
+      expect(service.uploadedImages, [id]);
     },
   );
 

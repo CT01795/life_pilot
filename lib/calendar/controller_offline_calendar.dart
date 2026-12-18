@@ -163,8 +163,31 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
   Future<void>? _visibleRead;
 
   Future<void> goTo(DateTime date) {
-    final read = _loadVisibleMonth(date);
-    _visibleRead = read;
+    if (notifierDisposed || !canAdd) return Future.value();
+    final target = DateTime(date.year, date.month);
+    if (month.toMonthKey() != target.toMonthKey()) _dayRequests.invalidate();
+    grid.currentMonth = target;
+    return _startVisibleRead(target);
+  }
+
+  /// A retry belongs to the month where the failure was shown, not a new
+  /// navigation request. A stale action must not move the calendar back.
+  Future<void> Function()? get visibleMonthRetry {
+    if (notifierDisposed || !canAdd || loading || error == null) return null;
+    final revision = _revision;
+    final target = month;
+    return () async {
+      if (notifierDisposed || !canAdd || loading || revision != _revision) {
+        return;
+      }
+      await _startVisibleRead(target);
+    };
+  }
+
+  Future<void> _startVisibleRead(DateTime target) {
+    final revision = _revision + 1;
+    final read = _loadVisibleMonth(target);
+    if (_revision == revision) _visibleRead = read;
     return read.whenComplete(() {
       if (identical(_visibleRead, read)) _visibleRead = null;
     });
@@ -234,12 +257,10 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     }
   }
 
-  Future<void> _loadVisibleMonth(DateTime date) async {
+  Future<void> _loadVisibleMonth(DateTime month) async {
     if (notifierDisposed || !canAdd) return;
     final revision = ++_revision;
     _holidayRetry = null;
-    final month = DateTime(date.year, date.month);
-    grid.currentMonth = month;
     final key = month.toMonthKey();
     final mutation = _monthMutationRevisions[key];
     if (grid.hasMonthSnapshot(key)) _touchMonth(key);

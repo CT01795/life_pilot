@@ -40,6 +40,7 @@ class _CountingStore extends LocalDataStore {
   _CountingStore(super.database) : super.withDatabase();
 
   int calendarReads = 0;
+  bool failCalendarRead = false;
   Completer<void>? capturedCalendar;
   Completer<void>? releaseCalendar;
 
@@ -52,6 +53,7 @@ class _CountingStore extends LocalDataStore {
     bool includeCompleted = false,
   }) async {
     calendarReads++;
+    if (failCalendarRead) throw StateError('Calendar read failed');
     final gate = releaseCalendar;
     final rows = await super.calendarRowsInRange(
       owner: owner,
@@ -100,6 +102,72 @@ void main() {
   });
 
   test(
+    'offline month retry preserves rows, coalesces taps and never changes month',
+    () async {
+      final countingStore = _CountingStore(db);
+      final access = ControllerOfflineAccess(
+        RepositoryOfflineProfiles(countingStore),
+      );
+      addTearDown(access.dispose);
+      await countingStore.setPreferredLocation(
+        account,
+        DataStorageLocation.local,
+      );
+      await access.profiles.enroll(
+        account: account,
+        userId: 'offline-calendar-user',
+        pin: '12345678',
+        planEnd: null,
+        isCurrent: () => true,
+      );
+      expect(await access.unlock(account, '12345678'), isTrue);
+      final records = ControllerOfflineRecords(
+        access,
+        access.active!,
+        store: countingStore,
+      );
+      addTearDown(records.dispose);
+      final controller = ControllerOfflineCalendar(records);
+      addTearDown(controller.dispose);
+      final first = DateTime(2026, 9);
+      final day = DateTime(2026, 9, 15);
+      final next = DateTime(2026, 10);
+      await records.saveCalendarEvent(
+        EventItem(id: 'kept', name: 'Kept', startDate: day),
+        isNew: true,
+      );
+      await controller.goTo(first);
+      countingStore.failCalendarRead = true;
+      await controller.goTo(first);
+      final retry = controller.visibleMonthRetry!;
+      countingStore.failCalendarRead = false;
+      final captured = countingStore.capturedCalendar = Completer<void>();
+      final release = countingStore.releaseCalendar = Completer<void>();
+      final readsBefore = countingStore.calendarReads;
+      final pending = retry();
+      await captured.future;
+      await retry();
+      expect(countingStore.calendarReads, readsBefore + 1);
+      expect(controller.eventsOfDay(day).single.id, 'kept');
+
+      countingStore.releaseCalendar = null;
+      await controller.goTo(next);
+      release.complete();
+      await pending;
+      expect(controller.month, next);
+      expect(controller.error, isNull);
+
+      // Even after going back to the original month and getting a new error,
+      // the old button must not retry an unrelated request.
+      countingStore.failCalendarRead = true;
+      await controller.goTo(first);
+      final readsAfterReturn = countingStore.calendarReads;
+      await retry();
+      expect(countingStore.calendarReads, readsAfterReturn);
+      expect(controller.visibleMonthRetry, isNotNull);
+    },
+  );
+  test(
     'late offline month cannot restore a deleted row to either calendar view',
     () async {
       final countingStore = _CountingStore(db);
@@ -134,6 +202,13 @@ void main() {
       await records.saveCalendarEvent(event, isNew: true);
       await records.saveCalendarEvent(kept, isNew: true);
       await calendar.goTo(month);
+      final dayRequest = calendar.beginDayOpen();
+      await calendar.goTo(month);
+      expect(dayRequest(), isTrue);
+      await calendar.goTo(DateTime(month.year, month.month + 1));
+      await calendar.goTo(month);
+      expect(dayRequest(), isFalse);
+      expect(calendar.beginDayOpen()(), isTrue);
       final week = calendar.grid
           .getWeeks(month)
           .indexWhere((week) => week.contains(day));
@@ -141,6 +216,7 @@ void main() {
           .eventRowsForWeek(month, week)
           .map((row) => row.event.id);
       expect(gridIds(), unorderedEquals([event.id, kept.id]));
+      final readsBeforeOldRead = countingStore.calendarReads;
       countingStore.capturedCalendar = Completer<void>();
       countingStore.releaseCalendar = Completer<void>();
       final oldRead = calendar.goTo(month);
@@ -150,7 +226,7 @@ void main() {
       expect(calendar.eventsOfDay(day).map((row) => row.id), [kept.id]);
       countingStore.releaseCalendar!.complete();
       await oldRead;
-      expect(countingStore.calendarReads, 2);
+      expect(countingStore.calendarReads, readsBeforeOldRead + 1);
       expect(gridIds(), [kept.id]);
       expect(calendar.eventsOfDay(day).map((row) => row.id), [kept.id]);
     },

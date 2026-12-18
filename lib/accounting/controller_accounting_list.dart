@@ -13,6 +13,7 @@ import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/utils/refresh_request_coordinator.dart';
 import 'package:life_pilot/accounting/model_accounting_account.dart';
 import 'package:life_pilot/accounting/controller_ledger_overview_opening.dart';
+import 'package:life_pilot/accounting/controller_ledger_account_browse.dart';
 import 'package:life_pilot/accounting/repository_ledger_account_identity.dart';
 import 'package:life_pilot/accounting/service_accounting.dart';
 import 'package:life_pilot/utils/model_personal_data_scope.dart';
@@ -35,6 +36,7 @@ class ControllerAccountingList extends SafeChangeNotifier {
   (String, String)? _loadKey;
   Future<void>? get _loadFuture => _loads.pending;
   Timer? _searchDebounce;
+  final _browse = ControllerLedgerAccountBrowse();
   bool _hasLoadedAccounts = false;
   final _accountRefreshes = <String, Object>{};
   int _currencyRevision = 0;
@@ -90,6 +92,7 @@ class ControllerAccountingList extends SafeChangeNotifier {
   String searchQuery = '';
 
   void updateSearchQueryDebounced(String value) {
+    _browse.changed();
     _searchDebounce?.cancel();
     _searchDebounce = Timer(
       const Duration(milliseconds: 280),
@@ -103,6 +106,7 @@ class ControllerAccountingList extends SafeChangeNotifier {
     _searchDebounce = null;
     final normalized = value.trim();
     if (normalized == searchQuery) return;
+    _browse.changed();
     searchQuery = normalized;
     await loadAccounts();
   }
@@ -307,6 +311,7 @@ class ControllerAccountingList extends SafeChangeNotifier {
   /*依照類型載入記帳帳戶*/
   Future<void> setCategory(String category) async {
     if (notifierDisposed || _currentCategory == category) return;
+    if (this.category != category) _browse.changed();
     _currentCategory = category;
     _currencyRevision++;
     accounts = [];
@@ -417,6 +422,16 @@ class ControllerAccountingList extends SafeChangeNotifier {
     return rows;
   }
 
+  bool Function() captureAccountBrowse() {
+    final current = _browse.capture();
+    final generation = _accountGeneration;
+    final selected = (category, searchQuery);
+    return () =>
+        _isCurrent(generation) &&
+        current() &&
+        (category, searchQuery) == selected;
+  }
+
   /*建立新的記帳帳戶*/
   Future<ModelAccountingAccount> createLinkedAccount(
     AccountCategory kind,
@@ -446,17 +461,20 @@ class ControllerAccountingList extends SafeChangeNotifier {
     required String name,
     AccountCategory? accountCategory,
     String? requestedCurrency,
+    bool Function()? canLocate,
+    void Function()? onSearchCleared,
   }) async {
     if (notifierDisposed) throw StateError('Controller disposed');
     final generation = _accountGeneration;
     final user = auth?.currentAccount ?? '';
     final selectedCategory = category;
+    final browseCurrent = captureAccountBrowse();
     var currency = requestedCurrency ?? mainCurrency;
     if (currency == null || currency.isEmpty) {
       await loadMainCurrency();
       currency = mainCurrency ?? 'TWD';
     }
-    if (!_isCurrent(generation) || category != selectedCategory) {
+    if (!_isCurrent(generation)) {
       throw StateError('Account scope changed');
     }
     if (requestedCurrency == null) mainCurrency = currency;
@@ -467,10 +485,13 @@ class ControllerAccountingList extends SafeChangeNotifier {
       currency: currency,
       category: destination,
     );
-    if (_isCurrent(generation) && category == selectedCategory) {
+    if (browseCurrent() && canLocate?.call() != false) {
       if (accountCategory != null) {
         _searchDebounce?.cancel();
+        _searchDebounce = null;
+        if (searchQuery.isNotEmpty) _browse.changed();
         searchQuery = '';
+        onSearchCleared?.call();
       }
       if (destination != selectedCategory) {
         await setCategory(destination);
@@ -523,15 +544,30 @@ class ControllerAccountingList extends SafeChangeNotifier {
   }
 
   /*更新記帳帳戶的圖片*/
-  Future<void> updateAccountImage(String accountId, XFile pickedFile) async {
+  bool Function() captureAccountImageTarget(String accountId) {
+    final browseCurrent = captureAccountBrowse();
+    return () => browseCurrent() && getAccountById(accountId) != null;
+  }
+
+  Future<void> updateAccountImage(
+    String accountId,
+    XFile pickedFile, {
+    bool Function()? isTargetCurrent,
+  }) async {
     if (notifierDisposed) return;
     final generation = _accountGeneration;
+    bool current() =>
+        _isCurrent(generation) && isTargetCurrent?.call() != false;
     Uint8List bytes = await pickedFile.readAsBytes(); // Web / 手機都可以
-    if (!_isCurrent(generation)) return;
+    if (!current()) return;
 
-    await _service.uploadAccountImageBytesDirect(accountId, bytes);
+    await _service.uploadAccountImageBytesDirect(
+      accountId,
+      bytes,
+      isTargetCurrent: current,
+    );
 
-    if (!_isCurrent(generation)) return;
+    if (!current()) return;
     _imageRevisions.update(
       accountId,
       (revision) => revision + 1,

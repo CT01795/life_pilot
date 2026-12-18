@@ -75,9 +75,6 @@ class ControllerCalendar extends SafeChangeNotifier {
 
   // 給 PageView 初始用的基準年月
   DateTime get currentMonth => _modelCalendar.currentMonth;
-  set currentMonth(DateTime value) {
-    _modelCalendar.currentMonth = value;
-  }
 
   List<EventItem>? get visibleMonthSnapshot =>
       _modelCalendar.monthSnapshot(currentMonth);
@@ -453,6 +450,9 @@ class ControllerCalendar extends SafeChangeNotifier {
       await loads.pending;
       return;
     }
+    if ((requested ?? currentMonth).toMonthKey() != target.toMonthKey()) {
+      _dayRequests.invalidate();
+    }
     _requestedMonth = target;
     try {
       await loads.run(() async {
@@ -480,7 +480,8 @@ class ControllerCalendar extends SafeChangeNotifier {
     final generation = _dataGeneration;
     final scope = _currentDataScopeKey(auth);
     final key = targetMonth.toMonthKey();
-    currentMonth = targetMonth;
+    if (currentMonth.toMonthKey() != key) _dayRequests.invalidate();
+    _modelCalendar.currentMonth = targetMonth;
     if (_modelCalendar.hasMonthSnapshot(key) &&
         !_previewMonths.contains(key) &&
         !visibleMonthLoad.failed) {
@@ -927,7 +928,10 @@ class ControllerCalendar extends SafeChangeNotifier {
     final isCurrent = captureCalendarMemoryScope();
     final visible = currentMonth.toMonthKey();
     return _dayRequests.begin(
-      () => isCurrent() && currentMonth.toMonthKey() == visible,
+      () =>
+          isCurrent() &&
+          currentMonth.toMonthKey() == visible &&
+          (_requestedMonth?.toMonthKey() ?? visible) == visible,
     );
   }
 

@@ -90,12 +90,14 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
   }
 
   void _markUnsavedChanges() {
+    controllerAdd.invalidateDraftConflictCheck();
     if (!mounted || _hasUnsavedChanges) return;
     setState(() => _hasUnsavedChanges = true);
   }
 
   Future<void> _saveEvent(AppLocalizations loc) async {
     final routeScope = WidgetsRouteScope.maybeOf(context);
+    final route = ModalRoute.of(context);
     final calendarCurrent = widget.controllerCalendar
         ?.captureCalendarMemoryScope();
     bool isCurrent() =>
@@ -114,28 +116,13 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
       FocusScope.of(context).unfocus();
 
       EventItem event = controllerAdd.toEventItem();
-      final List<EventItem> conflicts;
-      try {
-        conflicts = await controllerAdd.findScheduleConflicts(
-          event,
-          widget.loadOfflineEventsOfDay ??
-              widget.controllerCalendar!.readEventsForConflict,
-        );
-      } catch (_) {
-        if (isCurrent()) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(loc.dashboardLoadFailed),
-              action: SnackBarAction(
-                label: loc.retry,
-                onPressed: () => _saveEvent(loc),
-              ),
-            ),
-          );
-        }
-        return;
-      }
-      if (!isCurrent()) return;
+      final conflicts = await controllerAdd.checkDraftConflicts(
+        event,
+        widget.loadOfflineEventsOfDay ??
+            widget.controllerCalendar!.readEventsForConflict,
+        isCurrent: () => isCurrent() && route?.isCurrent != false,
+      );
+      if (conflicts == null || !isCurrent()) return;
       if (conflicts.isNotEmpty) {
         final details = conflicts
             .take(3)
@@ -212,6 +199,16 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
     }
   }
 
+  Future<void> _retryConflictCheck(Future<void> Function() retry) async {
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+    try {
+      await retry();
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
   String _conflictLabel(EventItem event) {
     final startTime = event.startTime;
     final time = startTime == null
@@ -277,6 +274,22 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
               padding: Insets.directionalL4R4T4B8,
               children: [
                 _buildDateTimeRow(loc: loc, ctl: controllerAdd),
+                ListenableBuilder(
+                  listenable: controllerAdd,
+                  builder: (_, _) {
+                    final retry = controllerAdd.conflictRetry;
+                    if (retry == null) return const SizedBox.shrink();
+                    return ListTile(
+                      title: Text(loc.dashboardLoadFailed),
+                      trailing: TextButton(
+                        onPressed: _isSaving
+                            ? null
+                            : () => _retryConflictCheck(retry),
+                        child: Text(loc.retry),
+                      ),
+                    );
+                  },
+                ),
                 ..._buildTextFields(
                   loc: loc,
                   ctl: controllerAdd,

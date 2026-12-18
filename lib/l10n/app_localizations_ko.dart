@@ -455,9 +455,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get dataCleanupChooseModules => '정리할 모듈 선택';
 
   @override
-  String get dataCleanupRefreshFailed => '데이터를 삭제했지만 관련 화면을 새로 고치지 못했습니다.';
-
-  @override
   String get dataCleanupRemindersFailed => '이 기기에서 일부 알림을 취소하지 못했습니다.';
 
   @override
@@ -465,6 +462,12 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get ledgerCurrencyRefreshFailed => '기본 통화는 저장됐지만 계정 요약을 새로 고치지 못했습니다.';
+
+  @override
+  String get dataCleanupRefreshFailed => '데이터를 삭제했지만 관련 화면을 새로 고치지 못했습니다.';
+
+  @override
+  String get ledgerAccountCreated => '계정이 생성되었습니다';
 
   @override
   String get dataCleanupGameHistory => '게임 기록';

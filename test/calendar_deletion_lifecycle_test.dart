@@ -257,7 +257,7 @@ void main() {
         final now = DateTime.now();
         final today = DateUtils.dateOnly(now);
         final selected = DateTime(today.year, today.month - 3);
-        controller.currentMonth = selected;
+        model.currentMonth = selected;
         final elapsed = now.subtract(const Duration(minutes: 5));
         final upcoming = EventItem(
           id: 'today-reminder',
@@ -562,7 +562,7 @@ void main() {
           newEndDate: movedDay,
         );
         final kept = EventItem(id: 'kept', startDate: movedDay);
-        controller.currentMonth = month;
+        model.currentMonth = month;
         model.cacheMonthEvents(month, [event, if (!crossMonth) kept]);
         if (crossMonth) model.cacheMonthEvents(destination, [kept]);
         final oldRead = controller.reloadEvents();
@@ -644,7 +644,7 @@ void main() {
       final month = DateTime(2026, 10);
       final day = event.startDate!;
       final kept = EventItem(id: 'kept', name: 'kept', startDate: day);
-      controller.currentMonth = month;
+      model.currentMonth = month;
       model.cacheMonthEvents(month, [event, kept]);
       final week = model
           .getWeeks(month)

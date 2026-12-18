@@ -455,9 +455,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dataCleanupChooseModules => 'Choose modules to clean up';
 
   @override
-  String get dataCleanupRefreshFailed => 'Data was deleted, but the affected views could not be refreshed.';
-
-  @override
   String get dataCleanupRemindersFailed => 'Some reminders could not be removed from this device.';
 
   @override
@@ -465,6 +462,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ledgerCurrencyRefreshFailed => 'Currency saved, but the account summary could not be refreshed.';
+
+  @override
+  String get dataCleanupRefreshFailed => 'Data was deleted, but the affected views could not be refreshed.';
+
+  @override
+  String get ledgerAccountCreated => 'Account created';
 
   @override
   String get dataCleanupGameHistory => 'Game history';
