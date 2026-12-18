@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:life_pilot/calendar/controller_notification.dart';
 import 'package:life_pilot/local_storage/controller_offline_home.dart';
 import 'package:life_pilot/pages/home/controller_home_quick_entry.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_dashboard_ledger_card.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_offline_home_summary.dart';
 import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
 import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
+import 'package:life_pilot/utils/service/service_notification/service_notification_platform.dart';
 
 const accounting = OfflineHomeSection.accounting;
 const points = OfflineHomeSection.points;
@@ -22,7 +24,69 @@ OfflineHomeSummary summary(int amount) => (
   pointsToday: amount,
 );
 
+class _CompletionNotifications implements ControllerNotification {
+  final attempts = <String>[];
+  bool success = false;
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<NotificationResult> cancelAllEventReminders({
+    required String eventId,
+  }) async {
+    attempts.add(eventId);
+    return NotificationResult(success: success);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
+  test(
+    'offline completion returns a scoped retry for just its reminder',
+    () async {
+      final access = ValueNotifier(true);
+      final reads = <OfflineHomeSection>[];
+      final home = ControllerOfflineHome(
+        accessChanges: access,
+        canRead: () => access.value,
+        sections: const [schedule, accounting, points],
+        readSection: (section, _) async {
+          reads.add(section);
+          return summary(0);
+        },
+      );
+      addTearDown(access.dispose);
+      addTearDown(home.dispose);
+      final notifications = _CompletionNotifications();
+      final result = await home.finishCompletion(
+        const ModelEventCompletionResult(
+          memorySaved: false,
+          memoryAlreadyExists: true,
+          incomeSaved: true,
+          expenseSaved: false,
+          pointsSaved: false,
+        ),
+        eventId: 'completed-event',
+        notifications: notifications,
+        isViewCurrent: () => true,
+      );
+      expect(result.scheduleSaved, isTrue);
+      expect(result.memoryAlreadyExists, isTrue);
+      expect(result.incomeSaved, isTrue);
+      expect(reads, [schedule, accounting]);
+      expect(notifications.attempts, ['completed-event']);
+      notifications.success = true;
+      expect(await result.retryReminder!(), isTrue);
+      access.value = false;
+      expect(await result.retryReminder!(), isFalse);
+      expect(notifications.attempts, ['completed-event', 'completed-event']);
+      expect(reads, [schedule, accounting]);
+    },
+  );
+
   test(
     'preview retry preserves totals and discards other accounts and locked results',
     () async {
@@ -245,23 +309,29 @@ void main() {
       );
       addTearDown(access.dispose);
       addTearDown(home.dispose);
-      await home.refreshAfterCompletion(
+      await home.finishCompletion(
         const ModelEventCompletionResult(
           memorySaved: true,
           incomeSaved: false,
           expenseSaved: false,
           pointsSaved: false,
         ),
+        eventId: 'schedule-only',
+        notifications: null,
+        isViewCurrent: () => access.value,
       );
       expect(reads, [schedule]);
       reads.clear();
-      await home.refreshAfterCompletion(
+      await home.finishCompletion(
         const ModelEventCompletionResult(
           memorySaved: false,
           incomeSaved: false,
           expenseSaved: true,
           pointsSaved: true,
         ),
+        eventId: 'with-ledgers',
+        notifications: null,
+        isViewCurrent: () => access.value,
       );
       expect(reads, [schedule, accounting, points]);
     },

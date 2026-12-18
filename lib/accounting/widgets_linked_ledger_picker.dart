@@ -9,19 +9,17 @@ import 'package:life_pilot/accounting/controller_ledger_picker_paging.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_actions.dart';
 import 'package:life_pilot/accounting/widgets_ledger_picker_results.dart';
 
-typedef LinkedLedgerLoader<T> =
-    Future<List<T>> Function(
-      AccountCategory category,
-      String search,
-      int offset,
-      int limit,
-    );
-
 Future<T?> showLinkedLedgerPicker<T>(
   BuildContext context, {
   required bool points,
   String? currency,
-  required LinkedLedgerLoader<T> load,
+  required Future<List<T>> Function(
+    AccountCategory category,
+    String search,
+    int offset,
+    int limit,
+  )
+  load,
   required Future<T> Function(LedgerAccountDraft) create,
   required String Function(T) idOf,
   required String Function(T) nameOf,
@@ -52,7 +50,7 @@ class _LinkedLedgerPicker<T> extends StatefulWidget {
   });
   final bool points;
   final String? currency;
-  final LinkedLedgerLoader<T> load;
+  final Future<List<T>> Function(AccountCategory, String, int, int) load;
   final Future<T> Function(LedgerAccountDraft) create;
   final String Function(T) idOf, nameOf;
   final RouteViewScope scope;

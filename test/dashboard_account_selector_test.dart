@@ -12,7 +12,7 @@ void main() {
     String? selectedAccountId,
     String? selectedAccountName,
     required DashboardAccountLoader loadAccounts,
-    required DashboardAccountChanged onChanged,
+    required Future<void> Function(DashboardAccountOption?) onChanged,
     RouteViewScope Function()? captureScope,
   }) => MaterialApp(
     locale: const Locale('en'),
@@ -175,7 +175,10 @@ void main() {
               onPressed: () async => choices.add(
                 await pickDashboardAccountForEntry(
                   context,
-                  isCurrent: () => true,
+                  scope: (
+                    changes: const AlwaysStoppedAnimation(true),
+                    isCurrent: () => true,
+                  ),
                   loadAccounts: ({required search, cursor, selectedId}) async =>
                       const DashboardAccountOptionPage(
                         rows: [

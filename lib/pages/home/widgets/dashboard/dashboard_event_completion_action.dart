@@ -145,11 +145,14 @@ Future<void> completeDashboardEvent(
         }
       },
     ),
-    cancelReminder: () async =>
-        (await notifications?.cancelAllEventReminders(
-          eventId: e.id,
-        ))?.success ??
-        true,
+    cancelReminder: () async {
+      if (notifications == null) return true;
+      await notifications.initialize();
+      if (!isCurrent()) return false;
+      return (await notifications.cancelAllEventReminders(
+        eventId: e.id,
+      )).success;
+    },
     saveMemoryIfAbsent: calendar == null
         ? null
         : () async {

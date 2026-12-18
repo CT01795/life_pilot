@@ -205,8 +205,8 @@ void main() {
       controller.signal();
       await tester.pump();
       expect(
-        tester.widget<WeekDayHeader>(find.byType(WeekDayHeader)).isCurrentMonth,
-        false,
+        tester.widget<WeekDayHeader>(find.byType(WeekDayHeader)).month,
+        controller.currentMonth,
       );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());

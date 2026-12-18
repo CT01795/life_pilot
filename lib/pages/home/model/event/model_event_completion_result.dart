@@ -11,7 +11,7 @@ class ModelEventCompletionResult {
     this.scheduleSaved = true,
     this.rolledBack = false,
     this.skippedStatus,
-    this.reminderUpdateFailed = false,
+    this.retryReminder,
     this.linkedAccountChanged = false,
     this.unconfirmed = const {},
   });
@@ -32,7 +32,7 @@ class ModelEventCompletionResult {
   final bool scheduleSaved;
   final bool rolledBack;
   final CalendarCompletionStatus? skippedStatus;
-  final bool reminderUpdateFailed;
+  final Future<bool> Function()? retryReminder;
   final bool linkedAccountChanged;
   final bool memorySaved;
   final bool memoryAlreadyExists;
@@ -43,18 +43,18 @@ class ModelEventCompletionResult {
   /// An unsuccessful response may mean the write reached the server.
   final Set<EventCompletionItem> unconfirmed;
 
-  ModelEventCompletionResult withReminderFailure(bool failed) =>
+  ModelEventCompletionResult withReminderRetry(Future<bool> Function() retry) =>
       ModelEventCompletionResult(
+        scheduleSaved: scheduleSaved,
+        rolledBack: rolledBack,
+        skippedStatus: skippedStatus,
+        retryReminder: retry,
+        linkedAccountChanged: linkedAccountChanged,
         memorySaved: memorySaved,
         memoryAlreadyExists: memoryAlreadyExists,
         incomeSaved: incomeSaved,
         expenseSaved: expenseSaved,
         pointsSaved: pointsSaved,
-        scheduleSaved: scheduleSaved,
-        rolledBack: rolledBack,
-        skippedStatus: skippedStatus,
-        reminderUpdateFailed: failed,
-        linkedAccountChanged: linkedAccountChanged,
         unconfirmed: unconfirmed,
       );
 }

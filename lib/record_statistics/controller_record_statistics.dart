@@ -62,6 +62,7 @@ class ControllerRecordStatistics extends SafeChangeNotifier {
         !notifierDisposed &&
         account != null &&
         account.isNotEmpty &&
+        account == _owner &&
         account == _currentAccount &&
         storage == _currentStorage &&
         revision == _currentRevision &&

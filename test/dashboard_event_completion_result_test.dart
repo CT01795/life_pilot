@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/calendar/model_calendar_completion_status.dart';
@@ -8,6 +10,86 @@ import 'package:life_pilot/pages/home/widgets/dashboard/event_completion_feedbac
 import 'package:life_pilot/pages/home/widgets/dashboard/event_completion_sheet.dart';
 
 void main() {
+  testWidgets('a late reminder retry cannot replace the next notification', (
+    tester,
+  ) async {
+    final loc = lookupAppLocalizations(const Locale('en'));
+    final result = Completer<bool>();
+    final messenger = GlobalKey<ScaffoldMessengerState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        scaffoldMessengerKey: messenger,
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showEventCompletionFeedback(
+                context,
+                ModelEventCompletionResult(
+                  memorySaved: false,
+                  incomeSaved: false,
+                  expenseSaved: false,
+                  pointsSaved: false,
+                  retryReminder: () => result.future,
+                ),
+              ),
+              child: const Text('Complete first'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Complete first'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(loc.retry));
+    await tester.pumpAndSettle();
+    messenger.currentState!
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Next notification')));
+    await tester.pumpAndSettle();
+    expect(find.text('Next notification'), findsOneWidget);
+
+    result.complete(true);
+    await tester.pumpAndSettle();
+    expect(find.text('Next notification'), findsOneWidget);
+    expect(find.textContaining(loc.cancelAlarm), findsNothing);
+  });
+
+  test(
+    'reminder retry only cancels the reminder and cannot run out of scope',
+    () async {
+      var active = true;
+      var schedules = 0;
+      var records = 0;
+      var cancellations = 0;
+      final result = await const ControllerDashboardEventCompletion().complete(
+        isCurrent: () => active,
+        completeSchedule: () async {
+          schedules++;
+          return CalendarCompletionStatus.completedNow;
+        },
+        cancelReminder: () async => ++cancellations == 3,
+        writes: [
+          (
+            items: {EventCompletionItem.points},
+            save: () async {
+              records++;
+            },
+          ),
+        ],
+      );
+      final retry = result!.retryReminder!;
+      expect(await retry(), isFalse);
+      expect(await retry(), isTrue);
+      expect(await retry(), isTrue);
+      active = false;
+      expect(await retry(), isFalse);
+      expect((schedules, records, cancellations), (1, 1, 3));
+    },
+  );
+
   test(
     'a changed ledger skips its write after schedule confirmation',
     () async {
@@ -124,7 +206,7 @@ void main() {
       );
       expect(writes, ['schedule', 'memory', 'accounting', 'points']);
       expect(result?.scheduleSaved, isTrue);
-      expect(result?.reminderUpdateFailed, isTrue);
+      expect(result?.retryReminder, isNotNull);
       expect(result?.memorySaved, isTrue);
       expect(result?.pointsSaved, isTrue);
       expect(result?.incomeSaved, isFalse);
@@ -207,16 +289,16 @@ void main() {
             builder: (context) => TextButton(
               onPressed: () => showEventCompletionFeedback(
                 context,
-                const ModelEventCompletionResult(
+                ModelEventCompletionResult(
                   memorySaved: true,
                   incomeSaved: false,
                   expenseSaved: false,
                   pointsSaved: true,
-                  reminderUpdateFailed: true,
-                  unconfirmed: {
+                  unconfirmed: const {
                     EventCompletionItem.income,
                     EventCompletionItem.expense,
                   },
+                  retryReminder: () async => false,
                 ),
                 onReview: reviewed.add,
               ),
@@ -229,6 +311,7 @@ void main() {
     await tester.tap(find.text('Show completion'));
     await tester.pumpAndSettle();
     expect(find.textContaining(loc.eventMemory), findsOneWidget);
+    expect(find.widgetWithText(TextButton, loc.retry), findsOneWidget);
     expect(
       find.textContaining(loc.calendarCompletionReminderNotUpdated),
       findsOneWidget,

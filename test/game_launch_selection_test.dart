@@ -2,9 +2,83 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/game/controller_game_launch.dart';
 import 'package:life_pilot/game/widgets_game_level_picker.dart';
+import 'package:life_pilot/game/widgets_question_management_navigation.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 
 void main() {
+  testWidgets(
+    'question routes retain original account scope including nested editor',
+    (tester) async {
+      final account = ValueNotifier('old account');
+      addTearDown(account.dispose);
+      final navigator = GlobalKey<NavigatorState>();
+      final flow = ControllerGameLaunch();
+      var openings = 0;
+      bool? added;
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigator,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => flow.runQuestionNavigation(() async {
+                  openings++;
+                  final owner = account.value;
+                  added = await openGameQuestionRoute(
+                    context,
+                    scope: (
+                      changes: account,
+                      isCurrent: () => account.value == owner,
+                    ),
+                    child: Scaffold(
+                      body: Builder(
+                        builder: (list) => TextButton(
+                          onPressed: () => openGameQuestionRoute(
+                            list,
+                            scope: questionManagementScope(list, null),
+                            child: const Scaffold(
+                              body: Text('Old question editor'),
+                            ),
+                          ),
+                          child: const Text('Edit question'),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+                child: const Text('Open questions'),
+              ),
+            ),
+          ),
+        ),
+      );
+      final open = tester
+          .widget<TextButton>(find.widgetWithText(TextButton, 'Open questions'))
+          .onPressed!;
+      open();
+      open();
+      await tester.pumpAndSettle();
+      expect(openings, 1);
+      await tester.tap(find.text('Edit question'));
+      await tester.pumpAndSettle();
+      expect(find.text('Old question editor'), findsOneWidget);
+      navigator.currentState!.push<void>(
+        MaterialPageRoute(
+          builder: (_) => const Scaffold(body: Text('Sign in')),
+        ),
+      );
+      account.value = 'new account';
+      await tester.pumpAndSettle();
+      expect(find.text('Sign in'), findsOneWidget);
+      expect(
+        find.text('Old question editor', skipOffstage: false),
+        findsNothing,
+      );
+      expect(find.text('Edit question', skipOffstage: false), findsNothing);
+      expect(added, isNull);
+    },
+  );
+
   for (final invalidation in ['none', 'scope', 'levels']) {
     testWidgets('level picker result respects $invalidation', (tester) async {
       final nav = GlobalKey<NavigatorState>();
@@ -71,7 +145,7 @@ void main() {
   test('preflight is valid only for the captured bank, level and session', () {
     final controller = ControllerGameLaunch();
     const initial = (id: 'game', level: 1, bank: 'admin');
-    GameLaunchSelection? current = initial;
+    ({String id, int level, String bank})? current = initial;
     var active = true;
     bool Function() capture() => controller.capture(
       selection: initial,

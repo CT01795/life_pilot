@@ -6,6 +6,7 @@ import 'package:life_pilot/calendar/model_calendar_creation_date.dart';
 import 'package:life_pilot/calendar/controller_calendar_ui.dart';
 import 'package:life_pilot/calendar/service_calendar_sharing.dart';
 import 'package:life_pilot/calendar/widgets_calendar.dart';
+import 'package:life_pilot/calendar/widgets_calendar_day_read_feedback.dart';
 import 'package:life_pilot/calendar/widgets_calendar_sharing_dialog.dart';
 import 'package:provider/provider.dart';
 
@@ -20,7 +21,7 @@ class _PageCalendarState extends State<PageCalendar> {
   late final ControllerCalendar controller;
   late final CalendarMonthPageController pageController;
   bool _isInitialized = false;
-  CalendarDayRollover? _rollover;
+  late final CalendarDayRollover _rollover;
 
   @override
   void didChangeDependencies() {
@@ -45,7 +46,7 @@ class _PageCalendarState extends State<PageCalendar> {
 
   @override
   void dispose() {
-    _rollover?.dispose();
+    _rollover.dispose();
     pageController.dispose();
     super.dispose();
   }
@@ -54,72 +55,77 @@ class _PageCalendarState extends State<PageCalendar> {
   Widget build(BuildContext context) {
     return ChangeNotifierProvider.value(
       value: controller, // 🔹 共用 Controller
-      child: Scaffold(
-        body: AnimatedBuilder(
-          animation: controller,
-          child: Expanded(
-            child: CalendarBody(
-              controllerCalendar: controller,
-              pageController: pageController,
+      child: CalendarTodayScope(
+        notifier: _rollover,
+        child: Scaffold(
+          body: AnimatedBuilder(
+            animation: controller,
+            child: Expanded(
+              child: CalendarDayReadFeedback(
+                child: CalendarBody(
+                  controllerCalendar: controller,
+                  pageController: pageController,
+                ),
+              ),
             ),
-          ),
-          builder: (context, calendarBody) {
-            final month = controller.currentMonth;
-            return Column(
-              children: [
-                // 🔹 AppBar 只關注 month 與語言，不重建 CalendarBody
-                Builder(
-                  builder: (context) {
-                    return CalendarAppBar(
-                      month: month,
-                      firstYear: controller.firstMonthYear,
-                      captureMonthScope: () => (
-                        changes: Listenable.merge([
-                          controller,
-                          controller.auth,
-                        ]),
-                        isCurrent: controller.captureCalendarMemoryScope(),
-                      ),
-                      onPrevious: () =>
-                          _navigateMonth(controller.previousMonth),
-                      onNext: () => _navigateMonth(controller.nextMonth),
-                      onToday: () => _navigateMonth(controller.goToToday),
-                      onAdd: () => onAddEventPressed(
-                        context: context,
-                        controller: controller,
-                        date: calendarCreationDate(
-                          controller.currentMonth,
-                          DateTime.now(),
+            builder: (context, calendarBody) {
+              final month = controller.currentMonth;
+              return Column(
+                children: [
+                  // 🔹 AppBar 只關注 month 與語言，不重建 CalendarBody
+                  Builder(
+                    builder: (context) {
+                      return CalendarAppBar(
+                        month: month,
+                        firstYear: controller.firstMonthYear,
+                        captureMonthScope: () => (
+                          changes: Listenable.merge([
+                            controller,
+                            controller.auth,
+                          ]),
+                          isCurrent: controller.captureCalendarMemoryScope(),
                         ),
-                        onMonthChanged: () {
-                          if (mounted) {
-                            pageController.showMonth(controller.pageIndex);
-                          }
-                        },
-                      ),
-                      onSharing: () => showDialog<void>(
-                        context: context,
-                        builder: (_) => CalendarSharingDialog(
-                          service: ServiceCalendarSharing(),
-                          visibleEvents:
-                              controller.visibleMonthSnapshot ?? const [],
-                          onSharingChanged: () async {
-                            controller.clearAll();
-                            await controller.reloadEvents();
+                        onPrevious: () =>
+                            _navigateMonth(controller.previousMonth),
+                        onNext: () => _navigateMonth(controller.nextMonth),
+                        onToday: () => _navigateMonth(controller.goToToday),
+                        onAdd: () => onAddEventPressed(
+                          context: context,
+                          controller: controller,
+                          date: calendarCreationDate(
+                            controller.currentMonth,
+                            DateTime.now(),
+                          ),
+                          onMonthChanged: () {
+                            if (mounted) {
+                              pageController.showMonth(controller.pageIndex);
+                            }
                           },
                         ),
-                      ),
-                      onMonthSelected: (date) => _navigateMonth(
-                        () => controller.goToMonth(month: date),
-                      ),
-                    );
-                  },
-                ),
-                // 🔹 CalendarBody 完全不受語言切換與 AppBar rebuild 影響
-                calendarBody!,
-              ],
-            );
-          },
+                        onSharing: () => showDialog<void>(
+                          context: context,
+                          builder: (_) => CalendarSharingDialog(
+                            service: ServiceCalendarSharing(),
+                            visibleEvents:
+                                controller.visibleMonthSnapshot ?? const [],
+                            onSharingChanged: () async {
+                              controller.clearAll();
+                              await controller.reloadEvents();
+                            },
+                          ),
+                        ),
+                        onMonthSelected: (date) => _navigateMonth(
+                          () => controller.goToMonth(month: date),
+                        ),
+                      );
+                    },
+                  ),
+                  // 🔹 CalendarBody 完全不受語言切換與 AppBar rebuild 影響
+                  calendarBody!,
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

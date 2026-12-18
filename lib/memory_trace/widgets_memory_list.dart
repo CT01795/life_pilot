@@ -18,7 +18,7 @@ import 'package:life_pilot/memory_trace/model_memory_timeline.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_dialog.dart';
 import 'package:life_pilot/memory_trace/page_memory_add.dart';
 import 'package:life_pilot/event/widgets_event_editor_flow.dart';
-import 'package:life_pilot/event/widgets_event_read_retry.dart';
+import 'package:life_pilot/utils/widgets/widgets_protected_read_retry.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:provider/provider.dart';
 
@@ -120,33 +120,38 @@ class WidgetsMemoryList extends StatelessWidget {
     final active = controllerEvent.captureDataScope();
     bool current() => context.mounted && active();
     final changes = Listenable.merge([auth, controllerEvent]);
-    final event =
-        detail ??
-        await readEventWithRetry(
+    await controllerEvent.memoryEditorOpening.run(
+      isCurrent: current,
+      open: () async {
+        final event =
+            detail ??
+            await readWithProtectedRetry(
+              context,
+              scope: (changes: changes, isCurrent: current),
+              read: () => controllerEvent.readEditableMemory(model.id),
+            );
+        if (event == null || !current()) return;
+        bool canEdit() =>
+            current() &&
+            !controllerEvent.notifierDisposed &&
+            model.canDelete &&
+            controllerEvent.canDelete(
+              account: event.account ?? '',
+              isApproved: event.isApproved,
+            );
+        await openEventEditor(
           context,
-          scope: (changes: changes, isCurrent: current),
-          read: () => controllerEvent.readEditableMemory(model.id),
+          builder: (_) => PageMemoryAdd(
+            controllerEvent: controllerEvent,
+            existingEvent: event.copyWith(),
+            isCurrent: canEdit,
+          ),
+          scope: (changes: changes, isCurrent: canEdit),
+          onSaved: (saved) =>
+              controllerEvent.onEditEvent(event: event, updatedEvent: saved),
+          closeSource: closeDetails ? () => Navigator.of(context).pop() : null,
         );
-    if (event == null || !current()) return;
-    bool canEdit() =>
-        current() &&
-        !controllerEvent.notifierDisposed &&
-        model.canDelete &&
-        controllerEvent.canDelete(
-          account: event.account ?? '',
-          isApproved: event.isApproved,
-        );
-    await openEventEditor(
-      context,
-      builder: (_) => PageMemoryAdd(
-        controllerEvent: controllerEvent,
-        existingEvent: event.copyWith(),
-        isCurrent: canEdit,
-      ),
-      scope: (changes: changes, isCurrent: canEdit),
-      onSaved: (saved) =>
-          controllerEvent.onEditEvent(event: event, updatedEvent: saved),
-      closeSource: closeDetails ? () => Navigator.of(context).pop() : null,
+      },
     );
   }
 
@@ -197,6 +202,7 @@ class WidgetsMemoryList extends StatelessWidget {
     final current = controllerEvent.captureDataScope();
     showMemoryDetails(
       context: context,
+      opening: controllerEvent.memoryDetailOpening,
       scope: (changes: auth, isCurrent: current),
       read: () => controllerEvent.readMemoryDetail(eventViewModel.id),
       builder: (dialog, event) => Selector<ControllerPageMain?, bool>(

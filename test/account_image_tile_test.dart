@@ -10,6 +10,85 @@ void main() {
   final pixel = base64Decode(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jcWQAAAAASUVORK5CYII=',
   );
+  testWidgets(
+    'thumbnail retry keeps the old cover and never reads the original',
+    (tester) async {
+      var reads = 0;
+      var failRead = false;
+      final loc = lookupAppLocalizations(const Locale('en'));
+      Widget page(int revision) => MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: AccountImageTile(
+            name: 'Wallet',
+            imageRevision: revision,
+            loadThumbnail: () async {
+              reads++;
+              if (failRead) throw StateError('Thumbnail unavailable');
+              return pixel;
+            },
+            loadImage: () async => fail('Must not read original'),
+            changeImage: () async => fail('Must not resubmit image write'),
+          ),
+        ),
+      );
+      await tester.pumpWidget(page(0));
+      await tester.pumpAndSettle();
+      expect(reads, 1);
+      expect(find.byTooltip(loc.retry), findsNothing);
+      failRead = true;
+      await tester.pumpWidget(page(1));
+      await tester.pumpAndSettle();
+      expect(reads, 2);
+      expect(find.byType(Image), findsOneWidget);
+      failRead = false;
+      await tester.tap(find.byTooltip(loc.retry));
+      await tester.pumpAndSettle();
+      expect(reads, 3);
+      expect(find.byTooltip(loc.retry), findsNothing);
+      expect(find.byType(Image), findsOneWidget);
+    },
+  );
+
+  testWidgets('a new image revision rereads just that thumbnail', (
+    tester,
+  ) async {
+    final reads = <String>[];
+    Widget page(int changed) => MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: Row(
+          children: [
+            for (final (id, revision) in [('a', changed), ('b', 0)])
+              AccountImageTile(
+                key: ValueKey(id),
+                name: id,
+                imageRevision: revision,
+                loadThumbnail: () async {
+                  reads.add(id);
+                  return pixel;
+                },
+                loadImage: () async =>
+                    fail('Original must be read only on tap'),
+              ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpWidget(page(0));
+    await tester.pumpAndSettle();
+    final first = tester.state(find.byKey(const ValueKey('a')));
+    expect(reads, ['a', 'b']);
+    await tester.pumpWidget(page(1));
+    await tester.pumpAndSettle();
+    expect(reads, ['a', 'b', 'a']);
+    expect(tester.state(find.byKey(const ValueKey('a'))), same(first));
+    expect(find.byType(Image), findsNWidgets(2));
+  });
+
   testWidgets('only one image replacement runs and failure keeps the cover', (
     tester,
   ) async {
@@ -88,6 +167,43 @@ void main() {
       expect(originals, 1);
     });
   }
+
+  testWidgets('retrying the open preview only reads the original', (
+    tester,
+  ) async {
+    var thumbnails = 0;
+    var originals = 0;
+    final loc = lookupAppLocalizations(const Locale('en'));
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: AccountImageTile(
+            name: 'Wallet',
+            loadThumbnail: () async {
+              thumbnails++;
+              return null;
+            },
+            loadImage: () async {
+              if (++originals == 1) throw StateError('Original unavailable');
+              return pixel;
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byTooltip(loc.retry), findsNothing);
+    await tester.tap(find.byType(InkWell));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(loc.retry));
+    await tester.pumpAndSettle();
+    expect(originals, 2);
+    expect(thumbnails, 1);
+    expect(find.byType(Image), findsOneWidget);
+  });
 
   testWidgets('scope change closes image preview but keeps a later route', (
     tester,

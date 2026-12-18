@@ -83,6 +83,10 @@ void main() {
               onPressed: () => editCalendarReminderSettings(
                 context: context,
                 event: EventItem(id: 'entry', name: 'Trip'),
+                scope: (
+                  changes: const AlwaysStoppedAnimation(true),
+                  isCurrent: () => true,
+                ),
                 save: (_) async =>
                     CalendarReminderSaveResult(settingsSaved: saved),
               ),

@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:life_pilot/event/model_event.dart';
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/event/model_event_deletion_result.dart';
 import 'package:life_pilot/event/model_event_search_index.dart';
 import 'package:life_pilot/local_storage/controller_offline_records.dart';
 import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
+import 'package:life_pilot/memory_trace/controller_memory_opening.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/memory_trace/model_memory_paging.dart';
 
@@ -19,6 +21,8 @@ typedef _MemoryScope = ({
 });
 
 class ControllerOfflineMemory extends SafeChangeNotifier {
+  final detailOpening = ControllerMemoryOpening();
+  final editorOpening = ControllerMemoryOpening();
   ControllerOfflineMemory(this.records) {
     records.access.addListener(_accessChanged);
   }
@@ -127,16 +131,18 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
   Future<void> refresh() => _reload();
   Future<void> loadMore() => _read(append: true);
 
-  Future<void> deleteMemory(String id) async {
+  Future<EventDeletionResult> deleteMemory(String id) async {
     final current = captureDataScope();
     await records.delete(OfflineRecordKind.memories, id);
-    if (!current()) return;
+    const deleted = EventDeletionResult();
+    if (!current()) return deleted;
     // Any older page may still contain the deleted row.
     _generation++;
     _loadingMore = false;
     events = List.unmodifiable(events.where((event) => event.id != id));
     notifyListeners();
     if (current()) unawaited(refresh());
+    return deleted;
   }
 
   /// A committed cleanup makes even a hidden list's snapshot obsolete.

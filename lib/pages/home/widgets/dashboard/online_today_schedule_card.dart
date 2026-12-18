@@ -34,6 +34,7 @@ class OnlineTodayScheduleCard extends StatelessWidget {
     final state = context.select(
       (ControllerDashboard controller) => (
         events: controller.state.todayEvents,
+        hasSnapshot: controller.todayOverview.scheduleReady,
         loading: controller.isLoading(section),
         failed: controller.hasFailed(section),
         accountingId: controller.setting.accountingAccountId,
@@ -53,6 +54,7 @@ class OnlineTodayScheduleCard extends StatelessWidget {
       isExpanded: isExpanded,
       onExpansionChanged: onExpansionChanged,
       events: state.events,
+      hasSnapshot: state.hasSnapshot,
       isLoading: state.loading,
       hasLoadFailed: state.failed,
       onRetry: () async {

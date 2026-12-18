@@ -55,6 +55,60 @@ class _Records extends ServiceRecordStatistics {
 }
 
 void main() {
+  testWidgets('chart ignores repeat opens until the first chart returns', (
+    tester,
+  ) async {
+    final auth = StatisticsTestAuth();
+    final records = _Records();
+    addTearDown(auth.dispose);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<ControllerAuth>.value(
+        value: auth,
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: WidgetsRecordTotals(
+              accountId: 'a',
+              accountName: 'Original account',
+              kind: RecordStatisticsKind.accounting,
+              service: records,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final loc = lookupAppLocalizations(const Locale('en'));
+    final button = find.widgetWithText(TextButton, loc.recordStatistics);
+    final open = tester.widget<TextButton>(button).onPressed!;
+    open();
+    open();
+    await tester.pumpAndSettle();
+    expect(
+      find.byType(PageRecordStatistics, skipOffstage: false),
+      findsOneWidget,
+    );
+    expect(records.calls, 2);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(PageRecordStatistics), findsNothing);
+
+    await tester.tap(button);
+    auth.change(account: 'new@example.com');
+    await tester.pumpAndSettle();
+    expect(
+      find.byType(PageRecordStatistics, skipOffstage: false),
+      findsNothing,
+    );
+    expect(
+      records.calls,
+      2,
+      reason: 'Old account chart must not start reading',
+    );
+  });
+
   for (final kind in RecordStatisticsKind.values) {
     testWidgets('$kind totals use shared locale formatting without reloading', (
       tester,

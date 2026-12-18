@@ -49,7 +49,10 @@ class _Events extends _PendingActions implements ControllerEvent {
       () => true;
 
   @override
-  Future<void> deleteEvent(EventItem event) => persistDeletion();
+  Future<EventDeletionResult> deleteEvent(EventItem event) async {
+    await persistDeletion();
+    return const EventDeletionResult();
+  }
 }
 
 void main() {

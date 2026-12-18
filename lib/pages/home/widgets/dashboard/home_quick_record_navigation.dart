@@ -134,7 +134,6 @@ Future<void> _openHomeAccountingQuickAdd(BuildContext context) async {
   final choice = selectedId == null
       ? await pickDashboardAccountForEntry(
           context,
-          isCurrent: () => scope.isCurrent,
           scope: scope.routeScope,
           loadAccounts: ({required search, cursor, selectedId}) async =>
               _accountOptions(
@@ -285,7 +284,6 @@ Future<void> _openHomePointQuickAdd(BuildContext context) async {
   final choice = selectedId == null
       ? await pickDashboardAccountForEntry(
           context,
-          isCurrent: () => scope.isCurrent,
           scope: scope.routeScope,
           loadAccounts: ({required search, cursor, selectedId}) async =>
               _accountOptions(

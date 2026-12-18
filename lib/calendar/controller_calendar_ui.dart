@@ -5,6 +5,7 @@ import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
 import 'package:life_pilot/calendar/page_calendar_add.dart';
 import 'package:life_pilot/calendar/widgets_calendar_events_dialog.dart';
+import 'package:life_pilot/calendar/widgets_calendar_day_read_feedback.dart';
 import 'package:life_pilot/calendar/widgets_calendar_editor_flow.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
@@ -65,18 +66,18 @@ Future<void> editCalendarReminderSettings({
   required EventItem event,
   required Future<CalendarReminderSaveResult> Function(CalendarReminderSettings)
   save,
-  RouteViewScope? scope,
+  required RouteViewScope scope,
 }) async {
-  if (scope?.isCurrent() == false) return;
-  final loc = AppLocalizations.of(context)!;
-  final settings = await _showAlarmSettingsDialog(context, event, loc, scope);
+  if (!context.mounted || !scope.isCurrent()) return;
+  final settings = await _showAlarmSettingsDialog(context, event, scope);
   bool isCurrent() =>
       context.mounted &&
-      scope?.isCurrent() != false &&
+      scope.isCurrent() &&
       ModalRoute.of(context)?.isCurrent == true;
   if (settings == null || !isCurrent()) return;
   final result = await save(settings);
-  if (!isCurrent()) return;
+  if (!context.mounted || !isCurrent()) return;
+  final loc = AppLocalizations.of(context)!;
   final message = !result.settingsSaved
       ? loc.alarmUpdateFailed
       : !result.deviceUpdated
@@ -90,21 +91,20 @@ Future<void> editCalendarReminderSettings({
 Future<CalendarReminderSettings?> _showAlarmSettingsDialog(
   BuildContext context,
   EventItem event,
-  AppLocalizations loc,
-  RouteViewScope? scope,
-) async {
+  RouteViewScope scope,
+) {
   final repeatOptions = CalendarRepeatRule.values;
   final reminderOptions = CalendarReminderOption.values;
 
   CalendarRepeatRule selectedRepeat = event.repeatOptions;
   Set<CalendarReminderOption> selectedReminders = {...event.reminderOptions};
 
-  final result = await showDialog<CalendarReminderSettings>(
+  return showProtectedDialog<CalendarReminderSettings>(
     context: context,
-    barrierDismissible: true,
-    builder: (_) {
-      final dialog = AlertDialog(
-        //title: Text(loc.set_alarm),
+    scope: scope,
+    builder: (dialog) {
+      final loc = AppLocalizations.of(dialog)!;
+      return AlertDialog(
         content: StatefulBuilder(
           builder: (context, setState) {
             return SizedBox(
@@ -183,12 +183,12 @@ Future<CalendarReminderSettings?> _showAlarmSettingsDialog(
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, null),
+            onPressed: () => Navigator.pop(dialog),
             child: Text(loc.cancel),
           ),
           FilledButton(
             onPressed: () {
-              Navigator.pop(context, (
+              Navigator.pop(dialog, (
                 repeat: selectedRepeat,
                 reminders: selectedReminders.toList(growable: false),
               ));
@@ -197,53 +197,45 @@ Future<CalendarReminderSettings?> _showAlarmSettingsDialog(
           ),
         ],
       );
-      return scope == null
-          ? dialog
-          : WidgetsRouteScope(
-              changes: scope.changes,
-              isCurrent: scope.isCurrent,
-              child: dialog,
-            );
     },
   );
-  return result;
 }
 
 Future<void> runCalendarDayOpen({
   required BuildContext context,
   required bool Function() Function() begin,
+  required Listenable changes,
   required Future<List<EventItem>?> Function() read,
   required Future<void> Function() onEmpty,
   required Future<void> Function(List<EventItem>) onEvents,
 }) async {
   if (!context.mounted) return;
-  final isCurrent = begin();
+  final source = CalendarDayReadFeedback.captureSource(context, changes);
+  if (!source.isCurrent()) return;
+  final request = begin();
+  bool isCurrent() => source.isCurrent() && request();
   if (!isCurrent()) return;
   List<EventItem>? events;
   try {
     events = await read();
   } catch (_) {
-    if (!context.mounted || !isCurrent()) return;
-    final loc = AppLocalizations.of(context)!;
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(
-        content: Text(loc.dashboardLoadFailed),
-        action: SnackBarAction(
-          label: loc.retry,
-          onPressed: () {
-            if (!context.mounted || !isCurrent()) return;
-            unawaited(
-              runCalendarDayOpen(
-                context: context,
-                begin: begin,
-                read: read,
-                onEmpty: onEmpty,
-                onEvents: onEvents,
-              ),
-            );
-          },
-        ),
-      ),
+    if (!isCurrent()) return;
+    CalendarDayReadFeedback.show(
+      context,
+      scope: (changes: source.changes, isCurrent: isCurrent),
+      retry: () {
+        if (!isCurrent()) return;
+        unawaited(
+          runCalendarDayOpen(
+            context: context,
+            begin: begin,
+            changes: changes,
+            read: read,
+            onEmpty: onEmpty,
+            onEvents: onEvents,
+          ),
+        );
+      },
     );
     return;
   }
@@ -266,6 +258,7 @@ Future<void> openDayDialog(
   await runCalendarDayOpen(
     context: context,
     begin: controller.beginDayOpen,
+    changes: Listenable.merge([controller, controller.auth]),
     read: () => controller.readDayForOpen(dateOnly),
     onEmpty: () => onAddEventPressed(
       context: context,

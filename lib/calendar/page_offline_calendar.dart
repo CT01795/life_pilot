@@ -10,11 +10,10 @@ import 'package:life_pilot/calendar/controller_calendar_ui.dart'
 import 'package:life_pilot/calendar/page_calendar_add.dart';
 import 'package:life_pilot/calendar/widgets_calendar_editor_flow.dart';
 import 'package:life_pilot/calendar/widgets_calendar.dart';
+import 'package:life_pilot/calendar/widgets_calendar_day_read_feedback.dart';
 import 'package:life_pilot/calendar/widgets_calendar_day_view.dart';
 import 'package:life_pilot/event/model_event_item.dart';
-import 'package:life_pilot/event/event_copy_flow.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
-import 'package:life_pilot/utils/date_time.dart';
 
 class PageOfflineCalendar extends StatefulWidget {
   const PageOfflineCalendar({
@@ -25,7 +24,7 @@ class PageOfflineCalendar extends StatefulWidget {
     this.onPoints,
   });
   final ControllerOfflineCalendar controller;
-  final Future<EventCopyResult?> Function(EventItem)? onCopy;
+  final Future<void> Function(EventItem)? onCopy;
   final Future<void> Function(EventItem, BuildContext)? onAccounting, onPoints;
 
   @override
@@ -34,7 +33,7 @@ class PageOfflineCalendar extends StatefulWidget {
 
 class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
   ControllerOfflineCalendar get _controller => widget.controller;
-  CalendarDayRollover? _rollover;
+  late final CalendarDayRollover _rollover;
   static const _baseYear = ControllerOfflineCalendar.firstMonthYear;
   int _pageOf(DateTime date) => (date.year - _baseYear) * 12 + date.month - 1;
   DateTime _monthOf(int page) => DateTime(_baseYear, page + 1);
@@ -71,7 +70,7 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
 
   @override
   void dispose() {
-    _rollover?.dispose();
+    _rollover.dispose();
     _pager.dispose();
     super.dispose();
   }
@@ -105,22 +104,25 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
     );
   }
 
-  Future<void> _openDay(DateTime day) async {
+  Future<void> _openDay(BuildContext source, DateTime day) async {
     if (!mounted) return;
-    final access = _controller.records.access;
-    final profile = _controller.records.profile;
+    final controller = _controller;
+    final access = controller.records.access;
+    final profile = controller.records.profile;
     bool isCurrent() =>
         mounted &&
+        identical(controller, _controller) &&
         identical(access.active, profile) &&
         profile.validAt(DateTime.now());
     if (!isCurrent()) return;
     await runCalendarDayOpen(
-      context: context,
+      context: source,
+      changes: Listenable.merge([controller, access]),
       begin: () {
-        final request = _controller.beginDayOpen();
+        final request = controller.beginDayOpen();
         return () => isCurrent() && request();
       },
-      read: () => _controller.readDayForOpen(day),
+      read: () => controller.readDayForOpen(day),
       onEmpty: () => _edit(day),
       onEvents: (_) => _showDay(day, isCurrent),
     );
@@ -199,77 +201,81 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
   );
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _controller,
-    builder: (context, _) {
-      final month = _controller.month;
-      final current = DateTimeCompare.isCurrentMonth(month);
-      return Column(
-        children: [
-          CalendarAppBar(
-            month: month,
-            firstYear: _baseYear,
-            captureMonthScope: () {
-              final calendar = _controller;
-              return (
-                changes: calendar.records.access,
-                isCurrent: () =>
-                    mounted &&
-                    identical(calendar, _controller) &&
-                    !calendar.notifierDisposed &&
-                    calendar.canAdd,
-              );
-            },
-            onPrevious: () => _step(-1),
-            onNext: () => _step(1),
-            onToday: () => unawaited(_goTo(DateTime.now())),
-            // Saving checks the selected date independently of the month read.
-            onAdd: _controller.canAdd
-                ? () => unawaited(
-                    _edit(calendarCreationDate(month, DateTime.now())),
-                  )
-                : null,
-            onSharing: null,
-            onMonthSelected: _goTo,
-          ),
-          Expanded(
-            child: CalendarViewport(
-              weekdayHeader: WeekDayHeader(isCurrentMonth: current),
-              loading: _controller.loading,
-              holidaysUnavailable: _controller.visibleHolidaysUnavailable,
-              retryingHolidays: _controller.retryingVisibleHolidays,
-              onRetryHolidays: _controller.canAdd
-                  ? _controller.retryVisibleHolidays
+  Widget build(BuildContext context) => CalendarTodayScope(
+    notifier: _rollover,
+    child: ListenableBuilder(
+      listenable: _controller,
+      builder: (context, _) {
+        final month = _controller.month;
+        return Column(
+          children: [
+            CalendarAppBar(
+              month: month,
+              firstYear: _baseYear,
+              captureMonthScope: () {
+                final calendar = _controller;
+                return (
+                  changes: calendar.records.access,
+                  isCurrent: () =>
+                      mounted &&
+                      identical(calendar, _controller) &&
+                      !calendar.notifierDisposed &&
+                      calendar.canAdd,
+                );
+              },
+              onPrevious: () => _step(-1),
+              onNext: () => _step(1),
+              onToday: () => unawaited(_goTo(DateTime.now())),
+              // Saving checks the selected date independently of the month read.
+              onAdd: _controller.canAdd
+                  ? () => unawaited(
+                      _edit(calendarCreationDate(month, DateTime.now())),
+                    )
                   : null,
-              onRetry: _controller.error == null
-                  ? null
-                  : () => unawaited(_controller.goTo(month)),
-              monthView: CalendarMonthPager(
-                controller: _pager,
-                onPageChanged: (index) {
-                  final next = _monthOf(index);
-                  if (next != _controller.month) {
-                    unawaited(_controller.goTo(next));
-                  }
-                },
-                itemBuilder: (context, index) {
-                  final displayed = _monthOf(index);
-                  return CalendarMonthGrid(
-                    key: ValueKey(displayed),
-                    month: displayed,
-                    weeks: _controller.grid.getWeeks(displayed),
-                    changes: _controller,
-                    readRows: (index) =>
-                        _controller.grid.eventRowsForWeek(displayed, index),
-                    onDayPressed: (_, day) => _openDay(day),
-                    eventColor: (_) => Colors.lightBlue,
-                  );
-                },
+              onSharing: null,
+              onMonthSelected: _goTo,
+            ),
+            Expanded(
+              child: CalendarDayReadFeedback(
+                child: CalendarViewport(
+                  weekdayHeader: WeekDayHeader(month: month),
+                  loading: _controller.loading,
+                  holidaysUnavailable: _controller.visibleHolidaysUnavailable,
+                  retryingHolidays: _controller.retryingVisibleHolidays,
+                  onRetryHolidays: _controller.canAdd
+                      ? _controller.retryVisibleHolidays
+                      : null,
+                  onRetry: _controller.error == null
+                      ? null
+                      : () => unawaited(_controller.goTo(month)),
+                  monthView: CalendarMonthPager(
+                    controller: _pager,
+                    onPageChanged: (index) {
+                      final next = _monthOf(index);
+                      if (next != _controller.month) {
+                        unawaited(_controller.goTo(next));
+                      }
+                    },
+                    itemBuilder: (context, index) {
+                      final displayed = _monthOf(index);
+                      return CalendarMonthGrid(
+                        key: ValueKey(displayed),
+                        month: displayed,
+                        weeks: _controller.grid.getWeeks(displayed),
+                        changes: _controller,
+                        readRows: (index) =>
+                            _controller.grid.eventRowsForWeek(displayed, index),
+                        onDayPressed: _openDay,
+                        eventColor: (_) => Colors.lightBlue,
+                      );
+                    },
+                  ),
+                ),
               ),
             ),
-          ),
-        ],
-      );
-    },
+          ],
+        );
+      },
+    ),
   );
 }

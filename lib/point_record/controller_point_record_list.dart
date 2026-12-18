@@ -4,6 +4,7 @@ import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/accounting/controller_ledger_overview_opening.dart';
 import 'package:life_pilot/subscription/model_personal_date_cleanup.dart';
 import 'package:life_pilot/record_statistics/controller_ledger_pagination.dart';
 import 'package:life_pilot/record_statistics/model_ledger_account_footer.dart';
@@ -16,6 +17,11 @@ import 'package:life_pilot/point_record/service_point_record.dart';
 import 'package:life_pilot/utils/model_personal_data_scope.dart';
 
 class ControllerPointRecordList extends SafeChangeNotifier {
+  final overviewOpening = ControllerLedgerOverviewOpening();
+  final _imageRevisions = <String, int>{};
+
+  int imageRevision(String accountId) => _imageRevisions[accountId] ?? 0;
+
   static const accountPageSize = 20;
   final ServicePointRecord service;
   final Duration requestTimeout;
@@ -105,10 +111,10 @@ class ControllerPointRecordList extends SafeChangeNotifier {
     hasMore: hasMore,
     requestedMore: _requestedMore,
     readingMore: isLoadingMore,
-    appendFailed: loadMoreError != null,
+    appendFailed: _loadMoreError != null,
   );
   Object? loadError;
-  Object? loadMoreError;
+  Object? _loadMoreError;
 
   bool _isCurrent(int generation) =>
       !notifierDisposed &&
@@ -136,7 +142,6 @@ class ControllerPointRecordList extends SafeChangeNotifier {
           .timeout(requestTimeout);
       if (!current() || request != _listRequest) return;
       if (updated == null) {
-        await loadAccounts();
         return;
       }
       accounts = [
@@ -145,7 +150,7 @@ class ControllerPointRecordList extends SafeChangeNotifier {
       ];
       notifyListeners();
     } catch (_) {
-      if (current()) await loadAccounts();
+      // Keep the current search window if this account cannot be refreshed.
     } finally {
       if (identical(_accountRefreshes[accountId], ticket)) {
         _accountRefreshes.remove(accountId);
@@ -187,7 +192,7 @@ class ControllerPointRecordList extends SafeChangeNotifier {
       isLoading = true;
       _requestedMore = false;
       isLoadingMore = false;
-      loadMoreError = null;
+      _loadMoreError = null;
       loadError = null;
       final future = _loadAccounts(
         auth?.currentAccount ?? '',
@@ -274,11 +279,12 @@ class ControllerPointRecordList extends SafeChangeNotifier {
       return;
     }
     isLoading = false;
+    _imageRevisions.clear();
     accounts = [];
     hasMore = false;
     _requestedMore = false;
     isLoadingMore = false;
-    loadMoreError = null;
+    _loadMoreError = null;
     loadError = null;
     _currentCategory = null;
     if (notify) notifyListeners();
@@ -413,7 +419,7 @@ class ControllerPointRecordList extends SafeChangeNotifier {
     final user = auth?.currentAccount ?? '';
     isLoadingMore = true;
     _requestedMore = true;
-    loadMoreError = null;
+    _loadMoreError = null;
     notifyListeners();
     try {
       final loaded = await service
@@ -438,7 +444,7 @@ class ControllerPointRecordList extends SafeChangeNotifier {
       ]);
     } catch (error) {
       if (_isCurrent(generation) && request == _listRequest) {
-        loadMoreError = error;
+        _loadMoreError = error;
       }
     } finally {
       if (_isCurrent(generation) && request == _listRequest) {
@@ -454,18 +460,14 @@ class ControllerPointRecordList extends SafeChangeNotifier {
     Uint8List bytes = await pickedFile.readAsBytes(); // Web / 手機都可以
     if (!_isCurrent(generation)) return;
 
-    // 上傳圖片給後端，後端返回可訪問 URL
-    final newImage = await service.uploadAccountImageBytesDirect(
-      accountId,
-      bytes,
-    );
+    await service.uploadAccountImageBytesDirect(accountId, bytes);
 
     if (!_isCurrent(generation)) return;
-    final index = accounts.indexWhere((a) => a.id == accountId);
-    if (index == -1) return;
-
-    accounts[index] = accounts[index].copyWith(masterGraphUrl: newImage);
-
+    _imageRevisions.update(
+      accountId,
+      (revision) => revision + 1,
+      ifAbsent: () => 1,
+    );
     notifyListeners();
   }
 

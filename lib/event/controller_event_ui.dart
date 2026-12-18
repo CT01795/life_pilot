@@ -57,7 +57,7 @@ Future<void> onDeletePressed({
     return;
   }
 
-  final deleted = await runEventDeletion(
+  final deleted = await runEventDeletionWithResult(
     context,
     name: event.name,
     scope: scope,

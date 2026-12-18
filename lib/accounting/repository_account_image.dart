@@ -179,6 +179,7 @@ class RepositoryAccountImage {
     required String accountId,
     required String owner,
     bool thumbnail = false,
+    bool freshThumbnail = false,
     DataStorageLocation? storage,
     bool Function()? isCurrent,
   }) async {
@@ -207,7 +208,8 @@ class RepositoryAccountImage {
       );
     }
     final token = client.auth.currentSession?.accessToken;
-    if (thumbnail && token != null) {
+    // A post-write read must not join a batch that may contain the old image.
+    if (thumbnail && !freshThumbnail && token != null) {
       final encoded = await _queueThumbnail(
         client,
         token,

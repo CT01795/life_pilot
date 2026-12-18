@@ -42,6 +42,7 @@ import 'package:life_pilot/game/steam_scratch_maze/page_game_steam_scratch_maze.
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/service_offline_game.dart';
 import 'package:life_pilot/game/widgets_offline_game_lease.dart';
+import 'package:life_pilot/game/widgets_question_management_navigation.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/app_navigator.dart';
 import 'package:life_pilot/utils/text_normalization.dart';
@@ -218,7 +219,10 @@ class _PageGameListState extends State<PageGameList> {
         selectedQuestionBank: selectedQuestionBank,
       );
 
-  Future<void> _openQuestions({required bool create}) async {
+  Future<void> _openQuestions({required bool create}) => _launch
+      .runQuestionNavigation(() => _openSelectedQuestions(create: create));
+
+  Future<void> _openSelectedQuestions({required bool create}) async {
     final game = selectedGameName;
     if (game == null ||
         !_supportsQuestionBank ||
@@ -226,6 +230,19 @@ class _PageGameListState extends State<PageGameList> {
       return;
     }
     final offline = widget.offline;
+    final scope = _captureGameRouteScope();
+    if (!scope.isCurrent()) return;
+    (String?, String?, int?, String) selection() => (
+      selectedCategory,
+      selectedGameName,
+      selectedLevel,
+      _effectiveQuestionBank,
+    );
+    final isSelectionCurrent = _launch.capture(
+      selection: selection(),
+      currentSelection: selection,
+      isSessionCurrent: scope.isCurrent,
+    );
     final questionService = offline?.questionManagementService;
     final gameName = offline?.questionManagementGame(game) ?? game;
     final level = selectedLevel ?? 1;
@@ -251,21 +268,15 @@ class _PageGameListState extends State<PageGameList> {
                   initialLevel: level,
                   service: questionService,
                 ));
-    Widget buildPage(BuildContext _) => offline == null
-        ? page
-        : WidgetsOfflineGameLease(service: offline, child: page);
     try {
-      if (create) {
-        final added = await Navigator.of(
-          context,
-        ).push<bool>(MaterialPageRoute(builder: buildPage));
-        if (mounted && added == true && offline == null) {
-          setState(() => selectedQuestionBank = 'mine');
-        }
-      } else {
-        await Navigator.of(
-          context,
-        ).push<void>(MaterialPageRoute(builder: buildPage));
+      final added = await openGameQuestionRoute(
+        context,
+        child: page,
+        scope: scope,
+      );
+      if (create && added == true && offline == null && isSelectionCurrent()) {
+        if (selectedQuestionBank != 'mine') _launch.selectionChanged();
+        setState(() => selectedQuestionBank = 'mine');
       }
     } finally {
       offline?.clearQuestionBanks();
@@ -1038,7 +1049,8 @@ class _PageGameListState extends State<PageGameList> {
                       final game = selectedGameItem!;
                       final offline = widget.offline;
                       final session = _captureGameRouteScope();
-                      GameLaunchSelection? currentSelection() {
+                      ({String id, int level, String bank})?
+                      currentSelection() {
                         final selected = selectedGameItem;
                         return selected == null
                             ? null

@@ -4,8 +4,81 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/accounting/widgets_linked_ledger_navigation.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 void main() {
+  for (final hasLink in [false, true]) {
+    testWidgets('source cleanup closes only its linked flow (link=$hasLink)', (
+      tester,
+    ) async {
+      final changes = ValueNotifier(0);
+      addTearDown(changes.dispose);
+      var revision = 0;
+      var confirmations = 0;
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigator,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () {
+                  final original = revision;
+                  final scope = (
+                    changes: changes,
+                    isCurrent: () => revision == original,
+                  );
+                  unawaited(
+                    openLinkedLedgerDetail<String>(
+                      context: context,
+                      scope: scope,
+                      findAccount: () async => hasLink ? 'Linked detail' : null,
+                      pickAccount: () => showProtectedDialog<String>(
+                        context: context,
+                        scope: scope,
+                        builder: (_) =>
+                            const AlertDialog(content: Text('Picker')),
+                      ),
+                      confirmAccess: () async {
+                        confirmations++;
+                      },
+                      buildDetail: (_, name, _) => Scaffold(body: Text(name)),
+                    ),
+                  );
+                },
+                child: const Text('Source memory'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Source memory'));
+      await tester.pumpAndSettle();
+      final linkedFlow = find.text(hasLink ? 'Linked detail' : 'Picker');
+      expect(linkedFlow, findsOneWidget);
+      changes.value++;
+      await tester.pumpAndSettle();
+      expect(linkedFlow, findsOneWidget);
+      unawaited(
+        navigator.currentState!.push<void>(
+          MaterialPageRoute(
+            builder: (_) => const Scaffold(body: Text('New route')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      revision++;
+      changes.value++;
+      await tester.pumpAndSettle();
+      expect(find.text('New route'), findsOneWidget);
+      navigator.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(linkedFlow, findsNothing);
+      expect(find.text('Source memory'), findsOneWidget);
+      expect(confirmations, hasLink ? 1 : 0);
+    });
+  }
+
   testWidgets('a failed link lookup retries without opening the picker', (
     tester,
   ) async {
@@ -25,7 +98,7 @@ void main() {
                 context: context,
                 scope: (changes: active, isCurrent: () => active.value),
                 findAccount: () async {
-                  if (++reads == 1) throw StateError('lookup failed');
+                  if (++reads <= 2) throw StateError('lookup failed');
                   return 'Linked wallet';
                 },
                 pickAccount: () async {
@@ -45,11 +118,17 @@ void main() {
     expect(picks, 0);
     expect(find.text('Source event'), findsOneWidget);
     expect(find.text('Linked wallet'), findsNothing);
-    await tester.tap(
-      find.text(lookupAppLocalizations(const Locale('en')).retry),
-    );
+    final loc = lookupAppLocalizations(const Locale('en'));
+    expect(find.text(loc.accountListLoadFailed), findsOneWidget);
+    await tester.tap(find.text(loc.cancel));
     await tester.pumpAndSettle();
-    expect(reads, 2);
+    expect(reads, 1);
+    expect(picks, 0);
+    await tester.tap(find.text('Source event'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(loc.retry));
+    await tester.pumpAndSettle();
+    expect(reads, 3);
     expect(picks, 0);
     expect(find.text('Linked wallet'), findsOneWidget);
   });

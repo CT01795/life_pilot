@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/utils/widgets/widgets_protected_read_retry.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 final _activeLinkedLedgers = Expando<bool Function()>();
@@ -45,36 +45,15 @@ Future<T?> _openLinkedLedgerDetail<T extends Object>({
   required Future<void> Function()? confirmAccess,
 }) async {
   final current = scope.isCurrent;
-  T? linked;
-  while (true) {
-    try {
-      linked = await findAccount();
-      break;
-    } catch (_) {
-      if (!current()) return null;
-      final loc = AppLocalizations.of(context)!;
-      final retry = await showProtectedDialog<bool>(
-        context: context,
-        scope: scope,
-        builder: (dialog) => AlertDialog(
-          content: Text(loc.accountListLoadFailed),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog, false),
-              child: Text(loc.cancel),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(dialog, true),
-              child: Text(loc.retry),
-            ),
-          ],
-        ),
-      );
-      if (retry != true || !current()) return null;
-    }
-  }
-  if (!current()) return null;
-  final account = linked ?? await pickAccount();
+  // A successful lookup can find no link; only then should we open the picker.
+  final lookup = await readWithProtectedRetry<({T? account})>(
+    context,
+    scope: scope,
+    read: () async => (account: await findAccount()),
+    errorMessage: (loc) => loc.accountListLoadFailed,
+  );
+  if (lookup == null || !current()) return null;
+  final account = lookup.account ?? await pickAccount();
   if (account == null || !current()) return null;
   if (confirmAccess != null) await confirmAccess();
   if (!current()) return null;

@@ -4,7 +4,8 @@ import 'package:life_pilot/game/widgets_my_game_question_card.dart';
 import 'package:life_pilot/game/social/controller_game_social_questions.dart';
 import 'package:life_pilot/game/model_question_bank.dart';
 import 'package:life_pilot/game/service_game.dart';
-import 'package:life_pilot/game/widgets_question_management_lease.dart';
+import 'package:life_pilot/game/widgets_question_management_navigation.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/game/social/page_game_social_question_create.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
@@ -79,16 +80,12 @@ class _PageState extends State<PageGameSocialQuestions> {
   }
 
   Future<void> _edit(MySocialQuestion question) async {
-    final changed = await Navigator.push<bool>(
+    final changed = await openGameQuestionRoute(
       context,
-      MaterialPageRoute(
-        builder: (_) => WidgetsQuestionManagementLease(
-          service: widget.service,
-          child: PageGameSocialQuestionCreate(
-            existingQuestion: question,
-            service: widget.service,
-          ),
-        ),
+      scope: questionManagementScope(context, widget.service),
+      child: PageGameSocialQuestionCreate(
+        existingQuestion: question,
+        service: widget.service,
       ),
     );
     if (mounted && changed == true) {
@@ -104,14 +101,10 @@ class _PageState extends State<PageGameSocialQuestions> {
       initialCategory: _selectedCategory,
       initialLevel: widget.initialLevel,
     );
-    final added = await Navigator.push<bool>(
+    final added = await openGameQuestionRoute(
       context,
-      MaterialPageRoute(
-        builder: (_) => WidgetsQuestionManagementLease(
-          service: widget.service,
-          child: createPage,
-        ),
-      ),
+      scope: questionManagementScope(context, widget.service),
+      child: createPage,
     );
     if (added == true && mounted) {
       _controller.invalidateCategories();
@@ -156,9 +149,12 @@ class _PageState extends State<PageGameSocialQuestions> {
 
   Future<void> _delete(MySocialQuestion question) async {
     final loc = AppLocalizations.of(context)!;
+    final scope = questionManagementScope(context, widget.service);
+    bool current() => mounted && scope?.isCurrent() != false;
     final confirmed =
-        await showDialog<bool>(
+        await showProtectedDialog<bool>(
           context: context,
+          scope: scope,
           builder: (dialogContext) => AlertDialog(
             content: Text(loc.confirmDelete),
             actions: [
@@ -174,18 +170,18 @@ class _PageState extends State<PageGameSocialQuestions> {
           ),
         ) ??
         false;
-    if (!confirmed || !mounted) return;
+    if (!confirmed || !current()) return;
     try {
       if (!await _controller.deleteQuestion(question.id)) return;
-      if (!mounted) return;
+      if (!current()) return;
       await _load();
-      if (!mounted) return;
+      if (!current()) return;
       if (widget.service?.isOfflineQuestionManagement != true) {
         await context.read<ControllerAuth>().refreshSubscriptionResource(
           'game_questions',
         );
       }
-      if (!mounted) return;
+      if (!current()) return;
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(loc.questionDeleted)));
@@ -195,7 +191,7 @@ class _PageState extends State<PageGameSocialQuestions> {
         error: error,
         stackTrace: stackTrace,
       );
-      if (mounted) {
+      if (current()) {
         final message = error is GameQuestionHasAnswersException
             ? loc.questionHasAnswersDeleteBlocked
             : loc.deleteError;

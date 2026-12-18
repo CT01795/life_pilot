@@ -12,11 +12,17 @@ import 'package:life_pilot/utils/const.dart' show currencyList;
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/utils/refresh_request_coordinator.dart';
 import 'package:life_pilot/accounting/model_accounting_account.dart';
+import 'package:life_pilot/accounting/controller_ledger_overview_opening.dart';
 import 'package:life_pilot/accounting/repository_ledger_account_identity.dart';
 import 'package:life_pilot/accounting/service_accounting.dart';
 import 'package:life_pilot/utils/model_personal_data_scope.dart';
 
 class ControllerAccountingList extends SafeChangeNotifier {
+  final overviewOpening = ControllerLedgerOverviewOpening();
+  final _imageRevisions = <String, int>{};
+
+  int imageRevision(String accountId) => _imageRevisions[accountId] ?? 0;
+
   static const accountPageSize = 20;
   final ServiceAccounting _service;
   final Duration requestTimeout;
@@ -76,10 +82,10 @@ class ControllerAccountingList extends SafeChangeNotifier {
     hasMore: hasMore,
     requestedMore: _requestedMore,
     readingMore: isLoadingMore,
-    appendFailed: loadMoreError != null,
+    appendFailed: _loadMoreError != null,
   );
   Object? loadError;
-  Object? loadMoreError;
+  Object? _loadMoreError;
   List<ModelAccountingAccount> accounts = [];
   String searchQuery = '';
 
@@ -132,7 +138,6 @@ class ControllerAccountingList extends SafeChangeNotifier {
       if (!current() || request != _listRequest) return;
       if (updated == null) {
         if (onlyThisAccount) throw StateError('Cannot refresh ledger account');
-        await loadAccounts();
         return;
       }
       accounts = [
@@ -143,7 +148,6 @@ class ControllerAccountingList extends SafeChangeNotifier {
     } catch (_) {
       if (current()) {
         if (onlyThisAccount) rethrow;
-        await loadAccounts();
       }
     } finally {
       if (identical(_accountRefreshes[accountId], ticket)) {
@@ -186,7 +190,7 @@ class ControllerAccountingList extends SafeChangeNotifier {
       isLoading = true;
       _requestedMore = false;
       isLoadingMore = false;
-      loadMoreError = null;
+      _loadMoreError = null;
       loadError = null;
       final future = _loadAccounts(
         auth?.currentAccount ?? '',
@@ -277,11 +281,12 @@ class ControllerAccountingList extends SafeChangeNotifier {
       return;
     }
     isLoading = false;
+    _imageRevisions.clear();
     accounts = [];
     hasMore = false;
     _requestedMore = false;
     isLoadingMore = false;
-    loadMoreError = null;
+    _loadMoreError = null;
     _hasLoadedAccounts = false;
     loadError = null;
     mainCurrency = null;
@@ -352,7 +357,7 @@ class ControllerAccountingList extends SafeChangeNotifier {
     final user = auth?.currentAccount ?? '';
     isLoadingMore = true;
     _requestedMore = true;
-    loadMoreError = null;
+    _loadMoreError = null;
     notifyListeners();
     try {
       final loaded = await _service
@@ -377,7 +382,7 @@ class ControllerAccountingList extends SafeChangeNotifier {
       ]);
     } catch (error) {
       if (_isCurrent(generation) && request == _listRequest) {
-        loadMoreError = error;
+        _loadMoreError = error;
       }
     } finally {
       if (_isCurrent(generation) && request == _listRequest) {
@@ -524,21 +529,14 @@ class ControllerAccountingList extends SafeChangeNotifier {
     Uint8List bytes = await pickedFile.readAsBytes(); // Web / 手機都可以
     if (!_isCurrent(generation)) return;
 
-    // 上傳圖片給後端，後端返回可訪問 URL
-    final newImage = await _service.uploadAccountImageBytesDirect(
-      accountId,
-      bytes,
-    );
+    await _service.uploadAccountImageBytesDirect(accountId, bytes);
 
     if (!_isCurrent(generation)) return;
-    final index = accounts.indexWhere((a) => a.id == accountId);
-    if (index == -1) return;
-
-    accounts[index] = accounts[index].copyWith(
-      masterGraphUrl: newImage,
-      currency: mainCurrency,
+    _imageRevisions.update(
+      accountId,
+      (revision) => revision + 1,
+      ifAbsent: () => 1,
     );
-
     notifyListeners();
   }
 

@@ -35,7 +35,10 @@ final class ControllerDashboardEventCompletion {
           : null;
     }
     if (!isCurrent()) return null;
-    final reminder = cancelCompletedReminder(cancelReminder);
+    final reminder = cancelCompletedReminder(
+      cancelReminder,
+      isCurrent: isCurrent,
+    );
     bool? memoryInserted;
     final memory = saveMemoryIfAbsent == null
         ? null
@@ -49,7 +52,7 @@ final class ControllerDashboardEventCompletion {
             ? _attempt(write.save)
             : Future<bool?>.value(),
     ]);
-    final reminderUpdated = await reminder;
+    final retryReminder = await reminder;
     final memoryConfirmed = await memory;
     if (!isCurrent()) return null;
     final saved = <EventCompletionItem>{};
@@ -67,25 +70,39 @@ final class ControllerDashboardEventCompletion {
       incomeSaved: saved.contains(EventCompletionItem.income),
       expenseSaved: saved.contains(EventCompletionItem.expense),
       pointsSaved: saved.contains(EventCompletionItem.points),
-      reminderUpdateFailed: !reminderUpdated,
+      retryReminder: retryReminder,
       linkedAccountChanged: results.contains(null),
       unconfirmed: Set.unmodifiable(unconfirmed),
     );
   }
 
-  static Future<bool> cancelCompletedReminder(
-    Future<bool> Function() cancel,
-  ) async {
-    try {
-      return await cancel();
-    } catch (error, stackTrace) {
-      logger.w(
-        'Could not cancel the completed schedule reminder',
-        error: error,
-        stackTrace: stackTrace,
-      );
-      return false;
+  /// Only a failed cancellation produces a retry; the callback never rewrites records.
+  static Future<Future<bool> Function()?> cancelCompletedReminder(
+    Future<bool> Function() cancel, {
+    required bool Function() isCurrent,
+  }) async {
+    var running = false;
+    var cancelled = false;
+    Future<bool> attempt() async {
+      if (!isCurrent() || running) return false;
+      if (cancelled) return true;
+      running = true;
+      try {
+        cancelled = await cancel();
+        return cancelled;
+      } catch (error, stackTrace) {
+        logger.w(
+          'Could not cancel the completed schedule reminder',
+          error: error,
+          stackTrace: stackTrace,
+        );
+        return false;
+      } finally {
+        running = false;
+      }
     }
+
+    return await attempt() || !isCurrent() ? null : attempt;
   }
 
   Future<bool> _attempt(Future<void> Function() write) async {
