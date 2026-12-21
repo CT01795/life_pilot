@@ -414,9 +414,58 @@ class ServiceEvent {
             );
       if (shouldContinue?.call() == false) return [];
 
-      return (response as List)
+      final events = (response as List)
           .map((row) => _decodeEventRow(row as Map<String, dynamic>))
           .toList();
+      if (tableName != TableNames.calendarEvents ||
+          dateS == null ||
+          dateE == null ||
+          dateE.difference(dateS).inDays > 60 ||
+          id != null ||
+          limit != null ||
+          offset != 0 ||
+          inputUser == null ||
+          inputUser.trim().toLowerCase() !=
+              supabase.auth.currentUser?.email?.trim().toLowerCase()) {
+        return events;
+      }
+      final byOwnerAndId = {
+        for (final event in events) (event.account, event.id): event,
+      };
+      try {
+        const pageSize = 300;
+        final start = DateTime(dateS.year, dateS.month, dateS.day);
+        final end = DateTime(dateE.year, dateE.month, dateE.day + 1);
+        for (var from = 0; shouldContinue?.call() != false; from += pageSize) {
+          final page =
+              await supabase
+                      .rpc(
+                        'get_my_editable_calendar_events',
+                        params: {
+                          'p_start': start.toUtc().toIso8601String(),
+                          'p_end': end.toUtc().toIso8601String(),
+                        },
+                      )
+                      .order('start_date')
+                      .order('id')
+                      .order('account')
+                      .range(from, from + pageSize - 1)
+                  as List;
+          if (shouldContinue?.call() == false) return [];
+          for (final row in page) {
+            final event = _decodeEventRow(Map<String, dynamic>.from(row as Map))
+              ..sharedCalendarEditable = true;
+            byOwnerAndId[(event.account, event.id)] = event;
+          }
+          if (page.length < pageSize) break;
+        }
+      } on PostgrestException catch (error) {
+        // An app deployed before the additive migration remains read-only.
+        if (error.code != 'PGRST202') rethrow;
+      }
+      return shouldContinue?.call() == false
+          ? []
+          : byOwnerAndId.values.toList(growable: false);
     } catch (ex, st) {
       logger.e(ex, stackTrace: st);
       rethrow;

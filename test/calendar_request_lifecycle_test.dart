@@ -19,11 +19,21 @@ class _Model extends ModelCalendar {
   final previews = <void Function(List<EventItem>)?>[];
   final holidayStatus = <void Function(bool)?>[];
   final holidayReads = <Completer<CalendarHolidaySnapshot>>[];
+  final eventRetries = <DateTime>[];
 }
 
 class _Loader extends ServiceCalendarMonth {
   final _Model model;
   _Loader(this.model);
+  @override
+  Future<List<EventItem>> loadEvents(
+    ModelCalendarMonthQuery query, {
+    bool Function()? shouldContinue,
+  }) async {
+    model.eventRetries.add(query.month);
+    return [];
+  }
+
   @override
   Future<CalendarHolidaySnapshot> loadHolidays(ModelCalendarMonthQuery query) {
     final request = Completer<CalendarHolidaySnapshot>();
@@ -340,24 +350,22 @@ void main() {
       final month = DateTime(2026, 10);
       model.currentMonth = month;
       model.cacheMonthEvents(month, rows());
-      final pending = controller.retryVisibleMonth();
+      final pending = controller.reloadEvents();
+      final failure = expectLater(pending, throwsStateError);
       expect(controller.visibleMonthLoad, (loading: true, failed: false));
       await controller.reloadEvents(month: month, notify: false);
       expect(model.requests, hasLength(1));
       model.previews.single!([]);
       expect(controller.visibleMonthSnapshot!.single.id, 'old');
       model.requests.first.completeError(StateError('load failed'));
-      await pending;
+      await failure;
       expect(controller.visibleMonthLoad, (loading: false, failed: true));
       expect(controller.visibleMonthSnapshot!.single.id, 'old');
-      final retry = controller.retryVisibleMonth();
-      expect(controller.visibleMonthLoad, (loading: true, failed: false));
-      expect(model.months, [month, month]);
-      model.requests.last.complete([]);
-      await retry;
+      await controller.visibleMonthRetry!();
       expect(controller.visibleMonthLoad, (loading: false, failed: false));
       expect(controller.visibleMonthSnapshot ?? const [], isEmpty);
-      expect(model.months, [month, month]);
+      expect(model.months, [month]);
+      expect(model.eventRetries, [month]);
     },
   );
 
@@ -370,6 +378,40 @@ void main() {
     expect(controller.visibleMonthLoad, (loading: false, failed: true));
     expect(model.months, [month]);
   });
+
+  test(
+    'visible retry reads events alone and does not revive after switching away',
+    () async {
+      final month = DateTime(2026, 10);
+      model.currentMonth = month;
+      final pending = controller.reloadEvents();
+      final initialFailure = expectLater(pending, throwsStateError);
+      model.requests.single.completeError(StateError('load failed'));
+      await initialFailure;
+      final retry = controller.visibleMonthRetry!;
+      await retry();
+      expect(model.eventRetries, [month]);
+      expect(model.holidayReads, isEmpty);
+      expect(controller.visibleHolidaysUnavailable, isTrue);
+
+      final failing = controller.reloadEvents();
+      final nextFailure = expectLater(failing, throwsStateError);
+      model.requests.last.completeError(StateError('load failed again'));
+      await nextFailure;
+      final stale = controller.visibleMonthRetry!;
+      model.cacheMonthEvents(DateTime(2026, 11), []);
+      final going = controller.goToMonth(month: DateTime(2026, 11));
+      final returning = controller.goToMonth(month: month);
+      // Synchronously mark both navigations before invoking the old callback.
+      await stale();
+      expect(model.eventRetries, [month]);
+      await Future<void>.delayed(Duration.zero);
+      for (final request in model.requests.where((r) => !r.isCompleted)) {
+        request.complete([]);
+      }
+      await Future.wait([going, returning]);
+    },
+  );
 
   test('clearing scope rejects results from the previous generation', () async {
     final request = controller.reloadEvents();

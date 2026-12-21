@@ -4,6 +4,8 @@ import 'package:life_pilot/auth/model_auth_view.dart';
 import 'package:life_pilot/event/service_event_tracking.dart';
 import 'package:life_pilot/event/widgets_offline_event_reference.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/local_storage/local_data_store.dart'
+    show DataStorageLocation;
 import 'package:life_pilot/pages/home/controller_dashboard.dart';
 import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_event_completion_action.dart';
@@ -25,11 +27,11 @@ class OnlineTodayScheduleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final account = context.select<ModelAuthView, String?>(
-      (auth) => auth.account,
-    );
+    final scope = context.select((ModelAuthView auth) => auth.dataScope);
+    final account = scope.account;
+    final deviceOnly = scope.storage == DataStorageLocation.local;
     final dashboard = context.read<ControllerDashboard>();
-    final tracking = context.read<EventTrackingService>();
+    final tracking = deviceOnly ? null : context.read<EventTrackingService>();
     const section = DashboardSection.todaySchedule;
     final state = context.select(
       (ControllerDashboard controller) => (
@@ -48,7 +50,7 @@ class OnlineTodayScheduleCard extends StatelessWidget {
     bool isCurrent() =>
         context.mounted &&
         dashboard.scopeRevision == state.scope &&
-        context.read<ModelAuthView>().account == account;
+        context.read<ModelAuthView>().dataScope == scope;
 
     return TodayScheduleCard(
       isExpanded: isExpanded,
@@ -82,8 +84,14 @@ class OnlineTodayScheduleCard extends StatelessWidget {
             },
       onOpenCalendar: () =>
           context.read<ControllerPageMain>().changePage(PageType.personalEvent),
-      referenceActions: (event) =>
-          _references(context, event, tracking, isCurrent),
+      referenceActions: (event) => tracking == null
+          ? WidgetsOfflineEventReference.schedule(
+              city: event.city,
+              location: event.location,
+              url: event.masterUrl,
+              isCurrent: isCurrent,
+            )
+          : _references(context, event, tracking, isCurrent),
     );
   }
 

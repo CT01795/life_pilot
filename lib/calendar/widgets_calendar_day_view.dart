@@ -47,6 +47,7 @@ class CalendarDayView extends StatefulWidget {
     this.offline = false,
     this.weather,
     this.canReadMemories,
+    this.memoryIdForEvent,
   });
 
   final DateTime date;
@@ -55,6 +56,7 @@ class CalendarDayView extends StatefulWidget {
   final List<EventItem> Function() events;
   final Future<Set<String>> Function(Set<String>) readMemories;
   final bool Function()? canReadMemories;
+  final String Function(EventItem)? memoryIdForEvent;
   final void Function(BuildContext) onAdd;
   final CalendarDayActions Function(BuildContext, EventItem) actions;
   final bool offline;
@@ -74,10 +76,14 @@ class _CalendarDayViewState extends State<CalendarDayView> {
       (ids) => widget.readMemories(ids),
       changes: widget.changes,
       events: () => widget.events(),
+      memoryIdForEvent: _memoryId,
       isCurrent: () =>
           widget.scope.isCurrent() && (widget.canReadMemories?.call() ?? true),
     );
   }
+
+  String _memoryId(EventItem event) =>
+      widget.memoryIdForEvent?.call(event) ?? event.id;
 
   @override
   void dispose() {
@@ -103,7 +109,7 @@ class _CalendarDayViewState extends State<CalendarDayView> {
             final actions = widget.actions(context, event);
             final delete = actions.delete;
             return CalendarDayCard(
-              key: ValueKey(event.id),
+              key: ValueKey((event.account, event.id)),
               event: event,
               offline: widget.offline,
               weather: widget.weather,
@@ -123,7 +129,8 @@ class _CalendarDayViewState extends State<CalendarDayView> {
               onOpenMap: actions.onOpenMap,
               onOpenLink: actions.onOpenLink,
               trailing: _CalendarDayActionBinding(
-                event: event,
+                memoryId: _memoryId(event),
+                hasAlarm: event.reminderOptions.isNotEmpty,
                 memories: _memories,
                 isCurrent: () => context.mounted && widget.scope.isCurrent(),
                 saveMemory: actions.saveMemory,
@@ -267,7 +274,8 @@ class _CalendarDayActions extends StatelessWidget {
 
 class _CalendarDayActionBinding extends StatelessWidget {
   const _CalendarDayActionBinding({
-    required this.event,
+    required this.memoryId,
+    required this.hasAlarm,
     required this.memories,
     required this.isCurrent,
     this.saveMemory,
@@ -275,7 +283,8 @@ class _CalendarDayActionBinding extends StatelessWidget {
     this.edit,
   });
 
-  final EventItem event;
+  final String memoryId;
+  final bool hasAlarm;
   final ControllerCalendarMemorySelection memories;
   final bool Function() isCurrent;
   final Future<bool> Function()? saveMemory;
@@ -285,14 +294,14 @@ class _CalendarDayActionBinding extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: memories,
     builder: (_, _) => _CalendarDayActions(
-      memorySelected: memories.added(event.id),
-      savingMemory: memories.busy(event.id),
+      memorySelected: memories.added(memoryId),
+      savingMemory: memories.busy(memoryId),
       memory: saveMemory == null
           ? null
           : (checked) async {
               if (!isCurrent()) return;
               try {
-                await memories.setSelected(event.id, checked, saveMemory!);
+                await memories.setSelected(memoryId, checked, saveMemory!);
               } catch (_) {
                 if (context.mounted && isCurrent()) {
                   ScaffoldMessenger.maybeOf(context)?.showSnackBar(
@@ -305,7 +314,7 @@ class _CalendarDayActionBinding extends StatelessWidget {
                 }
               }
             },
-      hasAlarm: event.reminderOptions.isNotEmpty,
+      hasAlarm: hasAlarm,
       alarm: alarm,
       edit: edit,
     ),

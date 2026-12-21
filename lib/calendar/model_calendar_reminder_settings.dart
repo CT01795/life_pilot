@@ -22,8 +22,10 @@ class CalendarReminderSaveResult {
   const CalendarReminderSaveResult({
     required this.settingsSaved,
     this.deviceUpdated = false,
+    this.retryDeviceUpdate,
   });
 
   final bool settingsSaved;
   final bool deviceUpdated;
+  final Future<bool?> Function()? retryDeviceUpdate;
 }

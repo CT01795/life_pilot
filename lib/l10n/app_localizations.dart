@@ -4095,6 +4095,24 @@ abstract class AppLocalizations {
   /// **'Invite viewers'**
   String get calendarInvite;
 
+  /// No description provided for @calendarWholeShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Entire calendar (edit and delete)'**
+  String get calendarWholeShare;
+
+  /// No description provided for @calendarWholeShareDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'After accepting, the invitee can view, edit, and delete your existing and future events. Deletions affect the original events. You can revoke access.'**
+  String get calendarWholeShareDescription;
+
+  /// No description provided for @calendarSelectedReadOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Share selected events with view-only access.'**
+  String get calendarSelectedReadOnly;
+
   /// Fixed footer action to send the selected calendar events
   ///
   /// In en, this message translates to:

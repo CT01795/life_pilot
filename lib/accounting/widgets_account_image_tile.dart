@@ -87,20 +87,33 @@ class _AccountImageTileState extends State<AccountImageTile> {
     final cached = widget.imageBytes;
     final read = widget.loadImage;
     final navigator = Navigator.of(context, rootNavigator: true);
-    navigator.push(
-      protectedDialogRoute<void>(
-        context: context,
-        scope: scope,
-        builder: (_) => _AccountImagePreview(
-          name: name,
-          loadImage: () async {
-            if (scope?.isCurrent() == false) return null;
-            final bytes = cached ?? await read();
-            return scope?.isCurrent() == false ? null : bytes;
-          },
-        ),
+    final source = ModalRoute.of(context);
+    final sourceAlive = ValueNotifier(true);
+    var previewOpen = true;
+    source?.popped.then((_) {
+      if (previewOpen) sourceAlive.value = false;
+    });
+    bool current() =>
+        mounted && sourceAlive.value && scope?.isCurrent() != false;
+    final preview = protectedDialogRoute<void>(
+      context: context,
+      scope: (
+        changes: Listenable.merge([sourceAlive, scope?.changes]),
+        isCurrent: current,
+      ),
+      builder: (_) => _AccountImagePreview(
+        name: name,
+        loadImage: () async {
+          if (!current()) return null;
+          final bytes = cached ?? await read();
+          return current() ? bytes : null;
+        },
       ),
     );
+    navigator.push(preview).whenComplete(() {
+      previewOpen = false;
+    });
+    preview.completed.whenComplete(sourceAlive.dispose);
   }
 
   @override

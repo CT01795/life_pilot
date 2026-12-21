@@ -46,7 +46,11 @@ class _Calendar extends ControllerCalendar {
   @override
   ({bool loading, bool failed}) get visibleMonthLoad => status;
   @override
-  Future<void> retryVisibleMonth() async => retries++;
+  Future<void> Function()? get visibleMonthRetry => status.failed
+      ? () async {
+          retries++;
+        }
+      : null;
   @override
   Future<void> init({bool Function()? isViewCurrent}) async {}
   @override

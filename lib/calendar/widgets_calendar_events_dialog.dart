@@ -60,6 +60,7 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
       ),
       events: () => controllerCalendar.getEventsOfDay(dateOnly),
       readMemories: controllerCalendar.calendarMemoryIds,
+      memoryIdForEvent: controllerCalendar.calendarMemoryId,
       canReadMemories: () => controllerCalendar.auth?.isAnonymous == false,
       onAdd: (context) => onAddEventPressed(
         context: context,
@@ -70,17 +71,15 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
       ),
       actions: (context, event) {
         final isOwnEvent = controllerCalendar.isOwnEvent(event);
+        final canEditShared = controllerCalendar.canEditSharedEvent(event);
         return CalendarDayActions(
           ownerColor: controllerCalendar.eventOwnerColor(event),
           sharedBy: !isOwnEvent && !event.isHoliday
               ? event.account ?? ''
               : null,
-          delete:
-              event.isHoliday ||
-                  !isOwnEvent ||
-                  !controllerCalendar.canDelete(account: event.account ?? '')
-              ? null
-              : () => controllerCalendar.deleteEvent(event),
+          delete: controllerCalendar.canDeleteEvent(event)
+              ? () => controllerCalendar.deleteEvent(event)
+              : null,
           onAccounting: isOwnEvent
               ? () => context.read<ControllerAccountingList>().handleAccounting(
                   context: context,
@@ -112,8 +111,8 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
                   scope: _routeScope,
                   readExisting: () async =>
                       (await controllerCalendar.calendarMemoryIds({
-                        event.id,
-                      })).contains(event.id),
+                        controllerCalendar.calendarMemoryId(event),
+                      })).contains(controllerCalendar.calendarMemoryId(event)),
                   save: (replace) async =>
                       await controllerCalendar.saveCalendarMemory(
                         replace,
@@ -134,7 +133,7 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
                   ),
                 )
               : null,
-          edit: isOwnEvent
+          edit: (isOwnEvent || canEditShared) && !event.isHoliday
               ? () => onEditPressed(
                   context: context,
                   controller: controllerCalendar,

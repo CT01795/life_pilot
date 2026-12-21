@@ -49,16 +49,19 @@ class WidgetsOfflineEventReference extends StatelessWidget {
   WidgetsOfflineEventReference({super.key, required EventViewModel event})
     : city = event.hasLocation ? event.event.city : null,
       location = event.hasLocation ? event.event.location : null,
-      url = event.masterUrl;
+      url = event.masterUrl,
+      isCurrent = null;
 
   const WidgetsOfflineEventReference.schedule({
     super.key,
     this.city,
     this.location,
     this.url,
+    this.isCurrent,
   });
 
   final String? city, location, url;
+  final bool Function()? isCurrent;
 
   @override
   Widget build(BuildContext context) {
@@ -66,6 +69,7 @@ class WidgetsOfflineEventReference extends StatelessWidget {
     final address = eventReferenceAddress(city, location);
     final link = url?.trim() ?? '';
     Future<void> copy(String value) async {
+      if (isCurrent?.call() == false) return;
       String message;
       try {
         await Clipboard.setData(ClipboardData(text: value));
@@ -73,7 +77,7 @@ class WidgetsOfflineEventReference extends StatelessWidget {
       } catch (_) {
         message = loc.unknownError;
       }
-      if (context.mounted) {
+      if (context.mounted && isCurrent?.call() != false) {
         ScaffoldMessenger.maybeOf(
           context,
         )?.showSnackBar(SnackBar(content: Text(message)));

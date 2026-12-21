@@ -278,7 +278,11 @@ void main() {
       expect(home.ledgerCard(accounting).accountId, 'new');
       expect(home.ledgerCard(accounting).today, isNull);
       expect(home.ledgerCard(accounting).summary.failed, isTrue);
-      final retry = home.refresh(accounting);
+      final readCount = pending.length;
+      await home.refreshAccountingIfSelected('account');
+      expect(pending, hasLength(readCount));
+      final retry = home.refreshAccountingIfSelected('new');
+      expect(pending, hasLength(readCount + 1));
       pending.last.complete((
         events: <CalendarEvent>[],
         accounting: {'id': 'new', 'account': 'New wallet'},

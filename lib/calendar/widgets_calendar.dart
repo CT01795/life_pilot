@@ -260,7 +260,7 @@ class CalendarBody extends StatelessWidget {
         holidaysUnavailable: status.holidaysUnavailable,
         retryingHolidays: status.retryingHolidays,
         onRetryHolidays: controllerCalendar.retryVisibleHolidays,
-        onRetry: status.failed ? controllerCalendar.retryVisibleMonth : null,
+        onRetry: status.failed ? controllerCalendar.visibleMonthRetry : null,
         monthView: pager!,
       ),
       child: CalendarMonthPager(
@@ -474,7 +474,7 @@ class CalendarMonthGrid extends StatelessWidget {
   Widget _buildWeek(int index, List<DateTime> week) => _ObservedCalendarWeek(
     changes: changes,
     readRows: () => readRows(index),
-    buildGrid: (context, rows) => CalendarWeekGrid(
+    buildGrid: (context, rows) => _CalendarWeekGrid(
       week: week,
       displayedMonth: month,
       weekEvents: rows,
@@ -569,9 +569,8 @@ class _CalendarDateLabel extends StatelessWidget {
 }
 
 /// Presentation of a seven-day row, independent of the data source.
-class CalendarWeekGrid extends StatelessWidget {
-  const CalendarWeekGrid({
-    super.key,
+class _CalendarWeekGrid extends StatelessWidget {
+  const _CalendarWeekGrid({
     required this.week,
     required this.displayedMonth,
     required this.weekEvents,

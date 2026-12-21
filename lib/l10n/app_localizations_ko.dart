@@ -2156,6 +2156,15 @@ class AppLocalizationsKo extends AppLocalizations {
   String get calendarInvite => '조회자 초대';
 
   @override
+  String get calendarWholeShare => '전체 캘린더 (편집 및 삭제 가능)';
+
+  @override
+  String get calendarWholeShareDescription => '초대를 수락하면 상대방이 기존 일정과 앞으로 추가할 일정을 조회, 편집, 삭제할 수 있습니다. 삭제는 원본 일정에 적용됩니다. 권한은 취소할 수 있습니다.';
+
+  @override
+  String get calendarSelectedReadOnly => '선택한 일정을 읽기 전용으로 공유합니다.';
+
+  @override
   String get calendarSendShare => '공유 보내기';
 
   @override

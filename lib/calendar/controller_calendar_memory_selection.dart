@@ -13,6 +13,7 @@ class ControllerCalendarMemorySelection extends SafeChangeNotifier {
     required Listenable changes,
     required Iterable<EventItem> Function() events,
     required bool Function() isCurrent,
+    String Function(EventItem)? memoryIdForEvent,
   }) {
     _isCurrent = isCurrent;
     void sync() {
@@ -20,7 +21,7 @@ class ControllerCalendarMemorySelection extends SafeChangeNotifier {
       unawaited(
         _load({
           for (final event in events())
-            if (!event.isHoliday) event.id,
+            if (!event.isHoliday) memoryIdForEvent?.call(event) ?? event.id,
         }),
       );
     }

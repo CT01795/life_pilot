@@ -964,7 +964,8 @@ class ControllerAuth extends SafeChangeNotifier {
       }
       final calendarChanged = module == PersonalCleanupModule.calendar;
       await Future.wait<void>([
-        if (calendarChanged && calendar != null) calendar.retryVisibleMonth(),
+        if (calendarChanged && calendar != null)
+          calendar.refreshVisibleAfterCleanup(),
         if (calendarChanged && dashboard != null)
           dashboard.refreshTodaySchedule(account: account),
         if (module == PersonalCleanupModule.accounting &&

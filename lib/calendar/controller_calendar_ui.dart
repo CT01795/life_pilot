@@ -29,19 +29,19 @@ Future<void> onAddEventPressed({
 }) => openCalendarEditor(
   context,
   scope: _calendarEditorScope(controller),
-  isNew: true,
-  visibleMonth: () => controller.currentMonth,
+  createdMonthNavigation: (
+    visibleMonth: () => controller.currentMonth,
+    goTo: (destination) async {
+      final current = controller.captureCalendarMemoryScope();
+      await controller.goToMonth(month: destination);
+      if (context.mounted && current()) onMonthChanged?.call();
+    },
+  ),
   builder: (_) => PageCalendarAdd(
     controllerCalendar: controller,
     existingEvent: null,
     initialDate: date,
   ),
-  onSaved: (_, destination) async {
-    if (destination == null) return;
-    final current = controller.captureCalendarMemoryScope();
-    await controller.goToMonth(month: destination);
-    if (context.mounted && current()) onMonthChanged?.call();
-  },
   fromDayDialog: closeDay,
 );
 
@@ -52,8 +52,6 @@ Future<void> onEditPressed({
 }) => openCalendarEditor(
   context,
   scope: _calendarEditorScope(controller),
-  isNew: false,
-  visibleMonth: () => controller.currentMonth,
   builder: (_) => PageCalendarAdd(
     controllerCalendar: controller,
     existingEvent: event.copyWith(),
@@ -78,14 +76,35 @@ Future<void> editCalendarReminderSettings({
   final result = await save(settings);
   if (!context.mounted || !isCurrent()) return;
   final loc = AppLocalizations.of(context)!;
-  final message = !result.settingsSaved
-      ? loc.alarmUpdateFailed
-      : !result.deviceUpdated
-      ? loc.alarmSettingsSavedDeviceNotUpdated
-      : settings.reminders.isEmpty
+  final success = settings.reminders.isEmpty
       ? loc.cancelAlarm
       : '${loc.setAlarm} ${settings.reminders.map((r) => r.label(loc)).join(", ")}';
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  final retry = result.retryDeviceUpdate;
+  void show(bool updated) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          !result.settingsSaved
+              ? loc.alarmUpdateFailed
+              : updated
+              ? success
+              : loc.alarmSettingsSavedDeviceNotUpdated,
+        ),
+        action: !updated && retry != null
+            ? SnackBarAction(
+                label: loc.retry,
+                onPressed: () async {
+                  if (!isCurrent()) return;
+                  final retried = await retry();
+                  if (retried != null && isCurrent()) show(retried);
+                },
+              )
+            : null,
+      ),
+    );
+  }
+
+  show(result.deviceUpdated);
 }
 
 Future<CalendarReminderSettings?> _showAlarmSettingsDialog(

@@ -52,6 +52,7 @@ class ServiceCalendarSharing {
       currentEmail: currentEmail,
       invitations: invitations,
       visibleEvents: visibleEvents,
+      wholeCalendarAvailable: response['whole_calendar_available'] == true,
       shareUsage: used == null || quota == null
           ? null
           : SubscriptionUsage(
@@ -60,6 +61,54 @@ class ServiceCalendarSharing {
               quota: quota,
             ),
     );
+  }
+
+  Future<void> inviteEditors(Iterable<String> emails) =>
+      _wholeAction('invite_calendar_editors', {'p_emails': emails.toList()});
+
+  Future<void> respondToEditor(String id, {required bool accept}) =>
+      _wholeAction('respond_calendar_editor_invitation', {
+        'p_id': id,
+        'p_accept': accept,
+      });
+
+  Future<void> revokeEditor(String id) =>
+      _wholeAction('revoke_calendar_editor_invitation', {'p_id': id});
+
+  Future<void> _wholeAction(
+    String function,
+    Map<String, dynamic> params,
+  ) async {
+    await _requireCloudMode();
+    try {
+      await supabase.rpc(function, params: params);
+    } on PostgrestException catch (error) {
+      throw _translateFailure(error);
+    }
+  }
+
+  Future<EventItem> mutateEditorEvent(
+    EventItem original, {
+    EventItem? replacement,
+  }) async {
+    final email = await _requireCloudMode();
+    final result = await supabase.rpc(
+      'mutate_shared_calendar_event',
+      params: {
+        'p_owner': original.account,
+        'p_event_id': original.id,
+        'p_fields': replacement?.toJson(),
+      },
+    );
+    if (normalizeText(supabase.auth.currentUser?.email) != email) {
+      throw StateError('Calendar sharing account changed.');
+    }
+    final saved = EventItem.fromJson(
+      json: Map<String, dynamic>.from(result as Map),
+    );
+    saved.startDate = saved.startDate?.toLocal();
+    saved.endDate = saved.endDate?.toLocal();
+    return saved..sharedCalendarEditable = true;
   }
 
   Future<SharedCalendarEventPage> loadSentInvitationEvents(

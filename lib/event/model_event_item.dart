@@ -76,6 +76,9 @@ class EventItem implements EventBase {
   /// Device-only presentation metadata, not part of the event payload.
   final String? offlineImageThumbnail;
   final bool hasUnprojectedImage;
+
+  /// Read-side capability only. Never serialized into an event write.
+  bool sharedCalendarEditable = false;
   @override
   String? masterUrl;
   @override
@@ -366,54 +369,58 @@ class EventItem implements EventBase {
     List<EventItem>? newSubEvents,
   }) {
     return EventItem(
-      id: newId ?? id,
-      subEvents: newSubEvents ?? _subEvents,
-      masterGraphUrl: newMasterGraphUrl ?? masterGraphUrl,
-      offlineImageThumbnail:
-          newMasterGraphUrl == null || newMasterGraphUrl == masterGraphUrl
-          ? offlineImageThumbnail
-          : null,
-      hasUnprojectedImage: newMasterGraphUrl == null && hasUnprojectedImage,
-      masterUrl: newMasterUrl ?? masterUrl,
-      startDate: newStartDate ?? startDate,
-      endDate: newEndDate ?? endDate,
-      startTime: newStartTime ?? startTime,
-      endTime: newEndTime ?? endTime,
-      country: newCountry ?? country,
-      city: newCity ?? city,
-      location: newLocation ?? location,
-      name: newName ?? name,
-      type: newType ?? type,
-      description: newDescription ?? description,
-      //fee: newFee ?? fee,
-      unit: newUnit ?? unit,
-      account: newAccount ?? account,
-      repeatOptions: newRepeatOptions ?? repeatOptions,
-      reminderOptions: newReminderOptions ?? reminderOptions,
-      isCompleted: newIsCompleted ?? isCompleted,
-      isHoliday: newIsHoliday ?? isHoliday,
-      isTaiwanHoliday: newIsTaiwanHoliday ?? isTaiwanHoliday,
-      isApproved: newIsApproved ?? isApproved,
-      ageMin: newAgeMin ?? ageMin,
-      ageMax: newAgeMax ?? ageMax,
-      isFree: newIsFree ?? isFree,
-      priceMin: newPriceMin ?? priceMin,
-      priceMax: newPriceMax ?? priceMax,
-      isOutdoor: newIsOutdoor ?? isOutdoor,
-      isLike: newIsLike ?? isLike,
-      isDislike: newIsDislike ?? isDislike,
-      pageViews: newPageViews ?? pageViews,
-      cardClicks: newCardClicks ?? cardClicks,
-      saves: newSaves ?? saves,
-      registrationClicks: newRegistrationClicks ?? registrationClicks,
-      likeCounts: newLikeCounts ?? likeCounts,
-      dislikeCounts: newDislikeCounts ?? dislikeCounts,
-      source: newSource ?? source,
-      lat: newLat ?? lat,
-      lng: newLng ?? lng,
-      mapLat: newMapLat ?? mapLat,
-      mapLng: newMapLng ?? mapLng,
-    );
+        id: newId ?? id,
+        subEvents: newSubEvents ?? _subEvents,
+        masterGraphUrl: newMasterGraphUrl ?? masterGraphUrl,
+        offlineImageThumbnail:
+            newMasterGraphUrl == null || newMasterGraphUrl == masterGraphUrl
+            ? offlineImageThumbnail
+            : null,
+        hasUnprojectedImage: newMasterGraphUrl == null && hasUnprojectedImage,
+        masterUrl: newMasterUrl ?? masterUrl,
+        startDate: newStartDate ?? startDate,
+        endDate: newEndDate ?? endDate,
+        startTime: newStartTime ?? startTime,
+        endTime: newEndTime ?? endTime,
+        country: newCountry ?? country,
+        city: newCity ?? city,
+        location: newLocation ?? location,
+        name: newName ?? name,
+        type: newType ?? type,
+        description: newDescription ?? description,
+        //fee: newFee ?? fee,
+        unit: newUnit ?? unit,
+        account: newAccount ?? account,
+        repeatOptions: newRepeatOptions ?? repeatOptions,
+        reminderOptions: newReminderOptions ?? reminderOptions,
+        isCompleted: newIsCompleted ?? isCompleted,
+        isHoliday: newIsHoliday ?? isHoliday,
+        isTaiwanHoliday: newIsTaiwanHoliday ?? isTaiwanHoliday,
+        isApproved: newIsApproved ?? isApproved,
+        ageMin: newAgeMin ?? ageMin,
+        ageMax: newAgeMax ?? ageMax,
+        isFree: newIsFree ?? isFree,
+        priceMin: newPriceMin ?? priceMin,
+        priceMax: newPriceMax ?? priceMax,
+        isOutdoor: newIsOutdoor ?? isOutdoor,
+        isLike: newIsLike ?? isLike,
+        isDislike: newIsDislike ?? isDislike,
+        pageViews: newPageViews ?? pageViews,
+        cardClicks: newCardClicks ?? cardClicks,
+        saves: newSaves ?? saves,
+        registrationClicks: newRegistrationClicks ?? registrationClicks,
+        likeCounts: newLikeCounts ?? likeCounts,
+        dislikeCounts: newDislikeCounts ?? dislikeCounts,
+        source: newSource ?? source,
+        lat: newLat ?? lat,
+        lng: newLng ?? lng,
+        mapLat: newMapLat ?? mapLat,
+        mapLng: newMapLng ?? mapLng,
+      )
+      ..sharedCalendarEditable =
+          sharedCalendarEditable &&
+          (newId == null || newId == id) &&
+          (newAccount == null || newAccount == account);
   }
 
   static List<CalendarReminderOption> parseReminderOptions({

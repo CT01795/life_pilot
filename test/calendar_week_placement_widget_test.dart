@@ -77,7 +77,7 @@ void main() {
         await tester.pumpAndSettle();
         final row = tester.widget<PositionedDirectional>(
           find.descendant(
-            of: find.byType(CalendarWeekGrid),
+            of: find.byType(CalendarMonthGrid),
             matching: find.byType(PositionedDirectional),
           ),
         );

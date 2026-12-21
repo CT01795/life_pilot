@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/widgets_event_editor_flow.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
@@ -9,26 +8,23 @@ Future<void> openCalendarEditor(
   BuildContext context, {
   required WidgetBuilder builder,
   required RouteViewScope scope,
-  required bool isNew,
-  required DateTime Function() visibleMonth,
-  Future<void> Function(EventItem, DateTime?)? onSaved,
+  ({DateTime Function() visibleMonth, Future<void> Function(DateTime) goTo})?
+  createdMonthNavigation,
   bool fromDayDialog = false,
 }) => openEventEditor(
   context,
   builder: builder,
   scope: scope,
-  onSaved: onSaved == null
+  onSaved: createdMonthNavigation == null
       ? null
-      : (saved) {
+      : (saved) async {
           final start = saved.startDate;
-          final visible = visibleMonth();
-          final destination =
-              isNew &&
-                  start != null &&
-                  (start.year != visible.year || start.month != visible.month)
-              ? DateTime(start.year, start.month)
-              : null;
-          return onSaved(saved, destination);
+          if (start == null) return;
+          final visible = createdMonthNavigation.visibleMonth();
+          if (start.year == visible.year && start.month == visible.month) {
+            return;
+          }
+          await createdMonthNavigation.goTo(DateTime(start.year, start.month));
         },
   closeSource: fromDayDialog ? () => Navigator.pop(context) : null,
 );

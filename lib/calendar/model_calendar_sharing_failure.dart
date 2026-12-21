@@ -12,16 +12,18 @@ class CalendarSharingFailure implements Exception {
   }) {
     final raw = [message, details, hint, code].whereType<Object>().join(' ');
     final text = raw.toUpperCase();
-    if (text.contains('QUOTA_REACHED') || text.contains('RENEWAL_REQUIRED')) {
+    if (text.contains('QUOTA_REACHED') ||
+        text.contains('RENEWAL_REQUIRED') ||
+        message?.trim().toLowerCase() == 'quota') {
       return const CalendarSharingFailure('quota');
     }
     if (text.contains('DUPLICATE_INVITATION')) {
       return const CalendarSharingFailure('duplicate');
     }
-    if (text.contains('ACCOUNT_NOT_FOUND')) {
+    if (text.contains('ACCOUNT_NOT_FOUND') || text.contains('USER_NOT_FOUND')) {
       return const CalendarSharingFailure('account_not_found');
     }
-    if (text.contains('INVALID EMAIL')) {
+    if (text.contains('INVALID EMAIL') || text.contains('INVALID_EMAIL')) {
       return const CalendarSharingFailure('invalid_email');
     }
     if (text.contains('CANNOT INVITE YOURSELF')) {

@@ -2156,6 +2156,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get calendarInvite => '閲覧者を招待';
 
   @override
+  String get calendarWholeShare => 'カレンダー全体（編集・削除可）';
+
+  @override
+  String get calendarWholeShareDescription => '招待を承諾すると、相手は現在と今後の予定を閲覧、編集、削除できます。削除は元の予定にも反映されます。アクセスは取り消せます。';
+
+  @override
+  String get calendarSelectedReadOnly => '選択した予定を閲覧専用で共有します。';
+
+  @override
   String get calendarSendShare => '共有を送信';
 
   @override
