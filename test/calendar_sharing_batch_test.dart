@@ -6,6 +6,7 @@ import 'package:sembast/sembast_memory.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:life_pilot/calendar/model_calendar_sharing_failure.dart';
 import 'package:life_pilot/calendar/service_calendar_sharing.dart';
+import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/utils/supabase.dart';
 
@@ -18,6 +19,7 @@ void main() {
   late List<String> endpoints;
   void Function()? onRequest;
   var failure = false;
+  var wholeCalendar = false;
   setUp(() async {
     database = await databaseFactoryMemory.openDatabase('sharing-batch');
     store = LocalDataStore.withDatabase(database);
@@ -29,6 +31,7 @@ void main() {
     endpoints = [];
     onRequest = null;
     failure = false;
+    wholeCalendar = false;
     client = SupabaseClient(
       'https://example.supabase.co',
       'test-key',
@@ -47,6 +50,7 @@ void main() {
                 ? {'code': 'P0001', 'message': 'DUPLICATE_INVITATION'}
                 : switch (endpoint) {
                     'get_my_calendar_sharing_panel' => {
+                      'whole_calendar_available': wholeCalendar,
                       'share_usage': {'used': 0, 'quota': 10},
                       'invitations': [
                         {
@@ -56,6 +60,14 @@ void main() {
                           'status': 'accepted',
                           'event_count': 2,
                         },
+                        if (wholeCalendar)
+                          {
+                            'id': 'whole',
+                            'shared_by': 'one@example.com',
+                            'invited_email': 'two@example.com',
+                            'status': 'pending',
+                            'whole_calendar': true,
+                          },
                       ],
                     },
                     'get_my_sent_calendar_share_event_page' => {
@@ -71,6 +83,12 @@ void main() {
                       'next_cursor': requests.last['p_after'] == null
                           ? {'date': 'infinity', 'name': 'One', 'id': 'e1'}
                           : null,
+                    },
+                    'mutate_shared_calendar_event' => {
+                      'id': 'event',
+                      'account': 'two@example.com',
+                      'name': 'Updated event',
+                      'start_date': '2026-12-20T00:00:00Z',
                     },
                     _ => {'ok': true},
                   },
@@ -127,6 +145,43 @@ void main() {
       });
       expect(next.events.single.eventId, 'e2');
       expect(next.next, isNull);
+    },
+  );
+  test(
+    'whole sharing has separate invitations, mutations and revocation',
+    () async {
+      wholeCalendar = true;
+      final state = await service.load(visibleEvents: []);
+      expect(state.wholeCalendarAvailable, isTrue);
+      expect(state.sent.map((item) => item.wholeCalendar), [false, true]);
+      await service.inviteEditors(['two@example.com']);
+      expect(endpoints.last, 'invite_calendar_editors');
+      expect(requests.last, {
+        'p_emails': ['two@example.com'],
+      });
+      await service.respondToEditor('whole', accept: true);
+      expect(endpoints.last, 'respond_calendar_editor_invitation');
+      await service.revokeEditor('whole');
+      expect(endpoints.last, 'revoke_calendar_editor_invitation');
+
+      final original = EventItem(id: 'event', account: 'two@example.com')
+        ..sharedCalendarEditable = true;
+      expect(original.copyWith().sharedCalendarEditable, isTrue);
+      expect(original.copyWith(newId: 'new').sharedCalendarEditable, isFalse);
+      final saved = await service.mutateEditorEvent(
+        original,
+        replacement: original.copyWith(newName: 'Updated event'),
+      );
+      expect(saved.account, 'two@example.com');
+      expect(saved.sharedCalendarEditable, isTrue);
+      expect(requests.last['p_owner'], 'two@example.com');
+      expect(requests.last['p_event_id'], 'event');
+      expect(
+        (requests.last['p_fields'] as Map).keys,
+        isNot(contains('sharedCalendarEditable')),
+      );
+      await service.mutateEditorEvent(original);
+      expect(requests.last['p_fields'], isNull);
     },
   );
   test(

@@ -322,10 +322,14 @@ class ControllerOfflineHome extends SafeChangeNotifier {
   Future<void> refresh(OfflineHomeSection section) => _refresh(section, _now());
 
   Future<void> refreshAccountingIfSelected(String id) async {
-    if (summary?.accounting?['id'] != id) return;
-    await refresh(OfflineHomeSection.accounting);
-    if (summary?.accounting?['id'] == id &&
-        failed(OfflineHomeSection.accounting)) {
+    const section = OfflineHomeSection.accounting;
+    final selection = ledgerSelection(section);
+    final session = _sessionRevision;
+    if (selection.$1 != id) return;
+    await refresh(section);
+    if (session == _sessionRevision &&
+        ledgerSelection(section) == selection &&
+        failed(section)) {
       throw StateError('Cannot refresh local accounting summary');
     }
   }

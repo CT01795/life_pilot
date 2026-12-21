@@ -86,8 +86,14 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
     return openCalendarEditor(
       dialog ?? context,
       scope: (changes: controller.records.access, isCurrent: current),
-      isNew: event == null,
-      visibleMonth: () => controller.month,
+      createdMonthNavigation: event == null
+          ? (
+              visibleMonth: () => controller.month,
+              goTo: (destination) async {
+                if (current()) await _goTo(destination);
+              },
+            )
+          : null,
       builder: (_) => PageCalendarAdd.offline(
         offlineAccount: _controller.account,
         loadOfflineEventsOfDay: _controller.readEventsForConflict,
@@ -95,11 +101,6 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
         existingEvent: event,
         initialDate: day,
       ),
-      onSaved: (_, destination) async {
-        if (current() && destination != null) {
-          await _goTo(destination);
-        }
-      },
       fromDayDialog: dialog != null,
     );
   }

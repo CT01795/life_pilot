@@ -208,8 +208,6 @@ void main() {
                             changes: const AlwaysStoppedAnimation(true),
                             isCurrent: () => true,
                           ),
-                          isNew: false,
-                          visibleMonth: () => DateTime(2026, 12),
                           fromDayDialog: true,
                           builder: (editor) => Scaffold(
                             body: Column(
@@ -266,8 +264,10 @@ void main() {
                 onPressed: () => openCalendarEditor(
                   context,
                   scope: (changes: active, isCurrent: () => active.value),
-                  isNew: false,
-                  visibleMonth: () => DateTime(2026, 12),
+                  createdMonthNavigation: (
+                    visibleMonth: () => DateTime(2025, 12),
+                    goTo: (_) async => fail('expired editor must not publish'),
+                  ),
                   builder: (_) => Scaffold(
                     body: Builder(
                       builder: (context) {
@@ -284,8 +284,6 @@ void main() {
                       },
                     ),
                   ),
-                  onSaved: (_, _) async =>
-                      fail('expired editor must not publish'),
                 ),
                 child: const Text('Open editor'),
               ),
@@ -332,16 +330,17 @@ void main() {
                       changes: const AlwaysStoppedAnimation(true),
                       isCurrent: () => true,
                     ),
-                    isNew: true,
-                    visibleMonth: () => DateTime(2026, 12),
+                    createdMonthNavigation: (
+                      visibleMonth: () => DateTime(2026, 12),
+                      goTo: (destination) async =>
+                          destinations.add(destination),
+                    ),
                     builder: (editor) => Scaffold(
                       body: TextButton(
                         onPressed: () => Navigator.pop(editor, event),
                         child: const Text('Save new event'),
                       ),
                     ),
-                    onSaved: (_, destination) async =>
-                        destinations.add(destination),
                   ),
                   child: const Text('Add event'),
                 ),
@@ -353,7 +352,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Save new event'));
         await tester.pumpAndSettle();
-        expect(destinations, [start.year == 2026 ? null : DateTime(2027, 1)]);
+        expect(destinations, [if (start.year != 2026) DateTime(2027, 1)]);
         expect(find.text('Add event'), findsOneWidget);
       },
     );

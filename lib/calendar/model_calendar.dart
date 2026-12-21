@@ -78,7 +78,7 @@ class ModelCalendar {
     final tmp = ModelCalendarDayGrouping.group(weeks: weeks, events: inEvents);
     _cachedEvents[key] = tmp;
     _flatMonthEventsCache[key] = List.unmodifiable(
-      {for (final event in inEvents) event.id: event}.values,
+      {for (final event in inEvents) (event.account, event.id): event}.values,
     );
   }
 
@@ -115,7 +115,9 @@ class ModelCalendar {
       cacheMonthEvents(
         month,
         ModelCalendarEventOrdering.ordered([
-          ...rows.where((row) => row.id != event.id),
+          ...rows.where(
+            (row) => row.id != event.id || row.account != event.account,
+          ),
           event,
         ]),
       );
@@ -165,11 +167,17 @@ class ModelCalendar {
   Set<String> removeEvent(EventItem event) {
     // Keep unrelated rows visible while an obsolete month read is discarded.
     final affected = _flatMonthEventsCache.entries
-        .where((entry) => entry.value.any((row) => row.id == event.id))
+        .where(
+          (entry) => entry.value.any(
+            (row) => row.id == event.id && row.account == event.account,
+          ),
+        )
         .toList(growable: false);
     for (final entry in affected) {
       final rows = List<EventItem>.unmodifiable(
-        entry.value.where((row) => row.id != event.id),
+        entry.value.where(
+          (row) => row.id != event.id || row.account != event.account,
+        ),
       );
       _flatMonthEventsCache[entry.key] = rows;
       _weekLayouts.remove(entry.key);
@@ -194,18 +202,25 @@ class ModelCalendar {
         : event.copyWith(newIsCompleted: true),
   );
 
-  void updateReminderSettings(String id, CalendarReminderSettings settings) =>
-      _updateEvent(
-        id,
-        (event) => event.copyWith(
-          newReminderOptions: settings.reminders,
-          newRepeatOptions: settings.repeat,
-        ),
-      );
-
-  Set<String> stopRecurrence(String id) => _updateEvent(
+  void updateReminderSettings(
+    String id,
+    CalendarReminderSettings settings, {
+    String? owner,
+  }) => _updateEvent(
     id,
-    (event) => event.copyWith(newRepeatOptions: CalendarRepeatRule.once),
+    (event) => owner != null && owner != event.account
+        ? event
+        : event.copyWith(
+            newReminderOptions: settings.reminders,
+            newRepeatOptions: settings.repeat,
+          ),
+  );
+
+  Set<String> stopRecurrence(String id, {String? owner}) => _updateEvent(
+    id,
+    (event) => owner != null && owner != event.account
+        ? event
+        : event.copyWith(newRepeatOptions: CalendarRepeatRule.once),
   );
 
   Set<String> _updateEvent(String id, EventItem Function(EventItem) change) {

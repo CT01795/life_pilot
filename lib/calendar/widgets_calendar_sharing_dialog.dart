@@ -5,6 +5,8 @@ import 'package:life_pilot/calendar/service_calendar_sharing.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
+import 'package:life_pilot/utils/widgets/widgets_confirmation_dialog.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 import 'package:life_pilot/utils/const.dart';
@@ -52,6 +54,7 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
   bool _silentlyRefreshing = false;
   String? _emailError;
   bool _eventSelectionError = false;
+  bool _wholeCalendar = false;
   final Set<String> _selectedEventIds = {};
   final Set<String> _expandedSentInvitationIds = {};
   final _sentEventReads = <String, _SentEventPageState>{};
@@ -177,14 +180,16 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
     final invalidEmail = emails.any(
       (email) => !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email),
     );
-    if (emails.isEmpty || invalidEmail || _selectedEventIds.isEmpty) {
+    if (emails.isEmpty ||
+        invalidEmail ||
+        (!_wholeCalendar && _selectedEventIds.isEmpty)) {
       setState(() {
         _emailError = emails.isEmpty
             ? loc.noEmailError
             : invalidEmail
             ? loc.invalidEmail
             : null;
-        _eventSelectionError = _selectedEventIds.isEmpty;
+        _eventSelectionError = !_wholeCalendar && _selectedEventIds.isEmpty;
       });
       // The fixed footer can be used while the recipient field is offscreen.
       if ((emails.isEmpty || invalidEmail) &&
@@ -202,8 +207,24 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
       _eventSelectionError = false;
     });
     final eventIds = Set<String>.unmodifiable(_selectedEventIds);
+    final whole = _wholeCalendar;
+    if (whole) {
+      final scope = capturePersonalDataRouteScope(
+        context.read<ControllerAuth>(),
+      );
+      final confirmed = await showConfirmationDialog(
+        context: context,
+        scope: scope,
+        content: loc.calendarWholeShareDescription,
+        confirmText: loc.calendarInvite,
+        cancelText: loc.cancel,
+      );
+      if (!confirmed || !mounted || !scope.isCurrent()) return;
+    }
     await _run(
-      () => widget.service.inviteAll(emails, eventIds),
+      () => whole
+          ? widget.service.inviteEditors(emails)
+          : widget.service.inviteAll(emails, eventIds),
       successMessage: loc.calendarInvitationSent,
     );
   }
@@ -326,6 +347,22 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
                       onSubmitted: (_) => _invite(),
                     ),
                     _emailChips(context),
+                    if (state.wholeCalendarAvailable)
+                      SwitchListTile(
+                        value: _wholeCalendar,
+                        title: Text(loc.calendarWholeShare),
+                        subtitle: Text(
+                          _wholeCalendar
+                              ? loc.calendarWholeShareDescription
+                              : loc.calendarSelectedReadOnly,
+                        ),
+                        onChanged: _submitting
+                            ? null
+                            : (whole) => setState(() {
+                                _wholeCalendar = whole;
+                                _eventSelectionError = false;
+                              }),
+                      ),
                     Gaps.h16,
                     _expandableSection(
                       context: context,
@@ -363,52 +400,56 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
                       ],
                     ),
                     Gaps.h16,
-                    _expandableSection(
-                      context: context,
-                      title: loc.calendarShareEvents,
-                      count: shareableEvents.length,
-                      children: [
-                        _keywordField(
-                          context: context,
-                          controller: _eventSearchController,
-                          label: loc.calendarSearchEvent,
-                        ),
-                        if (shareableEvents.isEmpty)
-                          _emptySection(context, loc.calendarNoShareableEvents)
-                        else ...[
-                          CheckboxListTile(
-                            contentPadding: const EdgeInsetsDirectional.only(
-                              start: 4,
-                              end: 12,
-                            ),
-                            value: shareableEvents.every(
-                              (event) => _selectedEventIds.contains(event.id),
-                            ),
-                            title: Text(loc.calendarShareAllEvents),
-                            onChanged: _submitting
-                                ? null
-                                : (selected) => setState(() {
-                                    if (selected == true) {
-                                      _selectedEventIds.addAll(
-                                        shareableEvents.map(
-                                          (event) => event.id,
-                                        ),
-                                      );
-                                    } else {
-                                      _selectedEventIds.removeAll(
-                                        shareableEvents.map(
-                                          (event) => event.id,
-                                        ),
-                                      );
-                                    }
-                                    _eventSelectionError = false;
-                                  }),
+                    if (!_wholeCalendar)
+                      _expandableSection(
+                        context: context,
+                        title: loc.calendarShareEvents,
+                        count: shareableEvents.length,
+                        children: [
+                          _keywordField(
+                            context: context,
+                            controller: _eventSearchController,
+                            label: loc.calendarSearchEvent,
                           ),
-                          for (final event in shareableEvents)
-                            _shareableEventTile(context, event),
+                          if (shareableEvents.isEmpty)
+                            _emptySection(
+                              context,
+                              loc.calendarNoShareableEvents,
+                            )
+                          else ...[
+                            CheckboxListTile(
+                              contentPadding: const EdgeInsetsDirectional.only(
+                                start: 4,
+                                end: 12,
+                              ),
+                              value: shareableEvents.every(
+                                (event) => _selectedEventIds.contains(event.id),
+                              ),
+                              title: Text(loc.calendarShareAllEvents),
+                              onChanged: _submitting
+                                  ? null
+                                  : (selected) => setState(() {
+                                      if (selected == true) {
+                                        _selectedEventIds.addAll(
+                                          shareableEvents.map(
+                                            (event) => event.id,
+                                          ),
+                                        );
+                                      } else {
+                                        _selectedEventIds.removeAll(
+                                          shareableEvents.map(
+                                            (event) => event.id,
+                                          ),
+                                        );
+                                      }
+                                      _eventSelectionError = false;
+                                    }),
+                            ),
+                            for (final event in shareableEvents)
+                              _shareableEventTile(context, event),
+                          ],
                         ],
-                      ],
-                    ),
+                      ),
                     if (_eventSelectionError)
                       Padding(
                         padding: const EdgeInsetsDirectional.only(
@@ -576,14 +617,17 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             _statusChip(context, loc, item.status),
-            Tooltip(
-              message: loc.calendarShareEvents,
-              child: Text(
-                MaterialLocalizations.of(
-                  context,
-                ).formatDecimal(item.eventCount),
+            if (item.wholeCalendar)
+              Text(loc.calendarWholeShare)
+            else
+              Tooltip(
+                message: loc.calendarShareEvents,
+                child: Text(
+                  MaterialLocalizations.of(
+                    context,
+                  ).formatDecimal(item.eventCount),
+                ),
               ),
-            ),
           ],
         ),
       ),
@@ -596,7 +640,7 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
       }),
       children: isExpanded
           ? [
-              _sentInvitationEvents(loc, item),
+              if (!item.wholeCalendar) _sentInvitationEvents(loc, item),
               Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: TextButton.icon(
@@ -606,7 +650,9 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
                           context: context,
                           title: loc.calendarCancelAllShares,
                           subject: item.invitedEmail,
-                          action: () => widget.service.revoke(item.id),
+                          action: () => item.wholeCalendar
+                              ? widget.service.revokeEditor(item.id)
+                              : widget.service.revoke(item.id),
                         ),
                   icon: const Icon(Icons.link_off),
                   label: Text(loc.calendarCancelAllShares),
@@ -750,7 +796,13 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
         title: Text(item.sharedBy, overflow: TextOverflow.ellipsis),
         subtitle: Align(
           alignment: AlignmentDirectional.centerStart,
-          child: _statusChip(context, loc, item.status),
+          child: Wrap(
+            spacing: 8,
+            children: [
+              _statusChip(context, loc, item.status),
+              if (item.wholeCalendar) Text(loc.calendarWholeShare),
+            ],
+          ),
         ),
       ),
       if (item.isPending || item.isAccepted)
@@ -775,10 +827,7 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
                             context: context,
                             title: loc.calendarInvitationDecline,
                             subject: item.sharedBy,
-                            action: () => widget.service.respond(
-                              invitationId: item.id,
-                              accept: false,
-                            ),
+                            action: () => _respond(item, accept: false),
                           ),
                     child: AdaptiveButtonLabel(loc.calendarInvitationDecline),
                   ),
@@ -786,10 +835,7 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
                     onPressed: _submitting
                         ? null
                         : () => _run(
-                            () => widget.service.respond(
-                              invitationId: item.id,
-                              accept: true,
-                            ),
+                            () => _respond(item, accept: true),
                             successMessage: loc.calendarSharingUpdated,
                           ),
                     child: AdaptiveButtonLabel(loc.calendarInvitationAccept),
@@ -802,10 +848,7 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
                             context: context,
                             title: loc.calendarStopReceiving,
                             subject: item.sharedBy,
-                            action: () => widget.service.respond(
-                              invitationId: item.id,
-                              accept: false,
-                            ),
+                            action: () => _respond(item, accept: false),
                           ),
                     child: Text(loc.calendarStopReceiving),
                   ),
@@ -816,6 +859,11 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
       const Divider(height: 1),
     ],
   );
+
+  Future<void> _respond(CalendarShareInvitation item, {required bool accept}) =>
+      item.wholeCalendar
+      ? widget.service.respondToEditor(item.id, accept: accept)
+      : widget.service.respond(invitationId: item.id, accept: accept);
 
   Future<void> _confirmAndRun({
     required BuildContext context,

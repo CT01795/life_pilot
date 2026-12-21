@@ -2156,6 +2156,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get calendarInvite => 'Invite viewers';
 
   @override
+  String get calendarWholeShare => 'Entire calendar (edit and delete)';
+
+  @override
+  String get calendarWholeShareDescription => 'After accepting, the invitee can view, edit, and delete your existing and future events. Deletions affect the original events. You can revoke access.';
+
+  @override
+  String get calendarSelectedReadOnly => 'Share selected events with view-only access.';
+
+  @override
   String get calendarSendShare => 'Send share';
 
   @override

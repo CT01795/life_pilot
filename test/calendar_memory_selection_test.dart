@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/calendar/controller_calendar_memory_selection.dart';
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/event/service_event_transfer.dart';
 
 List<EventItem> _rows(Iterable<String> ids) => [
   for (final id in ids) EventItem(id: id, name: id),
@@ -25,6 +26,45 @@ ControllerCalendarMemorySelection _bind(
 Future<void> _settle() => Future<void>.delayed(Duration.zero);
 
 void main() {
+  test(
+    'same event ID under different owners keeps separate memories',
+    () async {
+      const viewer = 'me@example.test';
+      final own = EventItem(id: 'same', account: viewer);
+      final first = EventItem(id: 'same', account: ' First@example.test ');
+      final second = EventItem(id: 'same', account: 'second@example.test');
+      String key(EventItem event) =>
+          ServiceEventTransfer.calendarMemoryId(event, viewer);
+      final events = ValueNotifier([own, first, second]);
+      addTearDown(events.dispose);
+      final binding = ControllerCalendarMemorySelection.forDay(
+        (ids) async {
+          expect(ids, {own.id, key(first), key(second)});
+          expect(ids, hasLength(3));
+          return {key(first)};
+        },
+        changes: events,
+        events: () => events.value,
+        isCurrent: () => true,
+        memoryIdForEvent: key,
+      );
+      addTearDown(binding.dispose);
+      await _settle();
+      expect(key(own), own.id);
+      expect(binding.added(key(first)), isTrue);
+      expect(binding.added(key(second)), isFalse);
+      expect(binding.added(key(own)), isFalse);
+      expect(key(first.copyWith(newAccount: 'first@example.test')), key(first));
+      final saved = ServiceEventTransfer.calendarMemorySnapshot(
+        second,
+        DateTime(2026, 10),
+        viewer,
+      );
+      expect(saved.id, key(second));
+      expect(saved.account, viewer);
+    },
+  );
+
   test('day binding looks up only new events and stops on close', () async {
     final events = ValueNotifier([EventItem(id: 'first', name: 'First')]);
     addTearDown(events.dispose);

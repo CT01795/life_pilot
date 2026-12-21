@@ -357,19 +357,19 @@ void main() {
         ),
       ),
     );
-    CalendarDayCard card(String id) =>
-        tester.widget<CalendarDayCard>(find.byKey(ValueKey(id)));
-    expect(card(event.id).onPoints, isNull);
+    CalendarDayCard card(String id, String? owner) =>
+        tester.widget<CalendarDayCard>(find.byKey(ValueKey((owner, id))));
+    expect(card(event.id, event.account).onPoints, isNull);
     grants.pointsAllowed = true;
     await modules.refreshModules();
     await tester.pump(const Duration(milliseconds: 100));
-    final oldCallback = card(event.id).onPoints!;
-    expect(card('shared').onPoints, isNull);
+    final oldCallback = card(event.id, event.account).onPoints!;
+    expect(card('shared', 'other@example.com').onPoints, isNull);
     grants.pointsAllowed = false;
     await modules.refreshModules();
     oldCallback(); // No point provider: reaching navigation would throw.
     await tester.pump(const Duration(milliseconds: 100));
-    expect(card(event.id).onPoints, isNull);
+    expect(card(event.id, event.account).onPoints, isNull);
     expect(tester.takeException(), isNull);
   });
 
@@ -406,7 +406,7 @@ void main() {
     });
     await tester.pumpAndSettle();
     expect(model.getEventsOfDay(date), isEmpty);
-    expect(find.byKey(ValueKey(event.id)), findsNothing);
+    expect(find.byKey(ValueKey((event.account, event.id))), findsNothing);
     expect(find.text(loc.calendarDayEmpty), findsOneWidget);
     expect(find.byTooltip(loc.add), findsOneWidget);
   });

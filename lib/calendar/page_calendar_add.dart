@@ -116,10 +116,20 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
       FocusScope.of(context).unfocus();
 
       EventItem event = controllerAdd.toEventItem();
+      final original = widget.existingEvent;
+      final sharedOwner = original?.sharedCalendarEditable == true
+          ? original?.account
+          : null;
+      final readDay =
+          widget.loadOfflineEventsOfDay ??
+          widget.controllerCalendar!.readEventsForConflict;
       final conflicts = await controllerAdd.checkDraftConflicts(
         event,
-        widget.loadOfflineEventsOfDay ??
-            widget.controllerCalendar!.readEventsForConflict,
+        sharedOwner == null
+            ? readDay
+            : (day) async => (await readDay(day))
+                  .where((other) => other.account == sharedOwner)
+                  .toList(growable: false),
         isCurrent: () => isCurrent() && route?.isCurrent != false,
       );
       if (conflicts == null || !isCurrent()) return;

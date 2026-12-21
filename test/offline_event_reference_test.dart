@@ -1,12 +1,134 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/auth/model_auth_view.dart';
 import 'package:life_pilot/calendar/widgets_calendar_day_card.dart';
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/event/service_event_tracking.dart';
 import 'package:life_pilot/event/widgets_offline_event_reference.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/local_storage/local_data_store.dart';
+import 'package:life_pilot/pages/home/controller_dashboard.dart';
+import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
+import 'package:life_pilot/pages/home/repository/repository_dashboard.dart';
+import 'package:life_pilot/pages/home/widgets/dashboard/online_today_schedule_card.dart';
+import 'package:life_pilot/utils/provider_locale.dart';
+import 'package:provider/provider.dart';
+
+class _ScheduleAuth extends ControllerAuth {
+  @override
+  String get currentAccount => 'schedule@example.test';
+
+  @override
+  DataStorageLocation get preferredStorage => _storage;
+  var _storage = DataStorageLocation.cloud;
+
+  void useDevice() {
+    _storage = DataStorageLocation.local;
+    notifyListeners();
+  }
+}
+
+class _ScheduleRepository extends DashboardRepository {
+  @override
+  Future<List<CalendarEvent>> loadTodayEvents(String account) async => [
+    CalendarEvent(
+      id: 'schedule',
+      name: 'Test event',
+      startDate: DateTime.now(),
+      location: 'Local street',
+      masterUrl: 'https://example.invalid/event',
+    ),
+  ];
+}
+
+class _Tracking extends EventTrackingService {
+  int opens = 0;
+
+  @override
+  Future<bool> openEventLink({
+    required String eventId,
+    required String eventName,
+    required String? url,
+  }) async {
+    opens++;
+    return true;
+  }
+}
 
 void main() {
+  testWidgets('signed-in device schedule copies without external tracking', (
+    tester,
+  ) async {
+    final auth = _ScheduleAuth();
+    final authView = ModelAuthView(auth);
+    final locale = ProviderLocale(locale: const Locale('en'));
+    final dashboard = ControllerDashboard(
+      repository: _ScheduleRepository(),
+      localeProvider: locale,
+    )..switchAccount(auth.currentAccount);
+    final tracking = _Tracking();
+    addTearDown(auth.dispose);
+    addTearDown(authView.dispose);
+    addTearDown(locale.dispose);
+    addTearDown(dashboard.dispose);
+    await dashboard.refreshTodaySchedule(account: auth.currentAccount);
+    final loc = lookupAppLocalizations(const Locale('en'));
+    final copied = <String>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied.add((call.arguments as Map)['text'] as String);
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: authView),
+          ChangeNotifierProvider.value(value: dashboard),
+          Provider<EventTrackingService>.value(value: tracking),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: OnlineTodayScheduleCard(
+                isExpanded: true,
+                onExpansionChanged: (_) {},
+                showPoints: false,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final cloudAction = tester
+        .widget<WidgetsEventReferenceActions>(
+          find.byType(WidgetsEventReferenceActions),
+        )
+        .onLink!;
+    cloudAction();
+    expect(tracking.opens, 1);
+    auth.useDevice();
+    cloudAction();
+    await tester.pumpAndSettle();
+    expect(find.text(loc.openEventLink), findsNothing);
+    await tester.tap(find.text(loc.offlineCopyAddress));
+    await tester.pump();
+    await tester.tap(find.text(loc.offlineCopyLink));
+    await tester.pump();
+    expect(copied, ['Local street', 'https://example.invalid/event']);
+    expect(tracking.opens, 1);
+  });
+
   testWidgets('calendar online references delegate map and link separately', (
     tester,
   ) async {

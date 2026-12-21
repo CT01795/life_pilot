@@ -43,6 +43,13 @@ class _CountingStore extends LocalDataStore {
   bool failCalendarRead = false;
   Completer<void>? capturedCalendar;
   Completer<void>? releaseCalendar;
+  Completer<void>? releaseHolidays;
+
+  @override
+  Future<List?> readDeviceHolidayYear(String language, int year) async {
+    await releaseHolidays?.future;
+    return super.readDeviceHolidayYear(language, year);
+  }
 
   @override
   Future<List<Map<String, dynamic>>> calendarRowsInRange({
@@ -229,6 +236,37 @@ void main() {
       expect(countingStore.calendarReads, readsBeforeOldRead + 1);
       expect(gridIds(), [kept.id]);
       expect(calendar.eventsOfDay(day).map((row) => row.id), [kept.id]);
+
+      final otherMonth = DateTime(2026, 6);
+      final otherDay = DateTime(2026, 6, 8);
+      final other = EventItem(
+        id: 'before-holidays',
+        name: 'Old',
+        startDate: otherDay,
+      );
+      await records.saveCalendarEvent(other, isNew: true);
+      await countingStore.writeDeviceHolidayYear('zh', 2026, [
+        {'date': '2026-06-08', 'summary': 'Holiday'},
+      ]);
+      countingStore.releaseCalendar = null;
+      final holidayGate = countingStore.releaseHolidays = Completer<void>();
+      final visible = Completer<void>();
+      void watch() {
+        if (!visible.isCompleted &&
+            calendar.eventsOfDay(otherDay).any((e) => e.id == other.id)) {
+          visible.complete();
+        }
+      }
+
+      calendar.addListener(watch);
+      final pending = calendar.goTo(otherMonth);
+      await visible.future.timeout(const Duration(seconds: 5));
+      calendar.removeListener(watch);
+      await calendar.delete(other);
+      expect(calendar.eventsOfDay(otherDay), isEmpty);
+      holidayGate.complete();
+      await pending;
+      expect(calendar.eventsOfDay(otherDay).single.isHoliday, isTrue);
     },
   );
   tearDown(() async {

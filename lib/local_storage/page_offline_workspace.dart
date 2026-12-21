@@ -456,6 +456,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               city: event.city,
               location: event.location,
               url: event.masterUrl,
+              isCurrent: _hasCurrentHomeView,
             ),
           ),
           _homeLedger(OfflineRecordKind.accounting, data),
@@ -1658,9 +1659,8 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     final id = row['id'] as String;
     final kind = _kind;
     final name = parseStringValue(row['account']);
-    final access = widget.access;
-    final profile = widget.profile;
     final scope = _ledgerRouteScope(() => !_atHome && _kind == kind);
+    final browse = _ledgerBrowse.capture();
     return WidgetsLedgerAccountCard(
       key: ValueKey(id),
       title: name == widget.profile.account ? loc.accountDefault : name,
@@ -1673,10 +1673,12 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       ),
       image: AccountImageTile(
         previewScope: (
-          changes: access,
+          changes: Listenable.merge([scope.changes, _ledgerPages]),
           isCurrent: () =>
-              identical(access.active, profile) &&
-              profile.validAt(DateTime.now()),
+              scope.isCurrent() &&
+              browse() &&
+              _ledgerPages.page?.rows.any((row) => row.source['id'] == id) ==
+                  true,
         ),
         imageRevision: _controller.imageRevision(kind, id),
         name: name,

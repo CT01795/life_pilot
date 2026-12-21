@@ -2156,6 +2156,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarInvite => '邀請查看者';
 
   @override
+  String get calendarWholeShare => '整本行事曆（可編輯、刪除）';
+
+  @override
+  String get calendarWholeShareDescription => '受邀者接受後，可查看及編輯或刪除你現有和日後新增的行程。刪除會影響原行程。你可以撤銷授權。';
+
+  @override
+  String get calendarSelectedReadOnly => '分享指定行程，對方只能查看。';
+
+  @override
   String get calendarSendShare => '送出分享';
 
   @override

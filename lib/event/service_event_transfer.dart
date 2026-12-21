@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/event/model_event_item.dart';
@@ -6,6 +8,17 @@ import 'package:uuid/uuid.dart';
 import 'package:life_pilot/utils/text_normalization.dart';
 
 class ServiceEventTransfer {
+  /// Keep existing IDs for one's own events. Shared sources have a separate,
+  /// stable identity because calendar IDs are only unique within an owner.
+  static String calendarMemoryId(EventItem event, String account) {
+    final source = normalizeText(event.account);
+    if (source.isEmpty || source == normalizeText(account)) return event.id;
+    return const Uuid().v5(
+      'cb8aa6b3-32ed-4c7f-8f34-01c114a4059a',
+      jsonEncode([source, event.id]),
+    );
+  }
+
   final String currentAccount;
   final ServiceEvent serviceEvent;
 
@@ -126,7 +139,11 @@ class ServiceEventTransfer {
           return !memoryDate.isBefore(start) && !memoryDate.isAfter(end);
         })
         .toList(growable: false);
-    return event.copyWith(newAccount: account, newSubEvents: subEventsOfDay);
+    return event.copyWith(
+      newId: calendarMemoryId(event, account),
+      newAccount: account,
+      newSubEvents: subEventsOfDay,
+    );
   }
 
   Future<EventItem> _transferNewEvent(

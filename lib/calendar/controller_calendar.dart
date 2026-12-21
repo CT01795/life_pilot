@@ -15,6 +15,8 @@ import 'package:life_pilot/calendar/repository_local_calendar_reminders.dart';
 import 'package:life_pilot/calendar/model_calendar_event_ordering.dart';
 import 'package:life_pilot/calendar/model_calendar_month_query.dart';
 import 'package:life_pilot/calendar/service_calendar_month.dart';
+import 'package:life_pilot/calendar/service_calendar_sharing.dart';
+import 'package:life_pilot/event/event_date_range.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/service_event.dart';
 import 'package:life_pilot/event/service_event_transfer.dart';
@@ -29,6 +31,7 @@ import 'package:life_pilot/utils/extension.dart';
 import 'package:life_pilot/utils/logger.dart';
 import 'package:life_pilot/event/model_event_deletion_result.dart';
 import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
+import 'package:life_pilot/calendar/controller_calendar_reminder_retry.dart';
 import 'package:life_pilot/utils/model_event_weather.dart';
 import 'package:life_pilot/utils/model_weather_forecast_window.dart';
 import 'package:life_pilot/utils/provider_locale.dart';
@@ -39,6 +42,7 @@ import 'package:life_pilot/utils/text_normalization.dart';
 import 'package:life_pilot/utils/supabase.dart';
 
 class ControllerCalendar extends SafeChangeNotifier {
+  final ServiceCalendarSharing _sharing;
   final EventTrackingService _tracking;
   final Future<bool> Function() _networkAvailable;
   late ModelCalendar _modelCalendar;
@@ -50,7 +54,7 @@ class ControllerCalendar extends SafeChangeNotifier {
   late ProviderLocale _localeProvider;
   late String _tableName;
   late String _toTableName;
-  String closeText;
+  String _closeText;
   Locale? _lastLocale;
   ({Object scope, Future<void> request})? _completedReminderSync;
 
@@ -143,13 +147,39 @@ class ControllerCalendar extends SafeChangeNotifier {
     }
   }
 
-  Future<void> retryVisibleMonth() async {
+  Future<void> _refreshVisibleMonth() async {
     if (visibleMonthLoad.loading) return;
     try {
       await reloadEvents(month: currentMonth);
     } catch (_) {
       // The foreground read reports its failure through visibleMonthLoad.
     }
+  }
+
+  /// A cleanup invalidates the full snapshot, including its holiday state.
+  Future<void> refreshVisibleAfterCleanup() => _refreshVisibleMonth();
+
+  int _monthNavigationRevision = 0;
+
+  Future<void> Function()? get visibleMonthRetry {
+    final feedback = _monthFeedback;
+    if (feedback == null || !visibleMonthLoad.failed) return null;
+    final target = currentMonth;
+    final revision = _monthNavigationRevision;
+    final isCurrent = captureCalendarMemoryScope();
+    return () async {
+      if (!isCurrent() ||
+          currentMonth != target ||
+          revision != _monthNavigationRevision ||
+          _monthFeedback != feedback) {
+        return;
+      }
+      try {
+        await reloadEvents(month: target, eventsOnly: true);
+      } catch (_) {
+        // The inline month feedback remains available for another attempt.
+      }
+    };
   }
 
   void invalidateEventCache({required DateTime? startDate, DateTime? endDate}) {
@@ -188,11 +218,13 @@ class ControllerCalendar extends SafeChangeNotifier {
     required ProviderLocale localeProvider,
     required String tableName,
     required String toTableName,
-    required this.closeText,
+    required this._closeText,
     EventTrackingService? eventTracking,
     ServiceCalendarMonth? monthLoader,
+    ServiceCalendarSharing? sharingService,
     Future<bool> Function()? networkAvailable,
   }) : _tracking = eventTracking ?? EventTrackingService(),
+       _sharing = sharingService ?? ServiceCalendarSharing(),
        _networkAvailable = networkAvailable ?? hasNetworkConnection {
     _modelCalendar = modelCalendar;
     _serviceEvent = serviceEvent;
@@ -217,11 +249,11 @@ class ControllerCalendar extends SafeChangeNotifier {
     if (notifierDisposed || _lastLocale == _localeProvider.locale) return;
     _lastLocale = _localeProvider.locale;
     clearAll();
-    unawaited(retryVisibleMonth());
+    unawaited(_refreshVisibleMonth());
   }
 
   void updateLocalization(AppLocalizations loc) {
-    closeText = loc.close;
+    _closeText = loc.close;
     notifyListeners();
   }
 
@@ -261,7 +293,11 @@ class ControllerCalendar extends SafeChangeNotifier {
   // ------------------------
   // 核心事件載入與刷新
   // ------------------------
-  Future<void> reloadEvents({bool notify = true, DateTime? month}) async {
+  Future<void> reloadEvents({
+    bool notify = true,
+    DateTime? month,
+    bool eventsOnly = false,
+  }) async {
     if (notifierDisposed) return;
     final requestGeneration = _dataGeneration;
     final requestScope = _currentDataScopeKey(auth);
@@ -292,25 +328,30 @@ class ControllerCalendar extends SafeChangeNotifier {
     var holidaysAvailable = true;
     try {
       if (!isCurrent()) return;
-      final result = await _monthLoader.loadMonth(
-        _monthQuery(targetMonth),
-        shouldContinue: isCurrent,
-        onHolidayStatus: (available) => holidaysAvailable = available,
-        onEventsReady: (events) {
-          // The grid reads month snapshots too. Mark this snapshot provisional
-          // so a later visit still retries the complete event/holiday load.
-          if (hadSnapshot ||
-              !notify ||
-              !isCurrent() ||
-              currentMonth.toMonthKey() != monthKey) {
-            return;
-          }
-          final ordered = ModelCalendarEventOrdering.ordered(events);
-          _previewMonths.add(monthKey);
-          _modelCalendar.cacheMonthEvents(targetMonth, ordered);
-          notifyListeners();
-        },
-      );
+      final result = eventsOnly
+          ? await _monthLoader.loadEvents(
+              _monthQuery(targetMonth),
+              shouldContinue: isCurrent,
+            )
+          : await _monthLoader.loadMonth(
+              _monthQuery(targetMonth),
+              shouldContinue: isCurrent,
+              onHolidayStatus: (available) => holidaysAvailable = available,
+              onEventsReady: (events) {
+                // The grid reads month snapshots too. Mark this snapshot provisional
+                // so a later visit still retries the complete event/holiday load.
+                if (hadSnapshot ||
+                    !notify ||
+                    !isCurrent() ||
+                    currentMonth.toMonthKey() != monthKey) {
+                  return;
+                }
+                final ordered = ModelCalendarEventOrdering.ordered(events);
+                _previewMonths.add(monthKey);
+                _modelCalendar.cacheMonthEvents(targetMonth, ordered);
+                notifyListeners();
+              },
+            );
 
       if (!_isCurrentDataScope(requestGeneration, requestScope) ||
           _reloadTokensByMonth[monthKey] != myToken) {
@@ -318,10 +359,20 @@ class ControllerCalendar extends SafeChangeNotifier {
       }
 
       // ✅ STOP UI card 不再觸發 weather
-      final ordered = ModelCalendarEventOrdering.ordered(result);
+      final ordered = ModelCalendarEventOrdering.ordered([
+        ...result,
+        if (eventsOnly)
+          ...?_modelCalendar
+              .monthSnapshot(targetMonth)
+              ?.where((e) => e.isHoliday),
+      ]);
       unawaited(_warmUpWeather(ordered, shouldContinue: isCurrent));
       _modelCalendar.cacheMonthEvents(targetMonth, ordered);
-      if (holidaysAvailable) {
+      if (eventsOnly) {
+        if (!hadSnapshot || _previewMonths.contains(monthKey)) {
+          _missingHolidays.add(monthKey);
+        }
+      } else if (holidaysAvailable) {
         _missingHolidays.remove(monthKey);
       } else {
         _missingHolidays.add(monthKey);
@@ -426,7 +477,7 @@ class ControllerCalendar extends SafeChangeNotifier {
     EventViewModel tmp = EventViewModel.buildEventViewModel(
       event: event,
       parentLocation: '',
-      canDelete: canDelete(account: event.account ?? ''),
+      canDelete: canDeleteEvent(event),
       showSubEvents: true,
       loc: loc,
       tableName: _tableName,
@@ -451,6 +502,7 @@ class ControllerCalendar extends SafeChangeNotifier {
       return;
     }
     if ((requested ?? currentMonth).toMonthKey() != target.toMonthKey()) {
+      _monthNavigationRevision++;
       _dayRequests.invalidate();
     }
     _requestedMonth = target;
@@ -645,7 +697,7 @@ class ControllerCalendar extends SafeChangeNotifier {
             startDate: event.startDate,
             endDate: event.endDate,
           ),
-          ..._modelCalendar.stopRecurrence(event.id),
+          ..._modelCalendar.stopRecurrence(event.id, owner: event.account),
           ..._modelCalendar.publishCopiedEvent(next),
         };
         final visible = currentMonth.toMonthKey();
@@ -656,7 +708,7 @@ class ControllerCalendar extends SafeChangeNotifier {
                 visibleMonthLoad.loading);
         _invalidateMonthReads(affected);
         notifyListeners();
-        if (reloadVisible) unawaited(retryVisibleMonth());
+        if (reloadVisible) unawaited(_refreshVisibleMonth());
         await _controllerNotification.scheduleEventReminders(event: next);
       } catch (error, stack) {
         succeeded = false;
@@ -691,7 +743,7 @@ class ControllerCalendar extends SafeChangeNotifier {
     if (incomplete &&
         _isCurrentDataScope(generation, scope) &&
         currentMonth.toMonthKey() == visible) {
-      await retryVisibleMonth();
+      await _refreshVisibleMonth();
     }
   }
 
@@ -701,10 +753,28 @@ class ControllerCalendar extends SafeChangeNotifier {
     final generation = _dataGeneration;
     final scope = _currentDataScopeKey(auth);
     final account = auth?.currentAccount ?? '';
-    if (account.isEmpty ||
-        event.isHoliday ||
-        !canDelete(account: event.account ?? '')) {
+    if (account.isEmpty || !canDeleteEvent(event)) {
       throw StateError('Calendar event cannot be deleted in this scope');
+    }
+    final current = captureCalendarMemoryScope();
+    if (!isOwnEvent(event)) {
+      if (!current() || !canEditSharedEvent(event)) {
+        throw StateError('Calendar editor access denied');
+      }
+      await _sharing.mutateEditorEvent(event);
+      if (_isCurrentDataScope(generation, scope)) {
+        unawaited(
+          _publishMonthMutation({
+            ..._modelCalendar.removeEvent(event),
+            ...ModelCalendar.affectedMonthKeys(
+              startDate: event.startDate,
+              endDate: event.endDate,
+            ),
+          }),
+        );
+      }
+      // The editor never touches the owner's device notifications.
+      return const EventDeletionResult();
     }
     // Do not cancel a valid reminder when the database rejects the deletion.
     await _serviceEvent.deleteEvent(
@@ -742,6 +812,27 @@ class ControllerCalendar extends SafeChangeNotifier {
     if (!current()) throw StateError('Calendar scope changed');
     if (!isNew && oldEvent == null) {
       throw ArgumentError.notNull('oldEvent');
+    }
+    if (!isNew &&
+        oldEvent!.account?.isNotEmpty == true &&
+        !isOwnEvent(oldEvent)) {
+      if (!canEditSharedEvent(oldEvent)) {
+        throw StateError('Calendar editor access denied');
+      }
+      normalizeSavedEventDates(newEvent);
+      final saved = await _sharing.mutateEditorEvent(
+        oldEvent,
+        replacement: newEvent,
+      );
+      if (current()) {
+        unawaited(
+          _publishMonthMutation(
+            _modelCalendar.publishEditedEvent(oldEvent, saved),
+          ),
+        );
+      }
+      // This write changes the owner's calendar, not this device's reminders.
+      return true;
     }
     await _serviceEvent.saveEvent(
       currentAccount: auth!.currentAccount ?? '',
@@ -821,7 +912,11 @@ class ControllerCalendar extends SafeChangeNotifier {
           endDate: event.endDate,
         ),
       );
-      _modelCalendar.updateReminderSettings(event.id, settings);
+      _modelCalendar.updateReminderSettings(
+        event.id,
+        settings,
+        owner: event.account,
+      );
       notifyListeners();
       if (isCurrent()) {
         try {
@@ -856,6 +951,15 @@ class ControllerCalendar extends SafeChangeNotifier {
     return CalendarReminderSaveResult(
       settingsSaved: true,
       deviceUpdated: deviceUpdated,
+      retryDeviceUpdate: deviceUpdated || !isCurrent()
+          ? null
+          : calendarDeviceReminderRetry(
+              saved: updatedEvent,
+              isCurrent: isCurrent,
+              readDay: readEventsForConflict,
+              sync: (current) =>
+                  _refreshNotification(oldEvent: current, newEvent: current),
+            ),
     );
   }
 
@@ -919,7 +1023,7 @@ class ControllerCalendar extends SafeChangeNotifier {
             _previewMonths.contains(visible));
     _invalidateMonthReads(affected);
     notifyListeners();
-    if (replaceRead) unawaited(retryVisibleMonth());
+    if (replaceRead) unawaited(_refreshVisibleMonth());
   }
 
   final _dayRequests = ControllerCalendarDayRequest();
@@ -1056,7 +1160,7 @@ class ControllerCalendar extends SafeChangeNotifier {
       await _controllerNotification.presentTodayEvents(
         account: account,
         events: events,
-        closeText: closeText,
+        closeText: _closeText,
         isCurrent: current,
       );
     } catch (error, stackTrace) {
@@ -1110,6 +1214,9 @@ class ControllerCalendar extends SafeChangeNotifier {
     }
     return found;
   }
+
+  String calendarMemoryId(EventItem event) =>
+      ServiceEventTransfer.calendarMemoryId(event, auth?.currentAccount ?? '');
 
   bool Function() captureCalendarMemoryScope() {
     final generation = _dataGeneration;
@@ -1173,6 +1280,16 @@ class ControllerCalendar extends SafeChangeNotifier {
   bool isOwnEvent(EventItem event) =>
       auth?.currentAccount?.toLowerCase() == event.account?.toLowerCase();
 
+  bool canEditSharedEvent(EventItem event) =>
+      !notifierDisposed &&
+      _tableName == TableNames.calendarEvents &&
+      auth?.currentAccount?.isNotEmpty == true &&
+      auth?.isAnonymous == false &&
+      auth?.preferredStorage == DataStorageLocation.cloud &&
+      !event.isHoliday &&
+      !isOwnEvent(event) &&
+      event.sharedCalendarEditable;
+
   Color eventOwnerColor(EventItem event) {
     if (isOwnEvent(event)) return Colors.lightBlue;
     const sharedColors = [
@@ -1190,16 +1307,12 @@ class ControllerCalendar extends SafeChangeNotifier {
     return sharedColors[index];
   }
 
-  bool canDelete({required String account}) {
-    if (auth == null) {
-      return false;
-    }
-    if (_tableName == TableNames.calendarEvents) {
-      return auth!.currentAccount?.toLowerCase() == account.toLowerCase();
-    }
-    return auth!.currentAccount == account ||
-        (auth!.isSysAdmin && _tableName != TableNames.memoryTrace);
-  }
+  bool canDeleteEvent(EventItem event) =>
+      !notifierDisposed &&
+      !event.isHoliday &&
+      auth?.isAnonymous == false &&
+      auth?.currentAccount?.isNotEmpty == true &&
+      (isOwnEvent(event) || canEditSharedEvent(event));
 
   // 移動到上一個月份
   Future<void> previousMonth() => _goToOffsetMonth(offset: -1);

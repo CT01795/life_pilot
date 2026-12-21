@@ -7,9 +7,15 @@ void main() {
     final model = ModelCalendar();
     final october = DateTime(2026, 10);
     final november = DateTime(2026, 11);
-    final kept = EventItem(id: 'kept', startDate: october);
+    // Different owners can have the same event ID in a shared month.
+    final kept = EventItem(
+      id: 'same-id',
+      account: 'viewer@example.test',
+      startDate: october,
+    );
     final removed = EventItem(
-      id: 'removed',
+      id: 'same-id',
+      account: 'owner@example.test',
       startDate: october,
       endDate: november,
     );

@@ -81,12 +81,14 @@ class CalendarShareInvitation {
     required this.invitedEmail,
     required this.status,
     this.eventCount = 0,
+    this.wholeCalendar = false,
   });
   final String id;
   final String sharedBy;
   final String invitedEmail;
   final String status;
   final int eventCount;
+  final bool wholeCalendar;
   bool get isPending => status == 'pending';
   bool get isAccepted => status == 'accepted';
   factory CalendarShareInvitation.fromJson(Map<String, dynamic> json) =>
@@ -96,6 +98,7 @@ class CalendarShareInvitation {
         invitedEmail: parseStringValue(json['invited_email']),
         status: parseStringValue(json['status'], fallback: 'pending'),
         eventCount: parseIntValue(json['event_count']),
+        wholeCalendar: json['whole_calendar'] == true,
       );
 }
 
@@ -106,6 +109,7 @@ class CalendarSharingState {
     required this.received,
     required this.shareableEvents,
     this.shareUsage,
+    this.wholeCalendarAvailable = false,
   });
 
   factory CalendarSharingState.fromData({
@@ -113,6 +117,7 @@ class CalendarSharingState {
     required Iterable<CalendarShareInvitation> invitations,
     required Iterable<EventItem> visibleEvents,
     SubscriptionUsage? shareUsage,
+    bool wholeCalendarAvailable = false,
   }) {
     final owner = normalizeText(currentEmail);
     // Many visible events share an author. Keep normalization local to this
@@ -153,6 +158,7 @@ class CalendarSharingState {
       received: received,
       shareableEvents: shareable,
       shareUsage: shareUsage,
+      wholeCalendarAvailable: wholeCalendarAvailable,
     );
   }
 
@@ -160,4 +166,5 @@ class CalendarSharingState {
   final List<CalendarShareInvitation> received;
   final List<CalendarShareableEvent> shareableEvents;
   final SubscriptionUsage? shareUsage;
+  final bool wholeCalendarAvailable;
 }

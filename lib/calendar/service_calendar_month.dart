@@ -40,6 +40,26 @@ class ServiceCalendarMonth {
     return _holidays(start, end, query.locale);
   }
 
+  Future<List<EventItem>> loadEvents(
+    ModelCalendarMonthQuery query, {
+    bool Function()? shouldContinue,
+  }) async {
+    if (shouldContinue?.call() == false) return [];
+    return await _readEvents(query, shouldContinue) ?? [];
+  }
+
+  Future<List<EventItem>?> _readEvents(
+    ModelCalendarMonthQuery query,
+    bool Function()? shouldContinue,
+  ) => _events.getEvents(
+    tableName: query.tableName,
+    dateS: query.start,
+    dateE: query.end,
+    inputUser: query.account,
+    storageLocation: query.storage,
+    shouldContinue: shouldContinue,
+  );
+
   Future<List<EventItem>> loadMonth(
     ModelCalendarMonthQuery query, {
     bool Function()? shouldContinue,
@@ -55,14 +75,7 @@ class ServiceCalendarMonth {
         // Future, so a sibling's late error is always observed by Future.wait.
         Future<List<EventItem>?>.sync(() {
           if (!isActive()) return null;
-          return _events.getEvents(
-            tableName: query.tableName,
-            dateS: query.start,
-            dateE: query.end,
-            inputUser: query.account,
-            storageLocation: query.storage,
-            shouldContinue: isActive,
-          );
+          return _readEvents(query, isActive);
         }).then((events) {
           if (isActive()) {
             onEventsReady?.call(events ?? []);

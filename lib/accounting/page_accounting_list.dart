@@ -194,7 +194,13 @@ class _AccountCard extends StatelessWidget {
             );
           },
           image: AccountImageTile(
-            previewScope: imageScope,
+            previewScope: (
+              changes: Listenable.merge([imageScope.changes, controller]),
+              isCurrent: () =>
+                  context.mounted &&
+                  imageScope.isCurrent() &&
+                  controller.getAccountById(account.id) != null,
+            ),
             name: account.accountName,
             imageRevision: revision,
             loadThumbnail: () => const RepositoryAccountImage().read(

@@ -6,6 +6,7 @@ import 'package:life_pilot/calendar/model_calendar.dart';
 import 'package:life_pilot/calendar/model_calendar_holidays.dart';
 import 'package:life_pilot/calendar/model_calendar_event_ordering.dart';
 import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
+import 'package:life_pilot/calendar/controller_calendar_reminder_retry.dart';
 import 'package:life_pilot/calendar/model_calendar_recurrence.dart';
 import 'package:life_pilot/calendar/service_calendar.dart';
 import 'package:life_pilot/calendar/controller_notification.dart';
@@ -180,13 +181,13 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
       if (notifierDisposed || !canAdd || loading || revision != _revision) {
         return;
       }
-      await _startVisibleRead(target);
+      await _startVisibleRead(target, eventsOnly: true);
     };
   }
 
-  Future<void> _startVisibleRead(DateTime target) {
+  Future<void> _startVisibleRead(DateTime target, {bool eventsOnly = false}) {
     final revision = _revision + 1;
-    final read = _loadVisibleMonth(target);
+    final read = _loadVisibleMonth(target, eventsOnly: eventsOnly);
     if (_revision == revision) _visibleRead = read;
     return read.whenComplete(() {
       if (identical(_visibleRead, read)) _visibleRead = null;
@@ -257,25 +258,58 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     }
   }
 
-  Future<void> _loadVisibleMonth(DateTime month) async {
+  Future<void> _loadVisibleMonth(
+    DateTime month, {
+    required bool eventsOnly,
+  }) async {
     if (notifierDisposed || !canAdd) return;
     final revision = ++_revision;
     _holidayRetry = null;
     final key = month.toMonthKey();
     final mutation = _monthMutationRevisions[key];
+    final hadSnapshot = grid.hasMonthSnapshot(key);
+    bool current() => !notifierDisposed && canAdd && revision == _revision;
     if (grid.hasMonthSnapshot(key)) _touchMonth(key);
     loading = true;
     error = null;
     notifyListeners();
     try {
-      final rows = await _readMonth(month);
-      if (notifierDisposed ||
-          !canAdd ||
-          revision != _revision ||
-          _monthMutationRevisions[key] != mutation) {
-        return;
+      final weeks = grid.getWeeks(month);
+      final start = weeks.first.first;
+      final end = weeks.last.last;
+      final events = Future.sync(() => records.readCalendarWindow(start, end));
+      CalendarHolidaySnapshot? holidays;
+      var published = false;
+      await Future.wait<void>([
+        events.then((rows) {
+          if (!current() || _monthMutationRevisions[key] != mutation) return;
+          final existing = grid.monthSnapshot(month);
+          _cacheMonth(month, (
+            rows: ModelCalendarEventOrdering.ordered([
+              ...rows,
+              ...?existing?.where((event) => event.isHoliday),
+            ]),
+            holidaysAvailable: hadSnapshot && !_missingHolidays.contains(key),
+          ));
+          published = true;
+          notifyListeners();
+        }),
+        if (!eventsOnly)
+          Future.sync(() => _readHolidays(start, end)).then((result) {
+            holidays = result;
+          }),
+      ], eagerError: true);
+      final result = holidays;
+      if (current() && published && result != null) {
+        // Never replay the earlier event rows: a save or delete can finish
+        // while the independently loaded holidays are still pending.
+        grid.replaceMonthHolidays(month, result.events);
+        if (result.available) {
+          _missingHolidays.remove(key);
+        } else {
+          _missingHolidays.add(key);
+        }
       }
-      _cacheMonth(month, rows);
     } catch (e) {
       if (!notifierDisposed &&
           canAdd &&
@@ -476,6 +510,15 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     return CalendarReminderSaveResult(
       settingsSaved: true,
       deviceUpdated: deviceUpdated,
+      retryDeviceUpdate: deviceUpdated || notifications == null || !isCurrent()
+          ? null
+          : calendarDeviceReminderRetry(
+              saved: updated,
+              isCurrent: isCurrent,
+              readDay: readEventsForConflict,
+              sync: (current) =>
+                  _syncReminder(current, cancelled: current.isCompleted),
+            ),
     );
   }
 
@@ -499,7 +542,7 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     if (!notifierDisposed && canAdd) {
       unawaited(
         _publishMonthMutation({
-          ...grid.removeEvent(event),
+          ...grid.removeEvent(event.copyWith(newAccount: account)),
           ..._monthKeys(event),
           if (event.startDate == null && event.endDate == null)
             month.toMonthKey(),
