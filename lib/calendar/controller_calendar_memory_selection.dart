@@ -5,6 +5,12 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/utils/logger.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 
+typedef CalendarMemorySource = ({
+  Future<Set<String>> Function(Set<String>) read,
+  String Function(EventItem) idForEvent,
+  bool Function() isCurrent,
+});
+
 /// Scoped to a single day dialog. A checked row represents a saved memory,
 /// not an optimistic selection or a command to delete that memory.
 class ControllerCalendarMemorySelection extends SafeChangeNotifier {

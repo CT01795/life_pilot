@@ -5,6 +5,7 @@ import 'package:life_pilot/record_statistics/model_local_record_statistics.dart'
 import 'package:life_pilot/utils/supabase.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/record_statistics/model_record_statistics_buckets.dart';
+import 'package:life_pilot/record_statistics/repository_local_statistics_account.dart';
 
 typedef _LocalStatisticsScope = (String, RecordStatisticsKind, String, String?);
 
@@ -87,6 +88,15 @@ class ServiceRecordStatistics {
     required bool Function() shouldContinue,
   }) async {
     final (owner, kind, accountId, currency) = scope;
+    if (!await RepositoryLocalStatisticsAccount.confirmActive(
+      localStore,
+      owner: owner,
+      accountId: accountId,
+      kind: kind,
+      shouldContinue: shouldContinue,
+    )) {
+      return null;
+    }
     final indexed = await localStore.ledgerStatistics(
       owner: owner,
       resource: table,

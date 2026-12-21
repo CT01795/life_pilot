@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_results.dart';
-import 'package:life_pilot/memory_trace/widgets_memory_scroll_scope.dart';
 
 void main() {
   testWidgets('shared results keep city controls visible on first-page error', (
@@ -52,24 +51,37 @@ void main() {
         String city, {
         bool showMap = false,
         int revision = 0,
-      }) => tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: WidgetsMemoryScrollScope(
-              filter: city,
-              child: showMap
-                  ? const Text('Map')
-                  : ListView.builder(
-                      key: const PageStorageKey('timeline'),
-                      controller: scroll,
-                      itemExtent: 60,
-                      itemCount: 100,
-                      itemBuilder: (_, index) => Text('$revision: $index'),
-                    ),
+      }) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: WidgetsMemoryResults(
+                counts: const {'Taipei': 4, 'Tainan': 2},
+                total: 6,
+                selectedCity: city,
+                onSelectedCity: (_) {},
+                scrollScope: city,
+                hasSnapshot: true,
+                loading: false,
+                failed: false,
+                onRetry: () {},
+                empty: false,
+                showMap: showMap,
+                list: ListView.builder(
+                  key: const PageStorageKey('timeline'),
+                  controller: scroll,
+                  itemExtent: 60,
+                  itemCount: 100,
+                  itemBuilder: (_, index) => Text('$revision: $index'),
+                ),
+              ),
             ),
           ),
-        ),
-      );
+        );
+        await tester.pumpAndSettle();
+      }
 
       await show('Taipei');
       scroll.jumpTo(720);

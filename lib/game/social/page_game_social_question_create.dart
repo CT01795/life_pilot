@@ -6,6 +6,8 @@ import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 import 'package:life_pilot/subscription/widgets_quota_guidance.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/game/controller_game_question_usage.dart';
+import 'package:life_pilot/game/widgets_game_question_usage.dart';
 import 'package:provider/provider.dart';
 
 class PageGameSocialQuestionCreate extends StatefulWidget {
@@ -220,9 +222,10 @@ class _PageGameSocialQuestionCreateState
       }
       if (!mounted) return;
       if (widget.existingQuestion == null &&
-          !_service.isOfflineQuestionManagement) {
-        await context.read<ControllerAuth>().refreshSubscriptionResource(
-          'game_questions',
+          _service.isOfflineQuestionManagement != true) {
+        await ControllerGameQuestionUsage.refresh(
+          context.read<ControllerAuth?>(),
+          _service,
         );
       }
       ScaffoldMessenger.of(context).showSnackBar(
@@ -282,9 +285,8 @@ class _PageGameSocialQuestionCreateState
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: const EdgeInsets.all(16),
               children: [
-                if (widget.existingQuestion == null &&
-                    !_service.isOfflineQuestionManagement)
-                  const SubscriptionUsageBanner(resource: 'game_questions'),
+                if (widget.existingQuestion == null)
+                  WidgetsGameQuestionUsage(service: _service),
                 Card(
                   color: Theme.of(context).colorScheme.secondaryContainer,
                   child: Padding(

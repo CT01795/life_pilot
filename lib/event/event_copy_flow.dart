@@ -82,6 +82,33 @@ Future<EventCopyDestination?> _showEventCopyDestinationSheet(
 
 typedef EventCopyResult = ({EventCopyDestination destination, EventItem event});
 
+Future<void> showEventCopyRefreshResult(
+  BuildContext context,
+  EventCopyRefresh refresh,
+) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final loc = AppLocalizations.of(context)!;
+  await refresh.run();
+  if (!refresh.canRetry || messenger?.mounted != true) return;
+  void showFailure() {
+    if (!refresh.canRetry || messenger?.mounted != true) return;
+    messenger!.showSnackBar(
+      SnackBar(
+        content: Text('${loc.eventSaved} · ${loc.dashboardLoadFailed}'),
+        action: SnackBarAction(
+          label: loc.retry,
+          onPressed: () async {
+            await refresh.run();
+            showFailure();
+          },
+        ),
+      ),
+    );
+  }
+
+  showFailure();
+}
+
 /// Keep the source visible after cancellation and only close its own route.
 Future<void> copyFromEventDetails<T>(
   BuildContext context,
@@ -216,10 +243,14 @@ Future<EventItem?> copyEventToAnotherPage({
   );
   if (result == null || !isCurrent()) return null;
   final (destination: destination, event: created) = result;
-  await controller.afterSave(
-    destination,
-    source: sourceController,
-    isCurrent: isCurrent,
+  final dataIsCurrent = sourceController?.captureDataScope();
+  await showEventCopyRefreshResult(
+    context,
+    controller.afterSave(
+      destination,
+      source: sourceController,
+      isCurrent: () => session.isCurrent() && (dataIsCurrent?.call() ?? true),
+    ),
   );
   return isCurrent() ? created : null;
 }

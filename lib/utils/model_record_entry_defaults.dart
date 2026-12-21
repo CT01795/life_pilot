@@ -16,6 +16,29 @@ class ManualEntryDefaultsScopeChanged implements Exception {
 
 /// Pure defaults policy. Callers own record selection, IO and UI state.
 class ModelRecordEntryDefaults {
+  static AccountingPreview homeAccountingDraft(
+    (bool, String)? previous, {
+    required DateTime date,
+    String? currency,
+    num? exchangeRate,
+  }) => AccountingPreview(
+    date: date,
+    description: '',
+    value: previous?.$1 == true ? 1 : -1,
+    primaryCategory: previous?.$2 ?? RecordCategories.uncategorized,
+    currency: currency,
+    exchangeRate: exchangeRate,
+  );
+
+  static PointRecordPreview homePointsDraft(
+    (bool, String)? previous, {
+    required DateTime date,
+  }) => pointDraft(
+    date: date,
+    value: previous?.$1 == false ? -1 : 1,
+    primaryCategory: previous?.$2,
+  );
+
   static AccountingPreview accountingDraft({
     required DateTime date,
     String description = '',

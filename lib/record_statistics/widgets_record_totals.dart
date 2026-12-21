@@ -137,7 +137,9 @@ class _WidgetsRecordTotalsState extends State<WidgetsRecordTotals> {
             today: data?.today,
           ),
           if (controller.loading) const LinearProgressIndicator(),
-          if (controller.error != null)
+          if (controller.accountUnavailable)
+            Text(loc.ledgerQuickAccountMissing)
+          else if (controller.error != null)
             TextButton.icon(
               onPressed: controller.loading ? null : controller.retry,
               icon: const Icon(Icons.refresh),
@@ -151,7 +153,9 @@ class _WidgetsRecordTotalsState extends State<WidgetsRecordTotals> {
                 child: TextButton.icon(
                   icon: const Icon(Icons.bar_chart),
                   label: Text(loc.recordStatistics),
-                  onPressed: _openingChart ? null : _openChart,
+                  onPressed: _openingChart || controller.accountUnavailable
+                      ? null
+                      : _openChart,
                 ),
               ),
             ),

@@ -11,7 +11,8 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/logger.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
-import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
+import 'package:life_pilot/game/controller_game_question_usage.dart';
+import 'package:life_pilot/game/widgets_game_question_usage.dart';
 import 'package:provider/provider.dart';
 
 class PageGameSocialQuestions extends StatefulWidget {
@@ -177,8 +178,9 @@ class _PageState extends State<PageGameSocialQuestions> {
       await _load();
       if (!current()) return;
       if (widget.service?.isOfflineQuestionManagement != true) {
-        await context.read<ControllerAuth>().refreshSubscriptionResource(
-          'game_questions',
+        await ControllerGameQuestionUsage.refresh(
+          context.read<ControllerAuth?>(),
+          widget.service,
         );
       }
       if (!current()) return;
@@ -222,10 +224,7 @@ class _PageState extends State<PageGameSocialQuestions> {
                     padding: const EdgeInsets.all(16),
                     sliver: SliverList.list(
                       children: [
-                        if (widget.service?.isOfflineQuestionManagement != true)
-                          const SubscriptionUsageBanner(
-                            resource: 'game_questions',
-                          ),
+                        WidgetsGameQuestionUsage(service: widget.service),
                         if (_loading) ...[
                           const LinearProgressIndicator(),
                           Gaps.h16,

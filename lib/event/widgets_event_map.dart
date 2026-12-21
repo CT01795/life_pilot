@@ -11,8 +11,6 @@ class WidgetsEventMap extends StatelessWidget {
     required this.onCitySelected,
   });
 
-  static const _positions = eventRegionPositions;
-
   @override
   Widget build(BuildContext context) {
     final groups = partitionEventRegionCounts(counts);
@@ -43,7 +41,7 @@ class WidgetsEventMap extends StatelessWidget {
                             fit: BoxFit.contain,
                           ),
                           ...mapCounts.entries.map((entry) {
-                            final position = _positions[entry.key]!;
+                            final position = eventRegionPositions[entry.key]!;
                             return Positioned(
                               left: constraints.maxWidth * position.dx - 22,
                               top: constraints.maxHeight * position.dy - 22,

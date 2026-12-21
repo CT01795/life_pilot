@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show Uint8List;
 import 'package:life_pilot/accounting/repository_account_image.dart';
 import 'package:life_pilot/accounting/controller_ledger_overview_opening.dart';
+import 'package:life_pilot/accounting/controller_ledger_account_images.dart';
 import 'package:life_pilot/accounting/repository_local_ledger_image.dart';
 import 'package:life_pilot/accounting/model_ledger_account_category.dart';
 import 'package:life_pilot/auth/controller_offline_access.dart';
@@ -17,6 +18,7 @@ import 'package:life_pilot/event/event_save_exception.dart';
 import 'package:life_pilot/event/service_event_transfer.dart';
 import 'package:life_pilot/event/service_memory_thumbnail.dart';
 import 'dart:async';
+import 'package:life_pilot/event/model_event_copy.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/extension.dart';
@@ -763,7 +765,21 @@ final class ControllerOfflineRecords {
     );
   }
 
-  Future<Uint8List?> readLedgerImage(
+  List<EventCopyDestination> get copyDestinations =>
+      localEventCopyDestinations(profile.allowsResource);
+
+  LedgerAccountImages accountImages(OfflineRecordKind kind, String id) => (
+    thumbnail: () => _readLedgerImage(kind, id, thumbnail: true),
+    original: () => _readLedgerImage(kind, id, thumbnail: false),
+    save: (picked, current) async {
+      final bytes = await picked.readAsBytes();
+      if (current()) {
+        await _saveLedgerImage(kind, id, bytes, isTargetCurrent: current);
+      }
+    },
+  );
+
+  Future<Uint8List?> _readLedgerImage(
     OfflineRecordKind kind,
     String id, {
     required bool thumbnail,
@@ -783,7 +799,7 @@ final class ControllerOfflineRecords {
     return bytes;
   }
 
-  Future<void> saveLedgerImage(
+  Future<void> _saveLedgerImage(
     OfflineRecordKind kind,
     String id,
     Uint8List bytes, {

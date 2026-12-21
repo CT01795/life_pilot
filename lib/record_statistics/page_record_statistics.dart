@@ -94,7 +94,9 @@ class _PageRecordStatisticsState extends State<PageRecordStatistics> {
           final error = controller.error;
           final shared = widget.service?.sharedLedgerId != null;
           final code = error is PostgrestException ? error.code : null;
-          final failureMessage = !shared
+          final failureMessage = controller.accountUnavailable
+              ? loc.ledgerQuickAccountMissing
+              : !shared
               ? loc.dashboardLoadFailed
               : code == 'PGRST202'
               ? loc.sharedLedgerStatisticsUnavailable
@@ -114,10 +116,11 @@ class _PageRecordStatisticsState extends State<PageRecordStatistics> {
                   children: [
                     if (error != null) ...[
                       Text(failureMessage, textAlign: TextAlign.center),
-                      TextButton(
-                        onPressed: controller.retry,
-                        child: Text(loc.retry),
-                      ),
+                      if (!controller.accountUnavailable)
+                        TextButton(
+                          onPressed: controller.retry,
+                          child: Text(loc.retry),
+                        ),
                     ] else
                       Text(loc.statisticsNoData),
                   ],

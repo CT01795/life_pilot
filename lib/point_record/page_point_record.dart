@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_overview.dart';
-import 'package:life_pilot/accounting/repository_account_image.dart';
 import 'package:life_pilot/accounting/widgets_account_image_tile.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_card.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_category_bar.dart';
@@ -15,7 +14,6 @@ import 'package:life_pilot/accounting/widgets_ledger_overview_navigation.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/auth/model_auth_view.dart';
 import 'package:life_pilot/point_record/controller_point_record_list.dart';
-import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/point_record/model_point_record_account.dart';
@@ -201,7 +199,11 @@ class _AccountCard extends StatelessWidget {
               session.accountScopeRevision == accountRevision &&
               !session.isOfflineUnlocked,
         );
-        final storage = auth.dataScope.storage;
+        bool canViewImage() =>
+            context.mounted &&
+            imageScope.isCurrent() &&
+            controller.getAccountById(account.id) != null;
+        final images = controller.accountImages(account.id, canViewImage);
 
         return WidgetsLedgerAccountCard(
           title: account.accountName == auth.account
@@ -224,29 +226,12 @@ class _AccountCard extends StatelessWidget {
           image: AccountImageTile(
             previewScope: (
               changes: Listenable.merge([imageScope.changes, controller]),
-              isCurrent: () =>
-                  context.mounted &&
-                  imageScope.isCurrent() &&
-                  controller.getAccountById(account.id) != null,
+              isCurrent: canViewImage,
             ),
             name: account.accountName,
             imageRevision: revision,
-            loadThumbnail: () => const RepositoryAccountImage().read(
-              table: TableNames.pointRecordAccount,
-              accountId: account.id,
-              owner: auth.account ?? '',
-              thumbnail: true,
-              freshThumbnail: revision != 0,
-              storage: storage,
-              isCurrent: imageScope.isCurrent,
-            ),
-            loadImage: () => const RepositoryAccountImage().read(
-              table: TableNames.pointRecordAccount,
-              accountId: account.id,
-              owner: auth.account ?? '',
-              storage: storage,
-              isCurrent: imageScope.isCurrent,
-            ),
+            loadThumbnail: images.thumbnail,
+            loadImage: images.original,
             changeImage: () async {
               final target = controller.captureAccountImageTarget(account.id);
               final route = ModalRoute.of(context);
@@ -257,11 +242,7 @@ class _AccountCard extends StatelessWidget {
                   target();
               await runLedgerAccountImageChange(
                 isCurrent: current,
-                save: (picked) => controller.updateAccountImage(
-                  account.id,
-                  picked,
-                  isTargetCurrent: current,
-                ),
+                save: (picked) => images.save(picked, current),
               );
             },
           ),

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:life_pilot/calendar/controller_calendar_memory_selection.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -1218,6 +1219,15 @@ class ControllerCalendar extends SafeChangeNotifier {
 
   String calendarMemoryId(EventItem event) =>
       ServiceEventTransfer.calendarMemoryId(event, auth?.currentAccount ?? '');
+
+  CalendarMemorySource memorySourceForDay(bool Function() isCurrent) {
+    final active = captureCalendarMemoryScope();
+    return (
+      read: calendarMemoryIds,
+      idForEvent: calendarMemoryId,
+      isCurrent: () => active() && isCurrent() && auth?.isAnonymous == false,
+    );
+  }
 
   bool Function() captureCalendarMemoryScope() {
     final generation = _dataGeneration;

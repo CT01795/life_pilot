@@ -22,6 +22,7 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/game/service_offline_game.dart';
 import 'package:life_pilot/game/controller_puzzle_challenge.dart';
 import 'package:life_pilot/game/model_game_practice.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:life_pilot/game/translation/page_game_translation.dart';
 import 'package:life_pilot/game/widgets_puzzle_completion.dart';
 import 'package:life_pilot/game/game_question_source_rules.dart';
@@ -327,10 +328,7 @@ void main() {
           },
         );
         final before = await ref.get(db);
-        expect(
-          await records.readLedgerImage(kind, id, thumbnail: false),
-          original,
-        );
+        expect(await records.accountImages(kind, id).original(), original);
         String? thumbnail;
         for (var i = 0; i < 100 && thumbnail == null; i++) {
           final row = await store.readOnlyRow(
@@ -345,7 +343,7 @@ void main() {
         }
         expect(ModelAccountThumbnail.longestEdge(thumbnail), 300);
         expect(
-          await records.readLedgerImage(kind, id, thumbnail: true),
+          await records.accountImages(kind, id).thumbnail(),
           base64Decode(thumbnail!),
         );
         final after = await ref.get(db);
@@ -392,13 +390,12 @@ void main() {
         expect(row?['master_graph_url'], 'replacement');
         expect(row?['thumbnail_base64'], 'new cover');
         expect(records.imageRevision(kind, id), 0);
-        await records.saveLedgerImage(kind, id, original);
+        await records
+            .accountImages(kind, id)
+            .save(XFile.fromData(original, mimeType: 'image/png'), () => true);
         expect(records.imageRevision(kind, id), 1);
         expect(records.imageRevision(kind, 'other'), 0);
-        expect(
-          await records.readLedgerImage(kind, id, thumbnail: true),
-          isNotEmpty,
-        );
+        expect(await records.accountImages(kind, id).thumbnail(), isNotEmpty);
       }
     },
   );
@@ -877,13 +874,13 @@ void main() {
       final service = ServiceOfflineGame(access, access.active!, store: store);
       final games = await service.fetchGames();
       expect(
-        games.where((game) => !service.isPracticeId(game.id)).map((g) => g.id),
+        games.where((game) => !isGamePracticeId(game.id)).map((g) => g.id),
         ['social', 'word-1', 'word-2', 'puzzle'],
       );
-      expect(games.any((game) => service.isPracticeId(game.id)), isTrue);
+      expect(games.any((game) => isGamePracticeId(game.id)), isTrue);
       expect(games.map((g) => g.gameName), isNot(contains('Speaking')));
       final practice = {
-        for (final game in games.where((game) => service.isPracticeId(game.id)))
+        for (final game in games.where((game) => isGamePracticeId(game.id)))
           game.gameName: game.gameType,
       };
       expect(practice['Mario Translation'], 'Flame');
@@ -1878,7 +1875,7 @@ void main() {
         final view = find.byType(PageGameTranslation);
         final game = tester.widget<PageGameTranslation>(view);
         expect(game.offlineSource, same(offline));
-        expect(offline.isPracticeId(game.gameId), isTrue);
+        expect(isGamePracticeId(game.gameId), isTrue);
         Navigator.pop(tester.element(view));
         await settle();
       }

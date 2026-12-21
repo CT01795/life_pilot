@@ -251,7 +251,7 @@ class _PageGameListState extends State<PageGameList> {
       isSessionCurrent: scope.isCurrent,
     );
     final questionService = offline?.questionManagementService;
-    final gameName = offline?.questionManagementGame(game) ?? game;
+    final gameName = controllerGameList.questionBankGameName(game);
     final level = selectedLevel ?? 1;
     final social = _isSocialGame;
     final Widget page = social
@@ -292,7 +292,10 @@ class _PageGameListState extends State<PageGameList> {
 
   WidgetBuilder? _gamePageBuilder(ModelGameItem game, String bank) {
     final offline = widget.offline;
-    final level = offline?.isPracticeId(game.id) == true ? -1 : game.level;
+    final level = controllerGameList.launchLevel(
+      game,
+      pinOffline: offline != null,
+    );
     final id = game.id;
     return switch (game.gameName.toLowerCase()) {
       'mario translation' => (context) => _buildMarioGamePage(
@@ -395,7 +398,7 @@ class _PageGameListState extends State<PageGameList> {
           offline?.profile.account ??
           gameContext.read<ControllerAuth>().currentAccount ??
           AuthConstants.guest,
-      service: offline,
+      service: _serviceGame,
       deviceSpeechOnly: _isLocalStorage || offline != null,
       onClosed: offline?.clearTranslationBank,
       scoreLabel: gameLoc.gameScore,

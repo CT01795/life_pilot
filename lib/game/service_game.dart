@@ -907,6 +907,16 @@ class ServiceGame implements TranslationGameSource {
     final tableName = GameQuestionSourceRules.tableForGame(gameName);
 
     final localMode = await _storesLocally;
+    if (localMode && GameQuestionSourceRules.isMarioTranslation(gameName)) {
+      final questions = GameQuestionRowRules.marioQuestions(
+        await _localQuestions(tableName),
+        level,
+      );
+      return QuestionBankAvailability.forGame(
+        gameName: gameName,
+        questionCount: questions.length,
+      );
+    }
     final rows = localMode
         ? <dynamic>[]
         : await supabase.rpc(
@@ -1652,9 +1662,10 @@ class ServiceGame implements TranslationGameSource {
   }) async {
     final localMode = await _storesLocally;
     if (questionBank == 'my' || localMode) {
-      final local = (await _localQuestions(_translationQuestionTable))
-          .where((row) => GameQuestionRowRules.isPlayableAtLevel(row, level))
-          .toList();
+      final local = GameQuestionRowRules.marioQuestions(
+        await _localQuestions(_translationQuestionTable),
+        level,
+      );
       if (local.length >= 3) {
         local.shuffle();
         final data = local.first;

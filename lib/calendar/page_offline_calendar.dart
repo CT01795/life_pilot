@@ -142,7 +142,7 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
         scope: scope,
         offline: true,
         events: () => controller.eventsOfDay(day),
-        readMemories: controller.records.calendarMemoryIds,
+        memorySource: controller.memorySourceForDay(isCurrent),
         onAdd: (dialog) => unawaited(_edit(day, dialog: dialog)),
         actions: (dialog, event) {
           if (event.isHoliday) {

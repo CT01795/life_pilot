@@ -5,6 +5,7 @@ import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/record_statistics/controller_record_statistics.dart';
 import 'package:life_pilot/record_statistics/model_record_statistics.dart';
 import 'package:life_pilot/record_statistics/service_record_statistics.dart';
+import 'package:life_pilot/record_statistics/repository_local_statistics_account.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:sembast/sembast_memory.dart';
 
@@ -634,8 +635,44 @@ void main() {
       db = await databaseFactoryMemory.openDatabase('statistics-${sequence++}');
       store = LocalDataStore.withDatabase(db);
       service = ServiceRecordStatistics(localStore: store);
+      for (final table in [
+        TableNames.accountingAccount,
+        TableNames.pointRecordAccount,
+      ]) {
+        await store.put(
+          owner: owner,
+          resource: table,
+          id: 'a',
+          data: {'id': 'a', 'account': 'Test account', 'is_valid': true},
+        );
+      }
     });
     tearDown(() => db.close());
+    test(
+      'disabled legacy flags and missing account do not expose totals',
+      () async {
+        await put('old-detail');
+        expect(await read(), isNotEmpty);
+        for (final invalid in [false, 'false', 0, '0']) {
+          await store.put(
+            owner: owner,
+            resource: TableNames.accountingAccount,
+            id: 'a',
+            data: {'id': 'a', 'account': 'Test account', 'is_valid': invalid},
+          );
+          await expectLater(
+            read(),
+            throwsA(isA<StatisticsAccountUnavailable>()),
+          );
+        }
+        await store.delete(
+          owner: owner,
+          resource: TableNames.accountingAccount,
+          id: 'a',
+        );
+        await expectLater(read(), throwsA(isA<StatisticsAccountUnavailable>()));
+      },
+    );
     test(
       'local month excludes other users, accounts, currencies and months',
       () async {

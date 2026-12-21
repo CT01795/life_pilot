@@ -2,6 +2,36 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/game/game_question_row_rules.dart';
 
 void main() {
+  test(
+    'Mario shares the Chinese–English bank and excludes unusable options',
+    () {
+      Map<String, dynamic> row(
+        String answer, {
+        String group = '英翻中',
+        int level = 1,
+        bool active = true,
+      }) => {
+        'question': 'prompt',
+        'answer': answer,
+        'group': group,
+        'level': level,
+        'is_active': active,
+      };
+      final questions = GameQuestionRowRules.marioQuestions([
+        row('one'),
+        row(' ONE '),
+        row('two'),
+        row('three'),
+        row('日本語', group: '中翻日'),
+        row('한국어', group: '中翻韓'),
+        row('later', level: 2),
+        row('inactive', active: false),
+        row('  '),
+      ], 1);
+      expect(questions.map((item) => item['answer']), ['one', 'two', 'three']);
+    },
+  );
+
   test('playable rows require active status and a level within the limit', () {
     expect(
       GameQuestionRowRules.isPlayableAtLevel({

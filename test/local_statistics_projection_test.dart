@@ -72,6 +72,13 @@ class _SnapshotStore extends LocalDataStore {
         )
       >{};
   _SnapshotStore(super.database) : super.withDatabase();
+
+  @override
+  Future<Map<String, dynamic>?> readOnlyRow({
+    required String owner,
+    required String resource,
+    required String id,
+  }) async => {'id': id, 'is_valid': true};
   @override
   Future<List<Map<String, dynamic>>> readOnlyRows({
     required String owner,
@@ -617,6 +624,12 @@ void main() {
       addTearDown(db.close);
       final store = LocalDataStore.withDatabase(db);
       final service = ServiceRecordStatistics(localStore: store);
+      await store.put(
+        owner: 'one@example.com',
+        resource: TableNames.accountingAccount,
+        id: 'a',
+        data: {'id': 'a', 'account': 'Test account', 'is_valid': true},
+      );
       Future<num> total() => service.readTotal(
         owner: 'one@example.com',
         storage: DataStorageLocation.local,

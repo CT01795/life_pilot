@@ -27,7 +27,6 @@ import 'package:life_pilot/calendar/controller_offline_calendar.dart';
 import 'package:life_pilot/calendar/model_calendar_completion_status.dart';
 import 'package:life_pilot/calendar/page_calendar_add.dart';
 import 'package:life_pilot/event/event_copy_flow.dart';
-import 'package:life_pilot/event/controller_event_copy.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/game/page_game_list.dart';
 import 'package:life_pilot/game/service_offline_game.dart';
@@ -50,6 +49,7 @@ import 'package:life_pilot/event/widgets_event_deletion.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_list.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_results.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_toolbar.dart';
+import 'package:life_pilot/memory_trace/memory_browse_presentation.dart';
 import 'package:life_pilot/memory_trace/page_memory_add.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_offline_home_summary.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_account_selector.dart';
@@ -91,7 +91,7 @@ import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_record_tile.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_detail_app_bar.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_paging.dart';
-import 'package:life_pilot/utils/widgets/widgets_search_panel.dart';
+import 'package:life_pilot/memory_trace/widgets_memory_search_panel.dart';
 import 'package:life_pilot/utils/widgets/widgets_account_search_field.dart';
 import 'package:life_pilot/utils/widgets/widgets_record_explorer.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
@@ -163,7 +163,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   bool _atHome = true;
   Object _memoryViewVisit = Object();
   bool _homeScheduleExpanded = true;
-  bool _memoryShowMap = false;
+  final _memoryBrowse = MemoryBrowsePresentation();
   ControllerOfflineCalendar? _calendar;
   final _homeLedgerKeys = {
     OfflineRecordKind.accounting: GlobalKey(),
@@ -270,7 +270,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       _entryChanged = false;
       _entryReturnHome = kind.isEntry && _atHome;
       _atHome = false;
-      _memoryShowMap = false;
+      _memoryBrowse.reset();
       _filters.reset();
       _newEntryDate.reset();
       _kind = kind;
@@ -862,7 +862,6 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
             child: Scaffold(
               appBar: AppBar(title: Text(loc.dataStorageTitle)),
               body: WidgetsDataStorageSettings(
-                titleInAppBar: true,
                 choice: const DataStorageChoice.deviceOnly(),
                 actions: DeviceDataActions(
                   exportState: _deviceExport,
@@ -876,7 +875,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                         _memory.invalidateAfterCleanup();
                       }
                     },
-                    onOfflineRefresh: _refreshAfterOfflineCleanup,
+                    prepareOfflineRefresh: _prepareOfflineCleanupRefresh,
                   ),
                 ),
               ),
@@ -887,52 +886,69 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     );
   }
 
-  Future<Set<PersonalCleanupModule>> _refreshAfterOfflineCleanup(
-    Set<PersonalCleanupModule> modules,
-  ) {
+  Object? _offlineCleanupRefreshToken;
+
+  DateCleanupRefresh _prepareOfflineCleanupRefresh() {
+    final token = _offlineCleanupRefreshToken = Object();
     bool current() =>
         mounted &&
+        identical(_offlineCleanupRefreshToken, token) &&
         identical(widget.access.active, widget.profile) &&
         widget.profile.validAt(DateTime.now());
-    return collectFailedCleanupRefreshes(modules, (module) async {
-      if (!current()) return false;
-      switch (module) {
-        case PersonalCleanupModule.calendar:
-          final calendar = _calendar;
-          final visible = !_atHome && _kind == OfflineRecordKind.calendar;
-          const section = OfflineHomeSection.schedule;
-          final results = await Future.wait<bool>([
-            if (calendar != null)
-              calendar.refreshAfterCleanup(visible: visible),
-            _home.refresh(section).then((_) => !_home.failed(section)),
-          ]);
-          return current() && results.every((ok) => ok);
-        case PersonalCleanupModule.accounting:
-        case PersonalCleanupModule.points:
-          final (section, kind) = module == PersonalCleanupModule.accounting
-              ? (OfflineHomeSection.accounting, OfflineRecordKind.accounting)
-              : (OfflineHomeSection.points, OfflineRecordKind.points);
-          _controller.invalidateLedgerModuleStatistics(kind);
-          bool visible() => !_atHome && (_kind == kind || _kind.parent == kind);
-          final results = await Future.wait<bool>([
-            if (visible())
-              _loadLedger().then(
-                (_) => !visible() || _ledgerPages.error == null,
-              ),
-            _home.refresh(section).then((_) => !_home.failed(section)),
-          ]);
-          return current() && results.every((ok) => ok);
-        case PersonalCleanupModule.memories:
-          if (_atHome || _kind != OfflineRecordKind.memories) return true;
-          await _memory.refresh();
-          return current() &&
-              (_atHome ||
-                  _kind != OfflineRecordKind.memories ||
-                  _memory.error == null);
-        case PersonalCleanupModule.games:
-          return true;
-      }
-    });
+
+    Future<bool> home(OfflineHomeSection section) async {
+      await _home.refresh(section);
+      return !_home.failed(section);
+    }
+
+    List<DateCleanupRead> ledger(
+      OfflineRecordKind kind,
+      OfflineHomeSection section,
+    ) => [
+      () async {
+        _controller.invalidateLedgerModuleStatistics(kind);
+        return true;
+      },
+      () async {
+        bool visible() => !_atHome && (_kind == kind || _kind.parent == kind);
+        if (!visible()) return true;
+        await _loadLedger();
+        return !visible() || _ledgerPages.error == null;
+      },
+      () => home(section),
+    ];
+
+    return DateCleanupRefreshPlan(
+      isCurrent: current,
+      reads: {
+        PersonalCleanupModule.calendar: [
+          () async {
+            final calendar = _calendar;
+            if (calendar == null) return true;
+            return calendar.refreshAfterCleanup(
+              visible: !_atHome && _kind == OfflineRecordKind.calendar,
+            );
+          },
+          () => home(OfflineHomeSection.schedule),
+        ],
+        PersonalCleanupModule.accounting: ledger(
+          OfflineRecordKind.accounting,
+          OfflineHomeSection.accounting,
+        ),
+        PersonalCleanupModule.points: ledger(
+          OfflineRecordKind.points,
+          OfflineHomeSection.points,
+        ),
+        PersonalCleanupModule.memories: [
+          () async {
+            bool visible() => !_atHome && _kind == OfflineRecordKind.memories;
+            if (!visible()) return true;
+            await _memory.refresh();
+            return !visible() || _memory.error == null;
+          },
+        ],
+      },
+    ).run;
   }
 
   bool _openingGames = false;
@@ -1155,7 +1171,15 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       final saved = switch (kind) {
         OfflineRecordKind.accountingEntry => await showAccountingRecordDialog(
           context,
-          id == null
+          fromHome && id == null
+              ? ModelRecordEntryDefaults.homeAccountingDraft(
+                  ModelRecordEntryDefaults.accountingDirectionAndCategory(
+                    draft,
+                  ),
+                  date: now,
+                  currency: currency,
+                )
+              : id == null
               ? ModelOfflineLedgerEntry.newAccounting(
                   draft,
                   date: now,
@@ -1174,7 +1198,12 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         ),
         OfflineRecordKind.pointsEntry => await showPointRecordDialog(
           context,
-          id == null
+          fromHome && id == null
+              ? ModelRecordEntryDefaults.homePointsDraft(
+                  ModelRecordEntryDefaults.pointDirectionAndCategory(draft),
+                  date: now,
+                )
+              : id == null
               ? ModelOfflineLedgerEntry.newPoints(draft, date: now)
               : ModelOfflineLedgerEntry.points(draft, now: now),
           isNew: id == null,
@@ -1316,15 +1345,13 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   }) async {
     final loc = AppLocalizations.of(context)!;
     final isCurrent = sourceScope.isCurrent;
+    final visit = _memoryViewVisit;
+    final memoryCurrent = _memory.captureDataScope();
     try {
       final result = await runEventCopyFlow(
         context: context,
         account: widget.profile.account,
-        destinations: [
-          for (final destination in ControllerEventCopy.deviceDestinations)
-            if (widget.profile.allowsResource(destination.tableName))
-              destination,
-        ],
+        destinations: _controller.copyDestinations,
         scope: sourceScope,
         loadSource: () async =>
             source ?? await _controller.readEventDetail(sourceKind, eventId),
@@ -1354,7 +1381,15 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       if (result?.destination == EventCopyDestination.memory &&
           sourceKind == OfflineRecordKind.memories &&
           isCurrent()) {
-        await _memory.refresh();
+        await showEventCopyRefreshResult(
+          context,
+          _memory.refreshAfterCopy(
+            () =>
+                mounted &&
+                identical(visit, _memoryViewVisit) &&
+                memoryCurrent(),
+          ),
+        );
       }
       return result;
     } catch (_) {
@@ -1558,52 +1593,35 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     );
   }
 
-  void _showMemoryCity(String? city) {
-    if (_memoryShowMap) setState(() => _memoryShowMap = false);
-    _memory.selectCity(city);
-  }
-
   Widget _memoryTimeline(AppLocalizations loc) => ListenableBuilder(
     listenable: _memory,
     builder: (context, _) {
-      final filter = _memory.search.searchFilter;
+      final search = _memory.memorySearchPanel(() {
+        final visit = _memoryViewVisit;
+        final scope = _ledgerRouteScope(
+          () =>
+              !_atHome &&
+              _kind == OfflineRecordKind.memories &&
+              identical(visit, _memoryViewVisit),
+        );
+        return (
+          changes: Listenable.merge([scope.changes, _ledgerPages]),
+          isCurrent: scope.isCurrent,
+        );
+      });
+      final filter = search.filter;
       return Column(
         children: [
-          if (_memory.search.showSearchPanel)
-            buildEventSearchPanel(
-              loc: loc,
-              captureDateScope: () {
-                final scope = _ledgerRouteScope(
-                  () =>
-                      !_atHome &&
-                      _kind == OfflineRecordKind.memories &&
-                      _memory.search.showSearchPanel,
-                );
-                return (
-                  changes: Listenable.merge([
-                    scope.changes,
-                    _memory,
-                    _ledgerPages,
-                  ]),
-                  isCurrent: scope.isCurrent,
-                );
-              },
-              filter: filter,
-              textController: _memory.textController,
-              showDate: true,
-              onChanged: _memory.changeKeywords,
-              onSubmitted: _memory.submitKeywords,
-              onRemoveTag: _memory.removeTag,
-              onStart: _memory.updateStart,
-              onEnd: _memory.updateEnd,
-            ),
+          WidgetsMemorySearchPanel(state: search),
           Expanded(
             child: WidgetsMemoryResults(
               key: ValueKey(widget.profile),
               counts: _memory.cityCounts,
               total: _memory.totalMatches,
               selectedCity: _memory.selectedCity,
-              onSelectedCity: _showMemoryCity,
+              onSelectedCity: (city) => setState(
+                () => _memoryBrowse.selectCity(city, _memory.selectCity),
+              ),
               scrollScope: (
                 widget.profile,
                 filter.keywords,
@@ -1616,7 +1634,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               failed: _memory.error != null,
               onRetry: _memory.refresh,
               empty: _memory.events.isEmpty && !_memory.paging.hasMore,
-              showMap: _memoryShowMap,
+              showMap: _memoryBrowse.showMap,
               onClear: _memory.hasFilters ? _memory.clear : null,
               list: WidgetsMemoryTimelineList(
                 key: const PageStorageKey('offline-memory-timeline'),
@@ -1658,6 +1676,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     final name = parseStringValue(row['account']);
     final scope = _ledgerRouteScope(() => !_atHome && _kind == kind);
     final browse = _ledgerBrowse.capture();
+    final images = _controller.accountImages(kind, id);
     return WidgetsLedgerAccountCard(
       key: ValueKey(id),
       title: name == widget.profile.account ? loc.accountDefault : name,
@@ -1679,10 +1698,8 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         ),
         imageRevision: _controller.imageRevision(kind, id),
         name: name,
-        loadThumbnail: () =>
-            _controller.readLedgerImage(kind, id, thumbnail: true),
-        loadImage: () =>
-            _controller.readLedgerImage(kind, id, thumbnail: false),
+        loadThumbnail: images.thumbnail,
+        loadImage: images.original,
         changeImage: () => _changeLedgerImage(kind, id),
       ),
       totals: _ledgerTotals(kind, row),
@@ -1721,17 +1738,8 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         _ledgerPages.page?.rows.any((row) => row.source['id'] == id) == true;
     final changed = await runLedgerAccountImageChange(
       isCurrent: current,
-      save: (picked) async {
-        final bytes = await picked.readAsBytes();
-        if (current()) {
-          await _controller.saveLedgerImage(
-            kind,
-            id,
-            bytes,
-            isTargetCurrent: current,
-          );
-        }
-      },
+      save: (picked) =>
+          _controller.accountImages(kind, id).save(picked, current),
     );
     if (changed && current()) setState(() {});
   }
@@ -1786,9 +1794,8 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                           onSearch: _memory.toggleSearch,
                           onRefresh: _memory.refresh,
                           isRefreshing: _memory.loading,
-                          showMap: _memoryShowMap,
-                          onToggleMap: () =>
-                              setState(() => _memoryShowMap = !_memoryShowMap),
+                          showMap: _memoryBrowse.showMap,
+                          onToggleMap: () => setState(_memoryBrowse.toggleMap),
                           onExport: _exportMemories,
                           exportState: _deviceExport,
                         ),
