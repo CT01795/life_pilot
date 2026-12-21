@@ -7,7 +7,8 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/service_offline_game.dart';
-import 'package:life_pilot/game/translation/service_offline_translation_speech.dart';
+import 'package:life_pilot/local_storage/local_data_store.dart'
+    show DataStorageLocation;
 import 'package:life_pilot/game/widgets_game_help_button.dart';
 import 'package:provider/provider.dart';
 
@@ -38,16 +39,18 @@ class _PageGameSocialState extends State<PageGameSocial> {
     super.initState();
 
     final offline = widget.offline;
+    final auth = offline == null ? context.read<ControllerAuth>() : null;
     controller = ControllerGameSocial(
       gameId: widget.gameId,
       gameLevel: widget.gameLevel == -1 ? 1 : widget.gameLevel,
       userName:
           offline?.profile.account ??
-          context.read<ControllerAuth>().currentAccount ??
+          auth?.currentAccount ??
           AuthConstants.guest,
       service: offline ?? ServiceGame(),
-      audioEnabled: offline == null,
-      offlineSpeech: offline == null ? null : ServiceOfflineTranslationSpeech(),
+      deviceSpeechOnly:
+          offline != null ||
+          auth?.preferredStorage == DataStorageLocation.local,
       questionBank: widget.questionBank,
       maxQuestions: widget.gameLevel == -1 ? 10 : 999,
     );

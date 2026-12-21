@@ -23,7 +23,7 @@ class _PendingActions {
     return deleted.future;
   }
 
-  Future<bool> handleEventCheckboxIsAlreadyAdd(EventItem event, bool checked) =>
+  Future<bool> handleEventCheckboxIsAlreadyAdd(EventItem event) =>
       duplicate.future;
   bool canDelete({required String account, bool isApproved = false}) => true;
   String get fromTableName => TableNames.recommendEvents;

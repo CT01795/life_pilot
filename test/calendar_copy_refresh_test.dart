@@ -305,6 +305,10 @@ void main() {
                         returned = await copyEventToAnotherPage(
                           context: context,
                           event: shared,
+                          sourceScope: (
+                            changes: calendar,
+                            isCurrent: calendar.captureCalendarMemoryScope(),
+                          ),
                         );
                       },
                     ),

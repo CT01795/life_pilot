@@ -29,9 +29,7 @@ class ModelGameCatalog {
   ModelGameCatalog(Iterable<ModelGameItem> games) {
     final grouped = <String, Map<String, List<ModelGameItem>>>{};
     final index = <(String, String, int), ModelGameItem>{};
-    ModelGameItem? first;
     for (final game in games) {
-      first ??= game;
       grouped
           .putIfAbsent(game.gameType, () => {})
           .putIfAbsent(game.gameName, () => [])
@@ -39,7 +37,6 @@ class ModelGameCatalog {
       // Match the old firstWhere behavior if duplicate levels exist.
       index.putIfAbsent((game.gameType, game.gameName, game.level), () => game);
     }
-    firstGame = first;
     gamesByCategory = Map.unmodifiable({
       for (final category in grouped.entries)
         category.key: Map<String, List<ModelGameItem>>.unmodifiable({
@@ -51,8 +48,24 @@ class ModelGameCatalog {
   }
 
   late final Map<String, Map<String, List<ModelGameItem>>> gamesByCategory;
-  late final ModelGameItem? firstGame;
   late final Map<(String, String, int), ModelGameItem> _byLevel;
+
+  bool get isEmpty => gamesByCategory.isEmpty;
+
+  ModelGameItem? resolveSelection({
+    String? category,
+    String? name,
+    int? level,
+  }) {
+    final games = gamesByCategory[category];
+    final levels = games?[name];
+    if (levels != null && levels.isNotEmpty) {
+      return findGame(gameType: category, gameName: name, level: level) ??
+          levels.first;
+    }
+    if (games != null && games.isNotEmpty) return games.values.first.first;
+    return gamesByCategory.values.firstOrNull?.values.first.first;
+  }
 
   ModelGameItem? findGame({String? gameType, String? gameName, int? level}) {
     if (gameType == null || gameName == null || level == null) return null;

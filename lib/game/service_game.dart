@@ -12,6 +12,7 @@ import 'package:life_pilot/game/question_bank_availability.dart';
 import 'package:life_pilot/game/grammar/model_game_grammar.dart';
 import 'package:life_pilot/game/mario_translation/model_game_mario_translation.dart';
 import 'package:life_pilot/game/model_game_item.dart';
+import 'package:life_pilot/game/model_game_practice.dart';
 import 'package:life_pilot/game/model_game_catalog.dart';
 import 'package:life_pilot/game/model_game_user.dart';
 import 'package:life_pilot/game/sentence/model_game_sentence.dart';
@@ -203,7 +204,7 @@ class ServiceGame implements TranslationGameSource {
     required String? newGameId,
     bool? newIsPass,
   }) async {
-    if (newScore == 0 || newScore < 2) {
+    if (newScore < 2 || isGamePracticeId(newGameId)) {
       //不紀錄0分
       return;
     }

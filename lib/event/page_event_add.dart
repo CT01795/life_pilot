@@ -136,7 +136,7 @@ class _PageEventAddState extends State<PageEventAdd> {
       if (_canAddToCalendar && _addToCalendar) {
         try {
           final isAlreadyAdded = await widget.controllerEvent
-              .handleEventCheckboxIsAlreadyAdd(event, true);
+              .handleEventCheckboxIsAlreadyAdd(event);
           if (!isAlreadyAdded) {
             final calendarEvent = await widget.controllerEvent
                 .handleEventCheckboxTransfer(true, false, event);

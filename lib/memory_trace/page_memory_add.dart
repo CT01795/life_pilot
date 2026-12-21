@@ -12,13 +12,11 @@ import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/widgets/widgets_speech_input_field.dart';
 import 'package:life_pilot/event/model_event_item.dart';
-import 'package:life_pilot/utils/event_latln.dart';
 import 'package:life_pilot/utils/extension.dart';
 import 'package:life_pilot/utils/widgets/widgets_confirmation_dialog.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/utils/widgets/widgets_adaptive_button.dart';
 import 'package:provider/provider.dart';
-import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/event/widgets_event_image.dart';
 import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 import 'package:life_pilot/subscription/widgets_quota_guidance.dart';
@@ -122,7 +120,7 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
       if (saveOffline != null) {
         await saveOffline(event, isNew: widget.existingEvent == null);
       } else {
-        event = await ClusterItem.getLatLngFromAddressItem(event);
+        event = await controllerAdd.prepareMemoryForSave(event);
         if (!isCurrent()) return;
         await widget.controllerEvent!.saveEvent(
           oldEvent: widget.existingEvent ?? event,
@@ -218,19 +216,20 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
               controller: _scrollController,
               padding: Insets.directionalL4R4T4B8,
               children: [
-                if (widget.offlineOwner == null && widget.existingEvent == null)
+                if (!controllerAdd.usesDeviceStorage &&
+                    widget.existingEvent == null)
                   const SubscriptionUsageBanner(resource: 'memory_trace'),
-                if (widget.offlineOwner != null ||
-                    context.watch<ControllerAuth>().isPlus ||
-                    context.watch<ControllerAuth>().storesNewDataLocally)
-                  _buildOptionalImagePicker(loc)
-                else
-                  Card(
-                    child: ListTile(
-                      leading: const Icon(Icons.lock_outline),
-                      title: Text(loc.subscriptionImagePlusOnly),
-                    ),
-                  ),
+                ListenableBuilder(
+                  listenable: controllerAdd.auth ?? controllerAdd,
+                  builder: (_, _) => controllerAdd.canPickMemoryImage
+                      ? _buildOptionalImagePicker(loc)
+                      : Card(
+                          child: ListTile(
+                            leading: const Icon(Icons.lock_outline),
+                            title: Text(loc.subscriptionImagePlusOnly),
+                          ),
+                        ),
+                ),
                 _buildDateTimeRow(loc: loc, ctl: controllerAdd),
                 ..._buildTextFields(
                   loc: loc,
@@ -297,7 +296,7 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
                   value: imageValue,
                   height: 190,
                   preserveAspectRatio: true,
-                  allowNetwork: widget.offlineOwner == null,
+                  allowNetwork: !ctl.usesDeviceStorage,
                   offlineThumbnail:
                       imageValue == widget.existingEvent?.masterGraphUrl?.trim()
                       ? widget.existingEvent?.offlineImageThumbnail

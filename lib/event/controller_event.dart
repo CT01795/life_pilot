@@ -316,7 +316,11 @@ class ControllerEvent extends SafeChangeNotifier {
     if (isNew &&
         (_tableName == TableNames.calendarEvents ||
             _tableName == TableNames.memoryTrace)) {
-      await auth.refreshSubscriptionUsage();
+      if (auth.preferredStorage == DataStorageLocation.local) {
+        await auth.refreshSubscriptionResource(_tableName);
+      } else {
+        await auth.refreshSubscriptionUsage();
+      }
     }
   }
 
@@ -535,17 +539,13 @@ class ControllerEvent extends SafeChangeNotifier {
   // 🔄 資料轉移（跨 Table）
   // ---------------------------------------------------------------------------
   // ✅ Checkbox 點擊事件處理
-  Future<bool> handleEventCheckboxIsAlreadyAdd(
-    EventItem event,
-    bool isChecked,
-  ) async {
+  Future<bool> handleEventCheckboxIsAlreadyAdd(EventItem event) async {
     // 先更新 UI
-    toggleEventSelection(event.id, isChecked);
+    toggleEventSelection(event.id, true);
 
     return await _serviceEventTransfer.toggleEventTransferIsAlreadyAdd(
       event: event,
       toTableName: _toTableName!,
-      isChecked: isChecked,
     );
   }
 
@@ -961,7 +961,11 @@ class ControllerEvent extends SafeChangeNotifier {
   }
 
   void preloadWeatherForEvent(EventViewModel event) {
-    if (_disposed || _dataScopeKey != _currentDataScopeKey) return;
+    if (_disposed ||
+        usesDeviceMemories ||
+        _dataScopeKey != _currentDataScopeKey) {
+      return;
+    }
     if (!_weatherPreloadAttemptedIds.add(event.id)) return;
     _pendingWeatherPreloads[event.id] = event;
     _weatherPreloadDebounce?.cancel();
@@ -985,7 +989,7 @@ class ControllerEvent extends SafeChangeNotifier {
     List<EventViewModel> events,
     int generation,
   ) async {
-    if (!_isCurrentDataScope(generation)) return;
+    if (usesDeviceMemories || !_isCurrentDataScope(generation)) return;
     final requested = await _serviceWeather.preloadWeatherBatch(
       events,
       tableName: _tableName,
@@ -995,13 +999,17 @@ class ControllerEvent extends SafeChangeNotifier {
   }
 
   // ------------------ controller event card ------------------
+  bool get usesDeviceMemories =>
+      _tableName == TableNames.memoryTrace &&
+      auth.preferredStorage == DataStorageLocation.local;
+
   // ------------------ Public ------------------
   List<EventWeather>? getForecast({required String locationDisplay}) {
     return _serviceWeather.getForecast(locationDisplay: locationDisplay);
   }
 
   Future<void> onOpenLink(EventViewModel event) async {
-    if (notifierDisposed) return;
+    if (notifierDisposed || usesDeviceMemories) return;
     await tracking.openEventLink(
       eventId: event.id,
       eventName: event.name,
@@ -1010,7 +1018,7 @@ class ControllerEvent extends SafeChangeNotifier {
   }
 
   Future<void> onOpenMap(EventViewModel event) async {
-    if (notifierDisposed) return;
+    if (notifierDisposed || usesDeviceMemories) return;
     await tracking.openEventMap(
       eventId: event.id,
       eventName: event.name,

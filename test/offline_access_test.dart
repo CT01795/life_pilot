@@ -21,6 +21,7 @@ import 'package:life_pilot/calendar/service_calendar.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/game/service_offline_game.dart';
 import 'package:life_pilot/game/controller_puzzle_challenge.dart';
+import 'package:life_pilot/game/model_game_practice.dart';
 import 'package:life_pilot/game/translation/page_game_translation.dart';
 import 'package:life_pilot/game/widgets_puzzle_completion.dart';
 import 'package:life_pilot/game/game_question_source_rules.dart';
@@ -1752,11 +1753,16 @@ void main() {
       Future<bool> canOffer(
         PuzzleChallenge challenge, {
         String id = 'puzzle',
-      }) => ControllerPuzzleChallenge.canOfferOffline(
-        offline: game,
-        gameId: id,
-        challenge: challenge,
-      );
+      }) async =>
+          await ControllerPuzzleChallenge.prepareLaunch(
+            service: game,
+            offline: game,
+            deviceOnly: true,
+            gameId: id,
+            challenge: challenge,
+            isCurrent: () => game.isUnlocked,
+          ) !=
+          null;
       expect(await canOffer(PuzzleChallenge.translation), isFalse);
       for (var i = 0; i < 3; i++) {
         await store.put(
@@ -1775,7 +1781,7 @@ void main() {
       }
       expect(await canOffer(PuzzleChallenge.translation), isTrue);
       expect(await canOffer(PuzzleChallenge.speaking), isFalse);
-      final practice = game.puzzleChallengePracticeId('puzzle');
+      final practice = puzzlePracticeGameId('puzzle');
       expect(
         await canOffer(PuzzleChallenge.translation, id: practice),
         isFalse,

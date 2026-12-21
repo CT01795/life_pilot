@@ -8,6 +8,7 @@ import 'package:life_pilot/calendar/model_calendar.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/service_event.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/utils/app_navigator.dart' as navigation;
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/provider_locale.dart';
@@ -15,6 +16,8 @@ import 'package:life_pilot/utils/service/service_weather.dart';
 
 class _Auth extends ControllerAuth {
   String account = 'one@example.com';
+  @override
+  DataStorageLocation preferredStorage = DataStorageLocation.cloud;
   @override
   String get currentAccount => account;
   @override
@@ -136,6 +139,17 @@ void main() {
     expect(networkReads, 1);
     expect(weather.requests, isEmpty);
   });
+
+  test(
+    'signed-in device mode does not even check network for weather',
+    () async {
+      auth.preferredStorage = DataStorageLocation.local;
+      c.updateAuth(auth);
+      await c.preloadWeatherForDay(rows());
+      expect(networkReads, 0);
+      expect(weather.requests, isEmpty);
+    },
+  );
   test(
     'network check failure is optional enrichment, not a page failure',
     () async {

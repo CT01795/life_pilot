@@ -12,6 +12,9 @@ import 'package:provider/provider.dart';
 
 class _Auth extends ControllerAuth {
   @override
+  bool get accountVerificationBlocked => false;
+
+  @override
   bool get isSysAdmin => true;
 
   @override
@@ -19,11 +22,13 @@ class _Auth extends ControllerAuth {
 }
 
 class _Sharing extends ServiceCalendarSharing {
-  _Sharing({this.showSent = false});
+  _Sharing({this.showSent = false, this.wholeAvailable = false});
   final bool showSent;
+  final bool wholeAvailable;
   final detailReads = <String>[];
   final submitted = Completer<void>();
   int calls = 0;
+  final editorInvites = <List<String>>[];
   List<String> emails = [];
   Set<String> ids = {};
 
@@ -31,6 +36,7 @@ class _Sharing extends ServiceCalendarSharing {
   Future<CalendarSharingState> load({
     required Iterable<EventItem> visibleEvents,
   }) async => CalendarSharingState(
+    wholeCalendarAvailable: wholeAvailable,
     sent: showSent
         ? const [
             CalendarShareInvitation(
@@ -83,9 +89,64 @@ class _Sharing extends ServiceCalendarSharing {
     ids = eventIds.toSet();
     await submitted.future;
   }
+
+  @override
+  Future<void> inviteEditors(Iterable<String> emails) async {
+    editorInvites.add(emails.toList());
+  }
 }
 
 void main() {
+  testWidgets('whole calendar requires explicit send and confirmation', (
+    tester,
+  ) async {
+    final auth = _Auth();
+    addTearDown(auth.dispose);
+    final service = _Sharing(wholeAvailable: true);
+    final loc = lookupAppLocalizations(const Locale('en'));
+    await tester.pumpWidget(
+      ChangeNotifierProvider<ControllerAuth>.value(
+        value: auth,
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: CalendarSharingDialog(
+              service: service,
+              visibleEvents: const [],
+              onSharingChanged: () async {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final send = find.byKey(const ValueKey('calendar-share-send'));
+    expect(tester.widget<FilledButton>(send).onPressed, isNull);
+    await tester.enterText(find.byType(TextField).first, 'editor@example.com');
+    final toggle = find.byType(SwitchListTile);
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(service.editorInvites, isEmpty);
+    expect(tester.widget<FilledButton>(send).onPressed, isNotNull);
+    await tester.tap(send);
+    await tester.pumpAndSettle();
+    expect(service.editorInvites, isEmpty);
+    await tester.tap(find.text(loc.cancel));
+    await tester.pumpAndSettle();
+    expect(service.editorInvites, isEmpty);
+    await tester.tap(send);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, loc.calendarSendShare));
+    await tester.pumpAndSettle();
+    expect(service.editorInvites, [
+      ['editor@example.com'],
+    ]);
+    expect(service.calls, 0);
+  });
+
   testWidgets('sent event details only load when the invitation is expanded', (
     tester,
   ) async {

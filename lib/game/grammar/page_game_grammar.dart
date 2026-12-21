@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:life_pilot/game/translation/service_offline_translation_speech.dart';
+import 'package:life_pilot/local_storage/local_data_store.dart'
+    show DataStorageLocation;
 import 'package:life_pilot/game/game_text_sizing.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/game/grammar/controller_game_grammar.dart';
@@ -46,17 +47,17 @@ class _PageGameGrammarState extends State<PageGameGrammar> {
     super.initState();
 
     final offline = widget.offline;
-    final owner =
-        offline?.profile.account ??
-        context.read<ControllerAuth>().currentAccount;
+    final auth = offline == null ? context.read<ControllerAuth>() : null;
+    final owner = offline?.profile.account ?? auth?.currentAccount;
     controller = ControllerGameGrammar(
       gameId: widget.gameId,
       gameLevel: widget.gameLevel == -1 ? 1 : widget.gameLevel,
       questionBank: widget.questionBank,
       userName: owner ?? AuthConstants.guest,
       service: offline ?? widget.service ?? ServiceGame(),
-      audioEnabled: offline == null,
-      offlineSpeech: offline == null ? null : ServiceOfflineTranslationSpeech(),
+      deviceSpeechOnly:
+          offline != null ||
+          auth?.preferredStorage == DataStorageLocation.local,
       speech: widget.speech,
       maxQuestions: widget.gameLevel == -1 ? 10 : 999,
       model: ModelGameGrammar(),

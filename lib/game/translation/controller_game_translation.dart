@@ -41,11 +41,16 @@ class ControllerGameTranslation extends SafeChangeNotifier {
     this.questionBank = 'admin',
     required this.maxQuestions,
     ServiceTranslationSpeech? speech,
-    this.audioEnabled = true,
-    this.offlineSpeech,
-  }) : _speech = speech ?? ServiceTranslationSpeech() {
-    if (offlineSpeech != null) {
-      unawaited(offlineSpeech!.initialize().then((_) => _notifyIfActive()));
+    bool audioEnabled = true,
+    ServiceOfflineTranslationSpeech? offlineSpeech,
+    bool deviceSpeechOnly = false,
+  }) : audioEnabled = audioEnabled && !deviceSpeechOnly,
+       offlineSpeech =
+           offlineSpeech ??
+           (deviceSpeechOnly ? ServiceOfflineTranslationSpeech() : null),
+       _speech = speech ?? ServiceTranslationSpeech() {
+    if (this.offlineSpeech case final local?) {
+      unawaited(local.initialize().then((_) => _notifyIfActive()));
     }
   }
 

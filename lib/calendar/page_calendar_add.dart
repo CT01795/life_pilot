@@ -11,7 +11,6 @@ import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/widgets/widgets_speech_input_field.dart';
 import 'package:life_pilot/event/model_event_item.dart';
-import 'package:life_pilot/utils/event_latln.dart';
 import 'package:life_pilot/utils/extension.dart';
 import 'package:life_pilot/utils/widgets/widgets_confirmation_dialog.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
@@ -154,7 +153,7 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
           isNew: widget.existingEvent == null,
         );
       } else {
-        event = await ClusterItem.getLatLngFromAddressItem(event);
+        event = await controllerAdd.prepareForSave(event);
         if (!isCurrent()) return;
         deviceUpdated = await widget.controllerCalendar!
             .saveEventWithNotification(

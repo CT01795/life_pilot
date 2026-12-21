@@ -103,7 +103,7 @@ void main() {
         home: Scaffold(
           body: AccountImageTile(
             name: 'Wallet',
-            imageBytes: pixel,
+            loadThumbnail: () async => pixel,
             loadImage: () async => pixel,
             changeImage: () {
               attempts++;

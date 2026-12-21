@@ -405,12 +405,13 @@ class ControllerCalendar extends SafeChangeNotifier {
     List<EventItem> events, {
     bool Function()? shouldContinue,
   }) async {
-    if (events.isEmpty) return;
+    if (events.isEmpty || usesDeviceStorage) return;
     final generation = _dataGeneration;
     final scope = _currentDataScopeKey(auth);
     var reading = true;
     bool isCurrent() =>
         reading &&
+        !usesDeviceStorage &&
         _isCurrentDataScope(generation, scope) &&
         _dataScopeKey == scope &&
         shouldContinue?.call() != false;
@@ -1290,6 +1291,9 @@ class ControllerCalendar extends SafeChangeNotifier {
       !isOwnEvent(event) &&
       event.sharedCalendarEditable;
 
+  bool get usesDeviceStorage =>
+      auth?.preferredStorage == DataStorageLocation.local;
+
   Color eventOwnerColor(EventItem event) {
     if (isOwnEvent(event)) return Colors.lightBlue;
     const sharedColors = [
@@ -1329,7 +1333,7 @@ class ControllerCalendar extends SafeChangeNotifier {
 
   // 開啟活動連結
   Future<void> onOpenLink(EventViewModel event) async {
-    if (notifierDisposed) return;
+    if (notifierDisposed || usesDeviceStorage) return;
     await _tracking.openEventLink(
       eventId: event.id,
       eventName: event.name,
@@ -1338,7 +1342,7 @@ class ControllerCalendar extends SafeChangeNotifier {
   }
 
   Future<void> onOpenMap(EventViewModel event) async {
-    if (notifierDisposed) return;
+    if (notifierDisposed || usesDeviceStorage) return;
     await _tracking.openEventMap(
       eventId: event.id,
       eventName: event.name,

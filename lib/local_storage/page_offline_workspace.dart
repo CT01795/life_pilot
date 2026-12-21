@@ -27,6 +27,7 @@ import 'package:life_pilot/calendar/controller_offline_calendar.dart';
 import 'package:life_pilot/calendar/model_calendar_completion_status.dart';
 import 'package:life_pilot/calendar/page_calendar_add.dart';
 import 'package:life_pilot/event/event_copy_flow.dart';
+import 'package:life_pilot/event/controller_event_copy.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/game/page_game_list.dart';
 import 'package:life_pilot/game/service_offline_game.dart';
@@ -1314,21 +1315,17 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     required RouteViewScope sourceScope,
   }) async {
     final loc = AppLocalizations.of(context)!;
-    final scope = sourceScope;
-    final isCurrent = scope.isCurrent;
+    final isCurrent = sourceScope.isCurrent;
     try {
       final result = await runEventCopyFlow(
         context: context,
         account: widget.profile.account,
         destinations: [
-          for (final destination in const [
-            EventCopyDestination.calendar,
-            EventCopyDestination.memory,
-          ])
+          for (final destination in ControllerEventCopy.deviceDestinations)
             if (widget.profile.allowsResource(destination.tableName))
               destination,
         ],
-        scope: scope,
+        scope: sourceScope,
         loadSource: () async =>
             source ?? await _controller.readEventDetail(sourceKind, eventId),
         editorFor: (destination, template) {
@@ -1832,13 +1829,11 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               Expanded(
                 child: PageOfflineCalendar(
                   controller: _calendarController,
-                  onCopy: (event) async {
+                  onCopy: (event, sourceScope) async {
                     await _copyLocalEvent(
                       OfflineRecordKind.calendar,
                       event.id,
-                      sourceScope: _ledgerRouteScope(
-                        () => !_atHome && _kind == OfflineRecordKind.calendar,
-                      ),
+                      sourceScope: sourceScope,
                     );
                   },
                   onAccounting: (event, dialog) => _openLinkedLedger(

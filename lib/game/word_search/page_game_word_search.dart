@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:life_pilot/game/translation/service_offline_translation_speech.dart';
+import 'package:life_pilot/local_storage/local_data_store.dart'
+    show DataStorageLocation;
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/game/word_search/controller_game_word_search.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
@@ -17,12 +18,14 @@ class PageGameWordSearch extends StatefulWidget {
   int gameLevel;
   final String questionBank;
   final ServiceOfflineGame? offline;
+  final ServiceGame? service;
   PageGameWordSearch({
     super.key,
     required this.gameId,
     required this.gameLevel,
     this.questionBank = 'admin',
     this.offline,
+    this.service,
   });
 
   @override
@@ -38,17 +41,17 @@ class _PageGameWordSearchState extends State<PageGameWordSearch> {
     super.initState();
 
     final offline = widget.offline;
-    final owner =
-        offline?.profile.account ??
-        context.read<ControllerAuth>().currentAccount;
+    final auth = offline == null ? context.read<ControllerAuth>() : null;
+    final owner = offline?.profile.account ?? auth?.currentAccount;
     controller = ControllerGameWordSearch(
       gameId: widget.gameId,
       gameLevel: widget.gameLevel == -1 ? 1 : widget.gameLevel,
       questionBank: widget.questionBank,
       userName: owner ?? AuthConstants.guest,
-      service: offline ?? ServiceGame(),
-      audioEnabled: offline == null,
-      offlineSpeech: offline == null ? null : ServiceOfflineTranslationSpeech(),
+      service: offline ?? widget.service ?? ServiceGame(),
+      deviceSpeechOnly:
+          offline != null ||
+          auth?.preferredStorage == DataStorageLocation.local,
       maxQuestions: widget.gameLevel == -1 ? 10 : 999,
       board: WordSearchBoard(12), // ⭐ 12x12 Grid
       currentQuestion: ModelGameWordSearch(questionId: '', question: ''),

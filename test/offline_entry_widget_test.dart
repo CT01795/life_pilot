@@ -640,7 +640,7 @@ void main() {
           home: Scaffold(
             body: PageOfflineCalendar(
               controller: calendar,
-              onCopy: (_) async {
+              onCopy: (_, _) async {
                 copyAttempts++;
               },
               onAccounting: (_, dayContext) async {

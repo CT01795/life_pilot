@@ -9,10 +9,28 @@ import 'package:life_pilot/utils/controller_speech_input.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/event_country.dart';
+import 'package:life_pilot/utils/event_latln.dart';
+import 'package:life_pilot/local_storage/local_data_store.dart'
+    show DataStorageLocation;
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:uuid/uuid.dart';
 
 class ControllerPageEventAdd extends ControllerSpeechInput {
+  static bool _usesDeviceStorage(
+    ControllerAuth? auth,
+    String? offlineOwner,
+    String tableName,
+  ) =>
+      offlineOwner != null ||
+      (tableName == TableNames.memoryTrace &&
+          auth?.preferredStorage == DataStorageLocation.local);
+
+  final bool usesDeviceStorage;
+  bool get canPickMemoryImage => usesDeviceStorage || auth?.isPlus == true;
+
+  Future<EventItem> prepareMemoryForSave(EventItem event) async =>
+      usesDeviceStorage ? event : ClusterItem.getLatLngFromAddressItem(event);
+
   final ControllerAuth? auth;
   final String? offlineOwner;
   String? get _currentOwner => offlineOwner ?? auth?.currentAccount;
@@ -95,7 +113,8 @@ class ControllerPageEventAdd extends ControllerSpeechInput {
     this.dislikeCounts,
     this.source,
     super.serviceSpeech,
-  }) : super(offlineOnly: offlineOwner != null) {
+  }) : usesDeviceStorage = _usesDeviceStorage(auth, offlineOwner, tableName),
+       super(offlineOnly: _usesDeviceStorage(auth, offlineOwner, tableName)) {
     _init();
   }
 

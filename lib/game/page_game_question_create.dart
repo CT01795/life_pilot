@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:life_pilot/game/game_question_authoring_rules.dart';
+import 'package:life_pilot/game/game_question_source_rules.dart';
 import 'package:life_pilot/game/model_question_bank.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
@@ -110,13 +111,9 @@ class _PageGameQuestionCreateState extends State<PageGameQuestionCreate> {
 
     if (name == 'word searching') {
       _fixedGroups = const ['英翻中Word'];
-    } else if (GameQuestionAuthoringRules.isJapaneseTranslation(
-      widget.gameName,
-    )) {
+    } else if (GameQuestionSourceRules.isJapaneseTranslation(widget.gameName)) {
       _fixedGroups = const ['日翻中句子', '日翻中句子4', '日翻中句子7'];
-    } else if (GameQuestionAuthoringRules.isKoreanTranslation(
-      widget.gameName,
-    )) {
+    } else if (GameQuestionSourceRules.isKoreanTranslation(widget.gameName)) {
       _fixedGroups = const ['韓翻中句子', '韓翻中句子4', '韓翻中英句子', '韓翻中英句子4'];
     } else if (_kind == _QuestionKind.translation) {
       _fixedGroups = const [
@@ -286,10 +283,10 @@ class _PageGameQuestionCreateState extends State<PageGameQuestionCreate> {
     if (name == 'word searching') {
       return loc.wordSearchQuestionHelp;
     }
-    if (GameQuestionAuthoringRules.isJapaneseTranslation(widget.gameName)) {
+    if (GameQuestionSourceRules.isJapaneseTranslation(widget.gameName)) {
       return loc.japaneseTranslationQuestionHelp;
     }
-    if (GameQuestionAuthoringRules.isKoreanTranslation(widget.gameName)) {
+    if (GameQuestionSourceRules.isKoreanTranslation(widget.gameName)) {
       return loc.koreanTranslationQuestionHelp;
     }
     return loc.translationQuestionHelp;

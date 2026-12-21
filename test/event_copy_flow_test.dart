@@ -1,10 +1,97 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/event/controller_event_copy.dart';
 import 'package:life_pilot/event/event_copy_flow.dart';
+import 'package:life_pilot/event/model_event_copy.dart' show EventCopyDraft;
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/local_storage/local_data_store.dart';
+import 'package:provider/provider.dart';
+
+class _DeviceAuth extends ControllerAuth {
+  @override
+  String get currentAccount => 'local@example.test';
+
+  @override
+  DataStorageLocation get preferredStorage => DataStorageLocation.local;
+
+  @override
+  bool get accountVerificationBlocked => false;
+
+  final resources = <String>[];
+
+  @override
+  Future<void> refreshSubscriptionUsage({bool notify = true}) async =>
+      fail('Local copy must not read full usage');
+
+  @override
+  Future<void> refreshSubscriptionResource(
+    String resource, {
+    bool reportFailure = false,
+  }) async {
+    resources.add(resource);
+  }
+}
 
 void main() {
+  testWidgets(
+    'signed-in device copy offers only local destinations and follows the source',
+    (tester) async {
+      final auth = _DeviceAuth();
+      final source = ValueNotifier(true);
+      addTearDown(auth.dispose);
+      addTearDown(source.dispose);
+      final loc = lookupAppLocalizations(const Locale('en'));
+      var reads = 0;
+      await tester.pumpWidget(
+        ChangeNotifierProvider<ControllerAuth>.value(
+          value: auth,
+          child: MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => copyEventToAnotherPage(
+                    context: context,
+                    event: EventItem(id: 'event'),
+                    sourceScope: (
+                      changes: source,
+                      isCurrent: () => source.value,
+                    ),
+                    loadSource: () async {
+                      reads++;
+                      throw StateError('Source must not be read');
+                    },
+                  ),
+                  child: const Text('Copy'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Copy'));
+      await tester.pumpAndSettle();
+      expect(find.text(loc.personalEvent), findsOneWidget);
+      expect(find.text(loc.memoryTrace), findsOneWidget);
+      expect(find.text(loc.recommendEvent), findsNothing);
+      expect(find.text(loc.recommendPlaces), findsNothing);
+      source.value = false;
+      await tester.pumpAndSettle();
+      expect(find.text(loc.copyToPage), findsNothing);
+      expect(find.text('Copy'), findsOneWidget);
+      expect(reads, 0);
+      expect(auth.resources, isEmpty);
+      await ControllerEventCopy(
+        auth,
+      ).afterSave(EventCopyDestination.calendar, isCurrent: () => true);
+      expect(auth.resources, ['calendar_events']);
+    },
+  );
+
   testWidgets('the default copy menu offers every destination', (tester) async {
     final loc = lookupAppLocalizations(const Locale('en'));
     final access = ValueNotifier(true);
@@ -58,10 +145,7 @@ void main() {
       subEvents: [EventItem(id: 'sub', name: 'Session')],
     );
 
-    final copy = buildEventCopyTemplate(
-      source,
-      currentAccount: 'viewer@example.com',
-    );
+    final copy = source.copyAsDraft(currentAccount: 'viewer@example.com');
 
     expect(copy.id, isNot(source.id));
     expect(copy.account, 'viewer@example.com');
@@ -74,10 +158,7 @@ void main() {
     expect(copy.pageViews, 0);
     expect(copy.subEvents.single.id, isNot(source.subEvents.single.id));
     expect(copy.subEvents.single.account, 'viewer@example.com');
-    final secondCopy = buildEventCopyTemplate(
-      source,
-      currentAccount: source.account!,
-    );
+    final secondCopy = source.copyAsDraft(currentAccount: source.account!);
     expect(secondCopy.id, isNot(source.id));
     expect(secondCopy.id, isNot(copy.id));
     expect(secondCopy.account, source.account);

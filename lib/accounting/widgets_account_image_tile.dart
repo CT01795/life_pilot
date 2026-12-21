@@ -11,13 +11,11 @@ class AccountImageTile extends StatefulWidget {
     required this.loadImage,
     this.changeImage,
     this.loadThumbnail,
-    this.imageBytes,
     this.imageRevision,
     this.previewScope,
     super.key,
   });
   final String name;
-  final Uint8List? imageBytes;
   final Object? imageRevision;
   final Future<Uint8List?> Function() loadImage;
   final Future<void> Function()? changeImage;
@@ -61,7 +59,7 @@ class _AccountImageTileState extends State<AccountImageTile> {
     }
     _coverPending = true;
     try {
-      final bytes = widget.imageBytes ?? await widget.loadThumbnail?.call();
+      final bytes = await widget.loadThumbnail?.call();
       if (mounted && request == _coverRequest && scope?.isCurrent() != false) {
         _lastCover = bytes;
         return bytes;
@@ -84,7 +82,6 @@ class _AccountImageTileState extends State<AccountImageTile> {
     final scope = widget.previewScope;
     if (scope?.isCurrent() == false) return;
     final name = widget.name;
-    final cached = widget.imageBytes;
     final read = widget.loadImage;
     final navigator = Navigator.of(context, rootNavigator: true);
     final source = ModalRoute.of(context);
@@ -105,7 +102,7 @@ class _AccountImageTileState extends State<AccountImageTile> {
         name: name,
         loadImage: () async {
           if (!current()) return null;
-          final bytes = cached ?? await read();
+          final bytes = await read();
           return current() ? bytes : null;
         },
       ),
@@ -119,8 +116,7 @@ class _AccountImageTileState extends State<AccountImageTile> {
   @override
   void didUpdateWidget(covariant AccountImageTile oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.imageRevision != widget.imageRevision ||
-        !identical(oldWidget.imageBytes, widget.imageBytes)) {
+    if (oldWidget.imageRevision != widget.imageRevision) {
       _cover = _loadCover();
     }
   }
@@ -145,7 +141,7 @@ class _AccountImageTileState extends State<AccountImageTile> {
               future: _cover,
               builder: (context, snapshot) {
                 final current = widget.previewScope?.isCurrent() != false;
-                final bytes = current ? widget.imageBytes ?? _lastCover : null;
+                final bytes = current ? _lastCover : null;
                 final placeholder = Center(
                   child: Text(
                     widget.name.isEmpty ? '' : widget.name.characters.first,

@@ -62,6 +62,10 @@ class WidgetsEventList extends StatelessWidget {
           loc: loc,
         );
         controllerEvent.preloadWeatherForEvent(eventViewModel);
+        final copyScope = (
+          changes: Listenable.merge([auth, controllerEvent]),
+          isCurrent: controllerEvent.captureDataScope(),
+        );
 
         return WidgetsEventCard(
           key: ValueKey(eventViewModel.id),
@@ -95,6 +99,7 @@ class WidgetsEventList extends StatelessWidget {
             context: context,
             event: eventViewModel.event,
             sourceController: controllerEvent,
+            sourceScope: copyScope,
           ),
           onOpenLink: () => controllerEvent.onOpenLink(eventViewModel),
           onOpenMap: () => controllerEvent.onOpenMap(eventViewModel),
