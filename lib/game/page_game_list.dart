@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:life_pilot/game/widgets_game_level_picker.dart';
 import 'package:life_pilot/game/mario_translation/controller_game_mario_translation.dart';
-import 'package:life_pilot/game/translation/service_offline_translation_speech.dart';
 import 'package:life_pilot/utils/widgets/widgets_load_error.dart';
 import 'package:life_pilot/game/controller_game_launch.dart';
 import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
@@ -45,7 +44,8 @@ import 'package:life_pilot/game/widgets_offline_game_lease.dart';
 import 'package:life_pilot/game/widgets_question_management_navigation.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/app_navigator.dart';
-import 'package:life_pilot/utils/text_normalization.dart';
+import 'package:life_pilot/local_storage/local_data_store.dart'
+    show DataStorageLocation;
 import 'package:provider/provider.dart';
 
 import '../utils/logger.dart';
@@ -76,8 +76,20 @@ class _PageGameListState extends State<PageGameList> {
   String selectedQuestionBank = 'admin';
   bool _isOpeningGame = false;
   final _launch = ControllerGameLaunch();
-  late final bool _isQuestionBankAdmin;
   bool _isLocalStorage = false;
+
+  bool get _isQuestionBankAdmin =>
+      controllerGameList.canManageCloudQuestionBank(
+        widget.offline == null ? context.read<ControllerAuth>() : null,
+        deviceOnly: _isLocalStorage,
+      );
+
+  bool get _canCreateCloudLevel =>
+      widget.offline == null &&
+      controllerGameList.canCreateCloudLevel(
+        context.read<ControllerAuth>(),
+        deviceOnly: _isLocalStorage,
+      );
 
   String get _effectiveQuestionBank => _isLocalStorage
       ? 'my'
@@ -93,12 +105,6 @@ class _PageGameListState extends State<PageGameList> {
         widget.offline?.profile.account ??
         context.read<ControllerAuth>().currentAccount ??
         AuthConstants.guest;
-    _isQuestionBankAdmin =
-        widget.offline == null &&
-        normalizedTextEquals(
-          currentAccount,
-          AuthConstants.systemEventOwnerEmail,
-        );
     controllerGameList = ControllerGameList(serviceGame: _serviceGame)
       ..addListener(_onDataChanged);
     _progressController = ControllerGameProgress(
@@ -114,7 +120,8 @@ class _PageGameListState extends State<PageGameList> {
     super.didChangeDependencies();
     final storesLocally =
         widget.offline != null ||
-        context.watch<ControllerAuth>().storesNewDataLocally;
+        context.watch<ControllerAuth>().preferredStorage ==
+            DataStorageLocation.local;
     if (_isLocalStorage == storesLocally) return;
     _isLocalStorage = storesLocally;
     if (storesLocally) selectedQuestionBank = 'mine';
@@ -389,8 +396,7 @@ class _PageGameListState extends State<PageGameList> {
           gameContext.read<ControllerAuth>().currentAccount ??
           AuthConstants.guest,
       service: offline,
-      audioEnabled: offline == null,
-      offlineSpeech: offline == null ? null : ServiceOfflineTranslationSpeech(),
+      deviceSpeechOnly: _isLocalStorage || offline != null,
       onClosed: offline?.clearTranslationBank,
       scoreLabel: gameLoc.gameScore,
       questionLabel: gameLoc.question,
@@ -597,11 +603,14 @@ class _PageGameListState extends State<PageGameList> {
   }
 
   Future<void> _showCreateGameLevel() async {
-    if (!_isQuestionBankAdmin ||
+    if (!_canCreateCloudLevel ||
         selectedCategory == null ||
         selectedGameName == null) {
       return;
     }
+    final auth = context.read<ControllerAuth>();
+    final scope = _captureGameRouteScope();
+    if (!scope.isCurrent()) return;
     final loc = AppLocalizations.of(context)!;
     final gameType = selectedCategory!;
     final gameName = selectedGameName!;
@@ -615,9 +624,9 @@ class _PageGameListState extends State<PageGameList> {
     String? errorText;
     var saving = false;
     final created =
-        await showDialog<bool>(
+        await showProtectedDialog<bool>(
           context: context,
-          barrierDismissible: !saving,
+          scope: scope,
           builder: (dialogContext) => StatefulBuilder(
             builder: (context, setDialogState) => AlertDialog(
               scrollable: true,
@@ -654,6 +663,9 @@ class _PageGameListState extends State<PageGameList> {
                   onPressed: saving
                       ? null
                       : () async {
+                          if (!scope.isCurrent() || !_canCreateCloudLevel) {
+                            return;
+                          }
                           final level = tryParseIntValue(controller.text);
                           if (level == null ||
                               level <= currentMaxLevel ||
@@ -668,16 +680,19 @@ class _PageGameListState extends State<PageGameList> {
                             errorText = null;
                           });
                           try {
-                            await _serviceGame.createGameLevel(
+                            await controllerGameList.createCloudLevel(
+                              auth: auth,
+                              deviceOnly: _isLocalStorage,
+                              isCurrent: scope.isCurrent,
                               gameType: gameType,
                               gameName: gameName,
                               level: level,
                             );
-                            if (dialogContext.mounted) {
+                            if (dialogContext.mounted && scope.isCurrent()) {
                               Navigator.pop(dialogContext, true);
                             }
                           } on DuplicateGameLevelException {
-                            if (dialogContext.mounted) {
+                            if (dialogContext.mounted && scope.isCurrent()) {
                               setDialogState(() {
                                 saving = false;
                                 errorText = '${currentMaxLevel + 1}–999';
@@ -689,7 +704,7 @@ class _PageGameListState extends State<PageGameList> {
                               error: error,
                               stackTrace: stackTrace,
                             );
-                            if (dialogContext.mounted) {
+                            if (dialogContext.mounted && scope.isCurrent()) {
                               setDialogState(() {
                                 saving = false;
                                 errorText = loc.unknownError;
@@ -712,7 +727,7 @@ class _PageGameListState extends State<PageGameList> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       controller.dispose();
     });
-    if (created && mounted) {
+    if (created && scope.isCurrent()) {
       try {
         await controllerGameList.loadGames(force: true);
       } catch (error, stackTrace) {
@@ -722,7 +737,7 @@ class _PageGameListState extends State<PageGameList> {
           error: error,
           stackTrace: stackTrace,
         );
-        if (mounted) {
+        if (scope.isCurrent()) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(AppLocalizations.of(context)!.dashboardLoadFailed),
@@ -731,7 +746,7 @@ class _PageGameListState extends State<PageGameList> {
         }
         return;
       }
-      if (!mounted) return;
+      if (!scope.isCurrent()) return;
       final createdLevels =
           controllerGameList.gamesByCategory[gameType]?[gameName];
       setState(() {
@@ -968,7 +983,7 @@ class _PageGameListState extends State<PageGameList> {
                 isLoading: isLoadingProgress,
               ),
             ],
-            if (_isQuestionBankAdmin) ...[
+            if (_canCreateCloudLevel) ...[
               Gaps.h8,
               OutlinedButton.icon(
                 onPressed: _showCreateGameLevel,

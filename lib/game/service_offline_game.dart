@@ -10,6 +10,7 @@ import 'package:life_pilot/game/game_question_row_rules.dart';
 import 'package:life_pilot/game/game_question_source_rules.dart';
 import 'package:life_pilot/game/grammar/model_game_grammar.dart';
 import 'package:life_pilot/game/model_game_item.dart';
+import 'package:life_pilot/game/model_game_practice.dart';
 import 'package:life_pilot/game/model_game_catalog.dart';
 import 'package:life_pilot/game/model_game_user.dart';
 import 'package:life_pilot/game/question_bank_availability.dart';
@@ -40,10 +41,7 @@ final class ServiceOfflineGame extends ServiceGame {
 
   String questionManagementGame(String game) =>
       game.toLowerCase() == 'mario translation' ? _marioBank : game;
-  static const _practiceIdPrefix = 'offline-practice:';
-  bool isPracticeId(String id) => id.startsWith(_practiceIdPrefix);
-  String puzzleChallengePracticeId(String gameId) =>
-      '${_practiceIdPrefix}puzzle-challenge:$gameId';
+  bool isPracticeId(String id) => isGamePracticeId(id);
 
   Future<void> _checkUser(String user) async {
     if (user != profile.account) throw StateError('offline_session_locked');
@@ -82,7 +80,7 @@ final class ServiceOfflineGame extends ServiceGame {
           (row) => row.gameName.toLowerCase() == entry.key.toLowerCase(),
         ))
           ModelGameItem(
-            id: '$_practiceIdPrefix${entry.key}',
+            id: '$gamePracticeIdPrefix${entry.key}',
             gameType: entry.value,
             gameName: entry.key,
             level: 1,

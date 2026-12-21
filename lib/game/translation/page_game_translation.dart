@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/game/translation/controller_game_translation.dart';
-import 'package:life_pilot/game/translation/service_offline_translation_speech.dart';
+import 'package:life_pilot/local_storage/local_data_store.dart'
+    show DataStorageLocation;
 import 'package:life_pilot/game/translation/model_game_translation.dart';
 import 'package:life_pilot/game/translation/translation_game_source.dart';
 import 'package:life_pilot/game/game_question_authoring_rules.dart';
@@ -18,6 +19,7 @@ class PageGameTranslation extends StatefulWidget {
   final String gameName;
   int gameLevel;
   final String questionBank;
+  final TranslationGameSource? service;
   final TranslationGameSource? offlineSource;
   final String? offlineOwner;
   final VoidCallback? onOfflineClosed;
@@ -27,6 +29,7 @@ class PageGameTranslation extends StatefulWidget {
     required this.gameLevel,
     required this.gameName,
     this.questionBank = 'admin',
+    this.service,
   }) : offlineSource = null,
        offlineOwner = null,
        onOfflineClosed = null;
@@ -39,7 +42,8 @@ class PageGameTranslation extends StatefulWidget {
     required this.gameName,
     required this.gameId,
     required this.gameLevel,
-  }) : questionBank = 'my';
+  }) : questionBank = 'my',
+       service = null;
 
   @override
   State<PageGameTranslation> createState() => _PageGameTranslationState();
@@ -52,19 +56,20 @@ class _PageGameTranslationState extends State<PageGameTranslation> {
   @override
   void initState() {
     super.initState();
-    final owner =
-        widget.offlineOwner ?? context.read<ControllerAuth>().currentAccount;
+    final auth = widget.offlineOwner == null
+        ? context.read<ControllerAuth>()
+        : null;
+    final owner = widget.offlineOwner ?? auth?.currentAccount;
     controller = ControllerGameTranslation(
       gameId: widget.gameId,
       gameLevel: widget.gameLevel == -1 ? 1 : widget.gameLevel,
       gameName: widget.gameName,
       questionBank: widget.questionBank,
       userName: owner ?? AuthConstants.guest,
-      service: widget.offlineSource ?? ServiceGame(),
-      audioEnabled: widget.offlineSource == null,
-      offlineSpeech: widget.offlineSource == null
-          ? null
-          : ServiceOfflineTranslationSpeech(),
+      service: widget.offlineSource ?? widget.service ?? ServiceGame(),
+      deviceSpeechOnly:
+          widget.offlineSource != null ||
+          auth?.preferredStorage == DataStorageLocation.local,
       maxQuestions: widget.gameLevel == -1 ? 10 : 999,
     );
     controller.loadNextQuestion();

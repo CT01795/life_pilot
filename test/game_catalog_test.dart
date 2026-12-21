@@ -11,6 +11,16 @@ import 'package:life_pilot/game/model_game_user.dart';
 import 'package:life_pilot/game/page_game_list.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/local_storage/local_data_store.dart';
+import 'package:life_pilot/utils/const.dart';
+
+class _Operator extends ControllerAuth {
+  @override
+  String get currentAccount => AuthConstants.systemEventOwnerEmail;
+
+  @override
+  DataStorageLocation preferredStorage = DataStorageLocation.cloud;
+}
 
 ModelGameItem _game(String type, String name, int level, [String? id]) =>
     ModelGameItem(
@@ -21,6 +31,17 @@ ModelGameItem _game(String type, String name, int level, [String? id]) =>
     );
 
 class _Service extends ServiceGame {
+  int cloudLevelWrites = 0;
+
+  @override
+  Future<void> createGameLevel({
+    required String gameType,
+    required String gameName,
+    required int level,
+  }) async {
+    cloudLevelWrites++;
+  }
+
   int loads = 0;
   int historyLoads = 0;
   bool fail = false;
@@ -87,6 +108,39 @@ Widget _app(_Service service, _Auth auth) =>
     );
 
 void main() {
+  test(
+    'cloud level creation rechecks storage and the original scope',
+    () async {
+      final auth = _Operator();
+      final service = _Service();
+      final controller = ControllerGameList(serviceGame: service);
+      addTearDown(auth.dispose);
+      addTearDown(controller.dispose);
+      Future<void> create({required bool current, bool deviceOnly = false}) =>
+          controller.createCloudLevel(
+            auth: auth,
+            deviceOnly: deviceOnly,
+            isCurrent: () => current,
+            gameType: 'Matching Game',
+            gameName: 'Game',
+            level: 2,
+          );
+      expect(controller.canCreateCloudLevel(auth, deviceOnly: false), isTrue);
+      await expectLater(create(current: false), throwsStateError);
+      await expectLater(
+        create(current: true, deviceOnly: true),
+        throwsStateError,
+      );
+      auth.preferredStorage = DataStorageLocation.local;
+      expect(controller.canCreateCloudLevel(auth, deviceOnly: false), isFalse);
+      await expectLater(create(current: true), throwsStateError);
+      expect(service.cloudLevelWrites, 0);
+      auth.preferredStorage = DataStorageLocation.cloud;
+      await create(current: true);
+      expect(service.cloudLevelWrites, 1);
+    },
+  );
+
   testWidgets('same-game refresh keeps existing progress visible', (
     tester,
   ) async {
@@ -185,7 +239,7 @@ void main() {
       3,
       1,
     ]);
-    expect(catalog.firstGame, same(rows.first));
+    expect(catalog.resolveSelection(), same(rows.first));
   });
 
   test(
@@ -194,7 +248,7 @@ void main() {
       final rows = [_game('A', 'Game', 1)];
       final catalog = ModelGameCatalog(rows);
       rows.clear();
-      expect(catalog.firstGame, isNotNull);
+      expect(catalog.resolveSelection(), isNotNull);
       expect(() => catalog.gamesByCategory.clear(), throwsUnsupportedError);
       expect(
         () => catalog.gamesByCategory['A']!.clear(),
@@ -239,7 +293,8 @@ void main() {
   test('empty catalog safely exposes no first game', () {
     final catalog = ModelGameCatalog([]);
     expect(catalog.gamesByCategory, isEmpty);
-    expect(catalog.firstGame, isNull);
+    expect(catalog.isEmpty, isTrue);
+    expect(catalog.resolveSelection(), isNull);
     expect(catalog.findGame(gameType: 'A', gameName: 'Game', level: 1), isNull);
   });
 

@@ -14,6 +14,7 @@ import 'package:life_pilot/calendar/widgets_calendar_day_read_feedback.dart';
 import 'package:life_pilot/calendar/widgets_calendar_day_view.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 class PageOfflineCalendar extends StatefulWidget {
   const PageOfflineCalendar({
@@ -24,7 +25,7 @@ class PageOfflineCalendar extends StatefulWidget {
     this.onPoints,
   });
   final ControllerOfflineCalendar controller;
-  final Future<void> Function(EventItem)? onCopy;
+  final Future<void> Function(EventItem, RouteViewScope)? onCopy;
   final Future<void> Function(EventItem, BuildContext)? onAccounting, onPoints;
 
   @override
@@ -151,7 +152,12 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
             delete: () => controller.delete(event),
             onCopy: widget.onCopy == null
                 ? null
-                : () => unawaited(widget.onCopy!(event)),
+                : () => unawaited(
+                    widget.onCopy!(event, (
+                      changes: Listenable.merge([scope.changes, controller]),
+                      isCurrent: () => dialog.mounted && scope.isCurrent(),
+                    )),
+                  ),
             onAccounting: widget.onAccounting == null
                 ? null
                 : () => unawaited(widget.onAccounting!(event, dialog)),

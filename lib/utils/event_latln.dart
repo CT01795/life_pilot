@@ -16,7 +16,7 @@ class ClusterItem {
 
   EventItem get single => events.first;
 
-  static String detectCountryHint(String location) {
+  static String _detectCountryHint(String location) {
     final l = location.trim();
 
     /// ======================
@@ -166,7 +166,7 @@ class ClusterItem {
       final locationLike = tmpLocationDisplay.length > 1
           ? tmpLocationDisplay[1]
           : tmpLocationDisplay[0];
-      final currentCountry = detectCountryHint(tmpLocationDisplay[0]);
+      final currentCountry = _detectCountryHint(tmpLocationDisplay[0]);
       final address = tmpLocationDisplay[0].trim();
       if (address.isEmpty && currentCountry.isEmpty) {
         return {};
@@ -289,7 +289,7 @@ class ClusterItem {
         }
         final parts = '${event.city}．${event.location}'.split('．');
         final address = parts.first.trim();
-        final query = '$address${detectCountryHint(parts.first)}';
+        final query = '$address${_detectCountryHint(parts.first)}';
         if (query.isNotEmpty) pending.add((eventIndex, query));
       }
     }

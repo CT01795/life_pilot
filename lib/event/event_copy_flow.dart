@@ -4,7 +4,9 @@ import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/page_calendar_add.dart';
 import 'package:life_pilot/event/controller_event.dart';
+import 'package:life_pilot/event/controller_event_copy.dart';
 import 'package:life_pilot/event/model_event.dart';
+import 'package:life_pilot/event/model_event_copy.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/page_event_add.dart';
 import 'package:life_pilot/event/service_event.dart';
@@ -15,49 +17,23 @@ import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/service/service_weather.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:provider/provider.dart';
-import 'package:uuid/uuid.dart';
+export 'package:life_pilot/event/model_event_copy.dart'
+    show EventCopyDestination;
 
-enum EventCopyDestination {
-  calendar(TableNames.calendarEvents, Icons.calendar_month_outlined),
-  memory(TableNames.memoryTrace, Icons.auto_stories_outlined),
-  recommendedEvent(TableNames.recommendEvents, Icons.event_outlined),
-  recommendedAttraction(TableNames.recommendPlaces, Icons.place_outlined);
-
-  const EventCopyDestination(this.tableName, this.icon);
-
-  final String tableName;
-  final IconData icon;
+extension on EventCopyDestination {
+  IconData get icon => switch (this) {
+    EventCopyDestination.calendar => Icons.calendar_month_outlined,
+    EventCopyDestination.memory => Icons.auto_stories_outlined,
+    EventCopyDestination.recommendedEvent => Icons.event_outlined,
+    EventCopyDestination.recommendedAttraction => Icons.place_outlined,
+  };
 
   String label(AppLocalizations loc) => switch (this) {
-    calendar => loc.personalEvent,
-    memory => loc.memoryTrace,
-    recommendedEvent => loc.recommendEvent,
-    recommendedAttraction => loc.recommendPlaces,
+    EventCopyDestination.calendar => loc.personalEvent,
+    EventCopyDestination.memory => loc.memoryTrace,
+    EventCopyDestination.recommendedEvent => loc.recommendEvent,
+    EventCopyDestination.recommendedAttraction => loc.recommendPlaces,
   };
-}
-
-EventItem buildEventCopyTemplate(
-  EventItem source, {
-  required String currentAccount,
-}) {
-  EventItem clone(EventItem item) => EventItem.fromJson(json: item.toJson())
-    ..id = const Uuid().v4()
-    ..account = currentAccount
-    ..isCompleted = false
-    ..isHoliday = false
-    ..isTaiwanHoliday = false
-    ..isApproved = false
-    ..isLike = null
-    ..isDislike = null
-    ..pageViews = 0
-    ..cardClicks = 0
-    ..saves = 0
-    ..registrationClicks = 0
-    ..likeCounts = 0
-    ..dislikeCounts = 0
-    ..subEvents = item.subEvents.map(clone).toList(growable: false);
-
-  return clone(source);
 }
 
 Future<EventCopyDestination?> _showEventCopyDestinationSheet(
@@ -151,7 +127,7 @@ Future<EventCopyResult?> runEventCopyFlow({
 
   final editor = editorFor(
     destination,
-    buildEventCopyTemplate(source, currentAccount: account),
+    source.copyAsDraft(currentAccount: account),
   );
   try {
     final event = await Navigator.of(context).push<EventItem>(
@@ -174,6 +150,7 @@ Future<EventCopyResult?> runEventCopyFlow({
 Future<EventItem?> copyEventToAnotherPage({
   required BuildContext context,
   required EventItem event,
+  required RouteViewScope sourceScope,
   ControllerEvent? sourceController,
   Future<EventItem> Function()? loadSource,
 }) async {
@@ -181,12 +158,26 @@ Future<EventItem?> copyEventToAnotherPage({
   final currentAccount = auth.currentAccount ?? '';
   if (currentAccount.isEmpty) return null;
 
-  final scope = capturePersonalDataRouteScope(auth);
-  bool isCurrent() => context.mounted && scope.isCurrent();
+  final session = capturePersonalDataRouteScope(auth);
+  final inherited = WidgetsRouteScope.maybeOf(context);
+  bool isCurrent() =>
+      context.mounted &&
+      session.isCurrent() &&
+      sourceScope.isCurrent() &&
+      inherited?.isCurrent() != false;
+  final controller = ControllerEventCopy(auth);
   final result = await runEventCopyFlow(
     context: context,
     account: currentAccount,
-    scope: scope,
+    destinations: controller.destinations,
+    scope: (
+      changes: Listenable.merge([
+        session.changes,
+        sourceScope.changes,
+        inherited?.changes,
+      ]),
+      isCurrent: isCurrent,
+    ),
     loadSource: loadSource ?? () async => event,
     editorFor: (destination, template) {
       if (destination == EventCopyDestination.calendar) {
@@ -225,16 +216,10 @@ Future<EventItem?> copyEventToAnotherPage({
   );
   if (result == null || !isCurrent()) return null;
   final (destination: destination, event: created) = result;
-  if (destination != EventCopyDestination.calendar &&
-      sourceController != null &&
-      destination.tableName == sourceController.fromTableName &&
-      !sourceController.notifierDisposed) {
-    if (destination == EventCopyDestination.memory) {
-      await sourceController.refreshMemory();
-    } else {
-      await sourceController.loadEvents(force: true);
-    }
-  }
-  if (isCurrent()) await auth.refreshSubscriptionUsage();
+  await controller.afterSave(
+    destination,
+    source: sourceController,
+    isCurrent: isCurrent,
+  );
   return isCurrent() ? created : null;
 }

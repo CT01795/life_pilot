@@ -6,13 +6,6 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/service_event.dart';
 import 'package:life_pilot/utils/logger.dart';
 
-typedef CalendarHolidayLoader =
-    Future<List<EventItem>> Function(
-      DateTime start,
-      DateTime end,
-      Locale locale,
-    );
-
 /// Reads event/holiday data without owning UI state or month caches.
 class ServiceCalendarMonth {
   final ServiceEvent _events;
@@ -21,12 +14,14 @@ class ServiceCalendarMonth {
 
   ServiceCalendarMonth({
     ServiceEvent? serviceEvent,
-    CalendarHolidayLoader? holidays,
+    Future<List<EventItem>> Function(DateTime, DateTime, Locale)? holidays,
   }) : _events = serviceEvent ?? ServiceEvent(),
        _holidays = _holidayReader(holidays);
 
   static Future<CalendarHolidaySnapshot> Function(DateTime, DateTime, Locale)
-  _holidayReader(CalendarHolidayLoader? holidays) {
+  _holidayReader(
+    Future<List<EventItem>> Function(DateTime, DateTime, Locale)? holidays,
+  ) {
     if (holidays == null) return ServiceCalendar.fetchHolidays;
     return (start, end, locale) async =>
         (available: true, events: await holidays(start, end, locale));

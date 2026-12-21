@@ -39,11 +39,15 @@ class ControllerGameMarioTranslation extends SafeChangeNotifier {
     required this.gameId, // 初始化
     required this.gameLevel,
     this.questionBank = 'admin',
-    this.audioEnabled = true,
-    this.offlineSpeech,
+    bool audioEnabled = true,
+    ServiceOfflineTranslationSpeech? offlineSpeech,
+    bool deviceSpeechOnly = false,
     required this.maxQuestions,
-  }) {
-    if (offlineSpeech case final local?) {
+  }) : audioEnabled = audioEnabled && !deviceSpeechOnly,
+       offlineSpeech =
+           offlineSpeech ??
+           (deviceSpeechOnly ? ServiceOfflineTranslationSpeech() : null) {
+    if (this.offlineSpeech case final local?) {
       unawaited(
         local.initialize().then((_) {
           if (!notifierDisposed) notifyListeners();

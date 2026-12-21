@@ -8,10 +8,18 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/utils/controller_speech_input.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/event_country.dart';
+import 'package:life_pilot/utils/event_latln.dart';
+import 'package:life_pilot/local_storage/local_data_store.dart'
+    show DataStorageLocation;
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:uuid/uuid.dart';
 
 class ControllerPageCalendarAdd extends ControllerSpeechInput {
+  final bool usesDeviceStorage;
+
+  Future<EventItem> prepareForSave(EventItem event) async =>
+      usesDeviceStorage ? event : ClusterItem.getLatLngFromAddressItem(event);
+
   int _conflictRevision = 0;
   Future<void> Function()? _conflictRetry;
   Future<void> Function()? get conflictRetry => _conflictRetry;
@@ -153,7 +161,14 @@ class ControllerPageCalendarAdd extends ControllerSpeechInput {
     this.templateEvent,
     this.initialDate,
     super.serviceSpeech,
-  }) : super(offlineOnly: offlineAccount != null) {
+  }) : usesDeviceStorage =
+           offlineAccount != null ||
+           auth?.preferredStorage == DataStorageLocation.local,
+       super(
+         offlineOnly:
+             offlineAccount != null ||
+             auth?.preferredStorage == DataStorageLocation.local,
+       ) {
     _init();
   }
 

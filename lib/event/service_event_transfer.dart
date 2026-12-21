@@ -30,10 +30,7 @@ class ServiceEventTransfer {
   Future<bool> toggleEventTransferIsAlreadyAdd({
     required EventItem event,
     required String toTableName,
-    required bool? isChecked,
   }) async {
-    if (isChecked != true) return false;
-
     final now = DateUtils.dateOnly(DateTime.now());
 
     final existingEvents = await serviceEvent.getEvents(

@@ -4,14 +4,9 @@ import 'package:life_pilot/game/game_question_source_rules.dart';
 class GameQuestionAuthoringRules {
   const GameQuestionAuthoringRules._();
 
-  static bool isJapaneseTranslation(String gameName) =>
-      GameQuestionSourceRules.isJapaneseTranslation(gameName);
-
-  static bool isKoreanTranslation(String gameName) =>
-      GameQuestionSourceRules.isKoreanTranslation(gameName);
-
   static bool isNumberedLanguageGame(String gameName) =>
-      isJapaneseTranslation(gameName) || isKoreanTranslation(gameName);
+      GameQuestionSourceRules.isJapaneseTranslation(gameName) ||
+      GameQuestionSourceRules.isKoreanTranslation(gameName);
 
   static bool canCreateCustomGroup({
     required bool isAdmin,

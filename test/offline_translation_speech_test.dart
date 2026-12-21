@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/game/translation/service_offline_translation_speech.dart';
 import 'package:life_pilot/game/translation/service_translation_speech.dart';
+import 'package:life_pilot/game/translation/controller_game_translation.dart';
+import 'package:life_pilot/game/mario_translation/controller_game_mario_translation.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/grammar/controller_game_grammar.dart';
 import 'package:life_pilot/game/grammar/model_game_grammar.dart';
@@ -24,6 +26,54 @@ void main() {
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+  test(
+    'device speech for translation and Mario never falls back online',
+    () async {
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        return call.method == 'languages' ? ['zh'] : true;
+      });
+      ServiceOfflineTranslationSpeech voice() =>
+          ServiceOfflineTranslationSpeech(channel: channel, supported: true);
+      final translation = ControllerGameTranslation(
+        userName: 'device',
+        service: ServiceGame(),
+        gameId: 'translation',
+        gameLevel: 1,
+        gameName: 'Translation',
+        maxQuestions: 1,
+        deviceSpeechOnly: true,
+        offlineSpeech: voice(),
+      );
+      final mario = ControllerGameMarioTranslation(
+        userName: 'device',
+        service: ServiceGame(),
+        gameId: 'mario',
+        gameLevel: 1,
+        maxQuestions: 1,
+        deviceSpeechOnly: true,
+        offlineSpeech: voice(),
+      );
+      addTearDown(translation.dispose);
+      addTearDown(mario.dispose);
+      await Future.wait([
+        translation.offlineSpeech!.initialize(),
+        mario.offlineSpeech!.initialize(),
+      ]);
+      expect(translation.audioEnabled, isFalse);
+      expect(mario.audioEnabled, isFalse);
+      expect(translation.canSpeak('英翻中', true), isFalse);
+      expect(mario.canSpeak('English'), isFalse);
+      await translation.speak('English', '英翻中', true);
+      await mario.speak('English');
+      expect(calls.where((call) => call == 'speak'), isEmpty);
+      await translation.speak('中文', '英翻中', false);
+      await mario.speak('中文');
+      expect(calls.where((call) => call == 'speak'), hasLength(2));
+    },
+  );
 
   test(
     'only the requested installed language can reach the local speaker',
@@ -106,6 +156,7 @@ void main() {
       gameId: 'sentence',
       gameLevel: 1,
       speech: _NoOnlineSpeech(),
+      deviceSpeechOnly: true,
       offlineSpeech: sentenceVoice,
     );
     final social = ControllerGameSocial(
@@ -115,6 +166,7 @@ void main() {
       gameLevel: 1,
       maxQuestions: 10,
       speech: _NoOnlineSpeech(),
+      deviceSpeechOnly: true,
       offlineSpeech: socialVoice,
     );
     try {
@@ -163,7 +215,7 @@ void main() {
           questionId: 'q',
           question: 'apple',
         ),
-        audioEnabled: false,
+        deviceSpeechOnly: true,
         offlineSpeech: localWord,
       );
       final grammar = ControllerGameGrammar(
@@ -172,7 +224,7 @@ void main() {
         gameId: 'grammar',
         gameLevel: 1,
         model: ModelGameGrammar(),
-        audioEnabled: false,
+        deviceSpeechOnly: true,
         offlineSpeech: localGrammar,
       );
       try {

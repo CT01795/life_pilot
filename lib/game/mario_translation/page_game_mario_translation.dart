@@ -34,6 +34,7 @@ class PageGameMarioTranslation extends FlameGame
   final String questionBank;
   final ServiceGame? service;
   final bool audioEnabled;
+  final bool deviceSpeechOnly;
   final ServiceOfflineTranslationSpeech? offlineSpeech;
   final VoidCallback? onClosed;
   final String userName;
@@ -60,6 +61,7 @@ class PageGameMarioTranslation extends FlameGame
     this.questionBank = 'admin',
     this.service,
     this.audioEnabled = true,
+    this.deviceSpeechOnly = false,
     this.offlineSpeech,
     this.onClosed,
   });
@@ -108,6 +110,7 @@ class PageGameMarioTranslation extends FlameGame
       userName: userName,
       service: service ?? ServiceGame(),
       audioEnabled: audioEnabled,
+      deviceSpeechOnly: deviceSpeechOnly,
       offlineSpeech: offlineSpeech,
       maxQuestions: gameLevel == -1 ? 10 : 999,
     );

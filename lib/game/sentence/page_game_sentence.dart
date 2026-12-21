@@ -11,7 +11,8 @@ import 'package:life_pilot/game/sentence/model_game_sentence.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/service_offline_game.dart';
 import 'package:life_pilot/game/service_game_speech.dart';
-import 'package:life_pilot/game/translation/service_offline_translation_speech.dart';
+import 'package:life_pilot/local_storage/local_data_store.dart'
+    show DataStorageLocation;
 import 'package:life_pilot/game/widgets_game_help_button.dart';
 import 'package:provider/provider.dart';
 
@@ -46,17 +47,17 @@ class _PageGameSentenceState extends State<PageGameSentence> {
     super.initState();
 
     final offline = widget.offline;
-    final owner =
-        offline?.profile.account ??
-        context.read<ControllerAuth>().currentAccount;
+    final auth = offline == null ? context.read<ControllerAuth>() : null;
+    final owner = offline?.profile.account ?? auth?.currentAccount;
     controller = ControllerGameSentence(
       gameId: widget.gameId,
       gameLevel: widget.gameLevel == -1 ? 1 : widget.gameLevel,
       questionBank: widget.questionBank,
       userName: owner ?? AuthConstants.guest,
       service: offline ?? widget.service ?? ServiceGame(),
-      audioEnabled: offline == null,
-      offlineSpeech: offline == null ? null : ServiceOfflineTranslationSpeech(),
+      deviceSpeechOnly:
+          offline != null ||
+          auth?.preferredStorage == DataStorageLocation.local,
       speech: widget.speech,
       maxQuestions: widget.gameLevel == -1 ? 10 : 999,
     );

@@ -9,6 +9,8 @@ import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/speaking/page_game_speaking.dart';
 import 'package:life_pilot/game/translation/page_game_translation.dart';
 import 'package:life_pilot/game/word_search/page_game_word_search.dart';
+import 'package:life_pilot/local_storage/local_data_store.dart'
+    show DataStorageLocation;
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:provider/provider.dart';
@@ -35,18 +37,17 @@ Future<void> finishPuzzleRound(
     Navigator.pop(context, true);
     return;
   }
-  final available = offline == null
-      ? await ControllerPuzzleChallenge.canOfferOnline(
-          service: context.read<ServiceGame?>() ?? ServiceGame(),
-          challenge: challenge,
-        )
-      : await ControllerPuzzleChallenge.canOfferOffline(
-          offline: offline,
-          gameId: gameId,
-          challenge: challenge,
-        );
+  final service = offline ?? context.read<ServiceGame?>() ?? ServiceGame();
+  final launch = await ControllerPuzzleChallenge.prepareLaunch(
+    service: service,
+    offline: offline,
+    deviceOnly: auth?.preferredStorage == DataStorageLocation.local,
+    gameId: gameId,
+    challenge: challenge,
+    isCurrent: () => isCurrent() && scope.isCurrent(),
+  );
   if (!isCurrent()) return;
-  if (!available || !scope.isCurrent()) {
+  if (launch == null || !scope.isCurrent()) {
     Navigator.pop(context, true);
     return;
   }
@@ -78,27 +79,28 @@ Future<void> finishPuzzleRound(
   await Navigator.of(context).push<bool>(
     MaterialPageRoute(
       builder: (_) {
-        final id = offline?.puzzleChallengePracticeId(gameId) ?? gameId;
-        const level = ControllerPuzzleChallenge.bonusLevel;
-        final bank = offline == null ? 'admin' : 'my';
+        final (gameId: id, :level, questionBank: bank, :challenge) = launch;
         final page = switch (challenge) {
           PuzzleChallenge.grammar => PageGameGrammar(
             gameId: id,
             gameLevel: level,
             questionBank: bank,
             offline: offline,
+            service: service,
           ),
           PuzzleChallenge.sentence => PageGameSentence(
             gameId: id,
             gameLevel: level,
             questionBank: bank,
             offline: offline,
+            service: service,
           ),
           PuzzleChallenge.wordSearch => PageGameWordSearch(
             gameId: id,
             gameLevel: level,
             questionBank: bank,
             offline: offline,
+            service: service,
           ),
           PuzzleChallenge.translation =>
             offline == null
@@ -106,6 +108,8 @@ Future<void> finishPuzzleRound(
                     gameId: id,
                     gameLevel: level,
                     gameName: challenge.gameName,
+                    questionBank: bank,
+                    service: service,
                   )
                 : PageGameTranslation.offline(
                     offlineSource: offline,
@@ -118,6 +122,7 @@ Future<void> finishPuzzleRound(
           PuzzleChallenge.speaking => PageGameSpeaking(
             gameId: id,
             gameLevel: level,
+            service: service,
           ),
         };
         return WidgetsRouteScope(

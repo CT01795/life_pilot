@@ -19,6 +19,7 @@ import 'package:life_pilot/memory_trace/widgets_memory_dialog.dart';
 import 'package:life_pilot/memory_trace/page_memory_add.dart';
 import 'package:life_pilot/event/widgets_event_editor_flow.dart';
 import 'package:life_pilot/utils/widgets/widgets_protected_read_retry.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:provider/provider.dart';
 
@@ -57,13 +58,14 @@ class WidgetsMemoryList extends StatelessWidget {
           loc: loc,
         );
         final current = controllerEvent.captureDataScope();
+        final deviceOnly = controllerEvent.usesDeviceMemories;
         return WidgetsMemoryCard.summary(
+          offline: deviceOnly,
           isCurrent: current,
           weatherScope: (changes: auth, isCurrent: current),
-          weather: (
-            changes: controllerEvent,
-            read: controllerEvent.getForecast,
-          ),
+          weather: deviceOnly
+              ? null
+              : (changes: controllerEvent, read: controllerEvent.getForecast),
           eventViewModel: eventViewModel,
           onTap: () => _showEventDialog(
             context: context,
@@ -89,9 +91,21 @@ class WidgetsMemoryList extends StatelessWidget {
           onPoints: pointsAllowed
               ? () => _openPoints(context, event, current)
               : null,
-          onCopy: () => _copyMemory(context, event, summary: true),
-          onOpenLink: () => controllerEvent.onOpenLink(eventViewModel),
-          onOpenMap: () => controllerEvent.onOpenMap(eventViewModel),
+          onCopy: () => _copyMemory(
+            context,
+            event,
+            scope: (
+              changes: Listenable.merge([auth, controllerEvent]),
+              isCurrent: current,
+            ),
+            summary: true,
+          ),
+          onOpenLink: deviceOnly
+              ? null
+              : () => controllerEvent.onOpenLink(eventViewModel),
+          onOpenMap: deviceOnly
+              ? null
+              : () => controllerEvent.onOpenMap(eventViewModel),
           onEdit: eventViewModel.canDelete
               ? () => _editMemory(context, eventViewModel)
               : null,
@@ -158,30 +172,21 @@ class WidgetsMemoryList extends StatelessWidget {
   Future<EventItem?> _copyMemory(
     BuildContext context,
     EventItem event, {
+    required RouteViewScope scope,
     bool summary = false,
   }) async {
-    final scope = (
-      auth.currentAccount,
-      auth.preferredStorage,
-      auth.personalDataRevision,
-    );
     try {
       return await copyEventToAnotherPage(
         context: context,
         event: event,
         sourceController: controllerEvent,
+        sourceScope: scope,
         loadSource: summary
             ? () => controllerEvent.readMemoryDetail(event.id)
             : null,
       );
     } catch (_) {
-      if (context.mounted &&
-          (
-                auth.currentAccount,
-                auth.preferredStorage,
-                auth.personalDataRevision,
-              ) ==
-              scope) {
+      if (context.mounted && scope.isCurrent()) {
         _detailReadFailed(context);
       }
       return null;
@@ -213,21 +218,28 @@ class WidgetsMemoryList extends StatelessWidget {
             loc: AppLocalizations.of(dialog)!,
           );
           bool canModify() => current() && eventViewModel.canDelete;
+          final deviceOnly = controllerEvent.usesDeviceMemories;
           return WidgetsMemoryDialog(
-            weather: (
-              changes: controllerEvent,
-              read: controllerEvent.getForecast,
-            ),
+            offline: deviceOnly,
+            weather: deviceOnly
+                ? null
+                : (changes: controllerEvent, read: controllerEvent.getForecast),
             eventViewModel: eventViewModel,
-            onOpenLink: () {
-              if (current()) controllerEvent.onOpenLink(eventViewModel);
-            },
-            onOpenSubLink: (sub) {
-              if (current()) controllerEvent.onOpenLink(sub);
-            },
-            onOpenMap: () {
-              if (current()) controllerEvent.onOpenMap(eventViewModel);
-            },
+            onOpenLink: deviceOnly
+                ? null
+                : () {
+                    if (current()) controllerEvent.onOpenLink(eventViewModel);
+                  },
+            onOpenSubLink: deviceOnly
+                ? null
+                : (sub) {
+                    if (current()) controllerEvent.onOpenLink(sub);
+                  },
+            onOpenMap: deviceOnly
+                ? null
+                : () {
+                    if (current()) controllerEvent.onOpenMap(eventViewModel);
+                  },
             onEdit: canModify()
                 ? () {
                     if (!canModify()) return;
@@ -250,8 +262,17 @@ class WidgetsMemoryList extends StatelessWidget {
                     );
                   }
                 : null,
-            onCopy: () =>
-                copyFromEventDetails(dialog, () => _copyMemory(context, event)),
+            onCopy: () => copyFromEventDetails(
+              dialog,
+              () => _copyMemory(
+                dialog,
+                event,
+                scope: (
+                  changes: Listenable.merge([auth, controllerEvent]),
+                  isCurrent: current,
+                ),
+              ),
+            ),
             onAccounting: () =>
                 context.read<ControllerAccountingList>().handleAccounting(
                   context: context,

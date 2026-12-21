@@ -41,10 +41,14 @@ class ControllerGameGrammar extends SafeChangeNotifier {
     this.maxQuestions = 999,
     ServiceGameSpeech? speech,
     bool audioEnabled = true,
-    this.offlineSpeech,
-  }) : _onlineAudioEnabled = audioEnabled,
+    ServiceOfflineTranslationSpeech? offlineSpeech,
+    bool deviceSpeechOnly = false,
+  }) : _onlineAudioEnabled = audioEnabled && !deviceSpeechOnly,
+       offlineSpeech =
+           offlineSpeech ??
+           (deviceSpeechOnly ? ServiceOfflineTranslationSpeech() : null),
        _speech = speech ?? ServiceGameSpeech() {
-    if (offlineSpeech case final local?) {
+    if (this.offlineSpeech case final local?) {
       unawaited(
         local.initialize().then((_) {
           if (!notifierDisposed) notifyListeners();

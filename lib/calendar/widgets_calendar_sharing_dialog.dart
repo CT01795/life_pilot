@@ -55,6 +55,7 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
   String? _emailError;
   bool _eventSelectionError = false;
   bool _wholeCalendar = false;
+  bool _confirmingWholeShare = false;
   final Set<String> _selectedEventIds = {};
   final Set<String> _expandedSentInvitationIds = {};
   final _sentEventReads = <String, _SentEventPageState>{};
@@ -123,7 +124,7 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
     Future<void> Function() action, {
     String? successMessage,
   }) async {
-    if (_submitting || _silentlyRefreshing) return;
+    if (_submitting || _silentlyRefreshing || _confirmingWholeShare) return;
     setState(() => _submitting = true);
     try {
       await action();
@@ -174,7 +175,7 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
   }
 
   Future<void> _invite() async {
-    if (_submitting || _silentlyRefreshing) return;
+    if (_submitting || _silentlyRefreshing || _confirmingWholeShare) return;
     final loc = AppLocalizations.of(context)!;
     final emails = _splitEmails(_emailsController.text);
     final invalidEmail = emails.any(
@@ -212,13 +213,19 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
       final scope = capturePersonalDataRouteScope(
         context.read<ControllerAuth>(),
       );
-      final confirmed = await showConfirmationDialog(
-        context: context,
-        scope: scope,
-        content: loc.calendarWholeShareDescription,
-        confirmText: loc.calendarInvite,
-        cancelText: loc.cancel,
-      );
+      _confirmingWholeShare = true;
+      final bool confirmed;
+      try {
+        confirmed = await showConfirmationDialog(
+          context: context,
+          scope: scope,
+          content: loc.calendarWholeShareDescription,
+          confirmText: loc.calendarSendShare,
+          cancelText: loc.cancel,
+        );
+      } finally {
+        _confirmingWholeShare = false;
+      }
       if (!confirmed || !mounted || !scope.isCurrent()) return;
     }
     await _run(
@@ -333,18 +340,20 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
                         border: const OutlineInputBorder(),
                         hintText: loc.calendarInviteHint,
                         errorText: _emailError,
-                        suffixIcon: IconButton(
-                          tooltip: loc.calendarInvite,
-                          onPressed: _submitting ? null : _invite,
-                          icon: const Icon(Icons.send),
-                        ),
+                        suffixIcon: _wholeCalendar
+                            ? null
+                            : IconButton(
+                                tooltip: loc.calendarInvite,
+                                onPressed: _submitting ? null : _invite,
+                                icon: const Icon(Icons.send),
+                              ),
                       ),
                       onChanged: (_) {
                         if (_emailError != null) {
                           setState(() => _emailError = null);
                         }
                       },
-                      onSubmitted: (_) => _invite(),
+                      onSubmitted: _wholeCalendar ? null : (_) => _invite(),
                     ),
                     _emailChips(context),
                     if (state.wholeCalendarAvailable)
@@ -479,18 +488,20 @@ class _CalendarSharingDialogState extends State<CalendarSharingDialog> {
         // Dialog actions stay outside the scrollable event list, reserving
         // their own space rather than covering the selected events.
         Tooltip(
-          message: _selectedEventIds.isEmpty
+          message: !_wholeCalendar && _selectedEventIds.isEmpty
               ? loc.calendarSelectEventRequired
               : loc.calendarSendShare,
           child: FilledButton.icon(
             key: const ValueKey('calendar-share-send'),
             onPressed:
-                _submitting || _silentlyRefreshing || _selectedEventIds.isEmpty
+                _submitting ||
+                    _silentlyRefreshing ||
+                    (!_wholeCalendar && _selectedEventIds.isEmpty)
                 ? null
                 : _invite,
             icon: Badge.count(
               count: _selectedEventIds.length,
-              isLabelVisible: _selectedEventIds.isNotEmpty,
+              isLabelVisible: !_wholeCalendar && _selectedEventIds.isNotEmpty,
               child: const Icon(Icons.send),
             ),
             label: AdaptiveButtonLabel(loc.calendarSendShare),

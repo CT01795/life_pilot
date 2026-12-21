@@ -103,10 +103,7 @@ Future<void> onMemoryCheckboxChanged({
   if (controller.fromTableName == TableNames.recommendPlaces) {
     controller.toggleEventSelection(event.id, true);
   } else {
-    isAlreadyAdded = await controller.handleEventCheckboxIsAlreadyAdd(
-      event,
-      tmpValue,
-    );
+    isAlreadyAdded = await controller.handleEventCheckboxIsAlreadyAdd(event);
   }
 
   if (!current()) return;
@@ -136,7 +133,6 @@ Future<void> onMemoryCheckboxChanged({
     if (controller.fromTableName == TableNames.recommendPlaces) {
       isAlreadyAdded = await controller.handleEventCheckboxIsAlreadyAdd(
         scheduledEvent,
-        true,
       );
       if (!current()) return;
       if (isAlreadyAdded) {

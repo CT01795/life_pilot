@@ -38,7 +38,7 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
     super.initState();
     _isCurrent = controllerCalendar.captureCalendarMemoryScope();
     _routeScope = (
-      changes: controllerCalendar.auth ?? controllerCalendar,
+      changes: Listenable.merge([controllerCalendar, controllerCalendar.auth]),
       isCurrent: _isCurrent,
     );
   }
@@ -47,6 +47,7 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
   Widget build(BuildContext context) {
     final date = widget.date;
     final dateOnly = DateTimeFormatter.dateOnly(date);
+    final deviceOnly = controllerCalendar.usesDeviceStorage;
     final pointsAllowed = context.select<ControllerPageMain?, bool>(
       canLinkPointRecord,
     );
@@ -54,10 +55,10 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
       date: date,
       changes: controllerCalendar,
       scope: _routeScope,
-      weather: (
-        changes: controllerCalendar,
-        read: controllerCalendar.getForecast,
-      ),
+      offline: deviceOnly,
+      weather: deviceOnly
+          ? null
+          : (changes: controllerCalendar, read: controllerCalendar.getForecast),
       events: () => controllerCalendar.getEventsOfDay(dateOnly),
       readMemories: controllerCalendar.calendarMemoryIds,
       memoryIdForEvent: controllerCalendar.calendarMemoryId,
@@ -100,9 +101,13 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
               : null,
           onCopy: event.isHoliday
               ? null
-              : () => copyEventToAnotherPage(context: context, event: event),
-          onOpenMap: controllerCalendar.onOpenMap,
-          onOpenLink: controllerCalendar.onOpenLink,
+              : () => copyEventToAnotherPage(
+                  context: context,
+                  event: event,
+                  sourceScope: _routeScope,
+                ),
+          onOpenMap: deviceOnly ? null : controllerCalendar.onOpenMap,
+          onOpenLink: deviceOnly ? null : controllerCalendar.onOpenLink,
           saveMemory:
               !event.isHoliday && controllerCalendar.auth?.isAnonymous == false
               ? () => runCalendarMemorySave(
