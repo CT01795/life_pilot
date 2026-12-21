@@ -221,6 +221,7 @@ void main() {
           body: AccountImageTile(
             name: 'Wallet',
             previewScope: (changes: changes, isCurrent: () => changes.value),
+            loadThumbnail: () async => null,
             loadImage: () => completion.future,
           ),
         ),

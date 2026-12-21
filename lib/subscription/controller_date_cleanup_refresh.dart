@@ -5,6 +5,41 @@ typedef DateCleanupRefresh =
       Set<PersonalCleanupModule> modules,
     );
 
+typedef DateCleanupRead = Future<bool> Function();
+
+/// A cleanup module may have more than one visible consumer. Remember which
+/// reads succeeded for this one cleanup, even when they share the same module.
+final class DateCleanupRefreshPlan {
+  DateCleanupRefreshPlan({
+    required Map<PersonalCleanupModule, List<DateCleanupRead>> reads,
+    required this._isCurrent,
+  }) : _reads = {
+         for (final entry in reads.entries) entry.key: List.of(entry.value),
+       };
+
+  final Map<PersonalCleanupModule, List<DateCleanupRead>> _reads;
+  final bool Function() _isCurrent;
+
+  Future<Set<PersonalCleanupModule>> run(Set<PersonalCleanupModule> modules) =>
+      collectFailedCleanupRefreshes(modules, (module) async {
+        if (!_isCurrent()) return false;
+        final pending = _reads[module];
+        if (pending == null || pending.isEmpty) return true;
+        await Future.wait(
+          pending.toList().map((read) async {
+            try {
+              if (_isCurrent() && await read() && _isCurrent()) {
+                pending.remove(read);
+              }
+            } catch (_) {
+              // Only the failed read stays pending.
+            }
+          }),
+        );
+        return _isCurrent() && pending.isEmpty;
+      });
+}
+
 /// Follow-up work for an already committed deletion. It can never delete data.
 final class ControllerDateCleanupFollowUp {
   ControllerDateCleanupFollowUp(

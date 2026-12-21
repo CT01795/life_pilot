@@ -60,9 +60,7 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
           ? null
           : (changes: controllerCalendar, read: controllerCalendar.getForecast),
       events: () => controllerCalendar.getEventsOfDay(dateOnly),
-      readMemories: controllerCalendar.calendarMemoryIds,
-      memoryIdForEvent: controllerCalendar.calendarMemoryId,
-      canReadMemories: () => controllerCalendar.auth?.isAnonymous == false,
+      memorySource: controllerCalendar.memorySourceForDay(_isCurrent),
       onAdd: (context) => onAddEventPressed(
         context: context,
         controller: controllerCalendar,

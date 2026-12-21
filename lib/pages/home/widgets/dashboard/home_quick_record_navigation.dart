@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/utils/model_record_entry_defaults.dart';
 import 'package:life_pilot/accounting/page_ledger_sharing.dart';
 import 'package:life_pilot/accounting/service_ledger_sharing.dart';
 import 'package:life_pilot/accounting/service_ledger_entry_defaults.dart';
@@ -182,10 +183,8 @@ Future<void> _openHomeAccountingQuickAdd(BuildContext context) async {
   try {
     saved = await showAccountingRecordDialog(
       context,
-      AccountingPreview(
-        description: '',
-        value: defaults.$1 ? 1 : -1,
-        primaryCategory: defaults.$2,
+      ModelRecordEntryDefaults.homeAccountingDraft(
+        defaults,
         currency: account.currency,
         exchangeRate: account.exchangeRate,
         date: DateTime.now(),
@@ -332,12 +331,7 @@ Future<void> _openHomePointQuickAdd(BuildContext context) async {
   try {
     saved = await showPointRecordDialog(
       context,
-      PointRecordPreview(
-        description: '',
-        value: defaults.$1 ? 1 : -1,
-        primaryCategory: defaults.$2,
-        date: DateTime.now(),
-      ),
+      ModelRecordEntryDefaults.homePointsDraft(defaults, date: DateTime.now()),
       isNew: true,
       scope: scope.routeScope,
       onSave: (record) {

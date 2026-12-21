@@ -6,6 +6,7 @@ import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/subscription/model_personal_date_cleanup.dart';
+import 'package:life_pilot/subscription/controller_date_cleanup_refresh.dart';
 import 'package:life_pilot/subscription/model_subscription_cleanup_preview.dart';
 import 'package:life_pilot/subscription/repository_personal_date_cleanup.dart';
 import 'package:life_pilot/subscription/service_subscription.dart';
@@ -33,15 +34,13 @@ class _Auth extends ControllerAuth {
   }
 
   @override
-  Future<Set<PersonalCleanupModule>> refreshAfterDateCleanup(
-    Set<PersonalCleanupModule> modules,
-  ) async {
+  DateCleanupRefresh prepareDateCleanupRefresh() => (modules) async {
     refreshed++;
     refreshedModules.add(Set.of(modules));
     return failFirstDateRefresh && refreshed == 1
         ? {PersonalCleanupModule.memories}
         : {};
-  }
+  };
 }
 
 class _DateRepository extends RepositoryPersonalDateCleanup {

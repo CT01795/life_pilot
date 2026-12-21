@@ -41,22 +41,18 @@ class CalendarDayView extends StatefulWidget {
     required this.changes,
     required this.scope,
     required this.events,
-    required this.readMemories,
+    required this.memorySource,
     required this.onAdd,
     required this.actions,
     this.offline = false,
     this.weather,
-    this.canReadMemories,
-    this.memoryIdForEvent,
   });
 
   final DateTime date;
   final Listenable changes;
   final RouteViewScope scope;
   final List<EventItem> Function() events;
-  final Future<Set<String>> Function(Set<String>) readMemories;
-  final bool Function()? canReadMemories;
-  final String Function(EventItem)? memoryIdForEvent;
+  final CalendarMemorySource memorySource;
   final void Function(BuildContext) onAdd;
   final CalendarDayActions Function(BuildContext, EventItem) actions;
   final bool offline;
@@ -73,17 +69,13 @@ class _CalendarDayViewState extends State<CalendarDayView> {
   void initState() {
     super.initState();
     _memories = ControllerCalendarMemorySelection.forDay(
-      (ids) => widget.readMemories(ids),
+      (ids) => widget.memorySource.read(ids),
       changes: widget.changes,
       events: () => widget.events(),
-      memoryIdForEvent: _memoryId,
-      isCurrent: () =>
-          widget.scope.isCurrent() && (widget.canReadMemories?.call() ?? true),
+      memoryIdForEvent: (event) => widget.memorySource.idForEvent(event),
+      isCurrent: () => widget.memorySource.isCurrent(),
     );
   }
-
-  String _memoryId(EventItem event) =>
-      widget.memoryIdForEvent?.call(event) ?? event.id;
 
   @override
   void dispose() {
@@ -129,7 +121,7 @@ class _CalendarDayViewState extends State<CalendarDayView> {
               onOpenMap: actions.onOpenMap,
               onOpenLink: actions.onOpenLink,
               trailing: _CalendarDayActionBinding(
-                memoryId: _memoryId(event),
+                memoryId: widget.memorySource.idForEvent(event),
                 hasAlarm: event.reminderOptions.isNotEmpty,
                 memories: _memories,
                 isCurrent: () => context.mounted && widget.scope.isCurrent(),

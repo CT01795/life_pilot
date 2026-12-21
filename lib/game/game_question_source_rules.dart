@@ -5,6 +5,13 @@ class GameQuestionSourceRules {
   static const grammarTable = 'game_grammar';
   static const sentenceTable = 'game_sentence';
   static const translationTable = 'game_translation';
+  static const chineseEnglishBank = 'Translation (CH-EN)';
+
+  static bool isMarioTranslation(String gameName) =>
+      gameName.toLowerCase() == 'mario translation';
+
+  static String bankGameName(String gameName) =>
+      isMarioTranslation(gameName) ? chineseEnglishBank : gameName;
 
   static bool isJapaneseTranslation(String gameName) =>
       gameName.toLowerCase() == 'translation (ch-jp)';

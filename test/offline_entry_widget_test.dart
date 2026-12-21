@@ -357,7 +357,11 @@ void main() {
             changes: changes,
             scope: (changes: changes, isCurrent: () => true),
             events: () => const [],
-            readMemories: (_) async => {},
+            memorySource: (
+              read: (_) async => <String>{},
+              idForEvent: (event) => event.id,
+              isCurrent: () => true,
+            ),
             onAdd: (_) => added = true,
             actions: (_, _) => const CalendarDayActions(),
           ),
@@ -544,6 +548,72 @@ void main() {
       await late;
       expect(controller.retryingVisibleHolidays, isFalse);
       expect(controller.grid.hasMonthSnapshot('2027-09'), isFalse);
+    },
+  );
+
+  test(
+    'offline cross-month day opens before holidays and keeps deletions',
+    () async {
+      final store = _CountingStore(db);
+      final access = ControllerOfflineAccess(RepositoryOfflineProfiles(store));
+      addTearDown(access.dispose);
+      await store.setPreferredLocation(account, DataStorageLocation.local);
+      await access.profiles.enroll(
+        account: account,
+        userId: 'offline-cross-month-user',
+        pin: '12345678',
+        planEnd: null,
+        isCurrent: () => true,
+      );
+      expect(await access.unlock(account, '12345678'), isTrue);
+      final records = ControllerOfflineRecords(
+        access,
+        access.active!,
+        store: store,
+      );
+      addTearDown(records.dispose);
+      final calendar = ControllerOfflineCalendar(records);
+      addTearDown(calendar.dispose);
+      final day = DateTime(2026, 10, 15);
+      await records.saveCalendarEvent(
+        EventItem(
+          id: 'cross-month-plan',
+          name: 'Plan',
+          account: account,
+          startDate: day,
+        ),
+        isNew: true,
+      );
+      await calendar.goTo(DateTime(2026, 9));
+      await store.writeDeviceHolidayYear('zh', 2026, [
+        {'date': '2026-10-15', 'summary': 'Device holiday'},
+      ]);
+      final gate = store.releaseHolidays = Completer<void>();
+      addTearDown(() {
+        if (!gate.isCompleted) gate.complete();
+      });
+      final result = await calendar
+          .readDayForOpen(day)
+          .timeout(const Duration(seconds: 3));
+      expect(result?.map((event) => event.name), ['Plan']);
+      expect(gate.isCompleted, isFalse);
+      await calendar.delete(result!.single);
+      final holidayShown = Completer<void>();
+      void check() {
+        if (!holidayShown.isCompleted &&
+            calendar.eventsOfDay(day).any((event) => event.isHoliday)) {
+          holidayShown.complete();
+        }
+      }
+
+      calendar.addListener(check);
+      gate.complete();
+      await holidayShown.future.timeout(const Duration(seconds: 3));
+      calendar.removeListener(check);
+      expect(calendar.eventsOfDay(day).map((event) => event.name), [
+        'Device holiday',
+      ]);
+      expect(calendar.month, DateTime(2026, 9));
     },
   );
 

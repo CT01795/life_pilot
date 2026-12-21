@@ -16,12 +16,25 @@ import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/point_record/model_point_record_account.dart';
 import 'package:life_pilot/point_record/service_point_record.dart';
 import 'package:life_pilot/utils/model_personal_data_scope.dart';
+import 'package:life_pilot/accounting/controller_ledger_account_images.dart';
+import 'package:life_pilot/utils/const.dart' show TableNames;
 
 class ControllerPointRecordList extends SafeChangeNotifier {
   final overviewOpening = ControllerLedgerOverviewOpening();
   final _imageRevisions = <String, int>{};
 
   int imageRevision(String accountId) => _imageRevisions[accountId] ?? 0;
+
+  LedgerAccountImages accountImages(String id, bool Function() isCurrent) =>
+      ownedLedgerAccountImages(
+        auth: auth,
+        table: TableNames.pointRecordAccount,
+        accountId: id,
+        revision: imageRevision(id),
+        isCurrent: isCurrent,
+        save: (picked, current) =>
+            updateAccountImage(id, picked, isTargetCurrent: current),
+      );
 
   static const accountPageSize = 20;
   final ServicePointRecord service;

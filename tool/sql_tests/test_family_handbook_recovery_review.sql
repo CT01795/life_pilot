@@ -16,13 +16,20 @@ insert into auth.users values
   ('00000000-0000-0000-0000-000000000003', '{"role":"member"}');
 
 \ir ../../supabase/migrations/20261221000100_family_handbook_recovery_review.sql
+\ir ../../supabase/migrations/20261221000200_family_handbook_backup_gate.sql
 
 set role authenticated;
 select set_config('test.uid', '00000000-0000-0000-0000-000000000001', false);
 select set_config('test.role', 'admin', false);
-do $$ declare v_id uuid; begin
-  v_id := public.request_family_handbook_recovery('00000000-0000-0000-0000-000000000010', repeat('a', 64));
-  if v_id is distinct from public.request_family_handbook_recovery('00000000-0000-0000-0000-000000000010', repeat('a', 64)) then
+do $$ declare
+  v_id uuid;
+  v_backup uuid := '00000000-0000-0000-0000-000000000011';
+  v_device text := repeat('a', 64);
+begin
+  perform public.register_family_handbook_backup(v_backup, '00000000-0000-0000-0000-000000000010', v_device);
+  perform public.seal_family_handbook_backup(v_backup, repeat('a', 64));
+  v_id := public.request_family_handbook_backup(v_backup, v_device);
+  if v_id is distinct from public.request_family_handbook_backup(v_backup, v_device) then
     raise exception 'Duplicate request should reuse pending request';
   end if;
   perform set_config('test.request', v_id::text, false);
@@ -98,8 +105,14 @@ where id = '00000000-0000-0000-0000-000000000002';
 set role authenticated;
 select set_config('test.uid', '00000000-0000-0000-0000-000000000001', false);
 select set_config('test.role', 'admin', false);
-do $$ declare v_id uuid; begin
-  v_id := public.request_family_handbook_recovery('00000000-0000-0000-0000-000000000010', repeat('b', 64));
+do $$ declare
+  v_id uuid;
+  v_backup uuid := '00000000-0000-0000-0000-000000000012';
+  v_device text := repeat('b', 64);
+begin
+  perform public.register_family_handbook_backup(v_backup, '00000000-0000-0000-0000-000000000010', v_device);
+  perform public.seal_family_handbook_backup(v_backup, repeat('b', 64));
+  v_id := public.request_family_handbook_backup(v_backup, v_device);
   perform set_config('test.sole_request', v_id::text, false);
   if not exists(select from public.list_family_handbook_recovery_requests() r
                 where r.id = v_id and r.can_review and not r.self_approved) then
@@ -127,12 +140,10 @@ end $$;
 reset role;
 
 do $$ begin
-  if has_function_privilege('anon', 'public.request_family_handbook_recovery(uuid,text)', 'execute') then
+  if has_function_privilege('anon', 'public.request_family_handbook_backup(uuid,text)', 'execute') then
     raise exception 'Anonymous callers must not create requests';
   end if;
 end $$;
-
-\ir ../../supabase/migrations/20261221000200_family_handbook_backup_gate.sql
 
 set role authenticated;
 select set_config('test.uid', '00000000-0000-0000-0000-000000000001', false);

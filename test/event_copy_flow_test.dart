@@ -87,7 +87,7 @@ void main() {
       expect(auth.resources, isEmpty);
       await ControllerEventCopy(
         auth,
-      ).afterSave(EventCopyDestination.calendar, isCurrent: () => true);
+      ).afterSave(EventCopyDestination.calendar, isCurrent: () => true).run();
       expect(auth.resources, ['calendar_events']);
     },
   );

@@ -39,10 +39,6 @@ final class ServiceOfflineGame extends ServiceGame {
   late final ServiceGame questionManagementService =
       ServiceGame.offlineQuestions(_access, profile);
 
-  String questionManagementGame(String game) =>
-      game.toLowerCase() == 'mario translation' ? _marioBank : game;
-  bool isPracticeId(String id) => isGamePracticeId(id);
-
   Future<void> _checkUser(String user) async {
     if (user != profile.account) throw StateError('offline_session_locked');
     try {
@@ -91,8 +87,9 @@ final class ServiceOfflineGame extends ServiceGame {
   Future<List<Map<String, dynamic>>> _playable(
     String user,
     int level,
-    String game,
+    String gameName,
   ) async {
+    final game = GameQuestionSourceRules.bankGameName(gameName);
     if (game.toLowerCase() == 'social') return _socialQuestions(user, level);
     if (game.toLowerCase() == 'word and sentence builder') {
       return _sentenceQuestions(user, level);
@@ -111,6 +108,12 @@ final class ServiceOfflineGame extends ServiceGame {
       ),
       variant: game.toLowerCase(),
       project: (rows) {
+        if (game.toLowerCase() ==
+            GameQuestionSourceRules.chineseEnglishBank.toLowerCase()) {
+          return List.unmodifiable(
+            GameQuestionRowRules.marioQuestions(rows, level),
+          );
+        }
         final answers = <String>{};
         final wordSearch = game.toLowerCase() == 'word searching';
         return List.unmodifiable([
@@ -426,14 +429,8 @@ final class ServiceOfflineGame extends ServiceGame {
     String questionBank = 'admin',
   }) async => QuestionBankAvailability.forGame(
     gameName: gameName,
-    questionCount: (await _playable(
-      profile.account,
-      level,
-      questionManagementGame(gameName),
-    )).length,
+    questionCount: (await _playable(profile.account, level, gameName)).length,
   );
-
-  static const _marioBank = 'Translation (CH-EN)';
 
   @override
   Future<ModelGameMarioTranslation> fetchMarioTranslationQuestion(
@@ -441,17 +438,21 @@ final class ServiceOfflineGame extends ServiceGame {
     int level, {
     String questionBank = 'my',
   }) async {
-    final question = await fetchTranslationQuestion(
-      userName,
-      level,
-      _marioBank,
-      questionBank: questionBank,
-    );
+    final rows = [
+      ...await _playable(
+        userName,
+        level,
+        GameQuestionSourceRules.chineseEnglishBank,
+      ),
+    ]..shuffle(_random);
+    if (rows.length < 3) throw const OfflineTranslationQuestionUnavailable();
+    final question = rows.first;
     return ModelGameMarioTranslation(
-      questionId: question.questionId,
-      question: question.question,
-      correctAnswer: question.correctAnswer,
-      options: question.options,
+      questionId: question['id'] as String,
+      question: question['question'] as String,
+      correctAnswer: question['answer'] as String,
+      options: [for (final row in rows.take(3)) row['answer'] as String]
+        ..shuffle(_random),
     );
   }
 
@@ -526,7 +527,7 @@ final class ServiceOfflineGame extends ServiceGame {
     bool? newIsPass,
   }) async {
     await _checkUser(newUserName);
-    if (newScore < 2 || newGameId == null || isPracticeId(newGameId)) {
+    if (newScore < 2 || newGameId == null || isGamePracticeId(newGameId)) {
       return;
     }
     await _save(TableNames.gameUser, {

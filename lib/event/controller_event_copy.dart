@@ -11,36 +11,36 @@ class ControllerEventCopy {
   final ControllerAuth _auth;
   final bool _deviceOnly;
 
-  static const deviceDestinations = [
-    EventCopyDestination.calendar,
-    EventCopyDestination.memory,
-  ];
+  List<EventCopyDestination> get destinations => _deviceOnly
+      ? localEventCopyDestinations((_) => true)
+      : EventCopyDestination.values;
 
-  List<EventCopyDestination> get destinations =>
-      _deviceOnly ? deviceDestinations : EventCopyDestination.values;
-
-  Future<void> afterSave(
+  EventCopyRefresh afterSave(
     EventCopyDestination destination, {
     ControllerEvent? source,
     required bool Function() isCurrent,
-  }) async {
-    if (!isCurrent()) return;
+  }) => EventCopyRefresh(isCurrent, [
     if (destination != EventCopyDestination.calendar &&
         source != null &&
-        destination.tableName == source.fromTableName &&
-        !source.notifierDisposed) {
-      if (destination == EventCopyDestination.memory) {
-        await source.refreshMemory();
-      } else {
+        destination.tableName == source.fromTableName)
+      () async {
+        if (source.notifierDisposed) return;
         await source.loadEvents(force: true);
+        if (source.hasLoadEventsError) {
+          throw StateError('Copy list refresh failed');
+        }
+      },
+    if (!_deviceOnly)
+      () async {
+        await _auth.refreshSubscriptionUsage();
+        if (_auth.subscription.status == 'verification_unavailable') {
+          throw StateError('Copy usage refresh failed');
+        }
       }
-    }
-    if (!isCurrent()) return;
-    if (!_deviceOnly) {
-      await _auth.refreshSubscriptionUsage();
-    } else if (destination == EventCopyDestination.calendar) {
-      // Memory creation already refreshes its own local count in its controller.
-      await _auth.refreshSubscriptionResource(destination.tableName);
-    }
-  }
+    else if (destination == EventCopyDestination.calendar)
+      () => _auth.refreshSubscriptionResource(
+        destination.tableName,
+        reportFailure: true,
+      ),
+  ]);
 }

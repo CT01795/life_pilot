@@ -4,7 +4,6 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/utils/const.dart';
-import 'package:life_pilot/memory_trace/widgets_memory_scroll_scope.dart';
 
 /// Presents the memory browser without depending on a data source.
 class WidgetsMemoryResults extends StatelessWidget {
@@ -51,7 +50,7 @@ class WidgetsMemoryResults extends StatelessWidget {
           onRetry: onRetry,
         ),
       Expanded(
-        child: WidgetsMemoryScrollScope(
+        child: _MemoryScrollScope(
           filter: scrollScope,
           child: _MemoryResultsLoad(
             loading: !hasSnapshot && loading,
@@ -83,6 +82,35 @@ class WidgetsMemoryResults extends StatelessWidget {
         ),
       ),
     ],
+  );
+}
+
+/// Keeps the active filter's scroll position across refreshes and map toggles.
+/// Changing the filter starts a fresh scope, even when returning to an old city.
+class _MemoryScrollScope extends StatefulWidget {
+  const _MemoryScrollScope({required this.filter, required this.child});
+
+  final Object filter;
+  final Widget child;
+
+  @override
+  State<_MemoryScrollScope> createState() => _MemoryScrollScopeState();
+}
+
+class _MemoryScrollScopeState extends State<_MemoryScrollScope> {
+  PageStorageBucket _bucket = PageStorageBucket();
+
+  @override
+  void didUpdateWidget(covariant _MemoryScrollScope oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.filter != widget.filter) _bucket = PageStorageBucket();
+  }
+
+  @override
+  Widget build(BuildContext context) => PageStorage(
+    key: ObjectKey(_bucket),
+    bucket: _bucket,
+    child: widget.child,
   );
 }
 

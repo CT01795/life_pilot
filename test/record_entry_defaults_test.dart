@@ -2,6 +2,37 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/utils/model_record_entry_defaults.dart';
 
 void main() {
+  test('home draft keeps direction and main category only', () {
+    final day = DateTime(2026, 12, 4);
+    final previous = {
+      'value': -350,
+      'currency': 'USD',
+      'primary_category': 'food',
+      'group': 'personal',
+      'description': 'old description',
+      'date': '2024-01-02',
+    };
+    final accounting = ModelRecordEntryDefaults.homeAccountingDraft(
+      ModelRecordEntryDefaults.accountingDirectionAndCategory(previous),
+      date: day,
+      currency: 'TWD',
+    );
+    expect(accounting.value, -1);
+    expect(accounting.currency, 'TWD');
+    expect(accounting.primaryCategory, 'food');
+    expect(accounting.secondaryCategory, isNull);
+    expect(accounting.description, isEmpty);
+    expect(accounting.date, day);
+    final points = ModelRecordEntryDefaults.homePointsDraft(
+      ModelRecordEntryDefaults.pointDirectionAndCategory(previous),
+      date: day,
+    );
+    expect(points.value, -1);
+    expect(points.primaryCategory, 'food');
+    expect(points.secondaryCategory, isNull);
+    expect(points.date, day);
+  });
+
   test('manual drafts share blank defaults and preserve the selected date', () {
     final date = DateTime(2026, 8, 28, 13, 30);
     final expense = ModelRecordEntryDefaults.accountingDraft(

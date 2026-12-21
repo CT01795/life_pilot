@@ -1,6 +1,7 @@
 import 'package:life_pilot/auth/controller_offline_access.dart';
 import 'package:life_pilot/auth/model_offline_profile.dart';
 import 'package:life_pilot/record_statistics/model_record_statistics.dart';
+import 'package:life_pilot/record_statistics/repository_local_statistics_account.dart';
 import 'package:life_pilot/utils/const.dart';
 
 /// Locked to a single device profile; never resolves a cloud session.
@@ -24,17 +25,15 @@ class ServiceOfflineRecordStatistics {
     final points = kind == RecordStatisticsKind.points;
     if (points) profile.requireResource(TableNames.pointRecordDetail);
     final store = access.profiles.store;
-    final account = await store.readOnlyRow(
+    if (!await RepositoryLocalStatisticsAccount.confirmActive(
+      store,
       owner: profile.account,
-      resource: points
-          ? TableNames.pointRecordAccount
-          : TableNames.accountingAccount,
-      id: accountId,
-    );
-    if (account == null || account['is_valid'] == false) {
-      throw StateError('offline_entry_account_required');
+      accountId: accountId,
+      kind: kind,
+      shouldContinue: shouldContinue,
+    )) {
+      return null;
     }
-    if (!shouldContinue()) return null;
     final result = await store.ledgerStatistics(
       owner: profile.account,
       resource: points

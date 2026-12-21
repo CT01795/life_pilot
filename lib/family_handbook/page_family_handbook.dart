@@ -12,6 +12,7 @@ import 'repository_family_vault.dart';
 import 'service_family_export.dart';
 import 'service_family_recovery.dart';
 import 'widgets_family_date_dialog.dart';
+import 'widgets_family_password_dialog.dart';
 import 'widgets_family_record_editor.dart';
 
 class PageFamilyHandbook extends StatefulWidget {
@@ -327,10 +328,13 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
     if (_controller.busy) return;
     final epoch = _visibility.value;
     final password = await _dialog<String>(
-      (_) => _PasswordDialog(
+      (_) => FamilyPasswordDialog(
         title: purpose,
         create: create,
         allowEmpty: allowEmpty,
+        guidance: create
+            ? '至少 12 字元，請勿使用登入密碼或離線 PIN。要能在忘記密碼時復原，須事先設定可信任裝置並保存加密副本。'
+            : null,
         onHelp: offerPasswordHelp ? _showPasswordHelp : null,
       ),
     );
@@ -993,117 +997,4 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
 
   String _stamp(DateTime value) =>
       value.toLocal().toIso8601String().replaceFirst('T', ' ').split('.').first;
-}
-
-class _PasswordDialog extends StatefulWidget {
-  const _PasswordDialog({
-    required this.title,
-    required this.create,
-    required this.allowEmpty,
-    this.onHelp,
-  });
-  final String title;
-  final bool create, allowEmpty;
-  final VoidCallback? onHelp;
-
-  @override
-  State<_PasswordDialog> createState() => _PasswordDialogState();
-}
-
-class _PasswordDialogState extends State<_PasswordDialog> {
-  final _form = GlobalKey<FormState>();
-  final _password = TextEditingController();
-  final _confirm = TextEditingController();
-  bool _showPassword = false;
-  bool _showConfirmation = false;
-
-  @override
-  void dispose() {
-    _password.dispose();
-    _confirm.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    if (_form.currentState!.validate()) Navigator.pop(context, _password.text);
-  }
-
-  Widget _visibilityToggle({
-    required bool visible,
-    required String label,
-    required VoidCallback onPressed,
-  }) => IconButton(
-    tooltip: visible ? '隱藏$label' : '顯示$label',
-    onPressed: onPressed,
-    icon: Icon(
-      visible ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-    ),
-  );
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.title),
-    content: Form(
-      key: _form,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (widget.create) const Text('至少 12 字元，請勿使用登入密碼或離線 PIN。忘記後無法找回。'),
-          TextFormField(
-            controller: _password,
-            autofocus: true,
-            obscureText: !_showPassword,
-            autocorrect: false,
-            enableSuggestions: false,
-            enableIMEPersonalizedLearning: false,
-            decoration: InputDecoration(
-              labelText: '文件密碼',
-              suffixIcon: _visibilityToggle(
-                visible: _showPassword,
-                label: '文件密碼',
-                onPressed: () => setState(() => _showPassword = !_showPassword),
-              ),
-            ),
-            onFieldSubmitted: widget.create ? null : (_) => _submit(),
-            validator: (value) {
-              final length = value?.runes.length ?? 0;
-              if (length == 0) return widget.allowEmpty ? null : '請輸入文件密碼';
-              if (length > 256 || (widget.create && length < 12)) {
-                return '請使用 12 至 256 字元';
-              }
-              return null;
-            },
-          ),
-          if (widget.create)
-            TextFormField(
-              controller: _confirm,
-              obscureText: !_showConfirmation,
-              autocorrect: false,
-              enableSuggestions: false,
-              enableIMEPersonalizedLearning: false,
-              decoration: InputDecoration(
-                labelText: '再次輸入文件密碼',
-                suffixIcon: _visibilityToggle(
-                  visible: _showConfirmation,
-                  label: '確認密碼',
-                  onPressed: () =>
-                      setState(() => _showConfirmation = !_showConfirmation),
-                ),
-              ),
-              validator: (value) => value == _password.text ? null : '兩次輸入不同',
-              onFieldSubmitted: (_) => _submit(),
-            ),
-        ],
-      ),
-    ),
-    actions: [
-      if (widget.onHelp != null)
-        TextButton(onPressed: widget.onHelp, child: const Text('忘記文件密碼？')),
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('取消'),
-      ),
-      FilledButton(onPressed: _submit, child: const Text('確認')),
-    ],
-  );
 }

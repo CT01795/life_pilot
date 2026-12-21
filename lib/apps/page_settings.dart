@@ -247,6 +247,10 @@ class _PageSettingsState extends State<PageSettings> {
     final loc = AppLocalizations.of(context)!;
     final auth = context.watch<ControllerAuth>();
     return WidgetsDataStorageSettings(
+      header: Text(
+        loc.dataStorageTitle,
+        style: Theme.of(context).textTheme.headlineSmall,
+      ),
       choice: DataStorageChoice(
         value: auth.preferredStorage,
         localEnabled:

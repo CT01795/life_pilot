@@ -8,7 +8,8 @@ import 'package:life_pilot/subscription/model_personal_date_cleanup.dart';
 import 'package:life_pilot/record_statistics/controller_ledger_pagination.dart';
 import 'package:life_pilot/record_statistics/model_ledger_account_footer.dart';
 import 'package:life_pilot/utils/enum.dart';
-import 'package:life_pilot/utils/const.dart' show currencyList;
+import 'package:life_pilot/utils/const.dart' show currencyList, TableNames;
+import 'package:life_pilot/accounting/controller_ledger_account_images.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/utils/refresh_request_coordinator.dart';
 import 'package:life_pilot/accounting/model_accounting_account.dart';
@@ -23,6 +24,17 @@ class ControllerAccountingList extends SafeChangeNotifier {
   final _imageRevisions = <String, int>{};
 
   int imageRevision(String accountId) => _imageRevisions[accountId] ?? 0;
+
+  LedgerAccountImages accountImages(String id, bool Function() isCurrent) =>
+      ownedLedgerAccountImages(
+        auth: auth,
+        table: TableNames.accountingAccount,
+        accountId: id,
+        revision: imageRevision(id),
+        isCurrent: isCurrent,
+        save: (picked, current) =>
+            updateAccountImage(id, picked, isTargetCurrent: current),
+      );
 
   static const accountPageSize = 20;
   final ServiceAccounting _service;

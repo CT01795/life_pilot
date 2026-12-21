@@ -5,6 +5,34 @@ import 'package:life_pilot/subscription/controller_date_cleanup_refresh.dart';
 import 'package:life_pilot/subscription/model_personal_date_cleanup.dart';
 
 void main() {
+  test(
+    'successful reads in the same cleanup module are not repeated',
+    () async {
+      const accounting = PersonalCleanupModule.accounting;
+      var summary = 0;
+      var usage = 0;
+      var current = true;
+      final plan = DateCleanupRefreshPlan(
+        isCurrent: () => current,
+        reads: {
+          accounting: [
+            () async => ++summary == 2,
+            () async {
+              usage++;
+              return true;
+            },
+          ],
+        },
+      );
+      expect(await plan.run({accounting}), {accounting});
+      expect(await plan.run({accounting}), isEmpty);
+      expect((summary, usage), (2, 1));
+      current = false;
+      expect(await plan.run({accounting}), {accounting});
+      expect((summary, usage), (2, 1));
+    },
+  );
+
   test('post-cleanup retries only failed reminder IDs and modules', () async {
     const calendar = PersonalCleanupModule.calendar;
     const accounting = PersonalCleanupModule.accounting;

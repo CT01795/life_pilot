@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/record_statistics/model_record_statistics.dart';
+import 'package:life_pilot/record_statistics/repository_local_statistics_account.dart';
 import 'package:life_pilot/record_statistics/service_record_statistics.dart';
 import 'package:life_pilot/record_statistics/service_offline_record_statistics.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
@@ -31,6 +32,7 @@ class ControllerRecordStatistics extends SafeChangeNotifier {
   int _request = 0;
   ModelRecordStatistics? data;
   Object? error;
+  bool get accountUnavailable => error is StatisticsAccountUnavailable;
   bool loading = false;
   RefreshRequestCoordinator _loads = RefreshRequestCoordinator();
   Object? _loadKey;
@@ -204,7 +206,7 @@ class ControllerRecordStatistics extends SafeChangeNotifier {
         error = failure;
         // History remains usable during a same-scope refresh. A scope change
         // still clears it in _authChanged before reading the new source.
-        if (!history) data = null;
+        if (!history || accountUnavailable) data = null;
       }
     } finally {
       // A timed-out Future leaves its HTTP work alive; prevent it from

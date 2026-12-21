@@ -21,6 +21,27 @@ class GameQuestionRowRules {
             parseStringValue(row['group']),
           ));
 
+  static List<Map<String, dynamic>> marioQuestions(
+    Iterable<Map<String, dynamic>> rows,
+    int level,
+  ) {
+    final answers = <String>{};
+    return [
+      for (final row in rows)
+        if (isPlayableAtLevel(
+              row,
+              level,
+              gameName: GameQuestionSourceRules.chineseEnglishBank,
+            ) &&
+            row['question'] is String &&
+            (row['question'] as String).trim().isNotEmpty &&
+            row['answer'] is String &&
+            (row['answer'] as String).trim().isNotEmpty &&
+            answers.add((row['answer'] as String).trim().toLowerCase()))
+          row,
+    ];
+  }
+
   static String duplicateKey(Object? value) => parseStringValue(
     value,
   ).toLowerCase().replaceAll(_duplicateSeparators, '');

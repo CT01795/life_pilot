@@ -124,6 +124,7 @@ void main() {
       });
 
       for (final storage in [false, true]) {
+        if (storage && table == TableNames.memoryTrace) continue;
         testWidgets(
           'scope switch storage=$storage drops queued work without blocking new requests',
           (tester) async {
@@ -153,6 +154,45 @@ void main() {
             weather.pending.first.complete(true);
             await tester.pump();
             expect(notifications, afterCurrent);
+            expect(weather.batches.length, 2);
+          },
+        );
+      }
+
+      if (table == TableNames.memoryTrace) {
+        testWidgets(
+          'device mode drops queued weather and returning to cloud starts a fresh batch',
+          (tester) async {
+            initialize();
+            var notifications = 0;
+            controller.addListener(() => notifications++);
+            controller.preloadWeatherForEvent(view('first'));
+            await tester.pump(const Duration(milliseconds: 100));
+            controller.preloadWeatherForEvent(view('queued-old'));
+            await tester.pump(const Duration(milliseconds: 100));
+
+            auth.change(storage: true);
+            expect(weather.guards.single!(), isFalse);
+            controller.preloadWeatherForEvent(view('local'));
+            await tester.pump(const Duration(milliseconds: 100));
+            expect(weather.batches, [
+              ['first'],
+            ]);
+
+            auth.change(storage: true);
+            controller.preloadWeatherForEvent(view('first'));
+            await tester.pump(const Duration(milliseconds: 100));
+            expect(weather.batches, [
+              ['first'],
+              ['first'],
+            ]);
+            expect(weather.guards.last!(), isTrue);
+            weather.pending.last.complete(true);
+            await tester.pump();
+            final afterNew = notifications;
+            weather.pending.first.complete(true);
+            await tester.pump(const Duration(milliseconds: 100));
+            expect(notifications, afterNew);
             expect(weather.batches.length, 2);
           },
         );

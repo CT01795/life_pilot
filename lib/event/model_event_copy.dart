@@ -13,6 +13,44 @@ enum EventCopyDestination {
   final String tableName;
 }
 
+List<EventCopyDestination> localEventCopyDestinations(
+  bool Function(String) allowsResource,
+) => [
+  for (final destination in const [
+    EventCopyDestination.calendar,
+    EventCopyDestination.memory,
+  ])
+    if (allowsResource(destination.tableName)) destination,
+];
+
+/// Tracks only reads that have not yet finished successfully after a save.
+final class EventCopyRefresh {
+  EventCopyRefresh(this._isCurrent, Iterable<Future<void> Function()> reads)
+    : _pending = List.of(reads);
+  final bool Function() _isCurrent;
+  final List<Future<void> Function()> _pending;
+  bool _running = false;
+  bool get canRetry => _isCurrent() && _pending.isNotEmpty;
+
+  Future<void> run() async {
+    if (_running) return;
+    _running = true;
+    try {
+      for (final read in List.of(_pending)) {
+        if (!_isCurrent()) return;
+        try {
+          await read();
+          _pending.remove(read);
+        } catch (_) {
+          // The write already finished; only this read remains pending.
+        }
+      }
+    } finally {
+      _running = false;
+    }
+  }
+}
+
 extension EventCopyDraft on EventItem {
   EventItem copyAsDraft({required String currentAccount}) =>
       EventItem.fromJson(json: toJson())

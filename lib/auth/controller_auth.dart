@@ -944,48 +944,77 @@ class ControllerAuth extends SafeChangeNotifier {
     return revision;
   }
 
-  Future<Set<PersonalCleanupModule>> refreshAfterDateCleanup(
-    Set<PersonalCleanupModule> modules,
-  ) async {
+  DateCleanupRefresh prepareDateCleanupRefresh() {
     final account = currentAccount;
-    if (account == null || notifierDisposed || modules.isEmpty) return const {};
     final storage = preferredStorage;
     final revision = personalDataRevision;
     final dashboard = dashboardController;
     final calendar = controllerCalendar;
-    final selectedAccounting = dashboard?.setting.accountingAccountId;
-    final selectedPoints = dashboard?.setting.pointAccountId;
-    return collectFailedCleanupRefreshes(modules, (module) async {
-      if (notifierDisposed ||
-          currentAccount != account ||
-          preferredStorage != storage ||
-          personalDataRevision != revision) {
-        return false;
+    bool current() =>
+        !notifierDisposed &&
+        account != null &&
+        currentAccount == account &&
+        preferredStorage == storage &&
+        personalDataRevision == revision;
+
+    Future<bool> usage(PersonalCleanupModule module) async {
+      await refreshSubscriptionResource(
+        module.resources.single,
+        reportFailure: true,
+      );
+      return true;
+    }
+
+    Future<bool> ledger({required bool points}) async {
+      if (dashboard == null) return true;
+      String? selected() => points
+          ? dashboard.setting.pointAccountId
+          : dashboard.setting.accountingAccountId;
+      final id = selected();
+      if (id == null || dashboard.sharedLedger(points: points) != null) {
+        return true;
       }
-      final calendarChanged = module == PersonalCleanupModule.calendar;
-      await Future.wait<void>([
-        if (calendarChanged && calendar != null)
-          calendar.refreshVisibleAfterCleanup(),
-        if (calendarChanged && dashboard != null)
-          dashboard.refreshTodaySchedule(account: account),
-        if (module == PersonalCleanupModule.accounting &&
-            dashboard != null &&
-            selectedAccounting != null &&
-            dashboard.sharedLedger(points: false) == null)
-          dashboard.refreshAccounting(accountId: selectedAccounting),
-        if (module == PersonalCleanupModule.points &&
-            dashboard != null &&
-            selectedPoints != null &&
-            dashboard.sharedLedger(points: true) == null)
-          dashboard.refreshPoints(accountId: selectedPoints),
-        if (module != PersonalCleanupModule.games)
-          refreshSubscriptionResource(
-            module.resources.single,
-            reportFailure: true,
-          ),
-      ]);
-      return !calendarChanged || calendar?.visibleMonthLoad.failed != true;
-    });
+      if (points) {
+        await dashboard.refreshPoints(accountId: id);
+      } else {
+        await dashboard.refreshAccounting(accountId: id);
+      }
+      return selected() != id ||
+          dashboard.sharedLedger(points: points) != null ||
+          !dashboard.hasFailed(
+            points ? DashboardSection.points : DashboardSection.accounting,
+          );
+    }
+
+    return DateCleanupRefreshPlan(
+      isCurrent: current,
+      reads: {
+        PersonalCleanupModule.calendar: [
+          if (calendar != null)
+            () async {
+              await calendar.refreshVisibleAfterCleanup();
+              return !calendar.visibleMonthLoad.failed;
+            },
+          if (dashboard != null && account != null)
+            () async {
+              await dashboard.refreshTodaySchedule(account: account);
+              return !dashboard.hasFailed(DashboardSection.todaySchedule);
+            },
+          () => usage(PersonalCleanupModule.calendar),
+        ],
+        PersonalCleanupModule.accounting: [
+          () => ledger(points: false),
+          () => usage(PersonalCleanupModule.accounting),
+        ],
+        PersonalCleanupModule.points: [
+          () => ledger(points: true),
+          () => usage(PersonalCleanupModule.points),
+        ],
+        PersonalCleanupModule.memories: [
+          () => usage(PersonalCleanupModule.memories),
+        ],
+      },
+    ).run;
   }
 
   Future<void> refreshAfterPersonalDataCleanup() async {

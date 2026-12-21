@@ -10,6 +10,7 @@ import 'controller_family_recovery.dart';
 import 'model_family_recovery.dart';
 import 'repository_family_vault.dart';
 import 'service_family_recovery.dart';
+import 'widgets_family_password_dialog.dart';
 
 class PageFamilyRecovery extends StatefulWidget {
   const PageFamilyRecovery({
@@ -138,7 +139,12 @@ class _PageFamilyRecoveryState extends State<PageFamilyRecovery> {
     final password = await showProtectedDialog<String>(
       context: context,
       scope: WidgetsRouteScope.maybeOf(context),
-      builder: (_) => const _RecoveryPassword(),
+      builder: (_) => const FamilyPasswordDialog(
+        title: '設定新的文件密碼',
+        create: true,
+        allowEmpty: false,
+        guidance: '至少 12 字元。復原完成後，請重新準備加密副本。',
+      ),
     );
     _guard();
     if (password == null) return;
@@ -280,80 +286,4 @@ class _PageFamilyRecoveryState extends State<PageFamilyRecovery> {
       ),
     );
   }
-}
-
-class _RecoveryPassword extends StatefulWidget {
-  const _RecoveryPassword();
-
-  @override
-  State<_RecoveryPassword> createState() => _RecoveryPasswordState();
-}
-
-class _RecoveryPasswordState extends State<_RecoveryPassword> {
-  final _first = TextEditingController();
-  final _again = TextEditingController();
-  final _form = GlobalKey<FormState>();
-  bool _show = false;
-
-  @override
-  void dispose() {
-    _first.dispose();
-    _again.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('設定新的文件密碼'),
-    scrollable: true,
-    content: Form(
-      key: _form,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextFormField(
-            controller: _first,
-            obscureText: !_show,
-            autocorrect: false,
-            enableSuggestions: false,
-            decoration: const InputDecoration(labelText: '新密碼（至少 12 字）'),
-            validator: (text) =>
-                text == null ||
-                    text.trim().isEmpty ||
-                    text.runes.length < 12 ||
-                    text.runes.length > 256
-                ? '請輸入 12–256 字'
-                : null,
-          ),
-          TextFormField(
-            controller: _again,
-            obscureText: !_show,
-            autocorrect: false,
-            enableSuggestions: false,
-            decoration: const InputDecoration(labelText: '再次輸入'),
-            validator: (text) => text != _first.text ? '兩次密碼不一致' : null,
-          ),
-          CheckboxListTile(
-            value: _show,
-            onChanged: (value) => setState(() => _show = value == true),
-            title: const Text('顯示密碼'),
-          ),
-        ],
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('取消'),
-      ),
-      FilledButton(
-        onPressed: () {
-          if (_form.currentState!.validate()) {
-            Navigator.pop(context, _first.text);
-          }
-        },
-        child: const Text('確認'),
-      ),
-    ],
-  );
 }

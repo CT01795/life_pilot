@@ -18,6 +18,7 @@ void main() {
             child: AccountImageTile(
               key: key,
               name: 'Account',
+              loadThumbnail: () async => null,
               loadImage: () async => Uint8List(0),
             ),
           ),

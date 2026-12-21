@@ -10,7 +10,7 @@ class AccountImageTile extends StatefulWidget {
     required this.name,
     required this.loadImage,
     this.changeImage,
-    this.loadThumbnail,
+    required this.loadThumbnail,
     this.imageRevision,
     this.previewScope,
     super.key,
@@ -19,7 +19,7 @@ class AccountImageTile extends StatefulWidget {
   final Object? imageRevision;
   final Future<Uint8List?> Function() loadImage;
   final Future<void> Function()? changeImage;
-  final Future<Uint8List?> Function()? loadThumbnail;
+  final Future<Uint8List?> Function() loadThumbnail;
   final RouteViewScope? previewScope;
 
   @override
@@ -59,7 +59,7 @@ class _AccountImageTileState extends State<AccountImageTile> {
     }
     _coverPending = true;
     try {
-      final bytes = await widget.loadThumbnail?.call();
+      final bytes = await widget.loadThumbnail();
       if (mounted && request == _coverRequest && scope?.isCurrent() != false) {
         _lastCover = bytes;
         return bytes;

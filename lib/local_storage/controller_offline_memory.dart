@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:life_pilot/event/model_event.dart';
+import 'package:life_pilot/event/model_event_copy.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/model_event_deletion_result.dart';
 import 'package:life_pilot/event/model_event_search_index.dart';
@@ -11,6 +12,9 @@ import 'package:life_pilot/local_storage/model_offline_records.dart';
 import 'package:life_pilot/memory_trace/controller_memory_opening.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/memory_trace/model_memory_paging.dart';
+import 'package:life_pilot/memory_trace/model_memory_search_panel.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart'
+    show RouteViewScope;
 
 typedef _MemoryScope = ({
   String keywords,
@@ -58,6 +62,24 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
       search.searchFilter.startDate != null ||
       search.searchFilter.endDate != null ||
       selectedCity != null;
+
+  MemorySearchPanel memorySearchPanel(RouteViewScope Function() parent) =>
+      MemorySearchPanel(
+        visible: search.showSearchPanel,
+        filter: search.searchFilter,
+        text: textController,
+        captureDateScope: () => MemorySearchPanel.dateScope(
+          parent: parent(),
+          controller: this,
+          isCurrent: captureDataScope(),
+          isVisible: () => search.showSearchPanel,
+        ),
+        changeKeywords: changeKeywords,
+        submitKeywords: submitKeywords,
+        removeTag: removeTag,
+        updateStart: updateStart,
+        updateEnd: updateEnd,
+      );
 
   void selectCity(String? city) {
     if (selectedCity == city) return;
@@ -128,6 +150,14 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
   }
 
   Future<void> refresh() => _read(append: false);
+
+  EventCopyRefresh refreshAfterCopy(bool Function() isCurrent) =>
+      EventCopyRefresh(isCurrent, [
+        () async {
+          await refresh();
+          if (error != null) throw StateError('Copy list refresh failed');
+        },
+      ]);
   Future<void> loadMore() => _read(append: true);
 
   Future<EventDeletionResult> deleteMemory(String id) async {

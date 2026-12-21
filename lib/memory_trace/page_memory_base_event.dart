@@ -11,6 +11,7 @@ import 'package:life_pilot/memory_trace/page_memory_add.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_results.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_list.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_toolbar.dart';
+import 'package:life_pilot/memory_trace/memory_browse_presentation.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_export_scope.dart';
 import 'package:life_pilot/utils/service/export/service_export_excel.dart';
 import 'package:life_pilot/utils/service/export/service_export_platform.dart';
@@ -18,7 +19,7 @@ import 'package:provider/provider.dart';
 import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/utils/app_navigator.dart';
-import 'package:life_pilot/utils/widgets/widgets_search_panel.dart';
+import 'package:life_pilot/memory_trace/widgets_memory_search_panel.dart';
 
 class MemoryGenericEventPage extends StatefulWidget {
   final ControllerEvent controllerEvent;
@@ -35,7 +36,7 @@ class MemoryGenericEventPage extends StatefulWidget {
 }
 
 class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
-  bool _showMap = false;
+  final _memoryBrowse = MemoryBrowsePresentation();
   late DataStorageLocation _loadedStorage;
   int? _seenCleanupRevision;
   bool _hasLoaded = false; // ✅ 避免重複觸發 loadEvents()
@@ -124,43 +125,19 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
     );
   }
 
-  void _showCityList(String? city) {
-    setState(() => _showMap = false);
-    _controller.selectMemoryCity(city);
-  }
-
-  Widget _buildSearchPanel(AppLocalizations loc) {
-    if (!widget.controllerEvent.showSearchPanel) {
-      return const SizedBox.shrink();
-    }
-
-    return buildEventSearchPanel(
-      loc: loc,
-      captureDateScope: () {
-        final controller = _controller;
+  Widget _buildSearchPanel() {
+    final controller = _controller;
+    return WidgetsMemorySearchPanel(
+      state: controller.memorySearchPanel(() {
         final scope = capturePersonalDataRouteScope(widget.auth);
         return (
-          changes: Listenable.merge([
-            scope.changes,
-            controller,
-            _appBarHandler,
-          ]),
+          changes: Listenable.merge([scope.changes, _appBarHandler]),
           isCurrent: () =>
               mounted &&
-              !controller.notifierDisposed &&
               identical(_controller, controller) &&
-              controller.showSearchPanel &&
               scope.isCurrent(),
         );
-      },
-      showDate: true,
-      filter: _controller.modelEvent.searchFilter,
-      textController: _controller.searchController,
-      onChanged: _controller.updateKeywordsDebounced,
-      onSubmitted: _controller.updateKeywords,
-      onRemoveTag: _controller.removeKeywordTag,
-      onStart: _controller.updateStartDate,
-      onEnd: _controller.updateEndDate,
+      }),
     );
   }
 
@@ -176,6 +153,7 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
           ),
         );
     final storage = accountScope.$2;
+    _memoryBrowse.bind((accountScope.$1, storage));
     final cleanupChanged =
         _seenCleanupRevision != null && _seenCleanupRevision != accountScope.$3;
     _seenCleanupRevision = accountScope.$3;
@@ -220,8 +198,8 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
                 );
               }
             : null,
-        showMap: _showMap,
-        onToggleMap: () => setState(() => _showMap = !_showMap),
+        showMap: _memoryBrowse.showMap,
+        onToggleMap: () => setState(_memoryBrowse.toggleMap),
       ),
       body: Column(
         children: [
@@ -240,7 +218,7 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
             animation: _appBarHandler,
             builder: (_, _) => Selector<ControllerEvent, int>(
               selector: (_, controller) => controller.filterRevision,
-              builder: (_, _, _) => _buildSearchPanel(loc),
+              builder: (_, _, _) => _buildSearchPanel(),
             ),
           ),
           Expanded(
@@ -276,14 +254,19 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
                       counts: counts,
                       total: total,
                       selectedCity: city,
-                      onSelectedCity: _showCityList,
+                      onSelectedCity: (city) => setState(
+                        () => _memoryBrowse.selectCity(
+                          city,
+                          _controller.selectMemoryCity,
+                        ),
+                      ),
                       scrollScope: (accountScope, filter, city),
                       hasSnapshot: loadState.$3,
                       loading: !_hasLoaded || loadState.$1,
                       failed: loadState.$2,
                       onRetry: _controller.refreshMemory,
                       empty: events.isEmpty && !hasMore,
-                      showMap: _showMap,
+                      showMap: _memoryBrowse.showMap,
                       onClear:
                           city != null || _controller.hasActiveSearchFilters
                           ? _controller.clearSearchFilters

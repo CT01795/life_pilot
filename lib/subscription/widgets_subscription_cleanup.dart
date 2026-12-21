@@ -23,14 +23,14 @@ class SubscriptionDataCleanup extends StatefulWidget {
     this.dateOnly = false,
     this.offlineController,
     this.onOfflineCommitted,
-    this.onOfflineRefresh,
+    this.prepareOfflineRefresh,
   }) : assert(offlineController == null || dateOnly);
   final ServiceSubscription? service;
   final RepositoryPersonalDateCleanup dateRepository;
   final bool dateOnly;
   final ControllerPersonalDateCleanup? offlineController;
   final void Function(Set<PersonalCleanupModule>)? onOfflineCommitted;
-  final DateCleanupRefresh? onOfflineRefresh;
+  final DateCleanupRefresh Function()? prepareOfflineRefresh;
 
   @override
   State<SubscriptionDataCleanup> createState() =>
@@ -263,7 +263,7 @@ class _SubscriptionDataCleanupState extends State<SubscriptionDataCleanup> {
     );
     final loc = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.maybeOf(context);
-    final offlineRefresh = widget.onOfflineRefresh;
+    final prepareOfflineRefresh = widget.prepareOfflineRefresh;
     final offlineCommitted = widget.onOfflineCommitted;
     final today = DateUtils.dateOnly(DateTime.now());
     setState(() => _busy = true);
@@ -302,12 +302,13 @@ class _SubscriptionDataCleanupState extends State<SubscriptionDataCleanup> {
         changed,
         notifications == null || kIsWeb ? const [] : result.calendarIds,
       );
+      final refresh =
+          auth?.prepareDateCleanupRefresh() ??
+          prepareOfflineRefresh?.call() ??
+          (_) async => const <PersonalCleanupModule>{};
       Future<void> finishCleanup() async {
         final performed = await followUp.run(
-          refresh:
-              auth?.refreshAfterDateCleanup ??
-              offlineRefresh ??
-              (_) async => const <PersonalCleanupModule>{},
+          refresh: refresh,
           isCurrent: current,
           initializeReminders: () async {
             await notifications?.initialize();

@@ -4,6 +4,9 @@ import 'package:life_pilot/local_storage/local_data_store.dart'
 import 'package:life_pilot/memory_trace/controller_memory_opening.dart';
 import 'package:life_pilot/memory_trace/model_memory_browse_selection.dart';
 import 'package:life_pilot/memory_trace/model_memory_paging.dart';
+import 'package:life_pilot/memory_trace/model_memory_search_panel.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart'
+    show RouteViewScope;
 
 import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
@@ -261,6 +264,24 @@ class ControllerEvent extends SafeChangeNotifier {
   }
 
   bool get showSearchPanel => _modelEvent.showSearchPanel;
+
+  MemorySearchPanel memorySearchPanel(RouteViewScope Function() parent) =>
+      MemorySearchPanel(
+        visible: showSearchPanel,
+        filter: _modelEvent.searchFilter,
+        text: searchController,
+        captureDateScope: () => MemorySearchPanel.dateScope(
+          parent: parent(),
+          controller: this,
+          isCurrent: captureDataScope(),
+          isVisible: () => showSearchPanel,
+        ),
+        changeKeywords: updateKeywordsDebounced,
+        submitKeywords: updateKeywords,
+        removeTag: removeKeywordTag,
+        updateStart: updateStartDate,
+        updateEnd: updateEndDate,
+      );
   ScrollController get scrollController => _scrollController;
   TextEditingController get searchController => _searchController;
   bool get isLoadingEvents => _isLoadingEvents;

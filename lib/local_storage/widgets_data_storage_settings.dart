@@ -10,26 +10,20 @@ class WidgetsDataStorageSettings extends StatelessWidget {
     required this.actions,
     this.enrollment,
     this.transferring = false,
-    this.titleInAppBar = false,
+    this.header,
   });
 
   final DataStorageChoice choice;
   final Widget actions;
   final Widget? enrollment;
   final bool transferring;
-  final bool titleInAppBar;
+  final Widget? header;
 
   @override
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(16),
     children: [
-      if (!titleInAppBar) ...[
-        Text(
-          AppLocalizations.of(context)!.dataStorageTitle,
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
-        const SizedBox(height: 16),
-      ],
+      if (header case final heading?) ...[heading, const SizedBox(height: 16)],
       choice,
       const SizedBox(height: 16),
       if (choice.deviceOnly) ...[
