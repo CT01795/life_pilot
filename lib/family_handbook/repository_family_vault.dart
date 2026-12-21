@@ -1,11 +1,13 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart' as hashes;
 import 'package:flutter/foundation.dart';
 import 'package:pointycastle/export.dart';
 import 'package:uuid/uuid.dart';
 
 import 'model_family_handbook.dart';
+import 'model_family_recovery.dart';
 
 typedef FamilyJson = Map<String, dynamic>;
 typedef FamilyGuard = void Function();
@@ -88,15 +90,63 @@ final class RepositoryFamilyVault {
   _FamilySessionKey? _sessionKey;
   int _keyEpoch = 0;
   int _keyDerivations = 0;
+  _PreparedFamilyIndex? _preparedIndex;
 
   @visibleForTesting
   int get keyDerivations => _keyDerivations;
 
   /// Clear process-local material when leaving or locking the handbook.
   void clearSessionKey() {
+    _preparedIndex = null;
     _keyEpoch++;
     _sessionKey?.wipe();
     _sessionKey = null;
+  }
+
+  /// Overlap storage latency with password entry. This retains ciphertext
+  /// only, for one prompt, and never derives or stores a key here.
+  VoidCallback prepareIndex(FamilyStorage location, FamilyGuard guard) {
+    final store = _store(location);
+    final token = Object();
+    void active() {
+      guard();
+      if (!identical(_preparedIndex?.token, token)) {
+        throw const FamilyVaultException(FamilyVaultError.unavailable);
+      }
+    }
+
+    final header = Future<FamilyJson?>.microtask(() async {
+      try {
+        active();
+        final value = await store.header();
+        active();
+        return value;
+      } catch (_) {
+        return null;
+      }
+    });
+    final rows = header.then<List<FamilyJson>?>((value) async {
+      if (value == null) return null;
+      try {
+        active();
+        final rows = await store.index(active);
+        active();
+        return rows;
+      } catch (_) {
+        // A failed speculative read must not affect the real unlock.
+        return null;
+      }
+    });
+
+    _preparedIndex = (
+      location: location,
+      token: token,
+      header: header,
+      rows: rows,
+    );
+    return () {
+      if (identical(_preparedIndex?.token, token)) _preparedIndex = null;
+    };
   }
 
   Future<Uint8List> _deriveForVault(String password, Uint8List salt) {
@@ -122,12 +172,49 @@ final class RepositoryFamilyVault {
     FamilyStorage location,
     String password,
     FamilyGuard guard,
+  ) => _createWithRecords(location, password, guard, const []);
+
+  /// Source must already be unlocked. A separate vault uses the normal
+  /// create-only write, so an existing destination can never be replaced.
+  Future<void> copyUnlockedTo(
+    FamilyStorage location,
+    RepositoryFamilyVault destination,
+    String newPassword,
+    FamilyGuard guard,
   ) async {
+    guard();
+    if (identical(this, destination) ||
+        await destination.exists(FamilyStorage.device)) {
+      throw const FamilyVaultException(FamilyVaultError.conflict);
+    }
+    guard();
+    final records = await exportRecords(location, guard);
+    guard();
+    await destination._createWithRecords(
+      FamilyStorage.device,
+      newPassword,
+      guard,
+      records,
+      rememberSession: false,
+    );
+  }
+
+  Future<void> _createWithRecords(
+    FamilyStorage location,
+    String password,
+    FamilyGuard guard,
+    List<FamilyRecord> records, {
+    bool rememberSession = true,
+    String? vault,
+    String? expected,
+    String? recoveredFrom,
+  }) async {
     if (password.runes.length < 12 || password.trim().isEmpty) {
       throw const FamilyVaultException(FamilyVaultError.password);
     }
+    guard();
     final store = _store(location);
-    final id = const Uuid().v4();
+    final id = vault ?? const Uuid().v4();
     final salt = _randomBytes(24);
     final epoch = _keyEpoch;
     final key = await _deriveForVault(password, salt);
@@ -138,18 +225,191 @@ final class RepositoryFamilyVault {
         'version': const Uuid().v4(),
         'salt': base64Encode(salt),
         'proof': _seal(key, '$id/proof', {'schema': 1}),
+        'recoveryEligible': true,
+        'recoveredFrom': ?recoveredFrom,
       };
-      if (!await store.replace(null, {
+      final entries = <FamilyJson>[];
+      final frame = Stopwatch()..start();
+      for (final record in records) {
+        guard();
+        entries.add(_encodeRecord(id, key, record));
+        if (frame.elapsedMilliseconds >= 8) {
+          await Future<void>.delayed(Duration.zero);
+          guard();
+          frame.reset();
+        }
+      }
+      if (!await store.replace(expected, {
         'header': header,
-        'entries': <FamilyJson>[],
+        'entries': entries,
       }, guard)) {
         throw const FamilyVaultException(FamilyVaultError.conflict);
       }
       guard();
-      if (epoch == _keyEpoch) _rememberKey(header, password, key);
+      if (rememberSession && epoch == _keyEpoch) {
+        _rememberKey(header, password, key);
+      }
     } finally {
       _wipe(key);
     }
+  }
+
+  /// Build a snapshot using two independent factors. The service never sees
+  /// the device-wrapped key or the encrypted records.
+  Future<FamilyRecoveryBackup> createRecoveryBackup(
+    FamilyStorage location,
+    String fingerprint,
+    Future<String> Function(String id, String vault) register,
+    Future<Uint8List> Function(Uint8List secret) wrapForDevice,
+    FamilyGuard guard,
+  ) async {
+    guard();
+    final snapshot = await _store(location).snapshot();
+    final header = _header(snapshot);
+    if (header?['recoveryEligible'] != true && !owner.endsWith('/copy-v1')) {
+      throw const FamilyVaultException(FamilyVaultError.unavailable);
+    }
+    return _readWithKey(header, null, guard, (vault, key) async {
+      final id = const Uuid().v4();
+      final descriptor = FamilyRecoveryBackup(
+        id: id,
+        vault: vault,
+        revision: header!['version'] as String,
+        fingerprint: fingerprint,
+        cloud: location == FamilyStorage.cloud,
+        createdAt: DateTime.now().toUtc(),
+        envelope: '',
+      );
+      final records = <FamilyJson>[];
+      final frame = Stopwatch()..start();
+      for (final raw in snapshot!['entries'] as List) {
+        records.add(
+          _openEntry(key, vault, FamilyJson.from(raw as Map), 'body'),
+        );
+        if (frame.elapsedMilliseconds >= 8) {
+          await Future<void>.delayed(Duration.zero);
+          guard();
+          frame.reset();
+        }
+      }
+      final secret = _randomBytes(32);
+      try {
+        final sealed = _seal(secret, '${descriptor.scope}/records', {
+          'records': records,
+        });
+        final wrapped = await wrapForDevice(secret);
+        guard();
+        final factor = _factor(await register(id, vault));
+        try {
+          guard();
+          return FamilyRecoveryBackup(
+            id: id,
+            vault: vault,
+            revision: descriptor.revision,
+            fingerprint: fingerprint,
+            cloud: descriptor.cloud,
+            createdAt: descriptor.createdAt,
+            envelope: _seal(factor, '${descriptor.scope}/gate', {
+              'wrapped': base64Encode(wrapped),
+              'sealed': sealed,
+            }),
+          );
+        } finally {
+          _wipe(factor);
+        }
+      } finally {
+        _wipe(secret);
+      }
+    });
+  }
+
+  Future<void> restoreRecoveryBackup(
+    FamilyStorage location,
+    FamilyRecoveryBackup backup,
+    String releasedFactor,
+    Future<Uint8List> Function(Uint8List wrapped) unwrapOnDevice,
+    String password,
+    FamilyGuard guard,
+  ) async {
+    guard();
+    final setting = await preferences.read();
+    guard();
+    if ((setting.storage != location && location != FamilyStorage.cloud) ||
+        setting.pending != null ||
+        backup.cloud != (location == FamilyStorage.cloud)) {
+      throw const FamilyVaultException(FamilyVaultError.conflict);
+    }
+    final existing = await _store(location).header();
+    guard();
+    // Never recreate a missing cloud vault or overwrite a newer revision.
+    if ((existing == null && backup.cloud) ||
+        (existing != null &&
+            (existing['vault'] != backup.vault ||
+                existing['version'] != backup.revision))) {
+      throw const FamilyVaultException(FamilyVaultError.conflict);
+    }
+    final factor = _factor(releasedFactor);
+    late final FamilyJson payload;
+    try {
+      payload = _open(factor, '${backup.scope}/gate', backup.envelope);
+    } finally {
+      _wipe(factor);
+    }
+    guard();
+    final secret = await unwrapOnDevice(
+      base64Decode(payload['wrapped'] as String),
+    );
+    try {
+      guard();
+      final data = _open(
+        secret,
+        '${backup.scope}/records',
+        payload['sealed'] as String,
+      );
+      final records = (data['records'] as List)
+          .map((raw) => FamilyRecord.fromJson(FamilyJson.from(raw as Map)))
+          .toList();
+      if (records.map((record) => record.id).toSet().length != records.length) {
+        throw const FormatException('Invalid recovery records');
+      }
+      await _createWithRecords(
+        location,
+        password,
+        guard,
+        records,
+        rememberSession: false,
+        vault: backup.vault,
+        expected: existing?['version'] as String?,
+        recoveredFrom: backup.id,
+      );
+      clearSessionKey();
+    } finally {
+      _wipe(secret);
+    }
+  }
+
+  Future<bool> recoveryAlreadySaved(
+    FamilyRecoveryBackup backup,
+    FamilyGuard guard,
+  ) async {
+    guard();
+    final header = await _store(
+      backup.cloud ? FamilyStorage.cloud : FamilyStorage.device,
+    ).header();
+    guard();
+    return header?['vault'] == backup.vault &&
+        header?['recoveredFrom'] == backup.id;
+  }
+
+  Uint8List _factor(String value) {
+    if (!RegExp(r'^[0-9a-f-]{72}$').hasMatch(value)) {
+      throw const FormatException('Invalid recovery authorization');
+    }
+    return Uint8List.fromList(
+      hashes.sha256
+          .convert(utf8.encode('family-recovery-gate-v1/$value'))
+          .bytes,
+    );
   }
 
   Future<T> _readWithKey<T>(
@@ -215,9 +475,27 @@ final class RepositoryFamilyVault {
 
     // Only encrypted summaries are prefetched. The password proof must still
     // succeed before a single summary is decrypted or returned.
+    final prepared = password == null ? null : _preparedIndex;
     final header = store.header();
-    final prefetched = store
-        .index(reading)
+    Future<List<FamilyJson>> readRows() async {
+      if (prepared != null && prepared.location == location) {
+        final currentHeader = await header;
+        final previousHeader = await prepared.header;
+        if (previousHeader != null &&
+            mapEquals(previousHeader, currentHeader)) {
+          final rows = await prepared.rows;
+          reading();
+          if (rows != null) return rows;
+        }
+        if (identical(_preparedIndex?.token, prepared.token)) {
+          _preparedIndex = null;
+        }
+      }
+      reading();
+      return store.index(reading);
+    }
+
+    final prefetched = readRows()
         .then<({List<FamilyJson>? rows, Object? error, StackTrace? trace})>(
           (rows) => (rows: rows, error: null, trace: null),
           onError: (Object error, StackTrace trace) =>
@@ -251,6 +529,10 @@ final class RepositoryFamilyVault {
       });
     } finally {
       cancelled = true;
+      if (prepared != null &&
+          identical(_preparedIndex?.token, prepared.token)) {
+        _preparedIndex = null;
+      }
     }
   }
 
@@ -302,15 +584,7 @@ final class RepositoryFamilyVault {
   ) async {
     final store = _store(location);
     return _readWithKey(await store.header(), null, guard, (vault, key) async {
-      final version = const Uuid().v4();
-      final aad = '$vault/${record.id}/$version';
-      final body = record.toJson();
-      final row = <String, dynamic>{
-        'id': record.id,
-        'version': version,
-        'index': _seal(key, '$aad/index', {...body}..remove('values')),
-        'body': _seal(key, '$aad/body', body),
-      };
+      final row = _encodeRecord(vault, key, record);
       if (!await store.mutate(
         vault: vault,
         id: record.id,
@@ -338,8 +612,20 @@ final class RepositoryFamilyVault {
         }
         throw const FamilyVaultException(FamilyVaultError.conflict);
       }
-      return _index(row, body);
+      return _index(row, record.toJson());
     });
+  }
+
+  FamilyJson _encodeRecord(String vault, Uint8List key, FamilyRecord record) {
+    final version = const Uuid().v4();
+    final aad = '$vault/${record.id}/$version';
+    final body = record.toJson();
+    return {
+      'id': record.id,
+      'version': version,
+      'index': _seal(key, '$aad/index', {...body}..remove('values')),
+      'body': _seal(key, '$aad/body', body),
+    };
   }
 
   Future<void> delete(
@@ -614,6 +900,13 @@ final class RepositoryFamilyVault {
   Uint8List _aad(String scope) =>
       Uint8List.fromList(utf8.encode('family-handbook-v1/$owner/$scope'));
 }
+
+typedef _PreparedFamilyIndex = ({
+  FamilyStorage location,
+  Object token,
+  Future<FamilyJson?> header,
+  Future<List<FamilyJson>?> rows,
+});
 
 /// Kept only in this repository's live session, never written to storage.
 /// The tag compares what the user just typed; it does not retain the password.

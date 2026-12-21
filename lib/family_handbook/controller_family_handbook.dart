@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
+import 'controller_family_recovery.dart';
 import 'model_family_handbook.dart';
 import 'model_family_templates.dart';
 import 'repository_family_vault.dart';
@@ -12,10 +15,14 @@ final class ControllerFamilyHandbook extends ChangeNotifier {
     required this._authorized,
     required this._exportFile,
     this._confirmAccess,
+    this._copyDestination,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
 
   final RepositoryFamilyVault _repository;
+  final RepositoryFamilyVault? _copyDestination;
+  bool get supportsCopy => _copyDestination != null;
+  bool hasDeviceCopy = false;
   final Future<String?> Function(String, Uint8List) _exportFile;
   final bool Function() _authorized;
   final Future<void> Function()? _confirmAccess;
@@ -69,6 +76,17 @@ final class ControllerFamilyHandbook extends ChangeNotifier {
   Future<void> _readStorage(FamilyGuard guard) async {
     storageStatus = FamilyHandbookStorageStatus.checking;
     hasVault = null;
+    final copy = _copyDestination;
+    // A failure probing the independent copy must not hide the original.
+    if (copy != null) {
+      try {
+        final exists = await copy.exists(FamilyStorage.device);
+        guard();
+        hasDeviceCopy = exists;
+      } catch (_) {
+        guard();
+      }
+    }
     try {
       final setting = await _repository.preferences.read();
       guard();
@@ -110,6 +128,71 @@ final class ControllerFamilyHandbook extends ChangeNotifier {
     guard();
     _index = List.unmodifiable(result);
   });
+
+  Future<void> copyAsNew(String password) => _run((guard) async {
+    final destination = _copyDestination;
+    if (destination == null) {
+      throw const FamilyVaultException(FamilyVaultError.unavailable);
+    }
+    if (_index == null) {
+      throw const FamilyVaultException(FamilyVaultError.locked);
+    }
+    _requireCleanupChoice();
+    await _repository.copyUnlockedTo(location, destination, password, guard);
+    guard();
+    hasDeviceCopy = true;
+  });
+
+  Future<void> prepareRecoveryBackup(
+    ControllerFamilyRecovery recovery,
+    Uint8List publicKey,
+  ) => _run((guard) async {
+    _requireCleanupChoice();
+    if (_index == null) {
+      throw const FamilyVaultException(FamilyVaultError.locked);
+    }
+    return recovery.prepare(location, publicKey, guard);
+  });
+
+  VoidCallback prepareUnlockIndex() {
+    if (_disposed ||
+        !_authorized() ||
+        busy ||
+        hasVault != true ||
+        _index != null ||
+        (location == FamilyStorage.cloud && !supportsCloud)) {
+      return () {};
+    }
+    final scope = _scope;
+    final storage = location;
+    var cancelled = false;
+    VoidCallback? cancelRead;
+    void guard() {
+      if (cancelled ||
+          _disposed ||
+          !_authorized() ||
+          scope != _scope ||
+          location != storage) {
+        throw const FamilyVaultException(FamilyVaultError.unavailable);
+      }
+    }
+
+    Future<void> start() async {
+      try {
+        await _confirmAccess?.call();
+        guard();
+        if (!busy) cancelRead = _repository.prepareIndex(storage, guard);
+      } catch (_) {
+        // The normal unlock performs its own access checks and reports errors.
+      }
+    }
+
+    unawaited(start());
+    return () {
+      cancelled = true;
+      cancelRead?.call();
+    };
+  }
 
   Future<void> refreshIndex() => _run((guard) async {
     final result = await _repository.list(location, null, guard);
