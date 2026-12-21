@@ -47,6 +47,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (System.getenv("LIFE_PILOT_ANDROID_RECOVERY_PROBE") == "1") {
+                applicationIdSuffix ".recoveryprobe"
+            }
+        }
         release {
             if (isReleaseBuild && !keystorePropertiesFile.exists()) {
                 throw new GradleException(

@@ -34,6 +34,7 @@ final class _FaultyTransferStore implements FamilyVaultStore {
   int headerReads = 0;
   int indexReads = 0;
   Completer<void>? headerGate;
+  Completer<void>? indexCompleted;
 
   @override
   Future<FamilyJson?> header() async {
@@ -46,6 +47,7 @@ final class _FaultyTransferStore implements FamilyVaultStore {
   Future<List<FamilyJson>> index(FamilyGuard guard) async {
     indexReads++;
     final rows = await store.index(guard);
+    indexCompleted?.complete();
     return repeatIndexRows ? [...rows, ...rows] : rows;
   }
 
@@ -298,6 +300,7 @@ void main() {
     testWidgets(
       'handbook gates the main screen on one unlock (online: $online)',
       (tester) async {
+        var mailDrafts = 0;
         final store = _PendingCleanupStore(
           cleanupPending: false,
           storage: online ? FamilyStorage.cloud : FamilyStorage.device,
@@ -321,6 +324,11 @@ void main() {
               controller: controller,
               accessChanges: access,
               isAuthorized: () => access.value,
+              supportEmail: 'support@example.test',
+              contactSupport: () async {
+                mailDrafts++;
+                return true;
+              },
             ),
           ),
         );
@@ -330,6 +338,14 @@ void main() {
         await tester.pumpAndSettle();
         expect(controller.index, isNull);
         expect(find.text('請輸入文件密碼'), findsOneWidget);
+        await tester.tap(find.text('忘記文件密碼？'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('管理員也不能替你開啟'), findsOneWidget);
+        expect(mailDrafts, 0);
+        await tester.tap(find.text('開啟郵件草稿'));
+        await tester.pumpAndSettle();
+        expect(mailDrafts, 1);
+        expect(controller.index, isNull);
         access.value = false;
         await tester.pumpAndSettle();
         expect(find.text('請輸入文件密碼'), findsNothing);
@@ -715,6 +731,158 @@ void main() {
     }
     expect(familyTemplatesById['weekly']!.groups, hasLength(8));
   });
+
+  test(
+    'copying an unlocked handbook creates an independent device vault',
+    () async {
+      final db = await newDatabaseFactoryMemory().openDatabase(
+        'family-device-copy',
+      );
+      addTearDown(db.close);
+      final original = RepositoryFamilyDevice(Future.value(db), 'original');
+      final copy = RepositoryFamilyDevice(Future.value(db), 'copy');
+      final sourceRepo = RepositoryFamilyVault('original', original, original);
+      final copyRepo = RepositoryFamilyVault('copy', copy, copy);
+      final controller = ControllerFamilyHandbook(
+        repository: sourceRepo,
+        copyDestination: copyRepo,
+        authorized: () => true,
+        exportFile: (_, _) async => null,
+      );
+      addTearDown(controller.dispose);
+      addTearDown(copyRepo.clearSessionKey);
+      await controller.load();
+      await controller.create(password);
+      final date = DateTime(2026, 11, 11);
+      await controller.save(
+        template: familyTemplatesById['grandparents']!,
+        date: date,
+        minute: 60,
+        dateUncertain: true,
+        input: {'timeline': 'private value'},
+      );
+      final snapshot = await original.snapshot();
+      const nextPassword = 'another document passphrase';
+      controller.lock();
+      await expectLater(
+        controller.copyAsNew(nextPassword),
+        throwsA(isA<FamilyVaultException>()),
+      );
+      expect(await copy.header(), isNull);
+      await controller.unlockIndex(password);
+      await controller.copyAsNew(nextPassword);
+      expect(controller.hasDeviceCopy, isTrue);
+      expect(await original.snapshot(), snapshot);
+      expect(
+        jsonEncode(await copy.snapshot()),
+        isNot(contains('private value')),
+      );
+      final wrongPassword = isA<FamilyVaultException>().having(
+        (e) => e.reason,
+        'reason',
+        FamilyVaultError.password,
+      );
+      await expectLater(
+        copyRepo.list(FamilyStorage.device, password, () {}),
+        throwsA(wrongPassword),
+      );
+      final entries = await copyRepo.list(
+        FamilyStorage.device,
+        nextPassword,
+        () {},
+      );
+      expect(entries.single.recordDate, date);
+      expect(entries.single.recordMinute, 60);
+      expect(entries.single.dateUncertain, isTrue);
+      expect(
+        (await copyRepo.read(
+          FamilyStorage.device,
+          entries.single,
+          () {},
+        )).values['timeline'],
+        'private value',
+      );
+      final copied = await copy.snapshot();
+      await expectLater(
+        controller.copyAsNew(password),
+        throwsA(
+          isA<FamilyVaultException>().having(
+            (e) => e.reason,
+            'reason',
+            FamilyVaultError.conflict,
+          ),
+        ),
+      );
+      expect(await copy.snapshot(), copied);
+      expect(await original.snapshot(), snapshot);
+    },
+  );
+
+  test(
+    'unlock reuses only same-version encrypted summaries read during password entry',
+    () async {
+      final db = await newDatabaseFactoryMemory().openDatabase(
+        'family-prefetch',
+      );
+      addTearDown(db.close);
+      final device = RepositoryFamilyDevice(Future.value(db), 'device');
+      final tracked = _FaultyTransferStore(device);
+      final repository = RepositoryFamilyVault('owner', tracked, device);
+      final controller = ControllerFamilyHandbook(
+        repository: repository,
+        authorized: () => true,
+        exportFile: (_, _) async => null,
+      );
+      addTearDown(controller.dispose);
+      await controller.load();
+      await controller.create(password);
+      Future<void> add(String text) => controller.save(
+        template: familyTemplatesById['grandparents']!,
+        date: DateTime(2026, 10),
+        dateUncertain: false,
+        input: {'timeline': text},
+      );
+      await add('previous');
+      controller.lock();
+      Future<VoidCallback> prepare() async {
+        final finished = tracked.indexCompleted = Completer<void>();
+        final cancel = controller.prepareUnlockIndex();
+        await finished.future;
+        tracked.indexCompleted = null;
+        return cancel;
+      }
+
+      final cancel = await prepare();
+      final beforeUnlock = tracked.indexReads;
+      expect(repository.keyDerivations, 1);
+      expect(controller.index, isNull);
+      await controller.unlockIndex(password);
+      cancel();
+      expect(tracked.indexReads, beforeUnlock);
+      expect(tracked.recordReads, 0);
+      expect(controller.index, hasLength(1));
+      await add('second');
+      final changed = (await device.snapshot())!;
+      final originalHeader = Map<String, dynamic>.from(
+        changed['header'] as Map,
+      );
+      controller.lock();
+      final cancelStale = await prepare();
+      // Simulate another writer deleting a row after the warm read.
+      expect(
+        await device.replace(originalHeader['version'] as String, {
+          'header': {...originalHeader, 'version': 'replaced'},
+          'entries': [(changed['entries'] as List).first],
+        }, () {}),
+        isTrue,
+      );
+      final beforeRetry = tracked.indexReads;
+      await controller.unlockIndex(password);
+      cancelStale();
+      expect(tracked.indexReads, beforeRetry + 1);
+      expect(controller.index, hasLength(1));
+    },
+  );
 
   test(
     'multiple entries, uncertain dates, encrypted ownership and verified storage switches',

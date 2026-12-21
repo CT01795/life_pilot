@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
@@ -8,6 +10,7 @@ import 'model_family_handbook.dart';
 import 'model_family_templates.dart';
 import 'repository_family_vault.dart';
 import 'service_family_export.dart';
+import 'service_family_recovery.dart';
 import 'widgets_family_date_dialog.dart';
 import 'widgets_family_record_editor.dart';
 
@@ -18,12 +21,26 @@ class PageFamilyHandbook extends StatefulWidget {
     required this.accessChanges,
     required this.isAuthorized,
     this.onLockAccount,
+    this.supportEmail,
+    this.contactSupport,
+    this.onOpenDeviceCopy,
+    this.onOpenRecovery,
+    this.onOpenCopyRecovery,
+    this.prepareRecoveryBackup,
+    this.title = familyHandbookTitle,
   });
 
   final ControllerFamilyHandbook controller;
   final Listenable accessChanges;
   final bool Function() isAuthorized;
   final VoidCallback? onLockAccount;
+  final String? supportEmail;
+  final Future<bool> Function()? contactSupport;
+  final VoidCallback? onOpenDeviceCopy;
+  final VoidCallback? onOpenRecovery;
+  final VoidCallback? onOpenCopyRecovery;
+  final Future<void> Function(Uint8List key)? prepareRecoveryBackup;
+  final String title;
 
   @override
   State<PageFamilyHandbook> createState() => _PageFamilyHandbookState();
@@ -130,6 +147,133 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
 
   Future<void> _load() => _perform(_controller.load);
 
+  Future<void> _unlock() async {
+    if (_controller.busy) return;
+    final cancelPrefetch = _controller.prepareUnlockIndex();
+    try {
+      await _withPassword<void>(
+        '請輸入文件密碼',
+        _controller.unlockIndex,
+        progress: '正在驗證密碼並讀取紀錄清單…',
+        offerPasswordHelp: true,
+      );
+    } finally {
+      cancelPrefetch();
+    }
+  }
+
+  Future<void> _copyAsNew() async {
+    final epoch = _visibility.value;
+    if (!await _confirm(
+          '複製為新手冊？',
+          '會將原手冊的全部紀錄複製到此裝置，由你設定新文件密碼。'
+              '不會修改、刪除或覆蓋原手冊，也不會上傳副本。',
+        ) ||
+        !_current(epoch) ||
+        _controller.index == null) {
+      return;
+    }
+    await _withPassword<void>(
+      '設定新手冊的文件密碼',
+      _controller.copyAsNew,
+      create: true,
+      progress: '正在建立加密副本…',
+      onSuccess: (_) => _notice('已複製為新手冊。可點「開啟新手冊」查看。'),
+    );
+  }
+
+  Future<void> _showPasswordHelp() async {
+    final epoch = _visibility.value;
+    final email = widget.supportEmail;
+    final contact = widget.contactSupport;
+    final openMail = await _dialog<bool>(
+      (dialog) => AlertDialog(
+        scrollable: true,
+        title: const Text('忘記文件密碼'),
+        content: Text(
+          '這不是登入密碼。若事先設定可信任裝置並保存加密副本，請在備用裝置申請復原。'
+          '未事先備份的舊手冊，管理員也不能替你開啟。'
+          '若另一台裝置仍開著手冊，請先匯出需要的紀錄，也可查看先前匯出的檔案。'
+          '請勿刪除或覆蓋舊資料，也不要在郵件中附上密碼、PIN 或手冊內容。'
+          '${email == null ? '' : '\n\n聯絡信箱：$email'}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('關閉'),
+          ),
+          if (contact != null)
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('開啟郵件草稿'),
+            ),
+        ],
+      ),
+    );
+    if (openMail != true || contact == null || !_current(epoch)) return;
+    var opened = false;
+    try {
+      opened = await contact();
+    } catch (_) {
+      // The help dialog already provides a manual contact address.
+    }
+    if (!opened && _current(epoch)) _notice('無法開啟郵件應用程式，請使用聯絡信箱自行寄信。');
+  }
+
+  Future<void> _prepareRecoveryBackup() async {
+    final prepare = widget.prepareRecoveryBackup;
+    if (prepare == null) return;
+    final epoch = _visibility.value;
+    var pairing = '';
+    final input = await _dialog<String>(
+      (dialog) => AlertDialog(
+        scrollable: true,
+        title: const Text('輸入備用裝置的配對資訊'),
+        content: TextField(
+          autocorrect: false,
+          enableSuggestions: false,
+          onChanged: (value) => pairing = value,
+          decoration: const InputDecoration(labelText: '貼上備用手機顯示的配對資訊'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, pairing),
+            child: const Text('下一步'),
+          ),
+        ],
+      ),
+    );
+    if (input == null || !_current(epoch)) return;
+    late final Uint8List key;
+    try {
+      if (input.trim().length > 800) throw const FormatException();
+      key = base64Decode(input.trim());
+      if (key.isEmpty || key.length > 600) throw const FormatException();
+    } on FormatException {
+      _notice('配對資訊格式不正確。');
+      return;
+    }
+    final fingerprint = ServiceFamilyRecoveryDevice.fingerprint(key);
+    if (!await _confirm(
+          '確認備用裝置',
+          '請核對兩台手機顯示的裝置識別完全相同：\n$fingerprint\n\n'
+              '確認後會產生一份加密傳輸檔，放在本機「下載」資料夾。請直接轉到備用裝置，'
+              '勿上傳到雲端。匯入成功後，可刪除兩台手機「下載」內的傳輸檔。',
+        ) ||
+        !_current(epoch)) {
+      return;
+    }
+    await _perform(
+      () => prepare(key),
+      progress: '正在準備加密副本…',
+      onSuccess: (_) => _notice('已儲存到本機「下載」。請傳到備用裝置並匯入。'),
+    );
+  }
+
   Future<T?> _dialog<T>(WidgetBuilder builder) async {
     final epoch = _visibility.value;
     if (!_current(epoch)) return null;
@@ -176,6 +320,7 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
     Future<T> Function(String password) action, {
     bool create = false,
     bool allowEmpty = false,
+    bool offerPasswordHelp = false,
     String? progress,
     void Function(T)? onSuccess,
   }) async {
@@ -186,6 +331,7 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
         title: purpose,
         create: create,
         allowEmpty: allowEmpty,
+        onHelp: offerPasswordHelp ? _showPasswordHelp : null,
       ),
     );
     if (password == null || !_current(epoch)) return;
@@ -468,7 +614,7 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
         child: Scaffold(
           appBar: AppBar(
             leading: home ? null : BackButton(onPressed: _closeSensitive),
-            title: const Text(familyHandbookTitle),
+            title: Text(widget.title),
             actions: [
               if (home && _controller.supportsCloud)
                 IconButton(
@@ -589,6 +735,35 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
           const SizedBox(height: 8),
         ],
         Text('手冊目前儲存於：${cloud ? '雲端（加密）' : '此裝置（加密）'}。與其他模組的儲存設定分開。'),
+        if (widget.onOpenRecovery != null)
+          TextButton(
+            onPressed: busy ? null : widget.onOpenRecovery,
+            child: const Text('可信任裝置復原'),
+          ),
+        if (widget.onOpenCopyRecovery != null && !_controller.hasDeviceCopy)
+          TextButton(
+            onPressed: busy ? null : widget.onOpenCopyRecovery,
+            child: const Text('復原複製的新手冊'),
+          ),
+        if (list != null && widget.prepareRecoveryBackup != null)
+          TextButton(
+            onPressed: busy || _controller.cleanupPending
+                ? null
+                : _prepareRecoveryBackup,
+            child: const Text('準備備用裝置加密副本'),
+          ),
+        if (_controller.hasDeviceCopy && widget.onOpenDeviceCopy != null)
+          OutlinedButton.icon(
+            onPressed: busy ? null : widget.onOpenDeviceCopy,
+            icon: const Icon(Icons.folder_open_outlined),
+            label: const Text('開啟新手冊'),
+          )
+        else if (list != null && _controller.supportsCopy)
+          OutlinedButton.icon(
+            onPressed: busy || _controller.cleanupPending ? null : _copyAsNew,
+            icon: const Icon(Icons.copy_outlined),
+            label: const Text('複製為新手冊'),
+          ),
         const SizedBox(height: 8),
         if (_controller.cleanupPending) ...[
           const Text('手冊已切到新位置，但尚未確認刪除舊位置。請處理舊資料後再新增、修改或刪除紀錄。'),
@@ -619,7 +794,7 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
             child: const Text('重新讀取'),
           ),
         ] else if (_controller.hasVault == false) ...[
-          const Text('先建立文件密碼（至少 12 字元）。忘記密碼無法重設或找回資料。'),
+          const Text('先建立文件密碼（至少 12 字元）。未事先設定可信任裝置並保存副本，就無法復原忘記的密碼。'),
           FilledButton(
             onPressed: busy || _controller.cleanupPending
                 ? null
@@ -632,13 +807,7 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
           ),
         ] else if (list == null && _controller.hasVault == true)
           FilledButton(
-            onPressed: busy
-                ? null
-                : () => _withPassword<void>(
-                    '請輸入文件密碼',
-                    _controller.unlockIndex,
-                    progress: '正在讀取紀錄清單…',
-                  ),
+            onPressed: busy ? null : _unlock,
             child: const Text('解鎖手冊'),
           )
         else if (list != null) ...[
@@ -831,9 +1000,11 @@ class _PasswordDialog extends StatefulWidget {
     required this.title,
     required this.create,
     required this.allowEmpty,
+    this.onHelp,
   });
   final String title;
   final bool create, allowEmpty;
+  final VoidCallback? onHelp;
 
   @override
   State<_PasswordDialog> createState() => _PasswordDialogState();
@@ -926,6 +1097,8 @@ class _PasswordDialogState extends State<_PasswordDialog> {
       ),
     ),
     actions: [
+      if (widget.onHelp != null)
+        TextButton(onPressed: widget.onHelp, child: const Text('忘記文件密碼？')),
       TextButton(
         onPressed: () => Navigator.pop(context),
         child: const Text('取消'),

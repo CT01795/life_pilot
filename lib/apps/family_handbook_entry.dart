@@ -7,13 +7,18 @@ import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/auth/controller_offline_access.dart';
 import 'package:life_pilot/auth/model_offline_profile.dart';
+import 'package:life_pilot/auth/service_account_security.dart';
 import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
 import 'package:life_pilot/family_handbook/controller_family_handbook.dart';
+import 'package:life_pilot/family_handbook/controller_family_recovery.dart';
 import 'package:life_pilot/family_handbook/family_database.dart';
+import 'package:life_pilot/family_handbook/model_family_handbook.dart';
 import 'package:life_pilot/family_handbook/page_family_handbook.dart';
+import 'package:life_pilot/family_handbook/page_family_recovery.dart';
 import 'package:life_pilot/family_handbook/repository_family_cloud.dart';
 import 'package:life_pilot/family_handbook/repository_family_device.dart';
 import 'package:life_pilot/family_handbook/repository_family_vault.dart';
+import 'package:life_pilot/family_handbook/service_family_recovery.dart';
 import 'package:life_pilot/utils/supabase.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
@@ -42,6 +47,7 @@ Future<void> openAdminFamilyHandbook(
           access: auth,
           valid: valid,
           cloud: cloud,
+          online: true,
         ),
       ),
     ),
@@ -103,6 +109,8 @@ class _FamilyHandbookHost extends StatefulWidget {
     this.confirmAccess,
     this.onLockAccount,
     this.cloud,
+    this.isDeviceCopy = false,
+    this.online = false,
   });
   final String userId;
   final Listenable access;
@@ -110,6 +118,8 @@ class _FamilyHandbookHost extends StatefulWidget {
   final Future<void> Function()? confirmAccess;
   final VoidCallback? onLockAccount;
   final FamilyVaultStore? cloud;
+  final bool isDeviceCopy;
+  final bool online;
 
   @override
   State<_FamilyHandbookHost> createState() => _FamilyHandbookHostState();
@@ -119,22 +129,79 @@ class _FamilyHandbookHostState extends State<_FamilyHandbookHost> {
   late final _owner = sha256
       .convert(utf8.encode('family-handbook/${widget.userId}'))
       .toString();
-  late final _device = RepositoryFamilyDevice(familyDatabase, _owner);
+  late final _device = RepositoryFamilyDevice(
+    familyDatabase,
+    widget.isDeviceCopy ? _copyOwner : _owner,
+  );
+  late final _copyOwner = '$_owner/copy-v1';
+  late final _copyDevice = RepositoryFamilyDevice(familyDatabase, _copyOwner);
+  late final _copyVault = RepositoryFamilyVault(
+    _copyOwner,
+    _copyDevice,
+    _copyDevice,
+  );
+  late final _vault = widget.isDeviceCopy
+      ? _copyVault
+      : RepositoryFamilyVault(_owner, _device, _device, cloud: widget.cloud);
+  ControllerFamilyRecovery _recovery(bool copy) => ControllerFamilyRecovery(
+    copy ? _copyVault : _vault,
+    ServiceFamilyRecoveryDevice(copy ? _copyOwner : _vault.owner),
+    ServiceFamilyRecoveryReview(supabase, widget.userId),
+  );
   late final _controller = ControllerFamilyHandbook(
-    repository: RepositoryFamilyVault(
-      _owner,
-      _device,
-      _device,
-      cloud: widget.cloud,
-    ),
+    repository: _vault,
     authorized: () => widget.valid(),
     confirmAccess: widget.confirmAccess,
+    copyDestination: widget.isDeviceCopy ? null : _copyVault,
     exportFile: _saveFile,
   );
 
   Future<String?> _saveFile(String filename, Uint8List bytes) => FilePicker
       .platform
       .saveFile(dialogTitle: '選擇手冊匯出檔案的保存位置', fileName: filename, bytes: bytes);
+
+  Future<void> _openDeviceCopy() async {
+    if (!widget.valid() || !_controller.hasDeviceCopy) return;
+    // Do not leave the original unlocked underneath another handbook.
+    _controller.lock();
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => WidgetsRouteScope(
+          changes: widget.access,
+          isCurrent: widget.valid,
+          child: _FamilyHandbookHost(
+            userId: widget.userId,
+            access: widget.access,
+            valid: widget.valid,
+            confirmAccess: widget.confirmAccess,
+            onLockAccount: widget.onLockAccount,
+            isDeviceCopy: true,
+            online: widget.online,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openRecovery({bool copy = false}) async {
+    if (!widget.valid()) return;
+    _controller.lock();
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => WidgetsRouteScope(
+          changes: widget.access,
+          isCurrent: widget.valid,
+          child: PageFamilyRecovery(
+            controller: _recovery(copy),
+            valid: widget.valid,
+          ),
+        ),
+      ),
+    );
+    if (mounted && widget.valid() && !_controller.busy) {
+      await _controller.load();
+    }
+  }
 
   @override
   void dispose() {
@@ -143,10 +210,27 @@ class _FamilyHandbookHostState extends State<_FamilyHandbookHost> {
   }
 
   @override
-  Widget build(BuildContext context) => PageFamilyHandbook(
-    controller: _controller,
-    accessChanges: widget.access,
-    isAuthorized: widget.valid,
-    onLockAccount: widget.onLockAccount,
-  );
+  Widget build(BuildContext context) {
+    final recovery = widget.online && ServiceFamilyRecoveryDevice.enabled;
+    return PageFamilyHandbook(
+      controller: _controller,
+      accessChanges: widget.access,
+      isAuthorized: widget.valid,
+      onLockAccount: widget.onLockAccount,
+      title: widget.isDeviceCopy ? 'Mina手冊（新手冊）' : familyHandbookTitle,
+      onOpenDeviceCopy: widget.isDeviceCopy ? null : _openDeviceCopy,
+      onOpenRecovery: recovery ? _openRecovery : null,
+      onOpenCopyRecovery: recovery && !widget.isDeviceCopy
+          ? () => _openRecovery(copy: true)
+          : null,
+      prepareRecoveryBackup: recovery
+          ? (key) => _controller.prepareRecoveryBackup(_recovery(false), key)
+          : null,
+      supportEmail: ServiceAccountSecurity.administratorEmail,
+      contactSupport: () => ServiceAccountSecurity().contactAdministrator(
+        subject: 'Life Pilot 使用協助',
+        body: '您好，我需要使用協助。請告知可行的下一步，謝謝。',
+      ),
+    );
+  }
 }
