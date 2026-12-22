@@ -54,9 +54,12 @@ class _WidgetsPersonalDataRouteScopeState
   );
 
   @override
-  Widget build(BuildContext context) => WidgetsRouteScope(
-    changes: _scope.changes,
-    isCurrent: _scope.isCurrent,
-    child: widget.child,
-  );
+  Widget build(BuildContext context) {
+    final scope = inheritRouteViewScope(context, _scope);
+    return WidgetsRouteScope(
+      changes: scope.changes,
+      isCurrent: scope.isCurrent,
+      child: widget.child,
+    );
+  }
 }

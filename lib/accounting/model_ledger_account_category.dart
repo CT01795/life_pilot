@@ -7,6 +7,20 @@ final class DuplicateLedgerAccountName implements Exception {
 
 /// Canonical ledger categories used by the cloud lists and local transfer.
 abstract final class ModelLedgerAccountCategory {
+  static bool matchesIdentityFilter({
+    required String name,
+    required AccountCategory category,
+    required AccountCategory visibleCategory,
+    required String search,
+    bool cloud = false,
+  }) {
+    if (category != visibleCategory) return false;
+    final keyword = search.trim().toLowerCase();
+    // Leave SQL LIKE patterns to the authoritative cloud reread.
+    return (cloud && RegExp(r'[%_\\]').hasMatch(keyword)) ||
+        name.trim().toLowerCase().contains(keyword);
+  }
+
   static const visible = [AccountCategory.personal, AccountCategory.project];
 
   static bool isActive(Map? row) =>

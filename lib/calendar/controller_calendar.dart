@@ -1235,12 +1235,12 @@ class ControllerCalendar extends SafeChangeNotifier {
     return () => _isCurrentDataScope(generation, scope);
   }
 
-  Future<EventItem?> saveCalendarMemory(
+  Future<bool> saveCalendarMemory(
     bool isAlreadyAdded,
     EventItem event,
     DateTime selectedDate,
   ) async {
-    return _serviceEventTransfer.toggleEventTransfer(
+    final saved = await _serviceEventTransfer.toggleEventTransfer(
       isChecked: true,
       isAlreadyAdded: isAlreadyAdded,
       event: event,
@@ -1248,6 +1248,7 @@ class ControllerCalendar extends SafeChangeNotifier {
       toTableName: _toTableName,
       selectedDate: selectedDate,
     );
+    return saved != null;
   }
 
   Future<List<EventItem>?> readDayForOpen(DateTime date) async {

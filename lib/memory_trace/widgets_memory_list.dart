@@ -87,6 +87,10 @@ class WidgetsMemoryList extends StatelessWidget {
                 context: context,
                 eventId: eventViewModel.id,
                 eventName: event.name,
+                sourceScope: (
+                  changes: Listenable.merge([auth, controllerEvent]),
+                  isCurrent: current,
+                ),
               ),
           onPoints: pointsAllowed
               ? () => _openPoints(context, event, current)
@@ -122,7 +126,10 @@ class WidgetsMemoryList extends StatelessWidget {
     context,
     eventId: event.id,
     eventName: event.name,
-    isCurrent: () => isCurrent() && auth.currentAccount != null,
+    sourceScope: (
+      changes: Listenable.merge([auth, controllerEvent]),
+      isCurrent: () => isCurrent() && auth.currentAccount != null,
+    ),
   );
 
   Future<void> _editMemory(
@@ -275,9 +282,13 @@ class WidgetsMemoryList extends StatelessWidget {
             ),
             onAccounting: () =>
                 context.read<ControllerAccountingList>().handleAccounting(
-                  context: context,
+                  context: dialog,
                   eventId: eventViewModel.id,
                   eventName: event.name,
+                  sourceScope: (
+                    changes: Listenable.merge([auth, controllerEvent]),
+                    isCurrent: current,
+                  ),
                 ),
             onPoints: pointsAllowed
                 ? () => _openPoints(dialog, event, current)

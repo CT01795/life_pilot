@@ -1139,6 +1139,77 @@ void main() {
     },
   );
 
+  test('offline entry edit publishes before reading complete totals', () async {
+    await enroll(a, aPin);
+    expect(await access.unlock(a, aPin), isTrue);
+    final records = ControllerOfflineRecords(
+      access,
+      access.active!,
+      store: store,
+    );
+    final pages = ControllerLedgerPagination<OfflineLedgerPageRow>(
+      canRead: () => identical(records.profile, access.active),
+      accessChanges: access,
+    );
+    addTearDown(records.dispose);
+    addTearDown(pages.dispose);
+    const kind = OfflineRecordKind.pointsEntry;
+    const filter = LedgerExplorerFilter(category: 'task');
+    await store.put(
+      owner: a,
+      resource: kind.parent!.resource,
+      id: 'wallet',
+      data: {'id': 'wallet', 'account': 'Wallet', 'category': 'personal'},
+    );
+    for (final id in ['edited', 'keep']) {
+      await store.put(
+        owner: a,
+        resource: kind.resource,
+        id: id,
+        data: {
+          'id': id,
+          'account_id': 'wallet',
+          'date': '2026-01-01',
+          'primary_category': 'task',
+          'value': 1,
+        },
+      );
+    }
+    Completer<LedgerExplorerPage<OfflineLedgerPageRow>>? hold;
+    await pages.start(
+      (offset) =>
+          hold?.future ??
+          records.readWorkspaceLedgerPage(
+            kind,
+            filter: filter,
+            offset: offset,
+            parentId: 'wallet',
+          ),
+      scope: 'wallet/task',
+    );
+    final viewport = pages.viewportRevision;
+    hold = Completer();
+    await records.updateWorkspaceLedgerEntry(
+      kind,
+      id: 'edited',
+      accountId: 'wallet',
+      fields: {'primary_category': 'other', 'value': 4},
+      isCurrent: () => identical(records.profile, access.active),
+      filter: () => filter,
+      pages: pages,
+    );
+    expect(pages.loading, true);
+    expect(pages.page!.rows.map((row) => row.source['id']), ['keep']);
+    hold.completeError(StateError('temporary read failure'));
+    await Future<void>.delayed(Duration.zero);
+    hold = null;
+    await pages.retry();
+    expect(pages.viewportRevision, same(viewport));
+    expect(pages.page!.totals, (positive: 1, negative: 0));
+    final stored = await records.readDetail(kind, 'edited', parentId: 'wallet');
+    expect(stored['value'], 4);
+  });
+
   test(
     'device memory insert is atomic and preserves an existing memory',
     () async {

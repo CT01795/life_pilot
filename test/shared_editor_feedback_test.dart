@@ -174,6 +174,7 @@ void main() {
                       scope: scope,
                       onSave: (_) async {
                         writes++;
+                        return (refresh: null);
                       },
                     );
                   case 'delete account':

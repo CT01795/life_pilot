@@ -259,14 +259,18 @@ void main() {
       final oldPage = Completer<MyGameQuestionPage>();
       service.pendingPage = oldPage;
       final more = c.load(append: true);
-      expect(c.isLoadingMore, isTrue);
+      expect(c.paging.loading, isTrue);
       await tester.pump(const Duration(milliseconds: 21));
       expect(await more, isFalse);
-      expect(c.isLoadingMore, isFalse);
+      expect(c.paging.loading, isFalse);
+      expect(c.hasError, isFalse);
+      expect(c.paging.failed, isTrue);
       expect(c.questions, same(snapshot));
-      expect(c.hasMore, isTrue);
+      expect(c.paging.hasMore, isTrue);
       service.pendingPage = null;
       final retry = c.load(append: true);
+      expect(c.paging.loading, isTrue);
+      expect(c.paging.failed, isFalse);
       await tester.pump();
       expect(await retry, isTrue);
       expect(service.calls.map((call) => call.$4), [0, 1, 1]);
@@ -276,6 +280,76 @@ void main() {
       expect(service.groupCalls, 1);
     },
   );
+
+  test('returning to a filter does not revive an old append', () async {
+    final service = _QuestionService();
+    final c = ControllerGameMyQuestions(service: service, gameName: 'Speaking');
+    addTearDown(c.dispose);
+    await c.load();
+    final oldPage = Completer<MyGameQuestionPage>();
+    service.pendingPage = oldPage;
+    final old = c.load(append: true);
+    c.applySearch('new search');
+    c.applySearch('');
+    final nextPage = Completer<MyGameQuestionPage>();
+    service.pendingPage = nextPage;
+    final next = c.load(append: true);
+    oldPage.complete(_page(9));
+    expect(await old, isNull);
+    expect(c.paging.loading, isTrue);
+    expect(c.questions.map((q) => q.id), ['0']);
+    nextPage.complete(_page(1));
+    expect(await next, isTrue);
+    expect(c.questions.map((q) => q.id), ['0', '1']);
+  });
+
+  testWidgets('status write removes a filtered row and retry keeps range', (
+    tester,
+  ) async {
+    final service = _QuestionService();
+    final c = ControllerGameMyQuestions(service: service, gameName: 'Speaking');
+    addTearDown(c.dispose);
+    c.selectStatus(QuestionStatusFilter.active);
+    await c.load();
+    await c.load(append: true);
+    service.failLoad = true;
+    expect(await c.setQuestionActive('0', false), true);
+    await tester.pump();
+    expect(c.questions.map((q) => q.id), ['1']);
+    expect(c.refreshFailed, true);
+    expect(c.paging.hasMore, false);
+    service.failLoad = false;
+    service.pageAt = (offset) => _page(offset + 1);
+    expect(await c.load(), true);
+    expect(c.questions.map((q) => q.id), ['1', '2']);
+    expect(service.calls.map((call) => call.$4), [0, 1, 0, 0, 1]);
+    expect(service.updated, ('0', false));
+    expect(c.refreshFailed, false);
+  });
+
+  testWidgets('delete keeps range and retries without a second write', (
+    tester,
+  ) async {
+    final service = _QuestionService();
+    final c = ControllerGameMyQuestions(service: service, gameName: 'Speaking');
+    addTearDown(c.dispose);
+    c.selectGroup('grammar');
+    await c.load();
+    await c.load(append: true);
+    service.failLoad = true;
+    expect(await c.deleteQuestion('0'), true);
+    await tester.pump();
+    expect(c.questions.map((q) => q.id), ['1']);
+    expect(c.refreshFailed, true);
+    service.failLoad = false;
+    service.pageAt = (offset) => _page(offset + 1);
+    expect(await c.load(), true);
+    expect(c.questions.map((q) => q.id), ['1', '2']);
+    expect(service.calls.map((call) => call.$4), [0, 1, 0, 0, 1]);
+    expect(service.calls.map((call) => call.$2), everyElement('grammar'));
+    expect(service.deleteCalls, 1);
+    expect(c.refreshFailed, false);
+  });
 
   test('failed group refresh retains the previous question snapshot', () async {
     final service = _QuestionService();
@@ -307,11 +381,11 @@ void main() {
           fresh = Completer<MyGameQuestionPage>();
       service.pendingPage = old;
       final more = c.load(append: true);
-      expect(c.isLoadingMore, isTrue);
+      expect(c.paging.loading, isTrue);
       c.applySearch('new');
       service.pendingPage = fresh;
       final search = c.load();
-      expect(c.isLoadingMore, isFalse);
+      expect(c.paging.loading, isFalse);
       expect(c.isLoading, isTrue);
       fresh.complete(_page(9));
       await search;
@@ -446,7 +520,7 @@ void main() {
       expect(() => snapshot.clear(), throwsUnsupportedError);
       page.questions.clear();
       expect(c.questions.length, 1);
-      expect(c.hasMore, isTrue);
+      expect(c.paging.hasMore, isTrue);
     },
   );
   test(
@@ -485,7 +559,7 @@ void main() {
       expect(first.map((q) => q.id), ['0']);
       expect(c.questions.map((q) => q.id), ['0', '1']);
       expect(c.groups, same(groups));
-      expect(c.hasMore, isFalse);
+      expect(c.paging.hasMore, isFalse);
     },
   );
   test(
@@ -646,12 +720,12 @@ void main() {
       controller.selectStatus(QuestionStatusFilter.active);
       expect(await controller.load(), isTrue);
       expect(service.calls.single, ('hello', 'grammar', 'active', 0));
-      expect(controller.hasMore, isTrue);
+      expect(controller.paging.hasMore, isTrue);
       expect(await controller.load(append: true), isTrue);
       expect(service.calls.last.$4, 1);
       expect(service.groupCalls, 1);
       expect(controller.questions.map((q) => q.id), ['0', '1']);
-      expect(controller.hasMore, isFalse);
+      expect(controller.paging.hasMore, isFalse);
       expect(() => controller.questions.clear(), throwsUnsupportedError);
     },
   );
@@ -763,6 +837,7 @@ class _QuestionService extends ServiceGame {
   bool failGroups = false;
   bool failDelete = false;
   MyGameQuestionPage? suppliedPage;
+  MyGameQuestionPage Function(int)? pageAt;
   final groupData = <String>['grammar'];
   Completer<MyGameQuestionPage>? pendingPage;
   Completer<MyGameQuestionPage>? pendingFallback;
@@ -784,7 +859,7 @@ class _QuestionService extends ServiceGame {
       return pendingFallback!.future;
     }
     if (pendingPage != null) return pendingPage!.future;
-    return Future.value(suppliedPage ?? _page(offset));
+    return Future.value(suppliedPage ?? pageAt?.call(offset) ?? _page(offset));
   }
 
   Future<List<String>> fetchMyQuestionGroupsForManagement({

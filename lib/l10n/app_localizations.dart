@@ -987,6 +987,12 @@ abstract class AppLocalizations {
   /// **'Currency saved, but the account summary could not be refreshed.'**
   String get ledgerCurrencyRefreshFailed;
 
+  /// Account changes were saved but the account list could not be refreshed
+  ///
+  /// In en, this message translates to:
+  /// **'Account saved, but the list could not be refreshed. Please retry loading it.'**
+  String get ledgerIdentityRefreshFailed;
+
   /// Label for dataCleanupRefreshFailed
   ///
   /// In en, this message translates to:
@@ -4089,29 +4095,29 @@ abstract class AppLocalizations {
   /// **'The invitation status changed. Refresh and try again.'**
   String get calendarInvitationStateChanged;
 
-  /// Label for calendarInvite
-  ///
-  /// In en, this message translates to:
-  /// **'Invite viewers'**
-  String get calendarInvite;
-
-  /// No description provided for @calendarWholeShare.
+  /// Label for calendarWholeShare
   ///
   /// In en, this message translates to:
   /// **'Entire calendar (edit and delete)'**
   String get calendarWholeShare;
 
-  /// No description provided for @calendarWholeShareDescription.
+  /// Description for calendarWholeShareDescription
   ///
   /// In en, this message translates to:
   /// **'After accepting, the invitee can view, edit, and delete your existing and future events. Deletions affect the original events. You can revoke access.'**
   String get calendarWholeShareDescription;
 
-  /// No description provided for @calendarSelectedReadOnly.
+  /// Label for calendarSelectedReadOnly
   ///
   /// In en, this message translates to:
   /// **'Share selected events with view-only access.'**
   String get calendarSelectedReadOnly;
+
+  /// Label for calendarInvite
+  ///
+  /// In en, this message translates to:
+  /// **'Invite viewers'**
+  String get calendarInvite;
 
   /// Fixed footer action to send the selected calendar events
   ///

@@ -464,6 +464,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get ledgerCurrencyRefreshFailed => '기본 통화는 저장됐지만 계정 요약을 새로 고치지 못했습니다.';
 
   @override
+  String get ledgerIdentityRefreshFailed => '계좌는 저장됐지만 목록을 새로 고치지 못했습니다. 다시 불러와 주세요.';
+
+  @override
   String get dataCleanupRefreshFailed => '데이터를 삭제했지만 관련 화면을 새로 고치지 못했습니다.';
 
   @override
@@ -2153,9 +2156,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get calendarInvitationStateChanged => '초대 상태가 변경되었습니다. 새로고침 후 다시 시도해 주세요.';
 
   @override
-  String get calendarInvite => '조회자 초대';
-
-  @override
   String get calendarWholeShare => '전체 캘린더 (편집 및 삭제 가능)';
 
   @override
@@ -2163,6 +2163,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get calendarSelectedReadOnly => '선택한 일정을 읽기 전용으로 공유합니다.';
+
+  @override
+  String get calendarInvite => '조회자 초대';
 
   @override
   String get calendarSendShare => '공유 보내기';

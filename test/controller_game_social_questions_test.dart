@@ -27,6 +27,7 @@ class _Service extends ServiceGame {
   bool failCategories = false;
   final categoryRows = <String>['friends'];
   MySocialQuestionPage? supplied;
+  MySocialQuestionPage Function(int)? pageAt;
   Completer<List<String>>? pendingCategories;
   final requests = <(String, String?, String, int)>[];
   Completer<MySocialQuestionPage>? pending;
@@ -43,7 +44,11 @@ class _Service extends ServiceGame {
     requests.add((keyword, category, status, offset));
     if (fail) throw StateError('offline');
     return pending?.future ??
-        Future.value(supplied ?? _page('$offset', more: offset == 0));
+        Future.value(
+          supplied ??
+              pageAt?.call(offset) ??
+              _page('$offset', more: offset == 0),
+        );
   }
 
   @override
@@ -104,7 +109,7 @@ void main() {
       } else if (filter == 'category') {
         c.selectCategory('family');
       } else {
-        c.selectStatus(SocialQuestionStatusFilter.inactive);
+        c.selectStatus(QuestionStatusFilter.inactive);
       }
       expect(await c.load(append: true), isNull);
       expect(service.requests.length, 1);
@@ -191,12 +196,12 @@ void main() {
         final old = Completer<MySocialQuestionPage>();
         service.pending = old;
         final more = c.load(append: true);
-        expect(c.isLoadingMore, isTrue);
+        expect(c.paging.loading, isTrue);
         final fresh = Completer<MySocialQuestionPage>();
         service.pending = fresh;
         c.applySearch('new');
         final reload = c.load();
-        expect(c.isLoadingMore, isFalse);
+        expect(c.paging.loading, isFalse);
         if (fails) {
           old.completeError(StateError('obsolete'));
         } else {
@@ -297,10 +302,10 @@ void main() {
     c.dispose();
     c.applySearch('new');
     c.selectCategory('family');
-    c.selectStatus(SocialQuestionStatusFilter.inactive);
+    c.selectStatus(QuestionStatusFilter.inactive);
     expect(c.appliedKeyword, '');
     expect(c.selectedCategory, isNull);
-    expect(c.status, SocialQuestionStatusFilter.all);
+    expect(c.status, QuestionStatusFilter.all);
   });
 
   testWidgets('paging timeout preserves rows and retries the same offset', (
@@ -322,10 +327,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 21));
     expect(await more, isFalse);
     expect(c.questions, same(snapshot));
-    expect(c.isLoadingMore, isFalse);
-    expect(c.hasMore, isTrue);
+    expect(c.paging.loading, isFalse);
+    expect(c.hasError, isFalse);
+    expect(c.paging.failed, isTrue);
+    expect(c.paging.hasMore, isTrue);
     service.pending = null;
     final retry = c.load(append: true);
+    expect(c.paging.loading, isTrue);
+    expect(c.paging.failed, isFalse);
     await tester.pump();
     expect(await retry, isTrue);
     expect(service.requests.map((r) => r.$4), [0, 1, 1]);
@@ -335,6 +344,51 @@ void main() {
     expect(service.categoriesCalls, 1);
   });
 
+  testWidgets('status refresh supersedes an older append and rebases rows', (
+    tester,
+  ) async {
+    final service = _Service();
+    final c = ControllerGameSocialQuestions(service: service);
+    addTearDown(c.dispose);
+    c.selectStatus(QuestionStatusFilter.active);
+    await c.load();
+    final stale = Completer<MySocialQuestionPage>();
+    service.pending = stale;
+    final old = c.load(append: true);
+    service.pending = null;
+    service.pageAt = (_) => _page('remaining', more: false);
+    expect(await c.setQuestionActive('0', false), true);
+    expect(c.questions, isEmpty);
+    stale.complete(_page('0'));
+    expect(await old, isNull);
+    await tester.pump();
+    expect(c.questions.map((q) => q.id), ['remaining']);
+    expect(service.writes, 1);
+    expect(service.requests.map((r) => r.$4), [0, 1, 0]);
+  });
+
+  testWidgets('deleting a question rejects the old append response', (
+    tester,
+  ) async {
+    final service = _Service();
+    final c = ControllerGameSocialQuestions(service: service);
+    addTearDown(c.dispose);
+    await c.load();
+    final stale = Completer<MySocialQuestionPage>();
+    service.pending = stale;
+    final old = c.load(append: true);
+    service.pending = null;
+    service.pageAt = (_) => _page('remaining', more: false);
+    expect(await c.deleteQuestion('0'), true);
+    expect(c.questions, isEmpty);
+    stale.complete(_page('0'));
+    expect(await old, isNull);
+    await tester.pump();
+    expect(c.questions.map((q) => q.id), ['remaining']);
+    expect(service.writes, 1);
+    expect(service.requests.map((r) => r.$4), [0, 1, 0]);
+  });
+
   test('search and filters reuse category cache; refresh reloads it', () async {
     final service = _Service();
     final c = ControllerGameSocialQuestions(service: service);
@@ -342,7 +396,7 @@ void main() {
     await c.load();
     c.applySearch('  hello  ');
     c.selectCategory('friends');
-    c.selectStatus(SocialQuestionStatusFilter.inactive);
+    c.selectStatus(QuestionStatusFilter.inactive);
     await c.load();
     expect(service.requests.last, ('hello', 'friends', 'inactive', 0));
     expect(service.categoriesCalls, 1);
@@ -357,7 +411,7 @@ void main() {
     await c.load(append: true);
     expect(service.requests.last.$4, 1);
     expect(c.questions.map((q) => q.id), ['0', '1']);
-    expect(c.hasMore, false);
+    expect(c.paging.hasMore, false);
     expect(service.categoriesCalls, 1);
   });
   test('old request cannot overwrite a newer search', () async {

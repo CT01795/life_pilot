@@ -8,6 +8,7 @@ import 'package:life_pilot/accounting/controller_accounting_list.dart';
 import 'package:life_pilot/accounting/model_accounting_account.dart';
 import 'package:life_pilot/accounting/page_accounting_detail.dart';
 import 'package:life_pilot/accounting/service_accounting.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 /// Navigation and account picker widgets belong to View, not Controller.
 extension AccountingAccountNavigation on ControllerAccountingList {
@@ -16,6 +17,7 @@ extension AccountingAccountNavigation on ControllerAccountingList {
   Future<void> handleAccounting({
     required BuildContext context,
     required String eventId,
+    required RouteViewScope sourceScope,
     String eventName = '',
   }) async {
     final accountService = context.read<ServiceAccounting>();
@@ -25,6 +27,7 @@ extension AccountingAccountNavigation on ControllerAccountingList {
       auth?.personalDataRevision,
     );
     bool current() =>
+        sourceScope.isCurrent() &&
         !notifierDisposed &&
         scope ==
             (
@@ -32,42 +35,49 @@ extension AccountingAccountNavigation on ControllerAccountingList {
               auth?.preferredStorage,
               auth?.personalDataRevision,
             );
-    final routeScope = (
-      changes: Listenable.merge([auth, this]),
-      isCurrent: current,
-    );
-    final changed = await openLinkedLedgerDetail<ModelAccountingAccount>(
-      context: context,
-      scope: routeScope,
-      findAccount: () => findAccountByEventId(eventId: eventId),
-      pickAccount: () => showLinkedLedgerPicker<ModelAccountingAccount>(
-        context,
-        points: false,
-        currency: ControllerAccountingList.defaultAccountCurrency,
-        load: loadLinkableAccounts,
-        create: (draft) => createLinkedAccount(
-          draft.category,
-          draft.name,
-          currency: draft.currency!,
-          eventId: eventId,
-        ),
-        idOf: (row) => row.id,
-        nameOf: (row) => row.accountName,
-        scope: routeScope,
+    await runWithSourceRouteScope(
+      context,
+      (
+        changes: Listenable.merge([auth, this, sourceScope.changes]),
+        isCurrent: current,
       ),
-      buildDetail: (_, account, markChanged) => PageAccountingDetail(
-        service: accountService,
-        account: account,
-        onRecordsChanged: markChanged,
-        linkedEvent: ModelLinkedEntryDraft(id: eventId, name: eventName),
-      ),
+      (routeScope) async {
+        final changed = await openLinkedLedgerDetail<ModelAccountingAccount>(
+          context: context,
+          scope: routeScope,
+          findAccount: () => findAccountByEventId(eventId: eventId),
+          pickAccount: () => showLinkedLedgerPicker<ModelAccountingAccount>(
+            context,
+            points: false,
+            currency: ControllerAccountingList.defaultAccountCurrency,
+            load: loadLinkableAccounts,
+            create: (draft) => createLinkedAccount(
+              draft.category,
+              draft.name,
+              currency: draft.currency!,
+              eventId: eventId,
+            ),
+            idOf: (row) => row.id,
+            nameOf: (row) => row.accountName,
+            scope: routeScope,
+          ),
+          buildDetail: (_, account, markChanged) => PageAccountingDetail(
+            service: accountService,
+            account: account,
+            onRecordsChanged: markChanged,
+            linkedEvent: ModelLinkedEntryDraft(id: eventId, name: eventName),
+          ),
+        );
+        if (changed == null || !context.mounted || !routeScope.isCurrent()) {
+          return;
+        }
+        final dashboard = context.read<ControllerDashboard?>();
+        if (dashboard != null &&
+            dashboard.setting.accountingAccountId == changed.id &&
+            dashboard.sharedLedger(points: false) == null) {
+          await dashboard.refreshAccounting(accountId: changed.id);
+        }
+      },
     );
-    if (changed == null || !context.mounted || !current()) return;
-    final dashboard = context.read<ControllerDashboard?>();
-    if (dashboard != null &&
-        dashboard.setting.accountingAccountId == changed.id &&
-        dashboard.sharedLedger(points: false) == null) {
-      await dashboard.refreshAccounting(accountId: changed.id);
-    }
   }
 }

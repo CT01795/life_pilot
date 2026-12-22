@@ -18,6 +18,7 @@ import 'package:life_pilot/accounting/controller_accounting_detail.dart';
 import 'package:life_pilot/accounting/model_accounting_detail.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_actions.dart';
 import 'package:life_pilot/utils/controller_speech.dart';
@@ -353,7 +354,10 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
     String detailId,
   ) async {
     final loc = AppLocalizations.of(context)!;
-    final scope = capturePersonalDataRouteScope(context.read<ControllerAuth>());
+    final scope = inheritRouteViewScope(
+      context,
+      capturePersonalDataRouteScope(context.read<ControllerAuth>()),
+    );
     final current = controller.captureWriteScope();
     await runLedgerRecordDeletion(
       context,
@@ -555,12 +559,23 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
     AccountingPreview record, {
     bool isNew = false,
     Future<void> Function(AccountingPreview)? onSave,
-  }) => showAccountingRecordDialog(
-    context,
-    record,
-    isNew: isNew,
-    defaultCurrency: widget.account.currency,
-    onSave: onSave,
-    scope: capturePersonalDataRouteScope(context.read<ControllerAuth>()),
-  );
+  }) {
+    final scope = inheritRouteViewScope(
+      context,
+      capturePersonalDataRouteScope(context.read<ControllerAuth>()),
+    );
+    return showAccountingRecordDialog(
+      context,
+      record,
+      isNew: isNew,
+      defaultCurrency: widget.account.currency,
+      scope: scope,
+      onSave: onSave == null
+          ? null
+          : (record) {
+              if (!scope.isCurrent()) throw StateError('Record scope changed');
+              return onSave(record);
+            },
+    );
+  }
 }

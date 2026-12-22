@@ -11,6 +11,7 @@ import 'package:life_pilot/record_statistics/page_record_statistics.dart';
 import 'package:life_pilot/record_statistics/service_record_statistics.dart';
 import 'package:life_pilot/record_statistics/widgets_record_totals.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:provider/provider.dart';
 import 'record_statistics_test.dart' show StatisticsTestAuth;
 import 'content_performance_and_event_dates_test.dart'
@@ -55,6 +56,72 @@ class _Records extends ServiceRecordStatistics {
 }
 
 void main() {
+  testWidgets(
+    'chart closes with its source scope without popping a newer route',
+    (tester) async {
+      final auth = StatisticsTestAuth();
+      final records = _Records();
+      final allowed = ValueNotifier(true);
+      addTearDown(auth.dispose);
+      addTearDown(allowed.dispose);
+      final navigator = GlobalKey<NavigatorState>();
+      final loc = lookupAppLocalizations(const Locale('en'));
+      await tester.pumpWidget(
+        ChangeNotifierProvider<ControllerAuth>.value(
+          value: auth,
+          child: MaterialApp(
+            navigatorKey: navigator,
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: TextButton(
+                onPressed: () => navigator.currentState!.push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => WidgetsRouteScope(
+                      changes: allowed,
+                      isCurrent: () => allowed.value,
+                      child: Scaffold(
+                        body: WidgetsRecordTotals(
+                          accountId: 'a',
+                          kind: RecordStatisticsKind.points,
+                          service: records,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                child: const Text('Open source'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open source'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, loc.recordStatistics));
+      await tester.pumpAndSettle();
+      expect(find.byType(PageRecordStatistics), findsOneWidget);
+      navigator.currentState!.push<void>(
+        MaterialPageRoute(
+          builder: (_) => const Scaffold(body: Text('Unrelated route')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      allowed.value = false;
+      await tester.pumpAndSettle();
+      expect(find.text('Unrelated route'), findsOneWidget);
+      expect(
+        find.byType(PageRecordStatistics, skipOffstage: false),
+        findsNothing,
+      );
+      expect(
+        find.byType(WidgetsRecordTotals, skipOffstage: false),
+        findsNothing,
+      );
+    },
+  );
+
   testWidgets('chart ignores repeat opens until the first chart returns', (
     tester,
   ) async {

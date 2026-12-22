@@ -297,6 +297,8 @@
   "@ledgerCurrencySaveFailed": {"description": "Label for ledgerCurrencySaveFailed"},
   "ledgerCurrencyRefreshFailed": "Currency saved, but the account summary could not be refreshed.",
   "@ledgerCurrencyRefreshFailed": {"description": "Label for ledgerCurrencyRefreshFailed"},
+  "ledgerIdentityRefreshFailed": "Account saved, but the list could not be refreshed. Please retry loading it.",
+  "@ledgerIdentityRefreshFailed": {"description": "Account changes were saved but the account list could not be refreshed"},
   "dataCleanupRefreshFailed": "Data was deleted, but the affected views could not be refreshed.",
   "@dataCleanupRefreshFailed": {"description": "Label for dataCleanupRefreshFailed"},
   "ledgerAccountCreated": "Account created",

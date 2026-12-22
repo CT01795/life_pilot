@@ -1,4 +1,5 @@
 import 'package:life_pilot/utils/record_categories.dart';
+import 'package:life_pilot/utils/record_row_utils.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 
 class LedgerExplorerFilter {
@@ -51,6 +52,32 @@ class LedgerExplorerFilter {
 }
 
 typedef LedgerExplorerTotals = ({num positive, num negative});
+
+typedef LedgerExplorerOrder = ({String id, String category, DateTime? date});
+
+int compareLedgerExplorerOrder(LedgerExplorerOrder a, LedgerExplorerOrder b) {
+  final aReserved = a.category == reservedRecordCategory;
+  final bReserved = b.category == reservedRecordCategory;
+  if (aReserved != bReserved) return aReserved ? -1 : 1;
+  final byDate = compareRecordDatesNewestFirst(a.date, b.date);
+  return byDate != 0 ? byDate : b.id.compareTo(a.id);
+}
+
+/// Apply one committed edit to the visible window without recalculating totals.
+List<T> patchLedgerExplorerEntry<T>(
+  Iterable<T> rows, {
+  required String id,
+  required LedgerExplorerOrder Function(T) order,
+  required T? Function(T) patch,
+}) {
+  final result = <T>[];
+  for (final row in rows) {
+    final next = order(row).id == id ? patch(row) : row;
+    if (next != null) result.add(next);
+  }
+  result.sort((a, b) => compareLedgerExplorerOrder(order(a), order(b)));
+  return List.unmodifiable(result);
+}
 
 class LedgerExplorerPage<T> {
   const LedgerExplorerPage({

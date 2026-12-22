@@ -1,6 +1,42 @@
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 
+enum QuestionStatusFilter {
+  all,
+  active,
+  inactive;
+
+  bool includes(bool isActive) => this == all || (this == active) == isActive;
+}
+
+typedef QuestionPageFooter = ({bool hasMore, bool loading, bool failed});
+
+/// Read enough pages to replace the previous visible range atomically.
+Future<({List<T> questions, int totalCount, bool? hasMore})?>
+readQuestionWindow<T>({
+  required ({List<T> questions, int totalCount, bool? hasMore}) first,
+  required int keepRows,
+  required bool Function() isCurrent,
+  required Future<({List<T> questions, int totalCount, bool? hasMore})>
+  Function(int offset)
+  read,
+}) async {
+  var page = first;
+  final rows = [...first.questions];
+  while (rows.isNotEmpty &&
+      rows.length < keepRows &&
+      (page.hasMore ?? rows.length < page.totalCount)) {
+    if (!isCurrent()) return null;
+    page = await read(rows.length);
+    if (!isCurrent()) return null;
+    if (page.questions.isEmpty) {
+      return (questions: rows, totalCount: page.totalCount, hasMore: false);
+    }
+    rows.addAll(page.questions);
+  }
+  return (questions: rows, totalCount: page.totalCount, hasMore: page.hasMore);
+}
+
 class GameQuestionHint {
   const GameQuestionHint({required this.question, required this.answer});
 
@@ -39,6 +75,16 @@ class MyGameQuestion {
   final int level;
   final bool isActive;
   final String? options;
+
+  MyGameQuestion withActive(bool active) => MyGameQuestion(
+    id: id,
+    question: question,
+    answer: answer,
+    group: group,
+    level: level,
+    isActive: active,
+    options: options,
+  );
 }
 
 class MyGameQuestionPage {
@@ -123,6 +169,15 @@ class MySocialQuestion {
   final String category;
   final bool isActive;
   final List<MySocialChoice> choices;
+
+  MySocialQuestion withActive(bool active) => MySocialQuestion(
+    id: id,
+    title: title,
+    scene: scene,
+    category: category,
+    isActive: active,
+    choices: choices,
+  );
 }
 
 class MySocialQuestionPage {

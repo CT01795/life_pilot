@@ -303,6 +303,8 @@
   "@ledgerCurrencySaveFailed": {"description": "Label for ledgerCurrencySaveFailed"},
   "ledgerCurrencyRefreshFailed": "기본 통화는 저장됐지만 계정 요약을 새로 고치지 못했습니다.",
   "@ledgerCurrencyRefreshFailed": {"description": "Label for ledgerCurrencyRefreshFailed"},
+  "ledgerIdentityRefreshFailed": "계좌는 저장됐지만 목록을 새로 고치지 못했습니다. 다시 불러와 주세요.",
+  "@ledgerIdentityRefreshFailed": {"description": "Account changes were saved but the account list could not be refreshed"},
   "dataCleanupRefreshFailed": "데이터를 삭제했지만 관련 화면을 새로 고치지 못했습니다.",
   "@dataCleanupRefreshFailed": {"description": "Label for dataCleanupRefreshFailed"},
   "ledgerAccountCreated": "계정이 생성되었습니다",

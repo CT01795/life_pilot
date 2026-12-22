@@ -464,6 +464,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ledgerCurrencyRefreshFailed => 'Currency saved, but the account summary could not be refreshed.';
 
   @override
+  String get ledgerIdentityRefreshFailed => 'Account saved, but the list could not be refreshed. Please retry loading it.';
+
+  @override
   String get dataCleanupRefreshFailed => 'Data was deleted, but the affected views could not be refreshed.';
 
   @override
@@ -2153,9 +2156,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get calendarInvitationStateChanged => 'The invitation status changed. Refresh and try again.';
 
   @override
-  String get calendarInvite => 'Invite viewers';
-
-  @override
   String get calendarWholeShare => 'Entire calendar (edit and delete)';
 
   @override
@@ -2163,6 +2163,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calendarSelectedReadOnly => 'Share selected events with view-only access.';
+
+  @override
+  String get calendarInvite => 'Invite viewers';
 
   @override
   String get calendarSendShare => 'Send share';

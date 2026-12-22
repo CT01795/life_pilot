@@ -301,6 +301,8 @@
   "ledgerAccountCreated": "口座を作成しました",
   "@ledgerAccountCreated": {"description": "Label for ledgerAccountCreated"},
   "@ledgerCurrencyRefreshFailed": {"description": "Label for ledgerCurrencyRefreshFailed"},
+  "ledgerIdentityRefreshFailed": "口座は保存されましたが、一覧を更新できませんでした。再読み込みしてください。",
+  "@ledgerIdentityRefreshFailed": {"description": "Account changes were saved but the account list could not be refreshed"},
   "dataCleanupRefreshFailed": "データは削除されましたが、関連画面を更新できませんでした。",
   "@dataCleanupRefreshFailed": {"description": "Label for dataCleanupRefreshFailed"},
   "dataCleanupGameHistory": "ゲーム履歴",
