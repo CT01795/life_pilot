@@ -1,4 +1,5 @@
 import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
+import 'package:life_pilot/utils/widgets/widgets_load_error.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/game/widgets_my_game_question_card.dart';
 import 'package:life_pilot/game/social/controller_game_social_questions.dart';
@@ -31,18 +32,17 @@ class PageGameSocialQuestions extends StatefulWidget {
 
 class _PageState extends State<PageGameSocialQuestions> {
   late final ControllerGameSocialQuestions _controller;
+  final _usageRefresh = ControllerGameQuestionUsageRefresh();
   final _searchController = TextEditingController();
   String get _appliedKeyword => _controller.appliedKeyword;
   List<MySocialQuestion> get _questions => _controller.questions;
   List<String> get _categories => _controller.categories;
   int get _totalCount => _controller.totalCount;
   bool get _loading => _controller.isLoading;
-  bool get _loadingMore => _controller.isLoadingMore;
   bool get _loaded => _controller.hasLoaded;
   bool get _loadError => _controller.hasError;
   String? get _selectedCategory => _controller.selectedCategory;
-  SocialQuestionStatusFilter get _status => _controller.status;
-  bool get _hasMore => _controller.hasMore;
+  QuestionStatusFilter get _status => _controller.status;
 
   void _onControllerChanged() {
     if (mounted) setState(() {});
@@ -59,6 +59,7 @@ class _PageState extends State<PageGameSocialQuestions> {
 
   @override
   void dispose() {
+    _usageRefresh.dispose();
     _controller.removeListener(_onControllerChanged);
     _controller.dispose();
     _searchController.dispose();
@@ -73,7 +74,7 @@ class _PageState extends State<PageGameSocialQuestions> {
       append: append,
       refreshCategories: refreshCategories,
     );
-    if (result == false && mounted && (append || _loaded)) {
+    if (result == false && mounted && !append && _loaded) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(AppLocalizations.of(context)!.unknownError)),
       );
@@ -125,8 +126,6 @@ class _PageState extends State<PageGameSocialQuestions> {
     try {
       if (!await _controller.setQuestionActive(question.id, nextValue)) return;
       if (!mounted) return;
-      await _load();
-      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -175,18 +174,14 @@ class _PageState extends State<PageGameSocialQuestions> {
     try {
       if (!await _controller.deleteQuestion(question.id)) return;
       if (!current()) return;
-      await _load();
-      if (!current()) return;
-      if (widget.service?.isOfflineQuestionManagement != true) {
-        await ControllerGameQuestionUsage.refresh(
-          context.read<ControllerAuth?>(),
-          widget.service,
-        );
-      }
-      if (!current()) return;
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(loc.questionDeleted)));
+      _usageRefresh.afterDeletion(
+        context.read<ControllerAuth?>(),
+        widget.service,
+        isCurrent: current,
+      );
     } catch (error, stackTrace) {
       logger.e(
         'Delete Social question failed',
@@ -224,7 +219,10 @@ class _PageState extends State<PageGameSocialQuestions> {
                     padding: const EdgeInsets.all(16),
                     sliver: SliverList.list(
                       children: [
-                        WidgetsGameQuestionUsage(service: widget.service),
+                        WidgetsGameQuestionUsage(
+                          service: widget.service,
+                          refresh: _usageRefresh,
+                        ),
                         if (_loading) ...[
                           const LinearProgressIndicator(),
                           Gaps.h16,
@@ -318,7 +316,7 @@ class _PageState extends State<PageGameSocialQuestions> {
                           ],
                         ),
                         Gaps.h16,
-                        DropdownButtonFormField<SocialQuestionStatusFilter>(
+                        DropdownButtonFormField<QuestionStatusFilter>(
                           initialValue: _status,
                           isExpanded: true,
                           decoration: InputDecoration(
@@ -327,15 +325,15 @@ class _PageState extends State<PageGameSocialQuestions> {
                           ),
                           items: [
                             DropdownMenuItem(
-                              value: SocialQuestionStatusFilter.all,
+                              value: QuestionStatusFilter.all,
                               child: Text(loc.allQuestionStatuses),
                             ),
                             DropdownMenuItem(
-                              value: SocialQuestionStatusFilter.active,
+                              value: QuestionStatusFilter.active,
                               child: Text(loc.activeQuestion),
                             ),
                             DropdownMenuItem(
-                              value: SocialQuestionStatusFilter.inactive,
+                              value: QuestionStatusFilter.inactive,
                               child: Text(loc.inactiveQuestion),
                             ),
                           ],
@@ -380,18 +378,20 @@ class _PageState extends State<PageGameSocialQuestions> {
                     ),
                   ),
                   SliverToBoxAdapter(
-                    child: WidgetsLoadMore(
-                      hasMore: _hasMore,
-                      loading: _loadingMore,
-                      count: _questions.length,
-                      error: _controller.hasError ? true : null,
-                      scope: (
-                        _appliedKeyword,
-                        _controller.selectedCategory,
-                        _controller.status,
-                      ),
-                      onLoadMore: () => _load(append: true),
-                    ),
+                    child: _controller.refreshFailed
+                        ? WidgetsLoadError(onRetry: _load)
+                        : WidgetsLoadMore(
+                            hasMore: _controller.paging.hasMore,
+                            loading: _controller.paging.loading,
+                            count: _questions.length,
+                            error: _controller.paging.failed ? true : null,
+                            scope: (
+                              _appliedKeyword,
+                              _controller.selectedCategory,
+                              _controller.status,
+                            ),
+                            onLoadMore: () => _load(append: true),
+                          ),
                   ),
                 ],
               ),

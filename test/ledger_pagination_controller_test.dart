@@ -7,6 +7,53 @@ import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 
 void main() {
   test(
+    'committed edit removes a moved account and rejects stale append',
+    () async {
+      final access = ValueNotifier(true);
+      final pager = ControllerLedgerPagination<int>(
+        canRead: () => access.value,
+        accessChanges: access,
+      );
+      addTearDown(() {
+        pager.dispose();
+        access.dispose();
+      });
+      final stalePage = Completer<LedgerExplorerPage<int>>();
+      final rows = [1, 2, 3, 4, 5, 6];
+      final offsets = <int>[];
+      var moved = false;
+      var fail = false;
+      Future<LedgerExplorerPage<int>> read(int offset) async {
+        offsets.add(offset);
+        if (!moved && offset == 4) return stalePage.future;
+        if (fail) throw StateError('temporary read error');
+        return LedgerExplorerPage(
+          rows: rows.skip(offset).take(2).toList(),
+          nextOffset: rows.length > offset + 2 ? offset + 2 : null,
+        );
+      }
+
+      await pager.start(read, scope: 'search/category');
+      await pager.loadMore();
+      final viewport = pager.viewportRevision;
+      final stale = pager.loadMore();
+      moved = fail = true;
+      rows.remove(2);
+      final refresh = pager.refreshAfterWrite((row) => row == 2 ? null : row);
+      expect(pager.page!.rows, [1, 3, 4]);
+      expect(await refresh, isFalse);
+      stalePage.complete(const LedgerExplorerPage(rows: [2], nextOffset: null));
+      await stale;
+      expect(pager.page!.rows, [1, 3, 4]);
+      fail = false;
+      await pager.retry();
+      expect(offsets, [0, 2, 4, 0, 0, 2]);
+      expect(pager.page!.rows, [1, 3, 4, 5]);
+      expect(pager.viewportRevision, same(viewport));
+    },
+  );
+
+  test(
     'retry retains the failed filter before pending input is applied',
     () async {
       final access = ValueNotifier(true);
@@ -102,9 +149,11 @@ void main() {
     });
     const scope = 'accounts/filter';
     final rows = [1, 2, 3, 4, 5];
+    var fail = false;
     final offsets = <int>[];
     Future<LedgerExplorerPage<int>> read(int offset) async {
       offsets.add(offset);
+      if (fail) throw StateError('refresh failed');
       return LedgerExplorerPage(
         rows: rows.skip(offset).take(2).toList(),
         nextOffset: rows.length > offset + 2 ? offset + 2 : null,
@@ -115,19 +164,17 @@ void main() {
     await pager.loadMore();
     final viewport = pager.viewportRevision;
     rows.remove(1);
-    await pager.start(
-      (offset) async {
-        offsets.add(offset);
-        throw StateError('refresh failed');
-      },
-      scope: scope,
-      wasDeleted: (row) => row == 1,
+    fail = true;
+    expect(
+      await pager.refreshAfterWrite((row) => row == 1 ? null : row),
+      false,
     );
     expect(pager.page?.rows, [2, 3, 4]);
     expect(pager.viewportRevision, same(viewport));
     await pager.loadMore();
     expect(offsets, [0, 2, 0]);
-    await pager.start(read, scope: scope);
+    fail = false;
+    await pager.retry();
     expect(pager.page?.rows, rows);
     expect(pager.page?.nextOffset, isNull);
     expect(offsets, [0, 2, 0, 0, 2]);

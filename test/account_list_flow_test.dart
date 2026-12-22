@@ -53,14 +53,18 @@ class _Auth extends ControllerAuth {
 }
 
 class _PointsGrant extends ServiceModule {
+  bool granted = true;
+
   @override
   Future<List<String>> loadModulesFromServer(
     String account, {
     bool force = false,
-  }) async => ['pointsRecord'];
+  }) async => granted ? ['pointsRecord'] : [];
 }
 
 class _Requests {
+  Completer<ModelAccountingAccount?>? accountingLookup;
+  ModelPointRecordAccount? linkedPoints;
   int creates = 0;
   final createdDrafts = <(String, String, String?)>[];
   final refreshed = <String>[];
@@ -174,7 +178,7 @@ class _Accounting extends ServiceAccounting {
   Future<ModelAccountingAccount?> findAccountByEventId({
     required String eventId,
     required String user,
-  }) async => null;
+  }) async => await requests.accountingLookup?.future;
   @override
   Future<ModelAccountingAccount> createAccount({
     required String name,
@@ -254,7 +258,7 @@ class _Points extends ServicePointRecord {
   Future<ModelPointRecordAccount?> findAccountByEventId({
     required String eventId,
     required String user,
-  }) async => null;
+  }) async => requests.linkedPoints;
 
   @override
   Future<ModelPointRecordAccount> createAccount({
@@ -329,7 +333,7 @@ class _Harness {
   final Future<void> Function({String? inputCategory, bool force}) load;
   final Future<void> Function() loadMore;
   final Future<void> Function(String) delete;
-  final Future<void> Function({
+  final Future<({Future<bool>? refresh})> Function({
     required String accountId,
     required String name,
     required AccountCategory category,
@@ -383,6 +387,185 @@ void main() {
       expect(points.accounts.single.points, 42);
     },
   );
+  for (final pendingLookup in [true, false]) {
+    testWidgets(
+      'closing accounting source invalidates linked flow (lookup=$pendingLookup)',
+      (tester) async {
+        final auth = _Auth();
+        final requests = _Requests()..immediate = true;
+        final pending = pendingLookup
+            ? Completer<ModelAccountingAccount?>()
+            : null;
+        requests.accountingLookup = pending;
+        final service = _Accounting(requests);
+        final controller = ControllerAccountingList(
+          service: service,
+          auth: auth,
+        );
+        addTearDown(controller.dispose);
+        addTearDown(auth.dispose);
+        final navigator = GlobalKey<NavigatorState>();
+        late Route<void> source;
+        final loc = lookupAppLocalizations(const Locale('en'));
+        await tester.pumpWidget(
+          Provider<ServiceAccounting>.value(
+            value: service,
+            child: MaterialApp(
+              navigatorKey: navigator,
+              locale: const Locale('en'),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Scaffold(
+                body: TextButton(
+                  onPressed: () {
+                    source = MaterialPageRoute<void>(
+                      builder: (context) => Scaffold(
+                        body: TextButton(
+                          onPressed: () => controller.handleAccounting(
+                            context: context,
+                            eventId: 'event',
+                            sourceScope: (
+                              changes: auth,
+                              isCurrent: () => context.mounted,
+                            ),
+                          ),
+                          child: const Text('Open linked accounting'),
+                        ),
+                      ),
+                    );
+                    navigator.currentState!.push(source);
+                  },
+                  child: const Text('Open source'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Open source'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Open linked accounting'));
+        await tester.pumpAndSettle();
+        if (!pendingLookup) {
+          expect(find.text(loc.selectAccount), findsOneWidget);
+        }
+        navigator.currentState!.removeRoute(source);
+        await tester.pumpAndSettle();
+        pending?.complete(
+          ModelAccountingAccount(
+            id: 'old',
+            accountName: 'Old wallet',
+            category: 'personal',
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(loc.selectAccount), findsNothing);
+        expect(find.byType(PageAccountingDetail), findsNothing);
+        expect(find.text('Open source'), findsOneWidget);
+      },
+    );
+  }
+
+  for (final revoke in [false, true]) {
+    testWidgets(
+      'linked points closes when its source or grant expires (grant=$revoke)',
+      (tester) async {
+        final auth = _Auth();
+        final loc = lookupAppLocalizations(const Locale('en'));
+        final grant = _PointsGrant();
+        final modules = ControllerPageMain(
+          auth: auth,
+          loc: loc,
+          initialLocale: const Locale('en'),
+          serviceModule: grant,
+        );
+        final requests = _Requests()..immediate = true;
+        if (revoke) {
+          requests.linkedPoints = ModelPointRecordAccount(
+            id: 'saved',
+            accountName: 'Saved points',
+            category: 'personal',
+          );
+        }
+        final service = _Points(requests);
+        final controller = ControllerPointRecordList(
+          service: service,
+          auth: auth,
+        );
+        addTearDown(controller.dispose);
+        addTearDown(modules.dispose);
+        addTearDown(auth.dispose);
+        final navigator = GlobalKey<NavigatorState>();
+        late Route<void> source;
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<ControllerAuth>.value(value: auth),
+              ChangeNotifierProvider<ControllerPageMain>.value(value: modules),
+              ChangeNotifierProvider<ControllerPointRecordList>.value(
+                value: controller,
+              ),
+              Provider<ServicePointRecord>.value(value: service),
+            ],
+            child: MaterialApp(
+              navigatorKey: navigator,
+              locale: const Locale('en'),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Scaffold(
+                body: TextButton(
+                  onPressed: () {
+                    source = MaterialPageRoute<void>(
+                      builder: (context) => Scaffold(
+                        body: TextButton(
+                          onPressed: () => openAuthorizedLinkedPointRecord(
+                            context,
+                            eventId: 'event',
+                            eventName: 'trip',
+                            sourceScope: (
+                              changes: auth,
+                              isCurrent: () => context.mounted,
+                            ),
+                          ),
+                          child: const Text('Open linked points'),
+                        ),
+                      ),
+                    );
+                    navigator.currentState!.push(source);
+                  },
+                  child: const Text('Open source'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Open source'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Open linked points'));
+        await tester.pumpAndSettle();
+        if (revoke) {
+          expect(find.byType(PagePointRecordDetail), findsOneWidget);
+          await tester.tap(find.text(loc.manualEntry));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 300));
+          expect(find.byType(AlertDialog), findsOneWidget);
+          grant.granted = false;
+          await modules.refreshModules();
+          await tester.pump(const Duration(milliseconds: 100));
+          await tester.pumpAndSettle();
+          expect(find.byType(PagePointRecordDetail), findsNothing);
+          expect(find.text('Open linked points'), findsOneWidget);
+        } else {
+          expect(find.text(loc.selectAccount), findsOneWidget);
+          navigator.currentState!.removeRoute(source);
+          await tester.pumpAndSettle();
+          expect(find.text('Open source'), findsOneWidget);
+        }
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(requests.deletes, 0);
+      },
+    );
+  }
+
   for (final accounting in [true, false]) {
     group(accounting ? 'accounting' : 'points', () {
       late _Auth auth;
@@ -433,21 +616,53 @@ void main() {
           await h.search('account');
           await h.loadMore();
           expect(h.ids(), hasLength(40));
-          await h.edit(
+          final renamed = await h.edit(
             accountId: 'account-105',
             name: 'account-999',
             category: AccountCategory.personal,
           );
+          expect(await renamed.refresh, true);
           expect(h.ids(), requests.allRows!.take(40));
-          await h.edit(
+          final moved = await h.edit(
             accountId: 'account-110',
             name: 'account-110',
             category: AccountCategory.project,
           );
+          expect(await moved.refresh, true);
           expect(h.ids(), requests.allRows!.take(40));
           expect(requests.searches.last, 'account');
           await h.loadMore();
           expect(h.ids(), requests.allRows);
+        },
+      );
+
+      test(
+        'committed identity survives a stale append and failed refresh',
+        () async {
+          final rows = List.generate(47, (i) => 'account-${i + 100}');
+          requests.allRows = rows;
+          await h.search('account');
+          await h.loadMore();
+          requests.allRows = null;
+          final stale = h.loadMore();
+          final response = requests.pending.single;
+          requests.allRows = rows;
+          requests.onFetch = () => throw StateError('refresh failed');
+          final result = await h.edit(
+            accountId: 'account-110',
+            name: 'account-110',
+            category: AccountCategory.project,
+          );
+          expect(h.ids(), isNot(contains('account-110')));
+          expect(await result.refresh, false);
+          response.complete(['account-110']);
+          await stale;
+          expect(h.ids(), hasLength(39));
+          expect(h.ids(), isNot(contains('account-110')));
+          requests.onFetch = null;
+          await h.load(force: true);
+          expect(h.ids(), rows.take(40));
+          expect(requests.searches.last, 'account');
         },
       );
 
@@ -748,6 +963,10 @@ void main() {
                         context: context,
                         eventId: 'event',
                         eventName: 'Trip to Taipei',
+                        sourceScope: (
+                          changes: auth,
+                          isCurrent: () => context.mounted,
+                        ),
                       ),
                       child: const Text('open'),
                     ),
@@ -783,7 +1002,10 @@ void main() {
                         context,
                         eventId: 'event',
                         eventName: 'Trip to Taipei',
-                        isCurrent: () => context.mounted,
+                        sourceScope: (
+                          changes: auth,
+                          isCurrent: () => context.mounted,
+                        ),
                       ),
                       child: const Text('open'),
                     ),

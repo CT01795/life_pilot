@@ -196,15 +196,9 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     widget.profile,
   );
 
-  Future<void> _loadLedger({
-    LedgerExplorerPage<OfflineLedgerPageRow>? restored,
-    ({Object viewport, bool requestedMore})? restoredNavigation,
-    String? deletedAccountId,
-  }) {
-    final kind = _kind;
-    final parentId = _parent?['id'] as String?;
+  LedgerExplorerFilter _ledgerFilter() {
     final loc = AppLocalizations.of(context)!;
-    final filter = _filters.query(
+    return _filters.query(
       categories: _kind.isEntry ? _entryCategories : const [],
       label: (key) => RecordCategories.label(loc, key),
       currency: _kind.isEntry && _kind.needsCurrency
@@ -212,6 +206,15 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                 currencyList.first
           : null,
     );
+  }
+
+  Future<void> _loadLedger({
+    LedgerExplorerPage<OfflineLedgerPageRow>? restored,
+    ({Object viewport, bool requestedMore})? restoredNavigation,
+  }) {
+    final kind = _kind;
+    final parentId = _parent?['id'] as String?;
+    final filter = _ledgerFilter();
     final category = kind.isLedger ? _ledgerCategory(kind) : null;
     final scope = (
       kind,
@@ -234,9 +237,6 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       scope: scope,
       restored: restored,
       restoredNavigation: restoredNavigation,
-      wasDeleted: deletedAccountId == null
-          ? null
-          : (row) => row.source['id'] == deletedAccountId,
     );
   }
 
@@ -972,55 +972,73 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     }
   }
 
-  Future<void> _edit([Map<String, dynamic>? row]) async {
+  Future<void> _openLedgerEntryEditor([Map<String, dynamic>? row]) async {
     final kind = _kind;
     final parent = _parent;
     final id = row?['id'] as String?;
     final parentId = parent?['id'] as String?;
-    if (kind == OfflineRecordKind.memories) {
-      await _editMemory(id);
-      return;
+    if (kind.isEntry && parent != null && parentId != null) {
+      await _editLedgerEntry(kind, parent, parentId, id, visibleRow: row);
     }
-    if (kind.isEntry) {
-      if (parentId != null) {
-        await _editLedgerEntry(kind, parent!, parentId, id, visibleRow: row);
-      }
-      return;
-    }
-    if (!kind.isLedger) return;
+  }
+
+  Future<void> _editLedgerAccount(
+    OfflineRecordKind kind,
+    Map<String, dynamic> row,
+  ) async {
+    final id = row['id'] as String?;
+    if (id == null) return;
+    final scope = _ledgerRouteScope(() => !_atHome && _kind == kind);
+    await showLedgerAccountIdentityEditor(
+      context,
+      name: parseStringValue(row['account']),
+      category: parseStringValue(row['category']),
+      points: kind == OfflineRecordKind.points,
+      scope: scope,
+      onSave: (draft) async {
+        await _controller.editLedgerIdentity(
+          kind,
+          id,
+          name: draft.name,
+          category: draft.category,
+        );
+        return (
+          refresh: scope.isCurrent()
+              ? _controller.refreshAfterLedgerIdentityChange(
+                  id,
+                  name: draft.name,
+                  category: draft.category,
+                  visibleCategory: _ledgerCategory(kind),
+                  keyword: _filters.keyword,
+                  pages: _ledgerPages,
+                )
+              : null,
+        );
+      },
+    );
+  }
+
+  Future<void> _addLedgerAccount() async {
+    final kind = _kind;
     final scope = _ledgerRouteScope(() => !_atHome && _kind == kind);
     final canLocate = _ledgerBrowse.capture();
     AccountCategory? createdCategory;
-    final saved = id != null
-        ? await showLedgerAccountIdentityEditor(
-            context,
-            name: parseStringValue(row?['account']),
-            category: parseStringValue(row?['category']),
-            points: kind == OfflineRecordKind.points,
-            scope: scope,
-            onSave: (draft) => _controller.editLedgerIdentity(
-              kind,
-              id,
-              name: draft.name,
-              category: draft.category,
-            ),
-          )
-        : await showLedgerAccountCreator(
-            context,
-            scope: scope,
-            category: _ledgerCategory(kind),
-            points: kind == OfflineRecordKind.points,
-            currency: _controller.newLedgerCurrency(kind),
-            onSave: (draft) async {
-              await _controller.createLedgerAccount(
-                kind,
-                name: draft.name,
-                category: draft.category,
-                currency: draft.currency,
-              );
-              createdCategory = draft.category;
-            },
-          );
+    final saved = await showLedgerAccountCreator(
+      context,
+      scope: scope,
+      category: _ledgerCategory(kind),
+      points: kind == OfflineRecordKind.points,
+      currency: _controller.newLedgerCurrency(kind),
+      onSave: (draft) async {
+        await _controller.createLedgerAccount(
+          kind,
+          name: draft.name,
+          category: draft.category,
+          currency: draft.currency,
+        );
+        createdCategory = draft.category;
+      },
+    );
     if (saved == true && scope.isCurrent()) {
       if (createdCategory case final category?) {
         if (!canLocate()) return;
@@ -1159,6 +1177,17 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
           : {...?detail, 'description': source.name};
       Future<void> save(Map<String, Object?> fields) {
         if (!scope.isCurrent()) throw StateError('Account scope changed');
+        if (id != null && !fromHome) {
+          return _controller.updateWorkspaceLedgerEntry(
+            kind,
+            id: id,
+            accountId: accountId,
+            fields: fields,
+            isCurrent: scope.isCurrent,
+            filter: _ledgerFilter,
+            pages: _ledgerPages,
+          );
+        }
         return _controller.save(
           kind,
           {...fields, if (source != null) 'event_id': source.id},
@@ -1218,7 +1247,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         _entryChanged = true;
         widget._linkedEntry?.onChanged();
         _newEntryDate.didSave(created: id == null);
-        unawaited(_loadLedger());
+        if (id == null || fromHome) unawaited(_loadLedger());
       }
     } catch (_) {
       if (!scope.isCurrent()) return;
@@ -1242,7 +1271,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       remove: () => _controller.delete(kind, id),
     );
     if (deleted && scope.isCurrent()) {
-      unawaited(_loadLedger(deletedAccountId: id));
+      unawaited(_controller.refreshAfterLedgerDeletion(id, _ledgerPages));
     }
   }
 
@@ -1264,7 +1293,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     if (deleted && current()) {
       _entryChanged = true;
       widget._linkedEntry?.onChanged();
-      unawaited(_loadLedger(deletedAccountId: id));
+      unawaited(_controller.refreshAfterLedgerDeletion(id, _ledgerPages));
     }
   }
 
@@ -1588,7 +1617,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     return WidgetsLedgerRecordTile.fromData(
       key: ValueKey(display.id),
       data: display,
-      onEdit: () => _edit(row.source),
+      onEdit: () => _openLedgerEntryEditor(row.source),
       onDelete: () => _deleteLedgerEntry(display.id),
     );
   }
@@ -1716,7 +1745,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               refreshSummary: _home.refreshAccountingIfSelected,
             ),
           ),
-        LedgerAccountEditButton(onPressed: () => _edit(row)),
+        LedgerAccountEditButton(onPressed: () => _editLedgerAccount(kind, row)),
         IconButton(
           tooltip: loc.delete,
           icon: const Icon(Icons.delete),
@@ -1763,7 +1792,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       floatingActionButton: !_atHome && _kind.isLedger
           ? LedgerAccountAddButton(
               points: _kind == OfflineRecordKind.points,
-              onPressed: () => _edit(),
+              onPressed: _addLedgerAccount,
             )
           : null,
       bottomNavigationBar: !_atHome && _kind.isLedger
@@ -1789,7 +1818,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                         listenable: _memory,
                         builder: (context, _) => WidgetsMemoryToolbar(
                           nested: true,
-                          onAdd: () => _edit(),
+                          onAdd: () => _editMemory(null),
                           canAdd: !_memory.loading,
                           onSearch: _memory.toggleSearch,
                           onRefresh: _memory.refresh,
@@ -1937,7 +1966,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                           }
                         },
                       ),
-                      onManualEntry: () => _edit(),
+                      onManualEntry: _openLedgerEntryEditor,
                       openingManualEntry: _entryOpening.isOpening,
                       filters: _recordExplorer(),
                       loading: waiting,

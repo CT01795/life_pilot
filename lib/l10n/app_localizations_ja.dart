@@ -464,6 +464,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get ledgerCurrencyRefreshFailed => '基準通貨は保存されましたが、口座の集計を更新できませんでした。';
 
   @override
+  String get ledgerIdentityRefreshFailed => '口座は保存されましたが、一覧を更新できませんでした。再読み込みしてください。';
+
+  @override
   String get dataCleanupRefreshFailed => 'データは削除されましたが、関連画面を更新できませんでした。';
 
   @override
@@ -2153,9 +2156,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get calendarInvitationStateChanged => '招待の状態が変更されました。更新してもう一度操作してください。';
 
   @override
-  String get calendarInvite => '閲覧者を招待';
-
-  @override
   String get calendarWholeShare => 'カレンダー全体（編集・削除可）';
 
   @override
@@ -2163,6 +2163,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get calendarSelectedReadOnly => '選択した予定を閲覧専用で共有します。';
+
+  @override
+  String get calendarInvite => '閲覧者を招待';
 
   @override
   String get calendarSendShare => '共有を送信';

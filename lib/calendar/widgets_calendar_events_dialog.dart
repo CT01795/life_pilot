@@ -84,6 +84,7 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
                   context: context,
                   eventId: event.id,
                   eventName: event.name,
+                  sourceScope: _routeScope,
                 )
               : null,
           onPoints: isOwnEvent && !event.isHoliday && pointsAllowed
@@ -91,10 +92,13 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
                   context,
                   eventId: event.id,
                   eventName: event.name,
-                  isCurrent: () =>
-                      _isCurrent() &&
-                      controllerCalendar.auth?.currentAccount != null &&
-                      controllerCalendar.isOwnEvent(event),
+                  sourceScope: (
+                    changes: _routeScope.changes,
+                    isCurrent: () =>
+                        _isCurrent() &&
+                        controllerCalendar.auth?.currentAccount != null &&
+                        controllerCalendar.isOwnEvent(event),
+                  ),
                 )
               : null,
           onCopy: event.isHoliday
@@ -116,13 +120,11 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
                       (await controllerCalendar.calendarMemoryIds({
                         controllerCalendar.calendarMemoryId(event),
                       })).contains(controllerCalendar.calendarMemoryId(event)),
-                  save: (replace) async =>
-                      await controllerCalendar.saveCalendarMemory(
-                        replace,
-                        event,
-                        dateOnly,
-                      ) !=
-                      null,
+                  save: (replace) => controllerCalendar.saveCalendarMemory(
+                    replace,
+                    event,
+                    dateOnly,
+                  ),
                 )
               : null,
           alarm: isOwnEvent && !event.isHoliday

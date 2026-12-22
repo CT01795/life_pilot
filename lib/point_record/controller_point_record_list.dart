@@ -10,6 +10,7 @@ import 'package:life_pilot/subscription/model_personal_date_cleanup.dart';
 import 'package:life_pilot/record_statistics/controller_ledger_pagination.dart';
 import 'package:life_pilot/record_statistics/model_ledger_account_footer.dart';
 import 'package:life_pilot/accounting/repository_ledger_account_identity.dart';
+import 'package:life_pilot/accounting/model_ledger_account_category.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/utils/refresh_request_coordinator.dart';
 import 'package:life_pilot/utils/enum.dart';
@@ -177,6 +178,7 @@ class ControllerPointRecordList extends SafeChangeNotifier {
   }
 
   (String, String)? _publishedQuery;
+  ({(String, String) query, int rows})? _identityWindow;
 
   Future<void> loadAccounts({
     String? inputCategory,
@@ -191,7 +193,12 @@ class ControllerPointRecordList extends SafeChangeNotifier {
     final keepWindow =
         _publishedQuery == key &&
         (preserveWindow || deletedAccountId != null || loadError != null);
-    final keepRows = keepWindow ? accounts.length : 0;
+    final retained = _identityWindow;
+    final keepRows = retained != null && retained.query == key
+        ? retained.rows
+        : keepWindow
+        ? accounts.length
+        : 0;
     if (keepWindow && deletedAccountId != null) {
       accounts = accounts.where((row) => row.id != deletedAccountId).toList();
     }
@@ -256,6 +263,7 @@ class ControllerPointRecordList extends SafeChangeNotifier {
       hasMore = loaded.nextOffset != null;
       accounts = loaded.rows.toList(growable: false);
       _publishedQuery = (requestedCategory, requestedSearchQuery);
+      _identityWindow = null;
     } catch (error) {
       if (_isCurrent(generation) && request == _listRequest) loadError = error;
     } finally {
@@ -298,6 +306,8 @@ class ControllerPointRecordList extends SafeChangeNotifier {
     }
     isLoading = false;
     _imageRevisions.clear();
+    _identityWindow = null;
+    _publishedQuery = null;
     accounts = [];
     hasMore = false;
     _requestedMore = false;
@@ -398,7 +408,7 @@ class ControllerPointRecordList extends SafeChangeNotifier {
     return modelPointRecordAccount;
   }
 
-  Future<void> editAccount({
+  Future<({Future<bool>? refresh})> editAccount({
     required String accountId,
     required String name,
     required AccountCategory category,
@@ -423,9 +433,52 @@ class ControllerPointRecordList extends SafeChangeNotifier {
       category: category,
       assertCurrent: assertCurrent,
     );
-    if (_isCurrent(generation)) {
-      await loadAccounts(force: true, preserveWindow: true);
+    return (
+      refresh: _isCurrent(generation)
+          ? _refreshAfterIdentityEdit(accountId, name, category)
+          : null,
+    );
+  }
+
+  Future<bool> _refreshAfterIdentityEdit(
+    String id,
+    String name,
+    AccountCategory destination,
+  ) async {
+    final generation = _accountGeneration;
+    final query = (category, searchQuery);
+    if (_publishedQuery case final published?) {
+      if (published == query) {
+        final retained = _identityWindow;
+        if (retained == null ||
+            retained.query != query ||
+            retained.rows < accounts.length) {
+          _identityWindow = (query: query, rows: accounts.length);
+        }
+      }
+      final matches = ModelLedgerAccountCategory.matchesIdentityFilter(
+        name: name,
+        category: destination,
+        visibleCategory: ModelLedgerAccountCategory.normalize(published.$1),
+        search: published.$2,
+        cloud: _scopeKey(auth).storage?.name == 'cloud',
+      );
+      accounts = <ModelPointRecordAccount>[
+        for (final row in accounts)
+          if (row.id != id)
+            row
+          else if (matches)
+            row.copyWith(accountName: name.trim(), category: destination.name),
+      ];
     }
+    // Do not wait for a read that may still contain the previous identity.
+    final loads = _loads = RefreshRequestCoordinator();
+    _loadKey = query;
+    await loadAccounts(force: true, preserveWindow: true);
+    return !_isCurrent(generation) ||
+        !identical(_loads, loads) ||
+        query != (category, searchQuery) ||
+        loadError == null;
   }
 
   Future<void> deleteAccount({required String accountId}) async {

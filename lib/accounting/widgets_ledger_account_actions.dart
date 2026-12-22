@@ -51,29 +51,45 @@ Future<bool> showLedgerAccountCreator(
   return true;
 }
 
-Future<bool?> showLedgerAccountIdentityEditor(
+Future<void> showLedgerAccountIdentityEditor(
   BuildContext context, {
   required String name,
   required String category,
   required bool points,
-  required Future<void> Function(LedgerAccountDraft) onSave,
+  required Future<({Future<bool>? refresh})> Function(LedgerAccountDraft)
+  onSave,
   required RouteViewScope scope,
-}) => showProtectedDialog<bool>(
-  context: context,
-  scope: scope,
-  builder: (_) => WidgetsLedgerAccountForm(
-    initialName: name,
-    category: ModelLedgerAccountCategory.normalize(category),
-    isPoints: points,
-    editing: true,
-    onSave: (draft) async {
-      if (!context.mounted || !scope.isCurrent()) {
-        throw StateError('Account scope changed');
-      }
-      await onSave(draft);
-    },
-  ),
-);
+}) async {
+  Future<bool>? refresh;
+  final saved = await showProtectedDialog<bool>(
+    context: context,
+    scope: scope,
+    builder: (_) => WidgetsLedgerAccountForm(
+      initialName: name,
+      category: ModelLedgerAccountCategory.normalize(category),
+      isPoints: points,
+      editing: true,
+      onSave: (draft) async {
+        if (!context.mounted || !scope.isCurrent()) {
+          throw StateError('Account scope changed');
+        }
+        refresh = (await onSave(draft)).refresh;
+      },
+    ),
+  );
+  if (saved == true &&
+      await refresh == false &&
+      context.mounted &&
+      scope.isCurrent()) {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          AppLocalizations.of(context)!.ledgerIdentityRefreshFailed,
+        ),
+      ),
+    );
+  }
+}
 
 Future<bool> _confirmLedgerRecordDeletion(
   BuildContext context, {

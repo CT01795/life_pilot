@@ -1,4 +1,5 @@
 import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
+import 'package:life_pilot/utils/widgets/widgets_load_error.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/game/widgets_my_game_question_card.dart';
 import 'package:life_pilot/game/controller_game_my_questions.dart';
@@ -33,15 +34,14 @@ class PageGameMyQuestions extends StatefulWidget {
 
 class _PageGameMyQuestionsState extends State<PageGameMyQuestions> {
   late final ControllerGameMyQuestions _controller;
+  final _usageRefresh = ControllerGameQuestionUsageRefresh();
   final TextEditingController _searchController = TextEditingController();
 
   List<MyGameQuestion> get _questions => _controller.questions;
   List<String> get _groups => _controller.groups;
   bool get _isLoading => _controller.isLoading;
-  bool get _isLoadingMore => _controller.isLoadingMore;
   bool get _hasLoaded => _controller.hasLoaded;
   bool get _hasError => _controller.hasError;
-  bool get _hasMore => _controller.hasMore;
   String get _appliedKeyword => _controller.appliedKeyword;
   String? get _selectedGroup => _controller.selectedGroup;
   QuestionStatusFilter get _statusFilter => _controller.statusFilter;
@@ -62,6 +62,7 @@ class _PageGameMyQuestionsState extends State<PageGameMyQuestions> {
 
   @override
   void dispose() {
+    _usageRefresh.dispose();
     _controller.removeListener(_onControllerChanged);
     _controller.dispose();
     _searchController.dispose();
@@ -73,7 +74,7 @@ class _PageGameMyQuestionsState extends State<PageGameMyQuestions> {
       append: append,
       refreshGroups: refreshGroups,
     );
-    if (succeeded == false && mounted && (append || _hasLoaded)) {
+    if (succeeded == false && mounted && !append && _hasLoaded) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(AppLocalizations.of(context)!.unknownError)),
       );
@@ -106,20 +107,16 @@ class _PageGameMyQuestionsState extends State<PageGameMyQuestions> {
     if (!confirmed || !current()) return;
 
     try {
-      await _controller.deleteQuestion(question.id);
-      if (!current()) return;
-      await _load();
-      if (!current()) return;
-      if (widget.service?.isOfflineQuestionManagement != true) {
-        await ControllerGameQuestionUsage.refresh(
-          context.read<ControllerAuth?>(),
-          widget.service,
-        );
-      }
+      if (!await _controller.deleteQuestion(question.id)) return;
       if (!current()) return;
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(loc.questionDeleted)));
+      _usageRefresh.afterDeletion(
+        context.read<ControllerAuth?>(),
+        widget.service,
+        isCurrent: current,
+      );
     } catch (error, stackTrace) {
       logger.e(
         'Delete game question failed',
@@ -176,9 +173,7 @@ class _PageGameMyQuestionsState extends State<PageGameMyQuestions> {
   Future<void> _setActive(MyGameQuestion question, bool isActive) async {
     final loc = AppLocalizations.of(context)!;
     try {
-      await _controller.setQuestionActive(question.id, isActive);
-      if (!mounted) return;
-      await _load();
+      if (!await _controller.setQuestionActive(question.id, isActive)) return;
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -204,7 +199,7 @@ class _PageGameMyQuestionsState extends State<PageGameMyQuestions> {
   Widget _buildFilters(AppLocalizations loc) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      WidgetsGameQuestionUsage(service: widget.service),
+      WidgetsGameQuestionUsage(service: widget.service, refresh: _usageRefresh),
       if (_isLoading) ...[const LinearProgressIndicator(), Gaps.h16],
       TextField(
         controller: _searchController,
@@ -409,11 +404,11 @@ class _PageGameMyQuestionsState extends State<PageGameMyQuestions> {
     );
   }
 
-  Widget _buildLoadMore(AppLocalizations loc) => WidgetsLoadMore(
-    hasMore: _hasMore,
-    loading: _isLoadingMore,
+  Widget _buildLoadMore() => WidgetsLoadMore(
+    hasMore: _controller.paging.hasMore,
+    loading: _controller.paging.loading,
     count: _questions.length,
-    error: _hasError ? true : null,
+    error: _controller.paging.failed ? true : null,
     scope: (_appliedKeyword, _selectedGroup, _statusFilter),
     onLoadMore: () => _load(append: true),
   );
@@ -444,7 +439,12 @@ class _PageGameMyQuestionsState extends State<PageGameMyQuestions> {
                 itemCount: questions.length + 2,
                 itemBuilder: (context, index) {
                   if (index == 0) return _buildFilters(loc);
-                  if (index > questions.length) return _buildLoadMore(loc);
+                  if (index > questions.length) {
+                    if (_controller.refreshFailed) {
+                      return WidgetsLoadError(onRetry: _load);
+                    }
+                    return _buildLoadMore();
+                  }
                   return _buildQuestionCard(questions[index - 1], loc);
                 },
               ),

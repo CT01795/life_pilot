@@ -73,6 +73,7 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
   );
   int recordsRevision = 0;
   Object _viewportRevision = Object();
+  int _keepMutationRows = 0;
   Object get viewportRevision => _viewportRevision;
 
   Future<void> retryExplorer() => explore(_explorerFilter);
@@ -83,6 +84,7 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
     _explorerFilter = filter;
     if (changed) {
       _requestId++;
+      _keepMutationRows = 0;
       _viewportRevision = Object();
       _explorerOffset = null;
       explorerTotals = null;
@@ -134,6 +136,7 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
     if (_accountKey == nextAccount) return;
     _accountKey = nextAccount;
     _accountGeneration++;
+    _keepMutationRows = 0;
     _requestId++;
     _viewportRevision = Object();
     _loads = RefreshRequestCoordinator();
@@ -167,7 +170,9 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
   Future<void> _loadToday(int generation) async {
     final request = ++_requestId;
     final filter = _explorerFilter;
-    final retainRows = todayRecords.length;
+    final retainRows = _keepMutationRows > todayRecords.length
+        ? _keepMutationRows
+        : todayRecords.length;
     isLoadingMore = false;
     isLoading = true;
     explorerError = null;
@@ -188,6 +193,7 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
       );
       if (page == null || !_isCurrent(generation, request)) return;
       todayRecords = page.rows;
+      _keepMutationRows = 0;
       _explorerOffset = page.nextOffset;
       hasMore = _explorerOffset != null;
       explorerTotals = page.totals;
@@ -318,19 +324,57 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
     final generation = _accountGeneration;
     if (!_isCurrent(generation) || preview.id == null) return;
 
+    final date = preview.date ?? DateTime.now();
     await _service.updatePointRecordDetail(
       detailId: preview.id!,
       newValue: preview.value,
       newDescription: preview.description,
-      newDate: preview.date ?? DateTime.now(),
+      newDate: date,
       newPrimaryCategory: preview.primaryCategory,
       newSecondaryCategory: preview.secondaryCategory,
     );
     if (!_isCurrent(generation)) return;
     _hasManualDefaults = false;
+    _reconcileEditedEntry(preview, date);
     recordsRevision++;
     onRecordsChanged?.call();
     if (_isCurrent(generation)) unawaited(_refreshAfterSave());
+  }
+
+  void _reconcileEditedEntry(PointRecordPreview preview, DateTime date) {
+    _supersedeExplorerReadForMutation();
+    final matches = _explorerFilter.prepareMatcher();
+    final group = preview.secondaryCategory?.trim() ?? '';
+    final visible = matches({
+      'value': preview.value,
+      'description': preview.description,
+      'group': group,
+      'primary_category': preview.primaryCategory,
+    });
+    todayRecords = patchLedgerExplorerEntry(
+      todayRecords,
+      id: preview.id!,
+      order: (row) =>
+          (id: row.id, category: row.primaryCategory, date: row.date),
+      patch: (row) => visible
+          ? row.copyWith(
+              date: date,
+              description: preview.description,
+              value: preview.value,
+              primaryCategory: preview.primaryCategory,
+              secondaryCategory: group,
+            )
+          : null,
+    );
+  }
+
+  void _supersedeExplorerReadForMutation() {
+    if (_keepMutationRows < todayRecords.length) {
+      _keepMutationRows = todayRecords.length;
+    }
+    // Supersede the old snapshot without waiting for a read that may predate the write.
+    _requestId++;
+    _loads = RefreshRequestCoordinator();
   }
 
   Future<bool> deletePointRecordDetail(String detailId) async {
@@ -339,6 +383,7 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
     await _service.deletePointRecordDetail(detailId: detailId);
     if (!_isCurrent(generation)) return false;
     _hasManualDefaults = false;
+    _supersedeExplorerReadForMutation();
     todayRecords = todayRecords
         .where((record) => record.id != detailId)
         .toList();

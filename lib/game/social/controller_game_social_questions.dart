@@ -5,12 +5,10 @@ import 'package:life_pilot/game/service_game.dart' show ServiceGame;
 import 'package:life_pilot/utils/logger.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 
-enum SocialQuestionStatusFilter { all, active, inactive }
-
 typedef _SocialQuestionQuery = ({
   String keyword,
   String? category,
-  SocialQuestionStatusFilter status,
+  QuestionStatusFilter status,
 });
 
 /// Social question state and operations; navigation and messages remain in View.
@@ -27,13 +25,17 @@ class ControllerGameSocialQuestions extends SafeChangeNotifier {
   final Set<String> _busyIds = {};
   String _keyword = '';
   String? _category;
-  SocialQuestionStatusFilter _status = SocialQuestionStatusFilter.all;
+  QuestionStatusFilter _status = QuestionStatusFilter.all;
   int _totalCount = 0;
   bool? _pageHasMore;
   bool _loading = true;
   bool _loadingMore = false;
   bool _loaded = false;
   bool _loadError = false;
+  bool _appendFailed = false;
+  bool _refreshFailed = false;
+  int? _keepRows;
+  int _filterRevision = 0;
   bool _hasCategoryCache = false;
   bool _categoriesDirty = false;
   int _categoryRevision = 0;
@@ -46,28 +48,50 @@ class ControllerGameSocialQuestions extends SafeChangeNotifier {
   List<String> get categories => _categories;
   int get totalCount => _totalCount;
   bool get isLoading => _loading;
-  bool get isLoadingMore => _loadingMore;
   bool get hasLoaded => _loaded;
   bool get hasError => _loadError;
-  bool get hasMore => _pageHasMore ?? _questions.length < _totalCount;
+  bool get _hasMore => _pageHasMore ?? _questions.length < _totalCount;
+  bool get refreshFailed => _refreshFailed;
+  QuestionPageFooter get paging {
+    final visible = _loadedQuery == _query && !_loading && !refreshFailed;
+    return (
+      hasMore: visible && _hasMore,
+      loading: visible && _loadingMore,
+      failed: visible && _appendFailed,
+    );
+  }
+
   String get appliedKeyword => _keyword;
   String? get selectedCategory => _category;
-  SocialQuestionStatusFilter get status => _status;
+  QuestionStatusFilter get status => _status;
   bool isBusy(String id) => _busyIds.contains(id);
 
   void applySearch(String keyword) {
-    if (notifierDisposed) return;
-    _keyword = keyword.trim();
+    final next = keyword.trim();
+    if (notifierDisposed || _keyword == next) return;
+    _keyword = next;
+    _filterChanged();
   }
 
   void selectCategory(String? category) {
-    if (notifierDisposed) return;
+    if (notifierDisposed || _category == category) return;
     _category = category;
+    _filterChanged();
   }
 
-  void selectStatus(SocialQuestionStatusFilter status) {
-    if (notifierDisposed) return;
+  void selectStatus(QuestionStatusFilter status) {
+    if (notifierDisposed || _status == status) return;
     _status = status;
+    _filterChanged();
+  }
+
+  void _filterChanged() {
+    _filterRevision++;
+    _loadingQuery = null;
+    _loadingMore = false;
+    _appendFailed = false;
+    _refreshFailed = false;
+    _keepRows = null;
   }
 
   void invalidateCategories() {
@@ -87,15 +111,25 @@ class ControllerGameSocialQuestions extends SafeChangeNotifier {
       return null;
     }
     if (append &&
-        (_loading || _loadingMore || !hasMore || _loadedQuery != query)) {
+        (_loading ||
+            _loadingMore ||
+            refreshFailed ||
+            !_hasMore ||
+            _loadedQuery != query)) {
       return null;
     }
-    final generation = append ? _generation : ++_generation;
+    final generation = ++_generation;
+    final filterRevision = _filterRevision;
+    bool isCurrent() =>
+        !notifierDisposed &&
+        generation == _generation &&
+        filterRevision == _filterRevision;
     final offset = append ? _questions.length : 0;
     final revision = _categoryRevision;
     final fetchCategories =
         !append &&
         (refreshCategories || !_hasCategoryCache || _categoriesDirty);
+    _appendFailed = false;
     if (append) {
       _loadingMore = true;
     } else {
@@ -103,10 +137,11 @@ class ControllerGameSocialQuestions extends SafeChangeNotifier {
       _loadingMore = false;
       _loading = true;
       _loadError = false;
+      _refreshFailed = false;
     }
     notifyListeners();
     try {
-      if (notifierDisposed || generation != _generation) return null;
+      if (!isCurrent()) return null;
       final results =
           await (fetchCategories
                   ? _service.fetchMySocialQuestionManagementPage(
@@ -123,14 +158,46 @@ class ControllerGameSocialQuestions extends SafeChangeNotifier {
                         )
                         .then((page) => (page: page, categories: _categories)))
               .timeout(requestTimeout);
-      if (notifierDisposed || generation != _generation) return null;
+      if (!isCurrent()) return null;
       final page = results.page;
-      _questions = List.unmodifiable(
-        append ? _questions.followedBy(page.questions) : page.questions,
+      ({List<MySocialQuestion> questions, int totalCount, bool? hasMore})
+      snapshot(MySocialQuestionPage page) => (
+        questions: page.questions,
+        totalCount: page.totalCount,
+        hasMore: page.hasMore,
       );
-      _totalCount = page.totalCount;
-      _pageHasMore = page.hasMore;
-      final categories = results.categories;
+      final keepRows = _keepRows ?? 0;
+      final window = !append && keepRows > page.questions.length
+          ? await readQuestionWindow(
+              first: snapshot(page),
+              keepRows: keepRows,
+              isCurrent: isCurrent,
+              read: (offset) async => snapshot(
+                await _service
+                    .fetchMySocialQuestions(
+                      keyword: query.keyword,
+                      category: query.category,
+                      status: query.status.name,
+                      offset: offset,
+                    )
+                    .timeout(requestTimeout),
+              ),
+            )
+          : snapshot(page);
+      if (!isCurrent() || window == null) return null;
+      _questions = List.unmodifiable(
+        append ? _questions.followedBy(window.questions) : window.questions,
+      );
+      _totalCount = window.totalCount;
+      _pageHasMore = window.hasMore;
+      final categories =
+          !append &&
+              _keepRows != null &&
+              query.category != null &&
+              !results.categories.contains(query.category)
+          ? [...results.categories, query.category!]
+          : results.categories;
+      if (!append) _keepRows = null;
       if (!identical(categories, _categories)) {
         _categories = List.unmodifiable(categories);
       }
@@ -142,13 +209,19 @@ class ControllerGameSocialQuestions extends SafeChangeNotifier {
       _loadedQuery = query;
       return true;
     } catch (error, stackTrace) {
-      if (notifierDisposed || generation != _generation) return null;
+      if (!isCurrent()) return null;
       logger.e(
         'Load Social questions failed',
         error: error,
         stackTrace: stackTrace,
       );
-      if (!append && !_loaded) _loadError = true;
+      if (append) {
+        _appendFailed = true;
+      } else if (!_loaded) {
+        _loadError = true;
+      } else if (_keepRows != null) {
+        _refreshFailed = true;
+      }
       return false;
     } finally {
       if (!notifierDisposed && generation == _generation) {
@@ -166,15 +239,47 @@ class ControllerGameSocialQuestions extends SafeChangeNotifier {
   Future<bool> setQuestionActive(String id, bool active) => _write(
     id,
     () => _service.setMySocialQuestionActive(id: id, isActive: active),
+    active: active,
   );
 
-  Future<bool> _write(String id, Future<void> Function() action) async {
+  void _reconcileQuestionChange(String id, {bool? active}) {
+    final loaded = _loadedQuery;
+    _keepRows ??= 0;
+    if (loaded != null) {
+      if (loaded == _query && _keepRows! < _questions.length) {
+        _keepRows = _questions.length;
+      }
+      final visible = active != null && loaded.status.includes(active);
+      if (!visible && _questions.any((question) => question.id == id)) {
+        if (_totalCount > 0) _totalCount--;
+      }
+      _questions = List.unmodifiable([
+        for (final question in _questions)
+          if (question.id != id)
+            question
+          else if (visible)
+            question.withActive(active),
+      ]);
+    }
+    unawaited(load(refreshCategories: true));
+  }
+
+  Future<bool> _write(
+    String id,
+    Future<void> Function() action, {
+    bool? active,
+  }) async {
     if (notifierDisposed || !_busyIds.add(id)) return false;
+    final wasVisible = _questions.any((question) => question.id == id);
     notifyListeners();
     try {
       if (notifierDisposed) return false;
       await action();
-      if (!notifierDisposed) invalidateCategories();
+      if (notifierDisposed) return false;
+      invalidateCategories();
+      if (wasVisible || _questions.any((question) => question.id == id)) {
+        _reconcileQuestionChange(id, active: active);
+      }
       return true;
     } finally {
       _busyIds.remove(id);

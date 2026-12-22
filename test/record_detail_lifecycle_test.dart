@@ -54,6 +54,20 @@ class _Accounting extends ServiceAccounting {
   }
 
   @override
+  Future<void> updateAccountingDetail({
+    required String detailId,
+    required num newValue,
+    required String newCurrency,
+    required String newDescription,
+    required DateTime newDate,
+    required String newPrimaryCategory,
+    String? newSecondaryCategory,
+  }) async {
+    if (saveError case final error?) throw error;
+    saves++;
+  }
+
+  @override
   Future<LedgerExplorerPage<ModelAccountingDetail>> fetchExplorerPage({
     required String accountId,
     required String type,
@@ -147,6 +161,104 @@ ModelPointRecordDetail _pointRow(String id, DateTime date) =>
     );
 
 void main() {
+  test('accounting edit removes a moved row and rejects old reads', () async {
+    final service = _Accounting();
+    final controller = ControllerAccountingDetail(
+      service: service,
+      auth: null,
+      accountId: 'account',
+    );
+    addTearDown(controller.dispose);
+    final date = DateTime(2026, 1, 1);
+    final oldRow = _accountingRow('edited', date);
+    final keep = _accountingRow('keep', date);
+    final first = controller.explore(
+      const LedgerExplorerFilter(category: 'food'),
+    );
+    service.requests.single.complete(
+      LedgerExplorerPage(
+        rows: [oldRow, keep],
+        nextOffset: null,
+        totals: (positive: 2, negative: 0),
+      ),
+    );
+    await first;
+    final old = controller.loadToday();
+    await controller.updateAccountingDetail(
+      AccountingPreview(
+        id: 'edited',
+        description: 'changed',
+        value: 3,
+        date: date,
+        currency: 'TWD',
+        exchangeRate: null,
+        primaryCategory: 'transport',
+      ),
+    );
+    expect(controller.todayRecords.map((row) => row.id), ['keep']);
+    service.requests[1].complete(
+      LedgerExplorerPage(rows: [oldRow], nextOffset: null),
+    );
+    await old;
+    expect(controller.todayRecords.map((row) => row.id), ['keep']);
+    service.requests[2].completeError(StateError('read failed'));
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.explorerError, isA<StateError>());
+    final retry = controller.retryExplorer();
+    service.requests[3].complete(
+      LedgerExplorerPage(
+        rows: [keep],
+        nextOffset: null,
+        totals: (positive: 1, negative: 0),
+      ),
+    );
+    await retry;
+    expect(controller.explorerTotals, (positive: 1, negative: 0));
+    expect(service.saves, 1);
+  });
+
+  test(
+    'points edit reorders the visible row before the read returns',
+    () async {
+      final service = _Points();
+      final controller = ControllerPointRecordDetail(
+        service: service,
+        auth: null,
+        accountId: 'account',
+      );
+      addTearDown(controller.dispose);
+      final date = DateTime(2026, 1, 1);
+      final first = controller.loadToday();
+      final other = _pointRow('other', date);
+      service.requests.single.complete(
+        LedgerExplorerPage(
+          rows: [other, _pointRow('edited', date)],
+          nextOffset: null,
+        ),
+      );
+      await first;
+      await controller.updatePointRecordDetail(
+        PointRecordPreview(
+          id: 'edited',
+          description: 'changed',
+          value: 3,
+          date: date.add(const Duration(days: 1)),
+          primaryCategory: 'task',
+        ),
+      );
+      expect(controller.todayRecords.map((row) => row.id), ['edited', 'other']);
+      expect(controller.todayRecords.first.description, 'changed');
+      expect(controller.todayRecords.first.value, 3);
+      service.requests.last.complete(
+        LedgerExplorerPage(
+          rows: [controller.todayRecords.first, other],
+          nextOffset: null,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+    },
+  );
+
   test('accounting insert and subsequent refresh fail independently', () async {
     final service = _Accounting();
     final controller = ControllerAccountingDetail(
@@ -309,7 +421,7 @@ void main() {
       final initial = controller.loadToday();
       expect(await controller.deleteAccountingDetail('deleted'), isTrue);
       expect(service.deleted, ['deleted']);
-      expect(service.requests, hasLength(1));
+      expect(service.requests, hasLength(2));
       final date = DateTime.now();
       service.requests.first.complete(
         LedgerExplorerPage(
@@ -345,7 +457,7 @@ void main() {
     final initial = controller.loadToday();
     expect(await controller.deletePointRecordDetail('deleted'), isTrue);
     expect(service.deleted, ['deleted']);
-    expect(service.requests, hasLength(1));
+    expect(service.requests, hasLength(2));
     final date = DateTime.now();
     service.requests.first.complete(
       LedgerExplorerPage(
@@ -404,11 +516,22 @@ void main() {
         LedgerExplorerPage(
           rows: [_accountingRow('retained', date)],
           accountTotal: 123,
+          nextOffset: 1,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(service.offsets, [0, 0, 0, 1]);
+      service.requests.last.complete(
+        LedgerExplorerPage(
+          rows: [_accountingRow('refilled', date)],
           nextOffset: null,
         ),
       );
       await retry;
-      expect(service.offsets, [0, 0, 0]);
+      expect(controller.todayRecords.map((row) => row.id), [
+        'retained',
+        'refilled',
+      ]);
       expect(service.deleted, ['deleted']);
       expect(controller.explorerError, isNull);
       expect(controller.total, 123);

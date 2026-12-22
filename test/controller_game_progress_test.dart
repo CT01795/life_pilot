@@ -69,13 +69,15 @@ void main() {
     expect(await first(), isFalse);
     expect(controller.loadError, isNotNull);
     expect(controller.loadMoreError, isNull);
-    expect(await controller.loadMore(), isNull);
+    final firstReadCount = service.ranges.length;
+    await controller.loadMore();
+    expect(service.ranges, hasLength(firstReadCount));
 
     service.fail = false;
     expect(await first(), isTrue);
     expect(controller.loadError, isNull);
     service.fail = true;
-    expect(await controller.loadMore(), isFalse);
+    await controller.loadMore();
     final failedRange = service.ranges.last;
     expect(controller.loadMoreError, isNotNull);
     expect(controller.loadError, isNull);
@@ -84,7 +86,7 @@ void main() {
     service.fail = false;
     service.more = false;
     service.older = [_row('older', failedRange.$2)];
-    expect(await controller.loadMore(), isTrue);
+    await controller.loadMore();
     expect(service.ranges.last, failedRange);
     expect(controller.records.map((row) => row.id), ['newest', 'older']);
     expect(controller.loadMoreError, isNull);
@@ -145,7 +147,7 @@ void main() {
           newer = c.load(gameType: 'language', gameName: 'Other');
         }
       });
-      expect(await c.loadMore(), isNull);
+      await c.loadMore();
       await newer;
       expect(service.ranges, hasLength(2));
       expect(c.isLoadingMore, isFalse);
@@ -203,7 +205,7 @@ void main() {
         _row(null, oldDate),
         _row('', oldDate),
       ];
-      expect(await c.loadMore(), true);
+      await c.loadMore();
       expect(service.ranges.last, (
         oldDate.subtract(const Duration(days: 29)),
         oldDate,
@@ -212,7 +214,9 @@ void main() {
       expect(c.records.length, 4);
       expect(c.summary.attempts, 4);
       expect(c.hasMore, false);
-      expect(await c.loadMore(), isNull);
+      final readCount = service.ranges.length;
+      await c.loadMore();
+      expect(service.ranges, hasLength(readCount));
     },
   );
   test('older request cannot overwrite a new game selection', () async {
@@ -258,11 +262,13 @@ void main() {
       await c.load(gameType: 'language', gameName: 'Speaking');
       service.pendingLatest = Completer<DateTime?>();
       final oldMore = c.loadMore();
-      expect(await c.loadMore(), isNull);
+      final readCount = service.ranges.length;
+      await c.loadMore();
+      expect(service.ranges, hasLength(readCount));
       service.page = [_row('new', _today)];
       await c.load(gameType: 'language', gameName: 'Other');
       service.pendingLatest!.complete(DateTime(2026, 4, 15));
-      expect(await oldMore, isNull);
+      await oldMore;
       expect(c.records.single.id, 'new');
       expect(c.isLoadingMore, false);
     },

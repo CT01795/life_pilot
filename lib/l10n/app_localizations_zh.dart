@@ -464,6 +464,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ledgerCurrencyRefreshFailed => '主幣別已儲存，但帳戶摘要未能更新。';
 
   @override
+  String get ledgerIdentityRefreshFailed => '帳戶已儲存，但清單未能更新。請重試讀取。';
+
+  @override
   String get dataCleanupRefreshFailed => '資料已清理，但相關畫面未能更新。';
 
   @override
@@ -2153,9 +2156,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarInvitationStateChanged => '邀請狀態已變更，請重新整理後再操作。';
 
   @override
-  String get calendarInvite => '邀請查看者';
-
-  @override
   String get calendarWholeShare => '整本行事曆（可編輯、刪除）';
 
   @override
@@ -2163,6 +2163,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get calendarSelectedReadOnly => '分享指定行程，對方只能查看。';
+
+  @override
+  String get calendarInvite => '邀請查看者';
 
   @override
   String get calendarSendShare => '送出分享';

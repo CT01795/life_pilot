@@ -96,25 +96,31 @@ class _WidgetsRecordTotalsState extends State<WidgetsRecordTotals> {
     final target = widget;
     final inScope = source.captureViewScope();
     bool current() => mounted && identical(source, controller) && inScope();
-    if (!current()) return;
+    final scope = inheritRouteViewScope(context, (
+      changes: source,
+      isCurrent: current,
+    ));
+    if (!scope.isCurrent()) return;
     setState(() => _openingChart = true);
     try {
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) => WidgetsRouteScope(
-            changes: source,
-            isCurrent: current,
-            child: PageRecordStatistics(
-              accountId: target.accountId,
-              accountName: target.accountName,
-              kind: target.kind,
-              currency: target.currency,
-              service: target.service,
-              offline: target.offline,
+      await runWithSourceRouteScope(context, scope, (chartScope) async {
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => WidgetsRouteScope(
+              changes: chartScope.changes,
+              isCurrent: chartScope.isCurrent,
+              child: PageRecordStatistics(
+                accountId: target.accountId,
+                accountName: target.accountName,
+                kind: target.kind,
+                currency: target.currency,
+                service: target.service,
+                offline: target.offline,
+              ),
             ),
           ),
-        ),
-      );
+        );
+      });
     } finally {
       if (mounted) setState(() => _openingChart = false);
     }

@@ -23,7 +23,7 @@ class ControllerRecordStatistics extends SafeChangeNotifier {
   final String accountId;
   final RecordStatisticsKind kind;
   final String? currency;
-  final bool history;
+  final bool _history;
   final Duration requestTimeout;
   final String? _owner;
   String? _observedAccount;
@@ -43,7 +43,7 @@ class ControllerRecordStatistics extends SafeChangeNotifier {
     required this.accountId,
     required this.kind,
     this.currency,
-    this.history = false,
+    this._history = false,
     this.requestTimeout = const Duration(seconds: 30),
     ServiceRecordStatistics? service,
   }) : assert((auth == null) != (offline == null)),
@@ -105,7 +105,7 @@ class ControllerRecordStatistics extends SafeChangeNotifier {
     final now = DateTime.now();
     // A changed summary total can signal a newer write. Keep it in the
     // request identity, but use the aggregate response for the displayed total.
-    _lastKnownTotal = !history && _currentStorage == DataStorageLocation.cloud
+    _lastKnownTotal = !_history && _currentStorage == DataStorageLocation.cloud
         ? knownTotal
         : null;
     final key = (
@@ -153,7 +153,7 @@ class ControllerRecordStatistics extends SafeChangeNotifier {
               accountId: accountId,
               kind: kind,
               now: now,
-              history: history,
+              history: _history,
               currency: currency,
               shouldContinue: () =>
                   reading && _isCurrentRequest(request, storage),
@@ -162,7 +162,7 @@ class ControllerRecordStatistics extends SafeChangeNotifier {
         if (_isCurrentRequest(request, storage)) data = result;
         return;
       }
-      final useLedgerBuckets = history || storage == DataStorageLocation.cloud;
+      final useLedgerBuckets = _history || storage == DataStorageLocation.cloud;
       final totalFuture = useLedgerBuckets
           ? Future<num?>.value(null)
           : Future<num>.sync(
@@ -206,7 +206,7 @@ class ControllerRecordStatistics extends SafeChangeNotifier {
         error = failure;
         // History remains usable during a same-scope refresh. A scope change
         // still clears it in _authChanged before reading the new source.
-        if (!history || accountUnavailable) data = null;
+        if (!_history || accountUnavailable) data = null;
       }
     } finally {
       // A timed-out Future leaves its HTTP work alive; prevent it from

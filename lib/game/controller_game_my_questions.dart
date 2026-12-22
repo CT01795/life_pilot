@@ -5,8 +5,6 @@ import 'package:life_pilot/game/service_game.dart' show ServiceGame;
 import 'package:life_pilot/utils/logger.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 
-enum QuestionStatusFilter { all, active, inactive }
-
 typedef _QuestionQuery = ({
   String keyword,
   String? group,
@@ -38,6 +36,10 @@ class ControllerGameMyQuestions extends SafeChangeNotifier {
   bool _isLoadingMore = false;
   bool _hasLoaded = false;
   bool _hasError = false;
+  bool _appendFailed = false;
+  bool _refreshFailed = false;
+  int? _keepRows;
+  int _filterRevision = 0;
   bool _hasGroupCache = false;
   bool _groupsDirty = false;
   int _groupRevision = 0;
@@ -55,10 +57,19 @@ class ControllerGameMyQuestions extends SafeChangeNotifier {
   List<MyGameQuestion> get questions => _questions;
   List<String> get groups => _groups;
   bool get isLoading => _isLoading;
-  bool get isLoadingMore => _isLoadingMore;
   bool get hasLoaded => _hasLoaded;
   bool get hasError => _hasError;
-  bool get hasMore => _pageHasMore ?? _questions.length < _totalCount;
+  bool get _hasMore => _pageHasMore ?? _questions.length < _totalCount;
+  bool get refreshFailed => _refreshFailed;
+  QuestionPageFooter get paging {
+    final visible = _loadedQuery == _query && !_isLoading && !refreshFailed;
+    return (
+      hasMore: visible && _hasMore,
+      loading: visible && _isLoadingMore,
+      failed: visible && _appendFailed,
+    );
+  }
+
   String get appliedKeyword => _appliedKeyword;
   String? get selectedGroup => _selectedGroup;
   QuestionStatusFilter get statusFilter => _statusFilter;
@@ -70,6 +81,7 @@ class ControllerGameMyQuestions extends SafeChangeNotifier {
     final next = keyword.trim();
     if (_appliedKeyword == next) return;
     _appliedKeyword = next;
+    _filterChanged();
     notifyListeners();
   }
 
@@ -77,6 +89,7 @@ class ControllerGameMyQuestions extends SafeChangeNotifier {
     if (notifierDisposed) return;
     if (_selectedGroup == group) return;
     _selectedGroup = group;
+    _filterChanged();
     notifyListeners();
   }
 
@@ -84,7 +97,17 @@ class ControllerGameMyQuestions extends SafeChangeNotifier {
     if (notifierDisposed) return;
     if (_statusFilter == status) return;
     _statusFilter = status;
+    _filterChanged();
     notifyListeners();
+  }
+
+  void _filterChanged() {
+    _filterRevision++;
+    _loadingQuery = null;
+    _isLoadingMore = false;
+    _appendFailed = false;
+    _refreshFailed = false;
+    _keepRows = null;
   }
 
   /// Null means the request was superseded or the controller was disposed.
@@ -97,14 +120,20 @@ class ControllerGameMyQuestions extends SafeChangeNotifier {
       return true;
     }
     if (append &&
-        (_isLoading || _isLoadingMore || !hasMore || _loadedQuery != query)) {
+        (_isLoading ||
+            _isLoadingMore ||
+            refreshFailed ||
+            !_hasMore ||
+            _loadedQuery != query)) {
       return true;
     }
     final fetchGroups =
         !append && (refreshGroups || !_hasGroupCache || _groupsDirty);
     final groupRevision = _groupRevision;
-    final generation = append ? _loadGeneration : ++_loadGeneration;
+    final filterRevision = _filterRevision;
+    final generation = ++_loadGeneration;
     final offset = append ? _questions.length : 0;
+    _appendFailed = false;
     if (append) {
       _isLoadingMore = true;
     } else {
@@ -112,11 +141,15 @@ class ControllerGameMyQuestions extends SafeChangeNotifier {
       _isLoadingMore = false;
       _isLoading = true;
       _hasError = false;
+      _refreshFailed = false;
     }
     notifyListeners();
     var reading = true;
     bool isCurrent() =>
-        reading && !notifierDisposed && generation == _loadGeneration;
+        reading &&
+        !notifierDisposed &&
+        generation == _loadGeneration &&
+        filterRevision == _filterRevision;
     try {
       if (!isCurrent()) return null;
       final result = await _readPage(
@@ -128,11 +161,43 @@ class ControllerGameMyQuestions extends SafeChangeNotifier {
       ).timeout(requestTimeout);
       if (!isCurrent() || result == null) return null;
       final (:page, :groups, query: effectiveQuery) = result;
-      _questions = List.unmodifiable(
-        append ? _questions.followedBy(page.questions) : page.questions,
+      final first = (
+        questions: page.questions,
+        totalCount: page.totalCount,
+        hasMore: page.hasMore,
       );
-      _totalCount = page.totalCount;
-      _pageHasMore = page.hasMore;
+      final keepRows = _keepRows ?? 0;
+      final window =
+          !append && effectiveQuery == query && keepRows > page.questions.length
+          ? await readQuestionWindow(
+              first: first,
+              keepRows: keepRows,
+              isCurrent: isCurrent,
+              read: (offset) async {
+                final next = await _service
+                    .fetchMyQuestions(
+                      gameName: gameName,
+                      keyword: query.keyword,
+                      group: query.group,
+                      status: query.status.name,
+                      offset: offset,
+                    )
+                    .timeout(requestTimeout);
+                return (
+                  questions: next.questions,
+                  totalCount: next.totalCount,
+                  hasMore: next.hasMore,
+                );
+              },
+            )
+          : first;
+      if (!isCurrent() || window == null) return null;
+      _questions = List.unmodifiable(
+        append ? _questions.followedBy(window.questions) : window.questions,
+      );
+      _totalCount = window.totalCount;
+      _pageHasMore = window.hasMore;
+      if (!append) _keepRows = null;
       if (!identical(groups, _groups)) _groups = List.unmodifiable(groups);
       if (fetchGroups) {
         _hasGroupCache = true;
@@ -142,7 +207,7 @@ class ControllerGameMyQuestions extends SafeChangeNotifier {
       _loadedQuery = effectiveQuery;
       return true;
     } catch (error, stackTrace) {
-      if (notifierDisposed || generation != _loadGeneration) return null;
+      if (!isCurrent()) return null;
       logger.e(
         append
             ? 'Load more game questions failed'
@@ -150,11 +215,12 @@ class ControllerGameMyQuestions extends SafeChangeNotifier {
         error: error,
         stackTrace: stackTrace,
       );
-      if (!notifierDisposed &&
-          generation == _loadGeneration &&
-          !append &&
-          !_hasLoaded) {
+      if (append) {
+        _appendFailed = true;
+      } else if (!_hasLoaded) {
         _hasError = true;
+      } else if (_keepRows != null) {
+        _refreshFailed = true;
       }
       return false;
     } finally {
@@ -202,6 +268,11 @@ class ControllerGameMyQuestions extends SafeChangeNotifier {
     if (!isCurrent()) return null;
     var effectiveQuery = query;
     if (!append && query.group != null && !groups.contains(query.group)) {
+      // A committed write may remove the group's last question. Keep the
+      // selected filter until the user clears it instead of jumping to all.
+      if (_keepRows != null) {
+        return (page: page, groups: [...groups, query.group!], query: query);
+      }
       if (_query == query) _selectedGroup = null;
       effectiveQuery = (
         keyword: query.keyword,
@@ -218,29 +289,35 @@ class ControllerGameMyQuestions extends SafeChangeNotifier {
     return (page: page, groups: groups, query: effectiveQuery);
   }
 
-  Future<void> deleteQuestion(String id) async {
-    if (notifierDisposed || isBusy(id)) return;
+  Future<bool> deleteQuestion(String id) async {
+    if (notifierDisposed || isBusy(id)) return false;
+    final wasVisible = _questions.any((question) => question.id == id);
     _deletingIds.add(id);
     notifyListeners();
     try {
-      if (notifierDisposed) return;
+      if (notifierDisposed) return false;
       await _service.deleteMyQuestion(gameName: gameName, questionId: id);
       if (!notifierDisposed) {
         _groupsDirty = true;
         _groupRevision++;
+        if (wasVisible || _questions.any((question) => question.id == id)) {
+          _reconcileQuestionChange(id);
+        }
       }
+      return !notifierDisposed;
     } finally {
       _deletingIds.remove(id);
       notifyListeners();
     }
   }
 
-  Future<void> setQuestionActive(String id, bool active) async {
-    if (notifierDisposed || isBusy(id)) return;
+  Future<bool> setQuestionActive(String id, bool active) async {
+    if (notifierDisposed || isBusy(id)) return false;
+    final wasVisible = _questions.any((question) => question.id == id);
     _updatingIds.add(id);
     notifyListeners();
     try {
-      if (notifierDisposed) return;
+      if (notifierDisposed) return false;
       await _service.setMyQuestionActive(
         gameName: gameName,
         questionId: id,
@@ -249,10 +326,36 @@ class ControllerGameMyQuestions extends SafeChangeNotifier {
       if (!notifierDisposed) {
         _groupsDirty = true;
         _groupRevision++;
+        if (wasVisible || _questions.any((question) => question.id == id)) {
+          _reconcileQuestionChange(id, active: active);
+        }
       }
+      return !notifierDisposed;
     } finally {
       _updatingIds.remove(id);
       notifyListeners();
     }
+  }
+
+  void _reconcileQuestionChange(String id, {bool? active}) {
+    final loaded = _loadedQuery;
+    _keepRows ??= 0;
+    if (loaded != null) {
+      if (loaded == _query && _keepRows! < _questions.length) {
+        _keepRows = _questions.length;
+      }
+      final visible = active != null && loaded.status.includes(active);
+      if (!visible && _questions.any((question) => question.id == id)) {
+        if (_totalCount > 0) _totalCount--;
+      }
+      _questions = List.unmodifiable([
+        for (final question in _questions)
+          if (question.id != id)
+            question
+          else if (visible)
+            question.withActive(active),
+      ]);
+    }
+    unawaited(load(refreshGroups: true));
   }
 }

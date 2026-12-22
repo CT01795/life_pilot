@@ -2,6 +2,48 @@ import 'package:flutter/material.dart';
 
 typedef RouteViewScope = ({Listenable changes, bool Function() isCurrent});
 
+RouteViewScope inheritRouteViewScope(
+  BuildContext context,
+  RouteViewScope scope,
+) {
+  final parent = WidgetsRouteScope.maybeOf(context);
+  if (parent == null) return scope;
+  return (
+    changes: Listenable.merge([scope.changes, parent.changes]),
+    isCurrent: () => scope.isCurrent() && parent.isCurrent(),
+  );
+}
+
+/// A child route may still be on screen when its source is removed underneath
+/// it. Listen for that closure as well as the source's data and grant changes.
+Future<void> runWithSourceRouteScope(
+  BuildContext context,
+  RouteViewScope source,
+  Future<void> Function(RouteViewScope) run,
+) async {
+  if (!context.mounted || !source.isCurrent()) return;
+  final route = ModalRoute.of(context);
+  final closed = ValueNotifier(false);
+  var finished = false;
+  route?.popped.then((_) {
+    if (!finished) closed.value = true;
+  });
+  try {
+    await run((
+      changes: Listenable.merge([source.changes, closed]),
+      isCurrent: () =>
+          !finished &&
+          context.mounted &&
+          !closed.value &&
+          (route?.isActive ?? true) &&
+          source.isCurrent(),
+    ));
+  } finally {
+    finished = true;
+    closed.dispose();
+  }
+}
+
 Future<DateTime?> showScopedDatePicker({
   required BuildContext context,
   required DateTime initialDate,

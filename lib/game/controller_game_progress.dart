@@ -130,14 +130,14 @@ class ControllerGameProgress extends SafeChangeNotifier {
     }
   }
 
-  Future<bool?> loadMore() async {
+  Future<void> loadMore() async {
     if (notifierDisposed ||
         _loading ||
         _loadingMore ||
         _loadError != null ||
         !_hasMore ||
         _startDate == null) {
-      return null;
+      return;
     }
     final generation = _generation;
     final gameType = _gameType!;
@@ -147,7 +147,7 @@ class ControllerGameProgress extends SafeChangeNotifier {
     _loadMoreError = null;
     notifyListeners();
     try {
-      if (!_isCurrent(generation)) return null;
+      if (!_isCurrent(generation)) return;
       final end = DateTime(before.year, before.month, before.day);
       final start = end.subtract(const Duration(days: 29));
       final window = await _service.fetchUserProgressWindow(
@@ -158,7 +158,7 @@ class ControllerGameProgress extends SafeChangeNotifier {
         dateTo: end,
         includeLatestFallback: false,
       );
-      if (!_isCurrent(generation)) return null;
+      if (!_isCurrent(generation)) return;
       final identified = <String, ModelGameUser>{};
       final unidentified = <ModelGameUser>[];
       for (final row in [..._records, ...window.rows]) {
@@ -178,16 +178,14 @@ class ControllerGameProgress extends SafeChangeNotifier {
       _setRecords(records);
       _startDate = window.nextDate ?? start;
       _hasMore = window.nextDate != null;
-      return true;
     } catch (error, stackTrace) {
-      if (!_isCurrent(generation)) return null;
+      if (!_isCurrent(generation)) return;
       _loadMoreError = error;
       logger.e(
         'Load more game progress failed',
         error: error,
         stackTrace: stackTrace,
       );
-      return false;
     } finally {
       if (_isCurrent(generation)) {
         _loadingMore = false;

@@ -16,6 +16,7 @@ import 'package:life_pilot/record_statistics/controller_ledger_entry_opening.dar
 import 'package:intl/intl.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_actions.dart';
 import 'package:life_pilot/utils/controller_speech.dart';
@@ -340,7 +341,10 @@ class _PagePointRecordDetailViewState
     String detailId,
   ) async {
     final loc = AppLocalizations.of(context)!;
-    final scope = capturePersonalDataRouteScope(context.read<ControllerAuth>());
+    final scope = inheritRouteViewScope(
+      context,
+      capturePersonalDataRouteScope(context.read<ControllerAuth>()),
+    );
     final current = controller.captureWriteScope();
     await runLedgerRecordDeletion(
       context,
@@ -534,11 +538,22 @@ class _PagePointRecordDetailViewState
     PointRecordPreview record, {
     bool isNew = false,
     Future<void> Function(PointRecordPreview)? onSave,
-  }) => showPointRecordDialog(
-    context,
-    record,
-    isNew: isNew,
-    onSave: onSave,
-    scope: capturePersonalDataRouteScope(context.read<ControllerAuth>()),
-  );
+  }) {
+    final scope = inheritRouteViewScope(
+      context,
+      capturePersonalDataRouteScope(context.read<ControllerAuth>()),
+    );
+    return showPointRecordDialog(
+      context,
+      record,
+      isNew: isNew,
+      scope: scope,
+      onSave: onSave == null
+          ? null
+          : (record) {
+              if (!scope.isCurrent()) throw StateError('Record scope changed');
+              return onSave(record);
+            },
+    );
+  }
 }

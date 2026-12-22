@@ -466,22 +466,66 @@ final class ControllerOfflineRecords {
       accountCategory: accountCategory,
     );
     return page.map(
-      (row) => (
-        source: row,
-        display: kind.isEntry
-            ? LedgerRecordTileData(
-                id: row['id'] as String,
-                description: parseStringValue(row['description']),
-                date: tryParseDateTimeValue(row['date'], toLocal: true),
-                primaryCategory: parseStringValue(
-                  row['primary_category'],
-                  fallback: RecordCategories.uncategorized,
-                ),
-                value: tryParseNumValue(row['value']),
-                points: kind == OfflineRecordKind.pointsEntry,
-                currency: parseOptionalStringValue(row['currency']),
-              )
+      (row) =>
+          (source: row, display: kind.isEntry ? _entryTile(kind, row) : null),
+    );
+  }
+
+  LedgerRecordTileData _entryTile(OfflineRecordKind kind, Map row) =>
+      LedgerRecordTileData(
+        id: row['id'] as String,
+        description: parseStringValue(row['description']),
+        date: tryParseDateTimeValue(row['date'], toLocal: true),
+        primaryCategory: parseStringValue(
+          row['primary_category'],
+          fallback: RecordCategories.uncategorized,
+        ),
+        value: tryParseNumValue(row['value']),
+        points: kind == OfflineRecordKind.pointsEntry,
+        currency: parseOptionalStringValue(row['currency']),
+      );
+
+  Future<void> updateWorkspaceLedgerEntry(
+    OfflineRecordKind kind, {
+    required String id,
+    required String accountId,
+    required Map<String, Object?> fields,
+    required bool Function() isCurrent,
+    required LedgerExplorerFilter Function() filter,
+    required ControllerLedgerPagination<OfflineLedgerPageRow> pages,
+  }) async {
+    if (!kind.isEntry) throw ArgumentError.value(kind);
+    void assertCurrent() {
+      if (!isCurrent()) throw StateError('Account scope changed');
+    }
+
+    assertCurrent();
+    final row = await _save(
+      kind,
+      fields,
+      id: id,
+      parentId: accountId,
+      assertTargetCurrent: assertCurrent,
+    );
+    if (!isCurrent()) return;
+    final matches = filter().prepareMatcher()(row);
+    final updated = (
+      source: Map<String, dynamic>.from(row),
+      display: _entryTile(kind, row),
+    );
+    LedgerExplorerOrder order(OfflineLedgerPageRow row) => (
+      id: parseStringValue(row.source['id']),
+      category: parseStringValue(row.source['primary_category']),
+      date: tryParseDateTimeValue(row.source['date']),
+    );
+    unawaited(
+      pages.refreshAfterWrite(
+        (visible) => visible.source['id'] != id
+            ? visible
+            : matches
+            ? updated
             : null,
+        order: (a, b) => compareLedgerExplorerOrder(order(a), order(b)),
       ),
     );
   }
@@ -540,6 +584,44 @@ final class ControllerOfflineRecords {
       assertCurrent: _ensureCurrent,
       offlineProfile: profile,
     );
+  }
+
+  /// Reconcile the committed account against the active overview, without
+  /// replacing its search, category or scroll scope.
+  Future<bool> refreshAfterLedgerIdentityChange(
+    String id, {
+    required String name,
+    required AccountCategory category,
+    required AccountCategory visibleCategory,
+    required String keyword,
+    required ControllerLedgerPagination<OfflineLedgerPageRow> pages,
+  }) {
+    final savedName = name.trim();
+    final matches = ModelLedgerAccountCategory.matchesIdentityFilter(
+      name: savedName,
+      category: category,
+      visibleCategory: visibleCategory,
+      search: keyword,
+    );
+    return pages.refreshAfterWrite((row) {
+      if (row.source['id'] != id) return row;
+      if (!matches) return null;
+      return (
+        source: {
+          ...row.source,
+          'account': savedName,
+          'category': category.name,
+        },
+        display: row.display,
+      );
+    });
+  }
+
+  Future<void> refreshAfterLedgerDeletion(
+    String id,
+    ControllerLedgerPagination<OfflineLedgerPageRow> pages,
+  ) async {
+    await pages.refreshAfterWrite((row) => row.source['id'] == id ? null : row);
   }
 
   /// A retry reads the persisted currency; it never resends the write or

@@ -82,6 +82,7 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
   Object? error;
   Object? appendError;
   bool _requestedMore = false;
+  int _refreshWindow = 0;
 
   LedgerAccountFooter get accountFooter => LedgerAccountFooter.fromPage(
     hasRows: page?.rows.isNotEmpty == true,
@@ -149,6 +150,26 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
     loading = _loadingMore = false;
     error = appendError = null;
     _requestedMore = false;
+    _refreshWindow = 0;
+  }
+
+  /// Apply a committed write to the visible snapshot before starting a new
+  /// read. The new revision rejects any older first-page or append response.
+  Future<bool> refreshAfterWrite(
+    T? Function(T) patch, {
+    int Function(T, T)? order,
+  }) async {
+    final reader = _reader;
+    if (reader == null || notifierDisposed || !canRead()) return true;
+    final refresh = start(
+      reader,
+      scope: _scope,
+      patchRetained: patch,
+      orderRetained: order,
+    );
+    final ticket = _revision;
+    await refresh;
+    return !_current(ticket) || error == null;
   }
 
   Future<void> start(
@@ -156,11 +177,17 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
     Object? scope,
     LedgerExplorerPage<T>? restored,
     ({Object viewport, bool requestedMore})? restoredNavigation,
-    bool Function(T)? wasDeleted,
+    T? Function(T)? patchRetained,
+    int Function(T, T)? orderRetained,
   }) async {
     if (notifierDisposed || !canRead()) return;
     final retained = scope != null && scope == _scope ? page : null;
     final requestedMore = retained != null && _requestedMore;
+    final keepRows = retained == null
+        ? 0
+        : _refreshWindow > retained.rows.length
+        ? _refreshWindow
+        : retained.rows.length;
     _replace(reader, scope: scope);
     if (restored != null) {
       page = restored;
@@ -171,11 +198,11 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
       notifyListeners();
       return;
     }
-    page = retained == null || wasDeleted == null
+    page = retained == null || patchRetained == null
         ? retained
         : LedgerExplorerPage<T>(
             rows: List.unmodifiable(
-              retained.rows.where((row) => !wasDeleted(row)),
+              _patchRows(retained.rows, patchRetained, orderRetained),
             ),
             nextOffset: retained.nextOffset,
             totals: retained.totals,
@@ -183,6 +210,7 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
             latest: retained.latest,
           );
     _requestedMore = requestedMore;
+    _refreshWindow = keepRows;
     final ticket = _revision;
     loading = true;
     notifyListeners();
@@ -190,10 +218,13 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
     try {
       final result = await readLedgerRefreshWindow(
         reader: reader,
-        keepRows: retained?.rows.length ?? 0,
+        keepRows: keepRows,
         isCurrent: () => _current(ticket),
       );
-      if (result != null && _current(ticket)) page = result;
+      if (result != null && _current(ticket)) {
+        page = result;
+        _refreshWindow = 0;
+      }
     } catch (failure) {
       if (_current(ticket)) error = failure;
     } finally {
@@ -202,6 +233,19 @@ class ControllerLedgerPagination<T> extends SafeChangeNotifier {
         notifyListeners();
       }
     }
+  }
+
+  List<T> _patchRows(
+    List<T> rows,
+    T? Function(T) patch,
+    int Function(T, T)? order,
+  ) {
+    final updated = <T>[];
+    for (final row in rows) {
+      if (patch(row) case final T next) updated.add(next);
+    }
+    if (order != null) updated.sort(order);
+    return updated;
   }
 
   /// Retry the same reader/filter, not the text currently in the search box.

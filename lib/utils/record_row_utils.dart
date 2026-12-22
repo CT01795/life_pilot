@@ -7,7 +7,7 @@ const String reservedRecordCategory = 'reserved';
 int compareRecordDatesNewestFirst(DateTime? a, DateTime? b) =>
     a == null ? (b == null ? 0 : 1) : (b == null ? -1 : b.compareTo(a));
 
-int compareRecordRowsNewestFirst(RecordRow a, RecordRow b) =>
+int _compareRecordRowsNewestFirst(RecordRow a, RecordRow b) =>
     compareRecordDatesNewestFirst(
       tryParseDateTimeValue(a['date']),
       tryParseDateTimeValue(b['date']),
@@ -20,7 +20,7 @@ bool isReservedRecordRow(RecordRow row) =>
 List<String> rankLinkedLedgerAccountIds(Iterable<RecordRow> rows) {
   final ordered = rows.toList()
     ..sort((a, b) {
-      final byDate = compareRecordRowsNewestFirst(a, b);
+      final byDate = _compareRecordRowsNewestFirst(a, b);
       return byDate != 0
           ? byDate
           : parseStringValue(b['id']).compareTo(parseStringValue(a['id']));
@@ -37,7 +37,7 @@ RecordRow? latestRecordRowWhere(
   RecordRow? latest;
   for (final row in rows) {
     if (!matches(row)) continue;
-    if (latest == null || compareRecordRowsNewestFirst(row, latest) < 0) {
+    if (latest == null || _compareRecordRowsNewestFirst(row, latest) < 0) {
       latest = row;
     }
   }
