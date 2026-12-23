@@ -246,6 +246,11 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
                 resource: 'accounting_detail',
               ),
               summary: _buildSummary(account, controller),
+              periodSummary: WidgetsLedgerPeriodSummary(
+                points: false,
+                totals: controller.explorerTotals,
+                currency: controller.currentCurrency ?? account.currency,
+              ),
               datePicker: WidgetsRecordDateTimePicker(
                 value: _newRecordDate.value,
                 enabled: !_entryOpening.isOpening,
@@ -258,7 +263,7 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
               onManualEntry: () => _addManualRecord(context, controller),
               openingManualEntry: _entryOpening.isOpening,
               voiceAction: _buildMicButton(context, controller),
-              filters: _buildRecordExplorer(account, controller),
+              filters: _buildRecordExplorer(),
               loading: controller.isLoading,
               failed: controller.explorerError != null,
               empty: visibleRecords.isEmpty,
@@ -271,10 +276,7 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
     );
   }
 
-  Widget _buildRecordExplorer(
-    ModelAccountingAccount account,
-    ControllerAccountingDetail controller,
-  ) {
+  Widget _buildRecordExplorer() {
     return WidgetsLedgerRecordFilters(
       searchController: _recordSearchController,
       points: false,
@@ -285,8 +287,6 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
       onSearchChanged: _changeExplorerKeyword,
       onCategorySelected: (value) =>
           _filters.selectCategory(value, _applyExplorer),
-      totals: controller.explorerTotals,
-      currency: controller.currentCurrency ?? account.currency,
     );
   }
 
@@ -308,6 +308,10 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
   ) {
     return buildLedgerRecordSliver(
       recordCount: visibleRecords.length,
+      groupAt: (index) {
+        final record = visibleRecords[index];
+        return ledgerRecordDayGroup(record.date, record.primaryCategory);
+      },
       footer: controller.pageFooter,
       onLoadMore: controller.loadMore,
       recordBuilder: (context, index) {

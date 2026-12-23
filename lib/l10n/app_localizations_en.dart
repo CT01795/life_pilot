@@ -3015,6 +3015,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recordDate => 'Date';
 
   @override
+  String get ledgerSummaryTitle => 'Period summary';
+
+  @override
+  String get ledgerSummaryScope => 'All dates · Current filters';
+
+  @override
+  String get ledgerUndated => 'No date';
+
+  @override
   String get recordNetChange => 'Net change';
 
   @override

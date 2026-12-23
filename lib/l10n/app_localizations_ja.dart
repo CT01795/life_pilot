@@ -3015,6 +3015,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get recordDate => '日付';
 
   @override
+  String get ledgerSummaryTitle => '期間のまとめ';
+
+  @override
+  String get ledgerSummaryScope => '全期間 · 現在の絞り込み条件';
+
+  @override
+  String get ledgerUndated => '日付なし';
+
+  @override
   String get recordNetChange => '差引変動';
 
   @override

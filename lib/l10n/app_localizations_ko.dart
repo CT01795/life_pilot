@@ -3015,6 +3015,15 @@ class AppLocalizationsKo extends AppLocalizations {
   String get recordDate => '날짜';
 
   @override
+  String get ledgerSummaryTitle => '기간 요약';
+
+  @override
+  String get ledgerSummaryScope => '전체 기간 · 현재 필터 기준';
+
+  @override
+  String get ledgerUndated => '날짜 없음';
+
+  @override
   String get recordNetChange => '순변동';
 
   @override

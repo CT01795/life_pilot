@@ -44,6 +44,75 @@ EventItem _memory(int count, {bool withLinks = false}) => EventItem(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets('compact notebook separates actions and offline photo states', (
+    tester,
+  ) async {
+    final loc = AppLocalizationsEn();
+    var detailOpens = 0;
+    var copies = 0;
+    var current = true;
+    Future<void> mount({required bool hasPhoto}) => tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(),
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(2)),
+            child: Center(
+              child: SizedBox(
+                width: 270,
+                child: SingleChildScrollView(
+                  child: WidgetsMemoryCard.summary(
+                    eventViewModel: EventViewModel.buildEventViewModel(
+                      event: EventItem(
+                        id: 'notebook-entry',
+                        name: 'An afternoon to remember',
+                        description: 'We found a quiet spot to sit.',
+                        hasUnprojectedImage: hasPhoto,
+                      ),
+                      parentLocation: '',
+                      canDelete: false,
+                      loc: loc,
+                      tableName: TableNames.memoryTrace,
+                    ),
+                    offline: true,
+                    isCurrent: () => current,
+                    onTap: () => detailOpens++,
+                    onCopy: () => copies++,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await mount(hasPhoto: false);
+    expect(find.byIcon(Icons.notes_rounded), findsOneWidget);
+    expect(find.text(loc.offlineImageUnavailable), findsNothing);
+    expect(find.byTooltip(loc.copyContent), findsNothing);
+    await tester.ensureVisible(find.byTooltip(loc.moreActions));
+    await tester.tap(find.byTooltip(loc.moreActions));
+    await tester.pump();
+    expect(detailOpens, 0);
+    await tester.ensureVisible(find.byTooltip(loc.copyContent));
+    await tester.tap(find.byTooltip(loc.copyContent));
+    expect(copies, 1);
+    current = false;
+    await tester.tap(find.byTooltip(loc.copyContent));
+    expect(copies, 1);
+    expect(detailOpens, 0);
+
+    await mount(hasPhoto: true);
+    expect(find.byIcon(Icons.notes_rounded), findsNothing);
+    expect(find.text(loc.offlineImageUnavailable), findsOneWidget);
+    expect(find.byType(Image), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final offline in [false, true]) {
     testWidgets(
       'summary uses its ID and ignores stale taps (offline=$offline)',

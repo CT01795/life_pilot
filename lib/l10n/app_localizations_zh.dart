@@ -3015,6 +3015,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recordDate => '日期';
 
   @override
+  String get ledgerSummaryTitle => '期間小結';
+
+  @override
+  String get ledgerSummaryScope => '所有日期 · 依目前篩選計算';
+
+  @override
+  String get ledgerUndated => '未填日期';
+
+  @override
   String get recordNetChange => '淨變化';
 
   @override

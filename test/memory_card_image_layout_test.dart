@@ -3,9 +3,33 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/calendar/widgets_calendar_card.dart';
+import 'package:life_pilot/event/controller_event.dart';
+import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/event/widgets_event_card.dart';
 import 'package:life_pilot/event/widgets_event_image.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
+import 'package:life_pilot/utils/const.dart';
+import 'package:life_pilot/utils/model_event_weather.dart';
+import 'package:provider/provider.dart';
+
+class _EventController extends ChangeNotifier implements ControllerEvent {
+  @override
+  List<EventWeather>? getForecast({required String locationDisplay}) => null;
+
+  @override
+  EventItem? findEventById(String id) => null;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Auth extends ControllerAuth {
+  @override
+  bool get isSysAdmin => false;
+}
 
 void main() {
   testWidgets('offline distinguishes missing photos and uses local thumbnails', (
@@ -133,28 +157,77 @@ void main() {
     expect(tester.widget<Image>(find.byType(Image)).fit, BoxFit.contain);
   });
 
-  test('event and calendar cards preserve uploaded image proportions', () {
-    final eventCard = File(
-      'lib/event/widgets_event_card.dart',
-    ).readAsStringSync();
-    final calendarCard = File(
-      'lib/calendar/widgets_calendar_card.dart',
-    ).readAsStringSync();
+  testWidgets('event and calendar cards preserve uploaded image proportions', (
+    tester,
+  ) async {
+    final controller = _EventController();
+    final auth = _Auth();
+    addTearDown(controller.dispose);
+    addTearDown(auth.dispose);
+    const photo = 'https://example.invalid/uploaded-photo.jpg';
+    final loc = lookupAppLocalizations(const Locale('en'));
+    EventViewModel view(String tableName) => EventViewModel.buildEventViewModel(
+      event: EventItem(
+        id: 'with-photo',
+        name: 'With photo',
+        masterGraphUrl: photo,
+      ),
+      parentLocation: '',
+      canDelete: false,
+      loc: loc,
+      tableName: tableName,
+    );
 
-    expect(
-      eventCard,
-      contains(
-        'value: widget.eventViewModel.masterGraphUrl,\n'
-        '            preserveAspectRatio: true,',
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<ControllerEvent>.value(value: controller),
+          ChangeNotifierProvider<ControllerAuth>.value(value: auth),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: ListView(
+              children: [
+                WidgetsEventCard(
+                  controllerEvent: controller,
+                  eventViewModel: view(TableNames.recommendEvents),
+                  tableName: TableNames.recommendEvents,
+                  onOpenMap: () {},
+                  onOpenLink: () {},
+                ),
+                WidgetsCalendarCard(
+                  eventViewModel: view(TableNames.calendarEvents),
+                  onOpenMap: null,
+                  onOpenLink: null,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
-    expect(
-      calendarCard,
-      contains(
-        'value: eventViewModel.masterGraphUrl,\n'
-        '            preserveAspectRatio: true,',
-      ),
-    );
+
+    for (final card in [WidgetsEventCard, WidgetsCalendarCard]) {
+      final image = find.descendant(
+        of: find.byType(card),
+        matching: find.byType(WidgetsEventImage),
+      );
+      final widget = tester.widget<WidgetsEventImage>(image);
+      expect(widget.value, photo);
+      expect(widget.preserveAspectRatio, isTrue);
+      expect(
+        tester
+            .widget<Image>(
+              find.descendant(of: image, matching: find.byType(Image)),
+            )
+            .fit,
+        BoxFit.contain,
+      );
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   test('event and memory editors preserve uploaded image proportions', () {

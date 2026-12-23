@@ -5691,6 +5691,24 @@ abstract class AppLocalizations {
   /// **'Date'**
   String get recordDate;
 
+  /// No description provided for @ledgerSummaryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Period summary'**
+  String get ledgerSummaryTitle;
+
+  /// No description provided for @ledgerSummaryScope.
+  ///
+  /// In en, this message translates to:
+  /// **'All dates · Current filters'**
+  String get ledgerSummaryScope;
+
+  /// No description provided for @ledgerUndated.
+  ///
+  /// In en, this message translates to:
+  /// **'No date'**
+  String get ledgerUndated;
+
   /// Label for record net change
   ///
   /// In en, this message translates to:

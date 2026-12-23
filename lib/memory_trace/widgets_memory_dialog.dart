@@ -6,6 +6,7 @@ import 'package:life_pilot/event/widgets_event_weather.dart';
 import 'package:life_pilot/memory_trace/controller_memory_opening.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_card.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
+import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 
 Future<void> showMemoryDetails({
   required BuildContext context,
@@ -17,7 +18,6 @@ Future<void> showMemoryDetails({
   isCurrent: () => context.mounted && scope.isCurrent(),
   open: () => showDialog<void>(
     context: context,
-    barrierColor: const Color.fromARGB(200, 128, 128, 128),
     builder: (dialog) => WidgetsRouteScope(
       changes: scope.changes,
       isCurrent: scope.isCurrent,
@@ -100,36 +100,28 @@ class _WidgetsMemoryDetailLoaderState
       final failed =
           snapshot.connectionState == ConnectionState.done && snapshot.hasError;
       return _MemoryDialogFrame(
-        child: Material(
-          borderRadius: BorderRadius.circular(16),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 20, 48, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  loc.memoryTrace,
-                  style: Theme.of(context).textTheme.titleLarge,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (failed) ...[
+                Text(loc.dashboardLoadFailed),
+                TextButton(
+                  onPressed: () {
+                    final next = _read();
+                    setState(() {
+                      _detail = next;
+                    });
+                  },
+                  child: Text(loc.retry),
                 ),
-                Gaps.h12,
-                if (failed) ...[
-                  Text(loc.dashboardLoadFailed),
-                  TextButton(
-                    onPressed: () {
-                      final next = _read();
-                      setState(() {
-                        _detail = next;
-                      });
-                    },
-                    child: Text(loc.retry),
-                  ),
-                ] else
-                  const SizedBox.square(
-                    dimension: 32,
-                    child: CircularProgressIndicator(),
-                  ),
-              ],
-            ),
+              ] else
+                const SizedBox.square(
+                  dimension: 32,
+                  child: CircularProgressIndicator(),
+                ),
+            ],
           ),
         ),
       );
@@ -145,6 +137,7 @@ class _MemoryDialogFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
+    final lilac = DashboardNotebookTone.lilac.accent(context);
     return Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: Insets.h6,
@@ -153,41 +146,51 @@ class _MemoryDialogFrame extends StatelessWidget {
           maxWidth: 760,
           maxHeight: MediaQuery.sizeOf(context).height * 0.9,
         ),
-        child: Stack(
-          children: [
-            SingleChildScrollView(child: child),
-            PositionedDirectional(
-              end: Gaps.w8.width,
-              top: Gaps.h8.height,
-              child: _buildCloseButton(context: context, loc: loc),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCloseButton({
-    required BuildContext context,
-    required AppLocalizations loc,
-  }) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Container(
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest,
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            blurRadius: 4,
-            offset: const Offset(0, 2),
-            color: colorScheme.shadow.withValues(alpha: 0.2),
+        child: Material(
+          color: notebookPaper(context),
+          clipBehavior: Clip.antiAlias,
+          borderRadius: BorderRadius.circular(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ColoredBox(
+                color: lilac.withValues(alpha: .10),
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(16, 2, 6, 2),
+                  child: Row(
+                    children: [
+                      ExcludeSemantics(
+                        child: Icon(Icons.photo_album_outlined, color: lilac),
+                      ),
+                      Gaps.w8,
+                      Expanded(
+                        child: Semantics(
+                          header: true,
+                          child: Text(
+                            loc.memoryTrace,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close),
+                        tooltip: loc.close,
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(8),
+                  child: child,
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: IconButton(
-        icon: Icon(Icons.close, color: colorScheme.onSurface),
-        tooltip: loc.close,
-        onPressed: () => Navigator.of(context).pop(),
+        ),
       ),
     );
   }

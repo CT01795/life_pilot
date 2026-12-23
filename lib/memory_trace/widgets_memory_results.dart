@@ -4,6 +4,7 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/utils/const.dart';
+import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 
 /// Presents the memory browser without depending on a data source.
 class WidgetsMemoryResults extends StatelessWidget {
@@ -264,27 +265,44 @@ class _MemoryEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(
-            Icons.search_off_rounded,
-            size: 48,
-            color: Color(0xFF829097),
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Card(
+        color: notebookPaper(context),
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          side: BorderSide(
+            color: DashboardNotebookTone.lilac
+                .accent(context)
+                .withValues(alpha: .24),
           ),
-          Gaps.h12,
-          Text(text, textAlign: TextAlign.center),
-          if (onClear != null) ...[
-            Gaps.h16,
-            OutlinedButton.icon(
-              onPressed: onClear,
-              icon: const Icon(Icons.filter_alt_off_rounded),
-              label: Text(AppLocalizations.of(context)!.clear),
-            ),
-          ],
-        ],
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                onClear == null
+                    ? Icons.photo_album_outlined
+                    : Icons.search_off_rounded,
+                size: 48,
+                color: DashboardNotebookTone.lilac.accent(context),
+              ),
+              Gaps.h12,
+              Text(text, textAlign: TextAlign.center),
+              if (onClear != null) ...[
+                Gaps.h16,
+                OutlinedButton.icon(
+                  onPressed: onClear,
+                  icon: const Icon(Icons.filter_alt_off_rounded),
+                  label: Text(AppLocalizations.of(context)!.clear),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     ),
   );

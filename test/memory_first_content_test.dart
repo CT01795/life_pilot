@@ -276,6 +276,9 @@ void main() {
         ),
       );
       expect(find.byTooltip(loc.pointsRecord), findsNothing);
+      await tester.tap(find.byTooltip(loc.moreActions));
+      await tester.pump();
+      expect(find.byTooltip(loc.pointsRecord), findsNothing);
       grants.pointsAllowed = true;
       await modules.refreshModules();
       await tester.pump(const Duration(milliseconds: 100));

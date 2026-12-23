@@ -8,6 +8,7 @@ import 'package:life_pilot/event/widgets_event_image.dart';
 import 'package:life_pilot/event/widgets_event_utils.dart';
 import 'package:life_pilot/event/widgets_event_weather.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
+import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 
 class WidgetsMemoryCard extends StatelessWidget {
   final EventForecastSource? weather;
@@ -88,6 +89,7 @@ class WidgetsMemoryCard extends StatelessWidget {
       onOpenSubLink: onOpenSubLink,
       showSubEvents: showSubEvents,
       showFullDescription: showFullDescription,
+      compact: isCurrent != null,
       offline: offline,
     );
   }
@@ -99,7 +101,7 @@ class WidgetsMemoryCard extends StatelessWidget {
     if (typeList == null) {
       return const SizedBox.shrink();
     }
-    final colorScheme = Theme.of(context).colorScheme;
+    final lilac = DashboardNotebookTone.lilac.accent(context);
     return Wrap(
       spacing: 8,
       runSpacing: 4,
@@ -107,13 +109,13 @@ class WidgetsMemoryCard extends StatelessWidget {
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
-            color: colorScheme.primaryContainer,
+            color: lilac.withValues(alpha: .12),
             borderRadius: BorderRadius.circular(99),
           ),
           child: Text(
             type,
             style: TextStyle(
-              color: colorScheme.onPrimaryContainer,
+              color: lilac,
               fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
@@ -139,6 +141,7 @@ class _WidgetsMemoryCardBody extends StatelessWidget {
   final ValueChanged<EventViewModel>? onOpenSubLink;
   final bool showSubEvents;
   final bool showFullDescription;
+  final bool compact;
   final bool offline;
 
   const _WidgetsMemoryCardBody({
@@ -156,13 +159,24 @@ class _WidgetsMemoryCardBody extends StatelessWidget {
     required this.onOpenSubLink,
     this.showSubEvents = true,
     this.showFullDescription = false,
+    required this.compact,
     required this.offline,
   });
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final loc = AppLocalizations.of(context)!;
+    final clay = DashboardNotebookTone.clay.accent(context);
+    final lilac = DashboardNotebookTone.lilac.accent(context);
+    final paper = notebookPaper(context);
+    final event = eventViewModel.event;
+    final hasPhoto =
+        eventViewModel.masterGraphUrl?.trim().isNotEmpty == true ||
+        (offline &&
+            (event.offlineImageThumbnail?.trim().isNotEmpty == true ||
+                event.hasUnprojectedImage));
     Widget buildHeader() {
       return Row(
         children: [
@@ -174,21 +188,16 @@ class _WidgetsMemoryCardBody extends StatelessWidget {
                   eventViewModel.endDate ?? eventViewModel.firstEventDate,
               scope: weatherScope,
             ),
-          Gaps.w8,
           Expanded(
             child: Text(
               eventViewModel.name,
-              style: TextStyle(
+              style: theme.textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.w800,
-                fontSize: 18,
-                height: 1.25,
                 color: colorScheme.onSurface,
               ),
-              softWrap: true, // 允許換行
-              overflow: TextOverflow.visible, // 文字超過不截斷
-              //overflow: TextOverflow.ellipsis, // 防止文字過長
             ),
           ),
+          if (onTap != null) Icon(Icons.chevron_right, color: lilac),
         ],
       );
     }
@@ -202,7 +211,7 @@ class _WidgetsMemoryCardBody extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, size: 18, color: colorScheme.onSurfaceVariant),
+              Icon(icon, size: 16, color: clay),
               Gaps.w8,
               Expanded(
                 child: Text(
@@ -248,7 +257,7 @@ class _WidgetsMemoryCardBody extends StatelessWidget {
       if (eventViewModel.canDelete && onDelete != null)
         EventCardActionButton(
           icon: Icons.delete,
-          color: Colors.redAccent,
+          color: colorScheme.error,
           tooltip: loc.delete,
           onPressed: onDelete,
         ),
@@ -258,10 +267,22 @@ class _WidgetsMemoryCardBody extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          buildHeader(),
-          Gaps.h12,
+          if (!hasPhoto)
+            ExcludeSemantics(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: clay.withValues(alpha: .10),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(7),
+                  child: Icon(Icons.notes_rounded, size: 19, color: clay),
+                ),
+              ),
+            ),
           if (eventViewModel.dateRange.isNotEmpty)
             infoRow(Icons.calendar_month_rounded, eventViewModel.dateRange),
+          buildHeader(),
           if (eventViewModel.hasLocation)
             infoRow(
               Icons.place_rounded,
@@ -290,9 +311,11 @@ class _WidgetsMemoryCardBody extends StatelessWidget {
                 overflow: showFullDescription
                     ? TextOverflow.visible
                     : TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: colorScheme.onSurfaceVariant,
-                  height: 1.45,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: hasPhoto
+                      ? colorScheme.onSurfaceVariant
+                      : colorScheme.onSurface,
+                  height: 1.55,
                 ),
               ),
             ),
@@ -325,7 +348,7 @@ class _WidgetsMemoryCardBody extends StatelessWidget {
                   ),
               ],
             ),
-          if (actions.isNotEmpty)
+          if (!compact && actions.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 12),
               child: Align(
@@ -341,31 +364,88 @@ class _WidgetsMemoryCardBody extends StatelessWidget {
       ),
     );
 
-    final container = Card(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    return Card(
+      margin: compact
+          ? const EdgeInsets.symmetric(horizontal: 8, vertical: 6)
+          : EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: colorScheme.outlineVariant),
+        side: BorderSide(color: lilac.withValues(alpha: .24)),
       ),
-      color: colorScheme.surface,
-      surfaceTintColor: colorScheme.surfaceTint,
-      elevation: 1.5,
+      color: Color.alphaBlend(
+        clay.withValues(alpha: hasPhoto ? 0 : .045),
+        paper,
+      ),
+      elevation: 0,
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          WidgetsEventImage(
-            value: eventViewModel.masterGraphUrl,
-            preserveAspectRatio: true,
-            allowNetwork: !offline,
-            offlineThumbnail: eventViewModel.event.offlineImageThumbnail,
-            hasUnprojectedImage: eventViewModel.event.hasUnprojectedImage,
+          InkWell(
+            onTap: onTap,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (hasPhoto)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(13),
+                      child: WidgetsEventImage(
+                        value: eventViewModel.masterGraphUrl,
+                        preserveAspectRatio: true,
+                        allowNetwork: !offline,
+                        offlineThumbnail: event.offlineImageThumbnail,
+                        hasUnprojectedImage: event.hasUnprojectedImage,
+                      ),
+                    ),
+                  ),
+                content,
+              ],
+            ),
           ),
-          content,
+          if (compact && actions.isNotEmpty)
+            _MemoryCardActions(actions: actions),
         ],
       ),
     );
+  }
+}
 
-    return GestureDetector(onTap: onTap, child: container);
+/// Keeps secondary actions in this row, with no extra route or record read.
+class _MemoryCardActions extends StatefulWidget {
+  const _MemoryCardActions({required this.actions});
+  final List<Widget> actions;
+
+  @override
+  State<_MemoryCardActions> createState() => _MemoryCardActionsState();
+}
+
+class _MemoryCardActionsState extends State<_MemoryCardActions> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context)!;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          IconButton(
+            tooltip: _expanded ? loc.collapseSection : loc.moreActions,
+            icon: Icon(_expanded ? Icons.expand_less : Icons.more_horiz),
+            onPressed: () => setState(() => _expanded = !_expanded),
+          ),
+          if (_expanded)
+            Wrap(
+              spacing: eventCardActionSpacing,
+              runSpacing: eventCardActionSpacing,
+              children: widget.actions,
+            ),
+        ],
+      ),
+    );
   }
 }
