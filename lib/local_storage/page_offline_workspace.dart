@@ -13,6 +13,7 @@ import 'package:life_pilot/utils/widgets/widgets_record_input.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_list_viewport.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_actions.dart';
 import 'package:life_pilot/accounting/widgets_linked_ledger_picker.dart';
+import 'package:life_pilot/accounting/model_linked_ledger_picker_account.dart';
 import 'package:life_pilot/accounting/widgets_linked_ledger_navigation.dart';
 import 'package:life_pilot/accounting/widgets_account_image_tile.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_card.dart';
@@ -1588,7 +1589,11 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                         currency: draft.currency,
                       ),
                       idOf: (row) => row.id,
-                      nameOf: (row) => _homeAccountName(row.name) ?? '',
+                      detailsOf: (row) => LinkedLedgerPickerAccount(
+                        name: _homeAccountName(row.name) ?? '',
+                        category: row.category,
+                        currency: row.currency,
+                      ),
                       scope: routeScope,
                     ),
                 confirmAccess: () => access.confirmActive(profile),

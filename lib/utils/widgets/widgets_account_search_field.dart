@@ -9,12 +9,14 @@ class WidgetsAccountSearchField extends StatelessWidget {
     required this.hintText,
     required this.onChanged,
     required this.onClear,
+    this.enabled = true,
   });
 
   final TextEditingController controller;
   final String hintText;
   final ValueChanged<String> onChanged;
   final VoidCallback onClear;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -23,6 +25,7 @@ class WidgetsAccountSearchField extends StatelessWidget {
       valueListenable: controller,
       builder: (context, value, _) => TextField(
         controller: controller,
+        enabled: enabled,
         textInputAction: TextInputAction.search,
         decoration: InputDecoration(
           hintText: hintText,
@@ -37,10 +40,12 @@ class WidgetsAccountSearchField extends StatelessWidget {
               : IconButton(
                   tooltip: AppLocalizations.of(context)!.clear,
                   icon: const Icon(Icons.clear),
-                  onPressed: () {
-                    controller.clear();
-                    onClear();
-                  },
+                  onPressed: enabled
+                      ? () {
+                          controller.clear();
+                          onClear();
+                        }
+                      : null,
                 ),
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
           enabledBorder: OutlineInputBorder(
