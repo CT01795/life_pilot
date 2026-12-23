@@ -168,11 +168,11 @@ class _RecordingNavigator extends Navigator {
 
 class _RecordingNavigatorState extends NavigatorState {
   final requested = <Route<dynamic>>[];
-  final result = Completer<bool?>();
+  final returned = Completer<void>();
   @override
   Future<T?> push<T extends Object?>(Route<T> route) {
     requested.add(route);
-    return result.future.then((value) => value as T?);
+    return returned.future.then<T?>((_) => null);
   }
 }
 
@@ -304,7 +304,7 @@ void main() {
         await open(f.context);
         expect(navigator.requested, hasLength(1));
         expect(f.accounting.idReads + f.points.idReads, 1);
-        navigator.result.complete(null);
+        navigator.returned.complete();
         await first;
 
         await open(f.context);
@@ -337,7 +337,7 @@ void main() {
         f.complete();
         await tester.pumpAndSettle();
         expect(f.navigation.currentState!.requested, hasLength(1));
-        f.navigation.currentState!.result.complete(null);
+        f.navigation.currentState!.returned.complete();
         await f.operation;
       },
     );
@@ -504,7 +504,7 @@ void main() {
             return;
           }
           final navigator = f.navigation.currentState!;
-          final route = navigator.requested.single as MaterialPageRoute<bool>;
+          final route = navigator.requested.single as MaterialPageRoute<void>;
           final page = route.builder(f.context);
           if (isPoints) {
             expect((page as PagePointRecordDetail).account.id, 'selected');
@@ -515,7 +515,7 @@ void main() {
             expect(f.accounting.idReads, 1);
             expect(f.accounting.listReads, 0);
           }
-          navigator.result.complete(true);
+          navigator.returned.complete();
           await tester.pump();
           await f.operation;
           expect(f.dashboard.refreshed, 0);
@@ -537,7 +537,7 @@ void main() {
           f.complete();
           await tester.pumpAndSettle();
           final navigator = f.navigation.currentState!;
-          final route = navigator.requested.single as MaterialPageRoute<bool>;
+          final route = navigator.requested.single as MaterialPageRoute<void>;
           final page = route.builder(f.context);
           if (page is PagePointRecordDetail) {
             page.onRecordsChanged!();
@@ -545,7 +545,7 @@ void main() {
             (page as PageAccountingDetail).onRecordsChanged!();
           }
           if (scopeChanged) f.auth.revision++;
-          navigator.result.complete(null); // system back doesn't send a value
+          navigator.returned.complete(); // System back doesn't send a value.
           await tester.pump();
           await f.operation;
           expect(f.dashboard.refreshed, scopeChanged ? 0 : 1);

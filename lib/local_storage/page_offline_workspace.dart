@@ -162,7 +162,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   OfflineRecordKind _kind = OfflineRecordKind.calendar;
   bool _atHome = true;
   Object _memoryViewVisit = Object();
-  bool _homeScheduleExpanded = true;
+  bool _homeScheduleExpanded = false;
   final _memoryBrowse = MemoryBrowsePresentation();
   ControllerOfflineCalendar? _calendar;
   final _homeLedgerKeys = {
@@ -430,6 +430,11 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         sections: [
           TodayLifeOverviewCard(
             overview: overview,
+            scheduleFailed: _home.failed(OfflineHomeSection.schedule),
+            onRetrySchedule: () => _home.refresh(OfflineHomeSection.schedule),
+            onAddSchedule: _allowsPage(PageType.personalEvent)
+                ? _newHomeSchedule
+                : null,
             accountingQuickAddEnabled:
                 overview.accounting.ready &&
                 !_home.quickEntry.switchingLedger(points: false),
@@ -609,6 +614,26 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   void _showHomeSchedule() {
     setState(() => _homeScheduleExpanded = true);
     revealDashboardSection(_homeScheduleKey, isCurrent: _hasCurrentHomeView);
+  }
+
+  Future<void> _newHomeSchedule() async {
+    if (!_hasCurrentHomeView() || !_allowsPage(PageType.personalEvent)) return;
+    final calendar = _calendarController;
+    await runWithSourceRouteScope(
+      context,
+      _ledgerRouteScope(() => _atHome && calendar.canAdd),
+      (scope) => openEventEditor(
+        context,
+        scope: scope,
+        builder: (_) => PageCalendarAdd.offline(
+          offlineAccount: calendar.account,
+          loadOfflineEventsOfDay: calendar.readEventsForConflict,
+          saveOffline: calendar.save,
+          initialDate: DateTime.now(),
+        ),
+        onSaved: (_) => _home.refresh(OfflineHomeSection.schedule),
+      ),
+    );
   }
 
   Future<void> _completeHomeEvent(CalendarEvent event) async {

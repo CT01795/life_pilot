@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
@@ -39,6 +41,54 @@ class _Calendar extends ChangeNotifier implements ControllerCalendar {
 }
 
 void main() {
+  testWidgets('month highlights only the most recently opened date', (
+    tester,
+  ) async {
+    final week = List.generate(7, (i) => DateTime(2021, 10, 3 + i));
+    final changes = ChangeNotifier();
+    addTearDown(changes.dispose);
+    final requests = <DateTime, Completer<void>>{};
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(),
+        home: Scaffold(
+          body: Align(
+            child: SizedBox(
+              width: 280,
+              height: 120,
+              child: CalendarMonthGrid(
+                month: week.first,
+                weeks: [week],
+                changes: changes,
+                readRows: (_) => const [],
+                onDayPressed: (_, date) =>
+                    (requests[date] = Completer<void>()).future,
+                eventColor: (_) => Colors.blue,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    FontWeight? weight(int day) =>
+        tester.widget<Text>(find.text('$day')).style!.fontWeight;
+    await tester.tap(find.text('3'));
+    await tester.pump();
+    expect(weight(3), FontWeight.w800);
+    await tester.tap(find.text('5'));
+    await tester.pump();
+    expect(weight(3), FontWeight.w600);
+    expect(weight(5), FontWeight.w800);
+    requests[week.first]!.complete();
+    await tester.pump();
+    expect(weight(5), FontWeight.w800);
+    requests[week[2]]!.complete();
+    await tester.pump();
+    expect(weight(5), FontWeight.w600);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'resizing and rebuilds reuse placement while scaling its pixels',
     (tester) async {

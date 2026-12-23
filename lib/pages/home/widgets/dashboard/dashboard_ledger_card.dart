@@ -4,6 +4,7 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_dashboard_ledger_card.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_card_header.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_header_summary.dart';
+import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_notebook_card.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_load_failure.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_section_loading.dart';
 import 'package:life_pilot/utils/const.dart';
@@ -52,20 +53,21 @@ class DashboardLedgerCard extends StatelessWidget {
       if (!points && state.currency.isNotEmpty) state.currency,
     ].join(' ');
 
-    return Card(
-      color: colors.brightness == Brightness.dark
-          ? colors.surfaceContainerHigh
-          : points
-          ? const Color(0xFFEDE6C8)
-          : const Color(0xFFE5DDED),
-      elevation: 2,
+    final tone = points
+        ? DashboardNotebookTone.honey
+        : DashboardNotebookTone.clay;
+    return DashboardNotebookCard(
+      tone: tone,
       child: Padding(
         padding: Insets.all12,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             DashboardCardHeader(
-              icon: points ? Icons.stars : Icons.account_balance_wallet,
+              icon: points
+                  ? Icons.stars_outlined
+                  : Icons.account_balance_wallet_outlined,
+              accent: tone.accent(context),
               title: title,
               trailingWidth: isExpanded && showActions ? 284 : null,
               trailing: Row(

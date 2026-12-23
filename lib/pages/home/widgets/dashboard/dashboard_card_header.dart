@@ -6,6 +6,7 @@ class DashboardCardHeader extends StatelessWidget {
   final String title;
   final Widget? trailing;
   final double? trailingWidth;
+  final Color? accent;
 
   const DashboardCardHeader({
     super.key,
@@ -13,11 +14,16 @@ class DashboardCardHeader extends StatelessWidget {
     required this.title,
     this.trailing,
     this.trailingWidth = 160,
+    this.accent,
   });
 
   @override
   Widget build(BuildContext context) {
-    final titleStyle = Theme.of(context).textTheme.titleLarge;
+    final titleStyle = accent == null
+        ? Theme.of(context).textTheme.titleLarge
+        : Theme.of(
+            context,
+          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -27,7 +33,8 @@ class DashboardCardHeader extends StatelessWidget {
           textDirection: Directionality.of(context),
           textScaler: MediaQuery.textScalerOf(context),
         )..layout();
-        final desiredTitleWidth = 24 + 8 + titlePainter.width;
+        final desiredTitleWidth =
+            (accent == null ? 24 : 36) + 8 + titlePainter.width;
         final availableTrailingWidth = trailingWidth
             ?.clamp(0, constraints.maxWidth)
             .toDouble();
@@ -38,7 +45,18 @@ class DashboardCardHeader extends StatelessWidget {
                 constraints.maxWidth;
         Widget titleRow() => Row(
           children: [
-            Icon(icon),
+            if (accent == null)
+              Icon(icon)
+            else
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: accent!.withValues(alpha: .12),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(icon, color: accent, size: 20),
+              ),
             Gaps.w8,
             Expanded(child: Text(title, style: titleStyle)),
           ],

@@ -8,6 +8,7 @@ import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_load_failure.d
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_section_loading.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_card_header.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_header_summary.dart';
+import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_notebook_card.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/extension.dart';
 
@@ -55,17 +56,18 @@ class TodayScheduleCard extends StatelessWidget {
     final firstUpcoming = upcoming.firstOrNull;
     final complete = onComplete;
 
-    return Card(
-      color: colorScheme.brightness == Brightness.dark
-          ? colorScheme.surfaceContainerHigh
-          : const Color(0xFFD6E4F0),
+    const tone = DashboardNotebookTone.sage;
+    final accent = tone.accent(context);
+    return DashboardNotebookCard(
+      tone: tone,
       child: Padding(
         padding: Insets.all12,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             DashboardCardHeader(
-              icon: Icons.calendar_today,
+              icon: Icons.calendar_today_outlined,
+              accent: accent,
               title: loc.upcomingSchedule,
               trailingWidth: null,
               trailing: Row(
@@ -150,7 +152,7 @@ class TodayScheduleCard extends StatelessWidget {
                 const DashboardSectionLoading()
               else if (hasSnapshot && events.isEmpty && !hasLoadFailed)
                 ListTile(
-                  leading: Icon(Icons.info_outline),
+                  leading: Icon(Icons.wb_sunny_outlined, color: accent),
                   title: Text(loc.noInfoAvailable),
                 )
               else if (events.isNotEmpty)
@@ -163,35 +165,50 @@ class TodayScheduleCard extends StatelessWidget {
                   if (review.isNotEmpty && identical(e, firstUpcoming))
                     const Divider(),
                   RepaintBoundary(
-                    key: ValueKey(e.id),
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                      leading: e.isShared
-                          ? Tooltip(
-                              message: loc.calendarSharedReadOnly,
-                              child: const Icon(Icons.visibility_outlined),
-                            )
-                          : complete == null
-                          ? null
-                          : Tooltip(
-                              message: loc.completeEventTitle,
-                              child: SizedBox.square(
-                                dimension: 48,
-                                child: AsyncActionCheckbox(
-                                  onAccepted: () => complete(e),
+                    key: ObjectKey(e),
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 6),
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: .06),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border(
+                          left: BorderSide(
+                            color: accent.withValues(alpha: .42),
+                            width: 3,
+                          ),
+                        ),
+                      ),
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                        ),
+                        leading: e.isShared
+                            ? Tooltip(
+                                message: loc.calendarSharedReadOnly,
+                                child: const Icon(Icons.visibility_outlined),
+                              )
+                            : complete == null
+                            ? null
+                            : Tooltip(
+                                message: loc.completeEventTitle,
+                                child: SizedBox.square(
+                                  dimension: 48,
+                                  child: AsyncActionCheckbox(
+                                    onAccepted: () => complete(e),
+                                  ),
                                 ),
                               ),
-                            ),
-                      title: Text(
-                        e.isShared
-                            ? '${_scheduleListTitle(loc, e, now)} · ${loc.calendarSharedReadOnly}'
-                            : _scheduleListTitle(loc, e, now),
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: _ScheduleReferences(
-                        event: e,
-                        actions: referenceActions?.call(e),
+                        title: Text(
+                          e.isShared
+                              ? '${_scheduleListTitle(loc, e, now)} · ${loc.calendarSharedReadOnly}'
+                              : _scheduleListTitle(loc, e, now),
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: _ScheduleReferences(
+                          event: e,
+                          actions: referenceActions?.call(e),
+                        ),
                       ),
                     ),
                   ),

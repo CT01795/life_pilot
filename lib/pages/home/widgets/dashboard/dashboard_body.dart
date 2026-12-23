@@ -11,7 +11,9 @@ void revealDashboardSection(
     if (target == null) return;
     Scrollable.ensureVisible(
       target,
-      duration: const Duration(milliseconds: 320),
+      duration: MediaQuery.disableAnimationsOf(target)
+          ? Duration.zero
+          : const Duration(milliseconds: 320),
       curve: Curves.easeOutCubic,
       alignment: 0.08,
     );
@@ -37,7 +39,7 @@ class DashboardBody extends StatelessWidget {
     child: ListView(
       key: scrollKey,
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: Insets.all12,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
         Align(
           alignment: Alignment.topCenter,
@@ -47,7 +49,7 @@ class DashboardBody extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (var i = 0; i < sections.length; i++) ...[
-                  if (i > 0) Gaps.h16,
+                  if (i > 0) Gaps.h12,
                   sections[i],
                 ],
               ],

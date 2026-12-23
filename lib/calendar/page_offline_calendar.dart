@@ -124,7 +124,7 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
         return () => isCurrent() && request();
       },
       read: () => controller.readDayForOpen(day),
-      onEmpty: () => _edit(day),
+      onEmpty: () => _showDay(day, isCurrent),
       onEvents: (_) => _showDay(day, isCurrent),
     );
   }

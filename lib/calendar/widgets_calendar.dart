@@ -1,7 +1,7 @@
 // --- AppBar Widget ---
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:life_pilot/utils/widgets/widgets_load_error.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
@@ -11,6 +11,7 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/utils/const.dart';
+import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/utils/extension.dart';
 import 'package:provider/provider.dart';
@@ -45,11 +46,8 @@ class CalendarAppBar extends StatelessWidget {
     final locale = Localizations.localeOf(context);
     final monthLabel = locale.languageCode == 'zh'
         ? DateFormat('y/M').format(month)
-        : DateFormat.yM(locale.toString()).format(month);
-    final monthColor =
-        DateUtils.isSameMonth(month, CalendarTodayScope.of(context))
-        ? Colors.blueAccent
-        : Colors.black;
+        : DateFormat.yMMM(locale.toString()).format(month);
+    final monthColor = DashboardNotebookTone.sage.accent(context);
     final screenWidth = MediaQuery.sizeOf(context).width;
     final sharing = onSharing;
     final showSharing =
@@ -71,7 +69,11 @@ class CalendarAppBar extends StatelessWidget {
       return SizedBox(
         width: controlSize,
         height: controlSize,
-        child: IconButton(
+        child: IconButton.filledTonal(
+          style: IconButton.styleFrom(
+            backgroundColor: monthColor.withValues(alpha: .10),
+            foregroundColor: monthColor,
+          ),
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(minWidth: 0, minHeight: 0),
           icon: Icon(
@@ -85,8 +87,15 @@ class CalendarAppBar extends StatelessWidget {
       );
     }
 
-    return SizedBox(
+    return Container(
       width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      decoration: BoxDecoration(
+        color: notebookPaper(context),
+        border: Border.all(color: monthColor.withValues(alpha: .20)),
+        borderRadius: BorderRadius.circular(18),
+      ),
       child: FittedBox(
         fit: BoxFit.scaleDown,
         alignment: Alignment.center,
@@ -115,8 +124,8 @@ class CalendarAppBar extends StatelessWidget {
               ),
             ),
             Gaps.w8,
-            GestureDetector(
-              onTap: () async {
+            TextButton(
+              onPressed: () async {
                 final scope = captureMonthScope?.call();
                 final route = ModalRoute.of(context);
                 final picked = await _pickMonth(
@@ -132,19 +141,14 @@ class CalendarAppBar extends StatelessWidget {
                   onMonthSelected(picked);
                 }
               },
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: isSmallScreen ? 4 : 8,
-                ),
-                child: Text(
-                  monthLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: isSmallScreen ? 18 : 28,
-                    color: monthColor,
-                    fontWeight: FontWeight.bold,
-                  ),
+              child: Text(
+                monthLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: isSmallScreen ? 18 : 28,
+                  color: monthColor,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ),
@@ -358,37 +362,40 @@ class CalendarViewport extends StatelessWidget {
   final VoidCallback? onRetryHolidays;
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      weekdayHeader,
-      if (loading) const LinearProgressIndicator(),
-      if (onRetry case final retry?) WidgetsLoadError(onRetry: retry),
-      if (holidaysUnavailable || retryingHolidays)
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Wrap(
-            spacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(AppLocalizations.of(context)!.calendarHolidaysUnavailable),
-              if (onRetryHolidays != null || retryingHolidays)
-                TextButton.icon(
-                  onPressed: loading || retryingHolidays
-                      ? null
-                      : onRetryHolidays,
-                  icon: SizedBox.square(
-                    dimension: 16,
-                    child: retryingHolidays
-                        ? const CircularProgressIndicator(strokeWidth: 2)
-                        : const Icon(Icons.refresh, size: 16),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+    child: Column(
+      children: [
+        weekdayHeader,
+        if (loading) const LinearProgressIndicator(),
+        if (onRetry case final retry?) WidgetsLoadError(onRetry: retry),
+        if (holidaysUnavailable || retryingHolidays)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(AppLocalizations.of(context)!.calendarHolidaysUnavailable),
+                if (onRetryHolidays != null || retryingHolidays)
+                  TextButton.icon(
+                    onPressed: loading || retryingHolidays
+                        ? null
+                        : onRetryHolidays,
+                    icon: SizedBox.square(
+                      dimension: 16,
+                      child: retryingHolidays
+                          ? const CircularProgressIndicator(strokeWidth: 2)
+                          : const Icon(Icons.refresh, size: 16),
+                    ),
+                    label: Text(AppLocalizations.of(context)!.retry),
                   ),
-                  label: Text(AppLocalizations.of(context)!.retry),
-                ),
-            ],
+              ],
+            ),
           ),
-        ),
-      Expanded(child: monthView),
-    ],
+        Expanded(child: monthView),
+      ],
+    ),
   );
 }
 
@@ -404,6 +411,9 @@ class WeekDayHeader extends StatelessWidget {
     final labelSize = (shortestSide * 0.03).clamp(13.0, 20.0);
     final today = CalendarTodayScope.of(context);
     final isCurrentMonth = DateUtils.isSameMonth(month, today);
+    final sage = DashboardNotebookTone.sage.accent(context);
+    final clay = DashboardNotebookTone.clay.accent(context);
+    final colors = Theme.of(context).colorScheme;
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -422,10 +432,12 @@ class WeekDayHeader extends StatelessWidget {
 
         return Expanded(
           child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            margin: const EdgeInsets.only(bottom: 4),
             decoration: isTodayWeekDay
                 ? BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.blueAccent),
+                    color: sage.withValues(alpha: .11),
+                    borderRadius: BorderRadius.circular(10),
                   )
                 : null,
             alignment: Alignment.center,
@@ -434,7 +446,11 @@ class WeekDayHeader extends StatelessWidget {
               style: TextStyle(
                 fontSize: labelSize,
                 fontWeight: FontWeight.bold,
-                color: isTodayWeekDay ? Colors.blueAccent : Colors.black,
+                color: isTodayWeekDay
+                    ? sage
+                    : (index == 0 || index == 6)
+                    ? clay
+                    : colors.onSurfaceVariant,
               ),
             ),
           ),
@@ -445,7 +461,7 @@ class WeekDayHeader extends StatelessWidget {
 }
 
 /// The same month grid observes either controller without knowing its source.
-class CalendarMonthGrid extends StatelessWidget {
+class CalendarMonthGrid extends StatefulWidget {
   const CalendarMonthGrid({
     super.key,
     required this.month,
@@ -464,22 +480,47 @@ class CalendarMonthGrid extends StatelessWidget {
   final Color Function(EventItem) eventColor;
 
   @override
+  State<CalendarMonthGrid> createState() => _CalendarMonthGridState();
+}
+
+class _CalendarMonthGridState extends State<CalendarMonthGrid> {
+  final _selection = ValueNotifier<DateTime?>(null);
+  int _tap = 0;
+
+  Future<void> _openDay(BuildContext context, DateTime date) async {
+    final tap = ++_tap;
+    _selection.value = date;
+    try {
+      await widget.onDayPressed(context, date);
+    } finally {
+      if (mounted && tap == _tap) _selection.value = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _selection.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => Column(
     children: [
-      for (var index = 0; index < weeks.length; index++)
-        Expanded(child: _buildWeek(index, weeks[index])),
+      for (var index = 0; index < widget.weeks.length; index++)
+        Expanded(child: _buildWeek(index, widget.weeks[index])),
     ],
   );
 
   Widget _buildWeek(int index, List<DateTime> week) => _ObservedCalendarWeek(
-    changes: changes,
-    readRows: () => readRows(index),
+    changes: widget.changes,
+    readRows: () => widget.readRows(index),
     buildGrid: (context, rows) => _CalendarWeekGrid(
       week: week,
-      displayedMonth: month,
+      displayedMonth: widget.month,
       weekEvents: rows,
-      onDayPressed: (date) => onDayPressed(context, date),
-      eventColor: eventColor,
+      onDayPressed: (date) => _openDay(context, date),
+      eventColor: widget.eventColor,
+      selection: _selection,
     ),
   );
 }
@@ -538,32 +579,48 @@ class _CalendarDateLabel extends StatelessWidget {
   const _CalendarDateLabel({
     required this.date,
     required this.isFromOtherMonth,
+    required this.selected,
   });
 
   final DateTime date;
   final bool isFromOtherMonth;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
-    if (DateUtils.isSameDay(date, CalendarTodayScope.of(context))) {
-      return Container(
-        padding: Insets.all2,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: Colors.blueAccent),
-        ),
+    final today = DateUtils.isSameDay(date, CalendarTodayScope.of(context));
+    final colors = Theme.of(context).colorScheme;
+    final accent = DashboardNotebookTone.sage.accent(context);
+    final weekend =
+        date.weekday == DateTime.sunday || date.weekday == DateTime.saturday;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: selected
+            ? accent
+            : today
+            ? accent.withValues(alpha: .15)
+            : null,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 5),
         child: Text(
           '${date.day}',
-          style: const TextStyle(
-            fontWeight: FontWeight.bold,
-            color: Colors.blueAccent,
+          maxLines: 1,
+          style: TextStyle(
+            fontWeight: today || selected ? FontWeight.w800 : FontWeight.w600,
+            color: selected
+                ? notebookPaper(context)
+                : today
+                ? accent
+                : isFromOtherMonth
+                ? colors.onSurfaceVariant
+                : weekend
+                ? DashboardNotebookTone.clay.accent(context)
+                : colors.onSurface,
           ),
         ),
-      );
-    }
-    return Text(
-      '${date.day}',
-      style: TextStyle(color: isFromOtherMonth ? Colors.grey : Colors.black),
+      ),
     );
   }
 }
@@ -576,6 +633,7 @@ class _CalendarWeekGrid extends StatelessWidget {
     required this.weekEvents,
     required this.onDayPressed,
     required this.eventColor,
+    required this.selection,
   });
 
   final List<DateTime> week;
@@ -583,120 +641,168 @@ class _CalendarWeekGrid extends StatelessWidget {
   final List<EventWithRow> weekEvents;
   final Future<void> Function(DateTime) onDayPressed;
   final Color Function(EventItem) eventColor;
+  final ValueListenable<DateTime?> selection;
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final cellWidth = constraints.maxWidth / 7;
-        const dateCellHeight = 28.0; // 日期格子高度固定
-
-        final eventHeight = 22.0; //eventAreaHeight / maxEventRows;
+        final colors = Theme.of(context).colorScheme;
+        final paper = notebookPaper(context);
+        final accent = DashboardNotebookTone.sage.accent(context);
+        final clay = DashboardNotebookTone.clay.accent(context);
+        final rtl = Directionality.of(context) == TextDirection.rtl;
+        final dateCellHeight = MediaQuery.textScalerOf(context).scale(14) + 12;
+        const eventHeight = 22.0;
         return Stack(
           children: [
-            Row(
-              //key: weekRowKey,
-              children: week.map((date) {
-                bool isFromOtherMonth = date.month != displayedMonth.month;
-
-                return Expanded(
-                  child: GestureDetector(
-                    onTap: () async {
-                      await onDayPressed(date);
-                    },
-                    child: Container(
-                      margin: Insets.e0,
-                      decoration: BoxDecoration(
-                        color: isFromOtherMonth
-                            ? Colors.grey[100]
-                            : Colors.transparent,
-                        border: Border.all(color: Colors.black12),
-                        borderRadius: BorderRadius.circular(2),
+            ValueListenableBuilder(
+              valueListenable: selection,
+              builder: (context, selected, _) => Row(
+                children: [
+                  for (final date in week)
+                    Expanded(
+                      child: _buildDate(
+                        context,
+                        date,
+                        DateUtils.isSameDay(selected, date),
+                        paper,
+                        accent,
                       ),
-                      alignment: Alignment.topCenter,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _CalendarDateLabel(
-                            date: date,
-                            isFromOtherMonth: isFromOtherMonth,
-                          ),
-                        ],
+                    ),
+                ],
+              ),
+            ),
+            ...weekEvents.map((eventWithRow) {
+              final event = eventWithRow.event;
+              final startIndex = eventWithRow.startIndex;
+              final spanDays = eventWithRow.spanDays;
+              final owner = event.isHoliday ? clay : eventColor(event);
+              final ink = Color.alphaBlend(
+                (colors.brightness == Brightness.dark
+                        ? Colors.white
+                        : Colors.black)
+                    .withValues(alpha: .52),
+                owner,
+              );
+              DateTime dateAt(double x) {
+                final offset = (x / cellWidth).floor().clamp(0, spanDays - 1);
+                return eventWithRow.dateAtOffset(
+                  rtl ? spanDays - 1 - offset : offset,
+                );
+              }
+
+              return PositionedDirectional(
+                top: dateCellHeight + eventHeight * eventWithRow.rowIndex,
+                start: startIndex * cellWidth,
+                end: (7 - (startIndex + spanDays)) * cellWidth,
+                height: eventHeight,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  excludeFromSemantics: true,
+                  onTapUp: (details) =>
+                      onDayPressed(dateAt(details.localPosition.dx)),
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(
+                      horizontal: 1,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Color.alphaBlend(
+                        owner.withValues(alpha: .23),
+                        paper,
+                      ),
+                      border: Border.all(color: owner.withValues(alpha: .60)),
+                      borderRadius: BorderRadiusDirectional.horizontal(
+                        start: (eventWithRow.startsHere
+                            ? const Radius.circular(6)
+                            : Radius.zero),
+                        end: (eventWithRow.endsHere
+                            ? const Radius.circular(6)
+                            : Radius.zero),
+                      ),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 0),
+                    alignment: Alignment.centerLeft,
+                    child: Center(
+                      child: Text(
+                        event.name,
+                        textScaler: MediaQuery.textScalerOf(
+                          context,
+                        ).clamp(maxScaleFactor: 1.3),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 10,
+                          color: ink,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                        textAlign: TextAlign.center,
                       ),
                     ),
                   ),
-                );
-              }).toList(),
-            ),
-            // 3. 使用 controller 已計算的事件分組來畫事件條
-            Stack(
-              children: weekEvents.map((eventWithRow) {
-                final event = eventWithRow.event;
-                final rowIndex = eventWithRow.rowIndex;
-
-                final startIndex = eventWithRow.startIndex;
-                final spanDays = eventWithRow.spanDays;
-
-                return PositionedDirectional(
-                  top:
-                      dateCellHeight +
-                      eventHeight *
-                          rowIndex, // ✅ 自適應 top: 28 + 23.0 * rowIndex,
-                  start: startIndex * cellWidth,
-                  end: (7 - (startIndex + spanDays)) * cellWidth,
-                  height: eventHeight, //height: 22,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTapDown: (details) async {
-                      // 算出第幾格（哪一天）
-                      final tapX = details.localPosition.dx;
-                      final tappedDate = eventWithRow.dateAtOffset(
-                        (tapX / cellWidth).floor(),
-                      );
-                      // 4. 呼叫 dialog，並傳入正確的日期
-                      await onDayPressed(tappedDate);
-                    },
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: event.isTaiwanHoliday
-                            ? Colors.redAccent
-                            : (event.isHoliday
-                                  ? Colors.transparent
-                                  : eventColor(event)),
-                        borderRadius: BorderRadiusDirectional.horizontal(
-                          start: (eventWithRow.startsHere
-                              ? const Radius.circular(2)
-                              : Radius.zero),
-                          end: (eventWithRow.endsHere
-                              ? const Radius.circular(2)
-                              : Radius.zero),
-                        ),
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 0),
-                      alignment: Alignment.centerLeft,
-                      child: Center(
-                        child: Text(
-                          event.name,
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 9,
-                            color: !event.isTaiwanHoliday && event.isHoliday
-                                ? Colors.grey
-                                : Colors.white,
-                            overflow: TextOverflow.clip, //.ellipsis,
-                          ),
-                          maxLines: 1,
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
+                ),
+              );
+            }),
           ],
         );
       },
+    );
+  }
+
+  Widget _buildDate(
+    BuildContext context,
+    DateTime date,
+    bool selected,
+    Color paper,
+    Color accent,
+  ) {
+    final colors = Theme.of(context).colorScheme;
+    final otherMonth = !DateUtils.isSameMonth(date, displayedMonth);
+    final today = DateUtils.isSameDay(date, CalendarTodayScope.of(context));
+    final fill = Color.alphaBlend(
+      accent.withValues(
+        alpha: selected
+            ? .20
+            : today
+            ? .09
+            : 0,
+      ),
+      otherMonth ? colors.surfaceContainerLow : paper,
+    );
+    return Semantics(
+      label: MaterialLocalizations.of(context).formatFullDate(date),
+      button: true,
+      selected: selected,
+      onTap: () => onDayPressed(date),
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.all(1),
+        child: Material(
+          color: fill,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+            side: BorderSide(
+              color: selected
+                  ? accent
+                  : colors.outlineVariant.withValues(alpha: .45),
+            ),
+          ),
+          child: InkWell(
+            onTap: () => onDayPressed(date),
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: _CalendarDateLabel(
+                date: date,
+                isFromOtherMonth: otherMonth,
+                selected: selected,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
+import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 import 'package:life_pilot/calendar/controller_calendar_memory_selection.dart';
 import 'package:life_pilot/calendar/widgets_calendar_day_card.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
@@ -154,7 +155,9 @@ class _CalendarDayDialogFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final sage = DashboardNotebookTone.sage.accent(context);
+    final paper = notebookPaper(context);
     return Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: Insets.h6,
@@ -163,50 +166,96 @@ class _CalendarDayDialogFrame extends StatelessWidget {
           maxWidth: 760,
           maxHeight: MediaQuery.sizeOf(context).height * 0.9,
         ),
-        child: Stack(
-          children: [
-            Material(
-              color: colors.surface,
-              borderRadius: BorderRadius.circular(16),
-              clipBehavior: Clip.antiAlias,
-              child: ListView.builder(
-                padding: const EdgeInsets.all(8),
-                itemCount: (count == 0 ? 1 : count) + 1,
-                itemBuilder: (context, index) => index == 0
-                    ? Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+        child: Material(
+          color: paper,
+          borderRadius: BorderRadius.circular(24),
+          clipBehavior: Clip.antiAlias,
+          child: ListView.builder(
+            shrinkWrap: true,
+            padding: const EdgeInsets.only(bottom: 12),
+            itemCount: (count == 0 ? 1 : count) + 1,
+            itemBuilder: (context, index) {
+              if (index != 0) {
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                  child: count == 0
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 20),
+                          child: Column(
+                            children: [
+                              Icon(
+                                Icons.event_note_outlined,
+                                color: sage,
+                                size: 32,
+                              ),
+                              Gaps.h8,
+                              Text(
+                                loc.calendarDayEmpty,
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ),
+                        )
+                      : eventBuilder(context, index - 1),
+                );
+              }
+              return ColoredBox(
+                color: sage.withValues(alpha: .10),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            DateFormat.Md(loc.localeName).format(date),
-                            style: Theme.of(context).textTheme.titleMedium,
+                          Expanded(
+                            child: Semantics(
+                              header: true,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    DateFormat.EEEE(
+                                      loc.localeName,
+                                    ).format(date),
+                                    style: theme.textTheme.labelLarge?.copyWith(
+                                      color: sage,
+                                    ),
+                                  ),
+                                  Text(
+                                    DateFormat.MMMd(
+                                      loc.localeName,
+                                    ).format(date),
+                                    style: theme.textTheme.headlineSmall
+                                        ?.copyWith(fontWeight: FontWeight.w800),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                           IconButton(
-                            tooltip: loc.add,
-                            icon: const Icon(Icons.add),
-                            onPressed: onAdd,
+                            tooltip: loc.close,
+                            icon: const Icon(Icons.close),
+                            onPressed: onClose,
                           ),
                         ],
-                      )
-                    : count == 0
-                    ? Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Text(
-                          loc.calendarDayEmpty,
-                          textAlign: TextAlign.center,
+                      ),
+                      Tooltip(
+                        message: loc.add,
+                        child: FilledButton.tonalIcon(
+                          style: FilledButton.styleFrom(foregroundColor: sage),
+                          onPressed: onAdd,
+                          icon: const Icon(Icons.add),
+                          label: Text(loc.addSchedule),
                         ),
-                      )
-                    : eventBuilder(context, index - 1),
-              ),
-            ),
-            PositionedDirectional(
-              end: 4,
-              child: IconButton.filledTonal(
-                tooltip: loc.close,
-                icon: const Icon(Icons.close),
-                onPressed: onClose,
-              ),
-            ),
-          ],
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
         ),
       ),
     );
@@ -231,8 +280,7 @@ class _CalendarDayActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Wrap(
       children: [
         if (memory != null)
           Tooltip(
