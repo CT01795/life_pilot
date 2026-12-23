@@ -3120,6 +3120,33 @@ class AppLocalizationsZh extends AppLocalizations {
   String get gameFailed => '未過關';
 
   @override
+  String get gameContinue => '繼續玩';
+
+  @override
+  String get gameChoose => '選擇遊戲';
+
+  @override
+  String get gameManagement => '題庫與關卡管理';
+
+  @override
+  String get gameProgressNote => '遊玩筆記';
+
+  @override
+  String get gameResumeUnknown => '舊進度沒有記錄原題庫，請先選擇遊戲、題庫與關卡。';
+
+  @override
+  String get gameSelectionExpired => '原本的選擇已無法使用，請重新選擇遊戲、題庫與關卡。';
+
+  @override
+  String get gameBankNotDownloaded => '這組題庫尚未下載到此裝置。';
+
+  @override
+  String get gameBankNoPlayable => '這組題庫在此關卡沒有可用題目。';
+
+  @override
+  String get gameBankReadFailed => '無法讀取這組題庫。重試會保留原本的選擇。';
+
+  @override
   String get gameLevel => '關卡';
 
   @override

@@ -28,6 +28,9 @@ import 'package:life_pilot/game/social/page_game_social_questions.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/widgets/widgets_adaptive_button.dart';
 import 'package:life_pilot/game/model_game_item.dart';
+import 'package:life_pilot/game/model_game_resume.dart';
+import 'package:life_pilot/game/widgets_game_notebook_card.dart';
+import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 import 'package:life_pilot/game/grammar/page_game_grammar.dart';
 import 'package:life_pilot/game/puzzle_map/page_game_puzzle_map.dart';
 import 'package:life_pilot/game/sentence/page_game_sentence.dart';
@@ -44,7 +47,6 @@ import 'package:life_pilot/game/service_offline_game.dart';
 import 'package:life_pilot/game/widgets_offline_game_lease.dart';
 import 'package:life_pilot/game/widgets_question_management_navigation.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
-import 'package:life_pilot/utils/app_navigator.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart'
     show DataStorageLocation;
 import 'package:provider/provider.dart';
@@ -67,9 +69,9 @@ class PageGameList extends StatefulWidget {
 }
 
 class _PageGameListState extends State<PageGameList> {
-  late final ControllerGameProgress _progressController;
+  late ControllerGameProgress _progressController;
   // 範例遊戲類別與遊戲名稱
-  late final ControllerGameList controllerGameList;
+  late ControllerGameList controllerGameList;
   late final ServiceGame _serviceGame;
   String? selectedCategory;
   String? selectedGameName;
@@ -78,6 +80,13 @@ class _PageGameListState extends State<PageGameList> {
   bool _isOpeningGame = false;
   final _launch = ControllerGameLaunch();
   bool _isLocalStorage = false;
+  RouteViewScope? _menuScope;
+  int _menuRevision = 0;
+  bool _readResume = false;
+  ModelGameResume? _resume;
+  ModelGameResume? _unavailableResume;
+  ({ModelGameResume selection, GameBankIssue issue, bool fromResume})?
+  _bankFeedback;
 
   bool get _isQuestionBankAdmin =>
       controllerGameList.canManageCloudQuestionBank(
@@ -102,6 +111,32 @@ class _PageGameListState extends State<PageGameList> {
   void initState() {
     super.initState();
     _serviceGame = widget.offline ?? widget.service ?? ServiceGame();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final storesLocally =
+        widget.offline != null ||
+        context.watch<ControllerAuth>().preferredStorage ==
+            DataStorageLocation.local;
+    if (_menuScope?.isCurrent() == true && _isLocalStorage == storesLocally) {
+      return;
+    }
+    if (_menuScope != null) _disposeControllers();
+    _menuScope = _captureGameRouteScope();
+    final revision = ++_menuRevision;
+    _isLocalStorage = storesLocally;
+    _launch.selectionChanged();
+    selectedCategory = null;
+    selectedGameName = null;
+    selectedLevel = null;
+    selectedQuestionBank = storesLocally ? 'mine' : 'admin';
+    _isOpeningGame = false;
+    _readResume = false;
+    _resume = null;
+    _unavailableResume = null;
+    _bankFeedback = null;
     final currentAccount =
         widget.offline?.profile.account ??
         context.read<ControllerAuth>().currentAccount ??
@@ -113,109 +148,141 @@ class _PageGameListState extends State<PageGameList> {
       userName: currentAccount,
     )..addListener(_onDataChanged);
 
-    _loadData();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final storesLocally =
-        widget.offline != null ||
-        context.watch<ControllerAuth>().preferredStorage ==
-            DataStorageLocation.local;
-    if (_isLocalStorage == storesLocally) return;
-    _isLocalStorage = storesLocally;
-    if (storesLocally) selectedQuestionBank = 'mine';
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          revision == _menuRevision &&
+          _menuScope?.isCurrent() == true) {
+        _loadData();
+      }
+    });
   }
 
   Future<void> _loadData({bool force = false}) async {
+    final scope = _captureGameRouteScope();
+    final local = _isLocalStorage;
     try {
       await controllerGameList.loadGames(force: force);
-      if (!mounted) return;
-      final game = controllerGameList.resolveCatalogSelection(
-        category: selectedCategory,
-        name: selectedGameName,
-        level: selectedLevel,
-      );
-      if (game != null) {
-        final sameGame =
-            selectedCategory == game.gameType &&
-            selectedGameName == game.gameName;
-        if (!sameGame || selectedLevel != game.level) {
-          _launch.selectionChanged();
+      if (!scope.isCurrent() || local != _isLocalStorage) return;
+      if (!_readResume) {
+        _readResume = true;
+        ModelGameResume? bookmark;
+        try {
+          bookmark = await controllerGameList.readResume(
+            _progressController.userName,
+            local,
+          );
+        } catch (error) {
+          logger.w('Could not read the game bookmark', error: error);
         }
-        setState(() {
-          selectedCategory = game.gameType;
-          selectedGameName = game.gameName;
-          selectedLevel = game.level;
-        });
-        await _loadUserProgress(selectDefault: !sameGame);
-      } else {
-        _launch.selectionChanged();
-        setState(() {
-          selectedCategory = null;
-          selectedGameName = null;
-          selectedLevel = null;
-        });
+        if (!scope.isCurrent() || local != _isLocalStorage) return;
+        setState(() => _resume = bookmark);
+      }
+      final bookmark = _resume;
+      if (selectedGameName == null) {
+        final saved = bookmark == null
+            ? null
+            : controllerGameList.resolveResume(bookmark, local: local);
+        final game = bookmark == null
+            ? controllerGameList.resolveCatalogSelection()
+            : saved;
+        if (game != null) {
+          _selectGame(game, bank: saved == null ? null : bookmark!.bank);
+          final loaded = await _loadUserProgress(selectDefault: saved == null);
+          if (loaded && bookmark != null && scope.isCurrent()) {
+            _validateVisibleResume();
+          }
+        }
+      } else if (selectedGameItem != null) {
+        if (await _loadUserProgress() && scope.isCurrent()) {
+          _validateVisibleResume();
+        }
       }
     } catch (error, stackTrace) {
       logger.e('Load games failed', error: error, stackTrace: stackTrace);
     }
   }
 
+  void _validateVisibleResume() {
+    final resume = _resume;
+    if (resume == null ||
+        resume.category != selectedCategory ||
+        resume.name != selectedGameName) {
+      return;
+    }
+    final unavailable =
+        resume.level > _progressController.unlockedMaxLevel ||
+        _progressController.recordedAttempts(resume).isEmpty;
+    setState(() => _unavailableResume = unavailable ? resume : null);
+  }
+
+  void _selectGame(ModelGameItem game, {String? bank}) {
+    _launch.selectionChanged();
+    setState(() {
+      selectedCategory = game.gameType;
+      selectedGameName = game.gameName;
+      selectedLevel = game.level;
+      if (bank != null) selectedQuestionBank = bank == 'my' ? 'mine' : bank;
+      _bankFeedback = null;
+    });
+  }
+
   void _onDataChanged() {
     if (mounted) setState(() {});
   }
 
-  Future<void> _loadUserProgress({bool selectDefault = false}) async {
+  Future<bool> _loadUserProgress({bool selectDefault = false}) async {
     final category = selectedCategory;
     final gameName = selectedGameName;
-    if (category == null || gameName == null) return;
+    if (category == null || gameName == null) return false;
+    final selection = _currentLaunchSelection();
+    final scope = _captureGameRouteScope();
+    final isCurrent = _launch.capture(
+      selection: selection,
+      currentSelection: _currentLaunchSelection,
+      isSessionCurrent: scope.isCurrent,
+    );
     final result = await _progressController.load(
       gameType: category,
       gameName: gameName,
     );
-    if (!mounted ||
-        result != true ||
-        selectedCategory != category ||
-        selectedGameName != gameName) {
-      return;
-    }
+    if (!isCurrent() || result != true) return false;
+    if (!selectDefault) return true;
     final levels = controllerGameList.gamesByCategory[category]?[gameName];
-    if (levels == null) return;
+    if (levels == null) return false;
     final level = _progressController.resolveSelectedLevel(
       levels.map((game) => game.level),
-      preferredLevel: selectDefault ? null : selectedLevel,
     );
     if (level != null && level != selectedLevel) {
       setState(() => selectedLevel = level);
     }
+    return true;
   }
 
   @override
   void dispose() {
+    _disposeControllers();
+    super.dispose();
+  }
+
+  void _disposeControllers() {
     _progressController.removeListener(_onDataChanged);
     _progressController.dispose();
     controllerGameList.removeListener(_onDataChanged);
     controllerGameList.dispose();
-    super.dispose();
   }
 
-  ModelGameItem? get selectedGameItem => controllerGameList.findGame(
-    gameType: selectedCategory,
-    gameName: selectedGameName,
-    level: selectedLevel,
+  ModelGameItem? get selectedGameItem => controllerGameList.findExactGame(
+    selectedCategory,
+    selectedGameName,
+    selectedLevel,
   );
 
-  bool get _supportsQuestionBank {
-    final gameName = selectedGameName?.toLowerCase() ?? '';
-    return gameName == 'mario translation' ||
-        gameName == 'english rpg adventure' ||
-        gameName == 'speaking' ||
-        gameName == 'social' ||
-        gameName == 'word and sentence builder' ||
-        gameName == 'word searching' ||
-        gameName.contains('translation');
+  bool get _supportsQuestionBank =>
+      GameQuestionSourceRules.supportsQuestionBank(selectedGameName ?? '');
+
+  ModelGameResume? _currentLaunchSelection() {
+    final game = selectedGameItem;
+    return game == null ? null : gameResumeFor(game, _effectiveQuestionBank);
   }
 
   bool get _isSocialGame => (selectedGameName?.toLowerCase() ?? '') == 'social';
@@ -813,7 +880,108 @@ class _PageGameListState extends State<PageGameList> {
     );
     if (result == null || !isCurrent() || result == selectedLevel) return;
     _launch.selectionChanged();
-    setState(() => selectedLevel = result);
+    setState(() {
+      selectedLevel = result;
+      _bankFeedback = null;
+    });
+  }
+
+  Future<void> _startGame({ModelGameResume? resume}) async {
+    if (_isOpeningGame) return;
+    final local = _isLocalStorage;
+    final game = resume == null
+        ? selectedGameItem
+        : controllerGameList.resolveResume(resume, local: local);
+    if (game == null) return;
+    final session = _captureGameRouteScope();
+    final menuRevision = _menuRevision;
+    final offline = widget.offline;
+    if (!session.isCurrent()) return;
+    setState(() => _isOpeningGame = true);
+    try {
+      if (resume != null && resume != _currentLaunchSelection()) {
+        _selectGame(game, bank: resume.bank);
+      }
+      final selection = _currentLaunchSelection();
+      if (selection == null || (resume != null && resume != selection)) return;
+      final isCurrent = _launch.capture(
+        selection: selection,
+        currentSelection: _currentLaunchSelection,
+        isSessionCurrent: session.isCurrent,
+      );
+      setState(() => _bankFeedback = null);
+      if (resume != null && !await _loadUserProgress()) return;
+      if (!isCurrent()) return;
+      final recordedAttempts = _progressController.recordedAttempts(selection);
+      if (game.level > _progressController.unlockedMaxLevel ||
+          (resume != null && recordedAttempts.isEmpty)) {
+        if (resume != null) setState(() => _unavailableResume = resume);
+        return;
+      }
+      final issue = await controllerGameList.checkBank(selection);
+      if (!isCurrent()) return;
+      if (issue != null) {
+        setState(
+          () => _bankFeedback = (
+            selection: selection,
+            issue: issue,
+            fromResume: resume != null,
+          ),
+        );
+        return;
+      }
+      final builder = _gamePageBuilder(game, selection.bank);
+      if (builder == null) return;
+      final result = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (gameContext) {
+            if (!session.isCurrent()) {
+              return WidgetsRouteScope(
+                changes: session.changes,
+                isCurrent: session.isCurrent,
+                child: const SizedBox.shrink(),
+              );
+            }
+            final page = GameExitGuard(child: builder(gameContext));
+            if (offline != null) {
+              return WidgetsOfflineGameLease(service: offline, child: page);
+            }
+            return WidgetsRouteScope(
+              changes: session.changes,
+              isCurrent: session.isCurrent,
+              child: page,
+            );
+          },
+        ),
+      );
+      if (isCurrent() &&
+          result == true &&
+          await _loadUserProgress() &&
+          isCurrent() &&
+          _progressController
+              .recordedAttempts(selection)
+              .difference(recordedAttempts)
+              .isNotEmpty) {
+        setState(() {
+          _resume = selection;
+          _unavailableResume = null;
+        });
+        try {
+          await controllerGameList.rememberResume(
+            _progressController.userName,
+            local,
+            selection,
+          );
+        } catch (error) {
+          logger.w('Could not save the game bookmark', error: error);
+        }
+      }
+    } finally {
+      if (mounted && menuRevision == _menuRevision) {
+        setState(() => _isOpeningGame = false);
+      }
+    }
   }
 
   @override
@@ -864,6 +1032,22 @@ class _PageGameListState extends State<PageGameList> {
     final isLoadingProgress = _progressController.isLoading;
     final isLoadingMoreProgress = _progressController.isLoadingMore;
     final hasMoreProgress = _progressController.hasMore;
+    final resume = _resume;
+    final resumeGame = resume == null
+        ? null
+        : controllerGameList.resolveResume(resume, local: _isLocalStorage);
+    final feedback = _bankFeedback;
+    final bankIssue = feedback?.selection == _currentLaunchSelection()
+        ? feedback?.issue
+        : null;
+    final resumeNeedsSelection =
+        resume != null &&
+        (resumeGame == null ||
+            resume == _unavailableResume ||
+            (resume == feedback?.selection &&
+                feedback?.issue != GameBankIssue.readFailed));
+    final selectionMissing =
+        selectedGameName != null && selectedGameItem == null;
 
     return shell(
       Padding(
@@ -883,291 +1067,277 @@ class _PageGameListState extends State<PageGameList> {
                   icon: const Icon(Icons.refresh),
                 ),
               ),
-            // 遊戲類別下拉選單
-            DropdownButtonFormField<String>(
-              key: ValueKey('category|$selectedCategory'),
-              isExpanded: true,
-              initialValue: gameMap == null ? null : selectedCategory,
-              decoration: const InputDecoration(border: OutlineInputBorder()),
-              onChanged: (value) async {
-                if (value != null) {
-                  final gamesMap = controllerGameList.gamesByCategory[value];
-                  if (gamesMap == null || gamesMap.isEmpty) return;
-                  final nextGameName = gamesMap.keys.first;
-                  final levels = gamesMap[nextGameName];
-                  if (levels == null || levels.isEmpty) return;
-                  _launch.selectionChanged();
-                  setState(() {
-                    selectedCategory = value;
-                    selectedGameName = nextGameName;
-                    selectedLevel = levels.first.level;
-                  });
-                  await _loadUserProgress(selectDefault: true);
-                }
-              },
-              items: controllerGameList.gamesByCategory.keys
-                  .map(
-                    (cat) => DropdownMenuItem(
-                      value: cat,
-                      child: Text(
-                        cat,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-            Gaps.h16,
-            // 遊戲名稱
-            DropdownButtonFormField<String>(
-              key: ValueKey('game|$selectedGameName'),
-              isExpanded: true,
-              initialValue: levelList == null ? null : selectedGameName,
-              decoration: const InputDecoration(border: OutlineInputBorder()),
-              onChanged: (value) async {
-                if (value != null && selectedCategory != null) {
-                  final levels = controllerGameList
-                      .gamesByCategory[selectedCategory!]?[value];
-                  if (levels == null || levels.isEmpty) return;
-                  _launch.selectionChanged();
-                  setState(() {
-                    selectedGameName = value;
-                    selectedLevel = levels.first.level;
-                  });
-                  await _loadUserProgress(selectDefault: true);
-                }
-              },
-              items: gameMap?.keys
-                  .map(
-                    (gameName) => DropdownMenuItem(
-                      value: gameName,
-                      child: Text(
-                        gameName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-            Gaps.h16,
-            // 關卡選單
-            OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(56),
-              ),
-              onPressed: levelList == null ? null : _chooseLevel,
-              child: Row(
+            if (resume != null)
+              GameNotebookCard(
+                key: const ValueKey('game-resume-card'),
+                icon: Icons.bookmark_outline_rounded,
+                title: loc.gameContinue,
+                tone: DashboardNotebookTone.honey,
                 children: [
-                  Expanded(
-                    child: Text(
-                      '${loc.gameLevel} ${selectedLevel ?? ''}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                  Text(
+                    '${resume.name} · ${loc.gameLevel} ${resume.level}',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  if (GameQuestionSourceRules.supportsQuestionBank(resume.name))
+                    Text(
+                      resume.bank == 'admin'
+                          ? loc.adminQuestionBank
+                          : loc.myQuestionBank,
                     ),
-                  ),
-                  const Icon(Icons.arrow_drop_down),
-                ],
-              ),
-            ),
-            if (levelList != null && levelList.isNotEmpty) ...[
-              Gaps.h8,
-              _GameProgressOverview(
-                passedLevels: (unlockedMaxLevel - 1).clamp(0, levelList.length),
-                totalLevels: levelList.length,
-                recentBestScore: recentStats.bestScore,
-                recentAttempts: recentStats.attempts,
-                recentPassed: recentStats.passed,
-                isLoading: isLoadingProgress,
-              ),
-            ],
-            if (_canCreateCloudLevel) ...[
-              Gaps.h8,
-              OutlinedButton.icon(
-                onPressed: _showCreateGameLevel,
-                icon: const Icon(Icons.add),
-                label: Text('${loc.add} ${loc.gameLevel}'),
-              ),
-            ],
-            Gaps.h16,
-            if (_supportsQuestionBank) ...[
-              if (_isLocalStorage)
-                Card(
-                  color: Theme.of(context).colorScheme.secondaryContainer,
-                  child: ListTile(
-                    leading: const Icon(Icons.smartphone_outlined),
-                    title: Text(loc.myQuestionBank),
-                    subtitle: Text(loc.localQuestionBankOnly),
-                  ),
-                )
-              else
-                DropdownButtonFormField<String>(
-                  key: ValueKey(selectedQuestionBank),
-                  initialValue: selectedQuestionBank,
-                  isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: loc.questionBank,
-                    border: const OutlineInputBorder(),
-                  ),
-                  items: [
-                    DropdownMenuItem(
-                      value: 'admin',
-                      child: Text(loc.adminQuestionBank),
-                    ),
-                    DropdownMenuItem(
-                      value: 'mine',
-                      child: Text(loc.myQuestionBank),
+                  if (resumeNeedsSelection)
+                    Text(loc.gameSelectionExpired)
+                  else ...[
+                    Gaps.h8,
+                    FilledButton.tonalIcon(
+                      onPressed: _isOpeningGame
+                          ? null
+                          : () => _startGame(resume: resume),
+                      icon: const Icon(Icons.play_arrow_rounded),
+                      label: Text(loc.gameContinue),
                     ),
                   ],
-                  onChanged: (value) {
+                ],
+              )
+            else if (userProgress.isNotEmpty)
+              GameNotebookCard(
+                icon: Icons.bookmark_outline_rounded,
+                title: loc.gameProgressNote,
+                tone: DashboardNotebookTone.honey,
+                children: [Text(loc.gameResumeUnknown)],
+              ),
+            GameNotebookCard(
+              icon: Icons.sports_esports_outlined,
+              title: loc.gameChoose,
+              children: [
+                if (selectionMissing) Text(loc.gameSelectionExpired),
+                DropdownButtonFormField<String>(
+                  key: ValueKey('category|$selectedCategory'),
+                  isExpanded: true,
+                  initialValue: gameMap == null ? null : selectedCategory,
+                  decoration: const InputDecoration(
+                    border: OutlineInputBorder(),
+                  ),
+                  onChanged: (value) async {
                     if (value != null) {
-                      if (value != selectedQuestionBank) {
-                        _launch.selectionChanged();
-                      }
-                      setState(() => selectedQuestionBank = value);
+                      final gamesMap =
+                          controllerGameList.gamesByCategory[value];
+                      if (gamesMap == null || gamesMap.isEmpty) return;
+                      final nextGameName = gamesMap.keys.first;
+                      final levels = gamesMap[nextGameName];
+                      if (levels == null || levels.isEmpty) return;
+                      _selectGame(levels.first);
+                      await _loadUserProgress(selectDefault: true);
                     }
                   },
+                  items: controllerGameList.gamesByCategory.keys
+                      .map(
+                        (cat) => DropdownMenuItem(
+                          value: cat,
+                          child: Text(
+                            cat,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      )
+                      .toList(),
                 ),
-              Gaps.h8,
-              if (_showQuestionManagementActions)
-                AdaptiveButtonBar(
-                  children: [
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.add),
-                      label: AdaptiveButtonLabel(loc.addQuestion),
-                      onPressed:
-                          selectedGameName == null ||
-                              (!_isSocialGame && selectedLevel == null)
-                          ? null
-                          : () => _openQuestions(create: true),
-                    ),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.list_alt),
-                      label: AdaptiveButtonLabel(loc.myQuestions),
-                      onPressed: selectedGameName == null
-                          ? null
-                          : () => _openQuestions(create: false),
-                    ),
-                  ],
+                Gaps.h16,
+                // 遊戲名稱
+                DropdownButtonFormField<String>(
+                  key: ValueKey('game|$selectedGameName'),
+                  isExpanded: true,
+                  initialValue: levelList == null ? null : selectedGameName,
+                  decoration: const InputDecoration(
+                    border: OutlineInputBorder(),
+                  ),
+                  onChanged: (value) async {
+                    if (value != null && selectedCategory != null) {
+                      final levels = controllerGameList
+                          .gamesByCategory[selectedCategory!]?[value];
+                      if (levels == null || levels.isEmpty) return;
+                      _selectGame(levels.first);
+                      await _loadUserProgress(selectDefault: true);
+                    }
+                  },
+                  items: gameMap?.keys
+                      .map(
+                        (gameName) => DropdownMenuItem(
+                          value: gameName,
+                          child: Text(
+                            gameName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      )
+                      .toList(),
                 ),
-              Gaps.h16,
-            ],
-            ElevatedButton(
-              onPressed:
-                  (!_isOpeningGame &&
-                      selectedGameItem != null &&
-                      selectedLevel! <= unlockedMaxLevel)
-                  ? () async {
-                      setState(() => _isOpeningGame = true);
-                      final game = selectedGameItem!;
-                      final offline = widget.offline;
-                      final session = _captureGameRouteScope();
-                      ({String id, int level, String bank})?
-                      currentSelection() {
-                        final selected = selectedGameItem;
-                        return selected == null
-                            ? null
-                            : (
-                                id: selected.id,
-                                level: selected.level,
-                                bank: _effectiveQuestionBank,
-                              );
-                      }
-
-                      final selection = currentSelection()!;
-                      final isCurrent = _launch.capture(
-                        selection: selection,
-                        currentSelection: currentSelection,
-                        isSessionCurrent: session.isCurrent,
-                      );
-                      if (_supportsQuestionBank) {
-                        try {
-                          final availability = await _serviceGame
-                              .getQuestionBankAvailability(
-                                gameName: game.gameName,
-                                level: game.level,
-                                questionBank: selection.bank,
-                              );
-                          if (!availability.canPlay) {
-                            if (mounted) {
-                              if (isCurrent()) {
-                                AppNavigator.showErrorBar(
-                                  availability.requiresThreeInGroup
-                                      ? loc.threeQuestionsRequired
-                                      : loc.questionBankInsufficient,
-                                );
-                              }
-                              setState(() => _isOpeningGame = false);
-                            }
-                            return;
+                Gaps.h16,
+                // 關卡選單
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(56),
+                  ),
+                  onPressed: levelList == null ? null : _chooseLevel,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${loc.gameLevel} ${selectedLevel ?? ''}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const Icon(Icons.arrow_drop_down),
+                    ],
+                  ),
+                ),
+                if (levelList != null && levelList.isNotEmpty) ...[
+                  Gaps.h8,
+                  _GameProgressOverview(
+                    passedLevels: (unlockedMaxLevel - 1).clamp(
+                      0,
+                      levelList.length,
+                    ),
+                    totalLevels: levelList.length,
+                    recentBestScore: recentStats.bestScore,
+                    recentAttempts: recentStats.attempts,
+                    recentPassed: recentStats.passed,
+                    isLoading: isLoadingProgress,
+                  ),
+                ],
+                Gaps.h16,
+                if (_supportsQuestionBank) ...[
+                  if (_isLocalStorage)
+                    Card(
+                      color: Theme.of(context).colorScheme.secondaryContainer,
+                      child: ListTile(
+                        leading: const Icon(Icons.smartphone_outlined),
+                        title: Text(loc.myQuestionBank),
+                        subtitle: Text(loc.localQuestionBankOnly),
+                      ),
+                    )
+                  else
+                    DropdownButtonFormField<String>(
+                      key: ValueKey(selectedQuestionBank),
+                      initialValue: selectedQuestionBank,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: loc.questionBank,
+                        border: const OutlineInputBorder(),
+                      ),
+                      items: [
+                        DropdownMenuItem(
+                          value: 'admin',
+                          child: Text(loc.adminQuestionBank),
+                        ),
+                        DropdownMenuItem(
+                          value: 'mine',
+                          child: Text(loc.myQuestionBank),
+                        ),
+                      ],
+                      onChanged: (value) {
+                        if (value != null) {
+                          if (value != selectedQuestionBank) {
+                            _launch.selectionChanged();
                           }
-                        } catch (error, stackTrace) {
-                          logger.e(
-                            'Check question bank availability failed',
-                            error: error,
-                            stackTrace: stackTrace,
-                          );
-                          if (mounted) {
-                            if (isCurrent()) {
-                              AppNavigator.showErrorBar(loc.unknownError);
-                            }
-                            setState(() => _isOpeningGame = false);
-                          }
-                          return;
+                          setState(() {
+                            selectedQuestionBank = value;
+                            _bankFeedback = null;
+                          });
                         }
-                      }
-                      try {
-                        if (!isCurrent()) return;
-                        final builder = _gamePageBuilder(game, selection.bank);
-                        if (builder == null) return;
-                        final result = await Navigator.push<bool>(
-                          context,
-                          MaterialPageRoute(
-                            builder: (gameContext) {
-                              if (!session.isCurrent()) {
-                                return WidgetsRouteScope(
-                                  changes: session.changes,
-                                  isCurrent: session.isCurrent,
-                                  child: const SizedBox.shrink(),
-                                );
+                      },
+                    ),
+                  Gaps.h16,
+                ],
+                FilledButton.icon(
+                  onPressed:
+                      !_isOpeningGame &&
+                          !isLoadingProgress &&
+                          selectedGameItem != null &&
+                          selectedLevel! <= unlockedMaxLevel
+                      ? _startGame
+                      : null,
+                  icon: _isOpeningGame
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.play_arrow_rounded),
+                  label: Text(loc.gameStart),
+                ),
+                if (bankIssue != null) ...[
+                  Gaps.h8,
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(switch (bankIssue) {
+                      GameBankIssue.notDownloaded => loc.gameBankNotDownloaded,
+                      GameBankIssue.empty =>
+                        _isLocalStorage
+                            ? loc.gameBankNoPlayable
+                            : loc.questionBankInsufficient,
+                      GameBankIssue.tooFew => loc.threeQuestionsRequired,
+                      GameBankIssue.readFailed => loc.gameBankReadFailed,
+                    }),
+                  ),
+                  if (bankIssue == GameBankIssue.readFailed)
+                    OutlinedButton.icon(
+                      onPressed: _isOpeningGame
+                          ? null
+                          : () {
+                              if (feedback?.selection !=
+                                  _currentLaunchSelection()) {
+                                return;
                               }
-                              final page = GameExitGuard(
-                                child: builder(gameContext),
-                              );
-                              if (offline != null) {
-                                return WidgetsOfflineGameLease(
-                                  service: offline,
-                                  child: page,
-                                );
-                              }
-                              return WidgetsRouteScope(
-                                changes: session.changes,
-                                isCurrent: session.isCurrent,
-                                child: page,
+                              _startGame(
+                                resume: feedback!.fromResume ? resume : null,
                               );
                             },
-                          ),
-                        );
-                        if (isCurrent() && result == true) {
-                          await _loadUserProgress();
-                        }
-                      } finally {
-                        if (mounted) setState(() => _isOpeningGame = false);
-                      }
-                    }
-                  : null,
-              child: _isOpeningGame
-                  ? const SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Text(
-                      selectedLevel == unlockedMaxLevel && unlockedMaxLevel > 1
-                          ? loc.continueLevel(selectedLevel!)
-                          : loc.gameStart,
+                      icon: const Icon(Icons.refresh),
+                      label: Text(loc.retry),
                     ),
+                ],
+              ],
             ),
+            if ((_supportsQuestionBank && _showQuestionManagementActions) ||
+                _canCreateCloudLevel)
+              ExpansionTile(
+                key: const PageStorageKey('game-management'),
+                leading: const Icon(Icons.tune_rounded),
+                title: Text(loc.gameManagement),
+                children: [
+                  AdaptiveButtonBar(
+                    children: [
+                      if (_supportsQuestionBank &&
+                          _showQuestionManagementActions) ...[
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.add),
+                          label: AdaptiveButtonLabel(loc.addQuestion),
+                          onPressed:
+                              selectedGameName == null ||
+                                  (!_isSocialGame && selectedGameItem == null)
+                              ? null
+                              : () => _openQuestions(create: true),
+                        ),
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.list_alt),
+                          label: AdaptiveButtonLabel(loc.myQuestions),
+                          onPressed: selectedGameName == null
+                              ? null
+                              : () => _openQuestions(create: false),
+                        ),
+                      ],
+                      if (_canCreateCloudLevel)
+                        OutlinedButton.icon(
+                          onPressed: _showCreateGameLevel,
+                          icon: const Icon(Icons.add),
+                          label: Text('${loc.add} ${loc.gameLevel}'),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             const Divider(),
             if (_progressController.loadError != null)
               WidgetsLoadError(onRetry: _loadUserProgress),

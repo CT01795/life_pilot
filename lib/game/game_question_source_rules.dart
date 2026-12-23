@@ -22,6 +22,16 @@ class GameQuestionSourceRules {
   static bool isTranslation(String gameName) =>
       gameName.toLowerCase().contains('translation');
 
+  static bool supportsQuestionBank(String gameName) {
+    final name = gameName.toLowerCase();
+    return name == 'english rpg adventure' ||
+        name == 'speaking' ||
+        name == 'social' ||
+        name == 'word and sentence builder' ||
+        name == 'word searching' ||
+        isTranslation(name);
+  }
+
   static String tableForGame(String gameName) {
     return switch (gameName.toLowerCase()) {
       'english rpg adventure' => grammarTable,

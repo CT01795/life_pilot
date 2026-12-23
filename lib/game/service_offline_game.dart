@@ -25,6 +25,8 @@ import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:uuid/uuid.dart';
 
+typedef _LocalBank = ({List<Map<String, dynamic>> rows, bool hasBank});
+
 /// Adapts the shared game menu and games to one unlocked account.
 final class ServiceOfflineGame extends ServiceGame {
   ServiceOfflineGame(this._access, this.profile, {LocalDataStore? store})
@@ -87,15 +89,18 @@ final class ServiceOfflineGame extends ServiceGame {
   Future<List<Map<String, dynamic>>> _playable(
     String user,
     int level,
-    String gameName,
-  ) async {
+    String gameName, {
+    void Function(bool)? onPresence,
+  }) async {
     final game = GameQuestionSourceRules.bankGameName(gameName);
-    if (game.toLowerCase() == 'social') return _socialQuestions(user, level);
+    if (game.toLowerCase() == 'social') {
+      return _socialQuestions(user, level, onPresence: onPresence);
+    }
     if (game.toLowerCase() == 'word and sentence builder') {
-      return _sentenceQuestions(user, level);
+      return _sentenceQuestions(user, level, onPresence: onPresence);
     }
     if (game.toLowerCase() == 'english rpg adventure') {
-      return _grammarQuestions(user, level);
+      return _grammarQuestions(user, level, onPresence: onPresence);
     }
     return _cachedQuestions(
       user,
@@ -107,6 +112,11 @@ final class ServiceOfflineGame extends ServiceGame {
         gameName: game,
       ),
       variant: game.toLowerCase(),
+      onPresence: onPresence,
+      inBank: (row) => GameQuestionSourceRules.groupMatchesGame(
+        game,
+        parseStringValue(row['group']),
+      ),
       project: (rows) {
         if (game.toLowerCase() ==
             GameQuestionSourceRules.chineseEnglishBank.toLowerCase()) {
@@ -152,8 +162,7 @@ final class ServiceOfflineGame extends ServiceGame {
         .toList();
   }
 
-  final _questionBanks =
-      <(String, int, String), (int, Future<List<Map<String, dynamic>>>)>{};
+  final _questionBanks = <(String, int, String), (int, Future<_LocalBank>)>{};
   int _sessionEpoch = 0;
   final _random = Random();
 
@@ -162,19 +171,23 @@ final class ServiceOfflineGame extends ServiceGame {
     _questionBanks.clear();
   }
 
-  Future<List<Map<String, dynamic>>> _socialQuestions(String user, int level) =>
-      _cachedQuestions(
-        user,
-        level,
-        TableNames.gameSocialScenarios,
-        (row) =>
-            GameQuestionRowRules.isPlayableAtLevel(
-              Map<String, dynamic>.from(row),
-              level,
-            ) &&
-            parseStringValue(row['scene']).trim().isNotEmpty &&
-            _socialChoices(row).length == 3,
-      );
+  Future<List<Map<String, dynamic>>> _socialQuestions(
+    String user,
+    int level, {
+    void Function(bool)? onPresence,
+  }) => _cachedQuestions(
+    user,
+    level,
+    TableNames.gameSocialScenarios,
+    (row) =>
+        GameQuestionRowRules.isPlayableAtLevel(
+          Map<String, dynamic>.from(row),
+          level,
+        ) &&
+        parseStringValue(row['scene']).trim().isNotEmpty &&
+        _socialChoices(row).length == 3,
+    onPresence: onPresence,
+  );
 
   Future<List<Map<String, dynamic>>> _cachedQuestions(
     String user,
@@ -182,6 +195,8 @@ final class ServiceOfflineGame extends ServiceGame {
     String resource,
     bool Function(Map row) matches, {
     String variant = '',
+    bool Function(Map row)? inBank,
+    void Function(bool)? onPresence,
     List<Map<String, dynamic>> Function(List<Map<String, dynamic>>)? project,
   }) async {
     final key = (resource, level, variant);
@@ -197,22 +212,34 @@ final class ServiceOfflineGame extends ServiceGame {
       assertBankOpen();
       final revision = _store.questionBankRevision(user, resource);
       final saved = _questionBanks[key];
+      var hasBank = false;
       final work = saved?.$1 == revision
           ? saved!.$2
           : _store
                 .readOnlyMatchingRows(
                   owner: user,
                   resource: resource,
-                  matches: matches,
+                  matches: (row) {
+                    // Record presence in this existing scan, without changing
+                    // which rows are returned to the game.
+                    if (!hasBank && (inBank?.call(row) ?? true)) hasBank = true;
+                    return matches(row);
+                  },
                 )
-                .then((rows) => project == null ? rows : project(rows));
+                .then(
+                  (rows) => (
+                    rows: project == null ? rows : project(rows),
+                    hasBank: hasBank,
+                  ),
+                );
       _questionBanks[key] = (revision, work);
       try {
-        final rows = await work;
+        final bank = await work;
         await _checkUser(user);
         assertBankOpen();
         if (_store.questionBankRevision(user, resource) == revision) {
-          return rows;
+          onPresence?.call(bank.hasBank);
+          return bank.rows;
         }
       } catch (_) {
         if (identical(_questionBanks[key]?.$2, work)) {
@@ -262,8 +289,9 @@ final class ServiceOfflineGame extends ServiceGame {
 
   Future<List<Map<String, dynamic>>> _grammarQuestions(
     String user,
-    int level,
-  ) => _cachedQuestions(user, level, GameQuestionSourceRules.grammarTable, (
+    int level, {
+    void Function(bool)? onPresence,
+  }) => _cachedQuestions(user, level, GameQuestionSourceRules.grammarTable, (
     row,
   ) {
     if (!GameQuestionRowRules.isPlayableAtLevel(
@@ -282,7 +310,7 @@ final class ServiceOfflineGame extends ServiceGame {
         .where((part) => part.trim().isNotEmpty)
         .toSet();
     return options.length >= 2 && options.contains(row['answer']);
-  });
+  }, onPresence: onPresence);
 
   @override
   Future<ModelGameGrammarQuestion> fetchGrammarQuestion(
@@ -324,8 +352,9 @@ final class ServiceOfflineGame extends ServiceGame {
 
   Future<List<Map<String, dynamic>>> _sentenceQuestions(
     String user,
-    int level,
-  ) => _cachedQuestions(
+    int level, {
+    void Function(bool)? onPresence,
+  }) => _cachedQuestions(
     user,
     level,
     GameQuestionSourceRules.sentenceTable,
@@ -340,6 +369,7 @@ final class ServiceOfflineGame extends ServiceGame {
         (row['question'] as String)
             .split('_')
             .every((part) => part.trim().isNotEmpty),
+    onPresence: onPresence,
   );
 
   @override
@@ -414,10 +444,20 @@ final class ServiceOfflineGame extends ServiceGame {
     required String gameName,
     required int level,
     String questionBank = 'admin',
-  }) async => QuestionBankAvailability.forGame(
-    gameName: gameName,
-    questionCount: (await _playable(profile.account, level, gameName)).length,
-  );
+  }) async {
+    var hasBank = false;
+    final rows = await _playable(
+      profile.account,
+      level,
+      gameName,
+      onPresence: (value) => hasBank = value,
+    );
+    return QuestionBankAvailability.forGame(
+      gameName: gameName,
+      questionCount: rows.length,
+      hasLocalBank: hasBank,
+    );
+  }
 
   @override
   Future<ModelGameMarioTranslation> fetchMarioTranslationQuestion(

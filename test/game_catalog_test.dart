@@ -13,6 +13,7 @@ import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/utils/const.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _Operator extends ControllerAuth {
   @override
@@ -94,6 +95,8 @@ class _Auth extends ControllerAuth {
   String get currentAccount => 'user@example.com';
   @override
   bool get storesNewDataLocally => false;
+  @override
+  bool get accountVerificationBlocked => false;
 }
 
 Widget _app(_Service service, _Auth auth) =>
@@ -108,6 +111,7 @@ Widget _app(_Service service, _Auth auth) =>
     );
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   test(
     'cloud level creation rechecks storage and the original scope',
     () async {
@@ -177,6 +181,10 @@ void main() {
   testWidgets(
     'progress failure shows retry and not the successful empty state',
     (tester) async {
+      tester.view.physicalSize = const Size(800, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       final service = _Service()
         ..games = [
           _game('Language', 'Translation', 1),
@@ -200,7 +208,8 @@ void main() {
       expect(service.loads, 1);
       expect(retry, findsNothing);
       expect(find.text(loc.gameNoRecords), findsOneWidget);
-      expect(find.text('${loc.gameLevel} 1'), findsOneWidget);
+      final originalLevel = find.text('${loc.gameLevel} 1');
+      expect(originalLevel, findsOneWidget);
     },
   );
 

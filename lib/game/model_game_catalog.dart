@@ -69,9 +69,12 @@ class ModelGameCatalog {
 
   ModelGameItem? findGame({String? gameType, String? gameName, int? level}) {
     if (gameType == null || gameName == null || level == null) return null;
-    final match = _byLevel[(gameType, gameName, level)];
+    final match = findExactGame(gameType, gameName, level);
     if (match != null) return match;
     final levels = gamesByCategory[gameType]?[gameName];
     return levels == null || levels.isEmpty ? null : levels.first;
   }
+
+  ModelGameItem? findExactGame(String? category, String? name, int? level) =>
+      _byLevel[(category, name, level)];
 }
