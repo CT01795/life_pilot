@@ -273,28 +273,24 @@ Future<void> openDayDialog(
   VoidCallback? onMonthChanged,
 }) async {
   final dateOnly = DateTimeFormatter.dateOnly(date);
+  Future<void> showDay() => showDialog<void>(
+    context: context,
+    builder: (_) => CalendarEventsDialog(
+      controllerCalendar: controller,
+      date: dateOnly,
+      onMonthChanged: onMonthChanged,
+    ),
+  );
 
   await runCalendarDayOpen(
     context: context,
     begin: controller.beginDayOpen,
     changes: Listenable.merge([controller, controller.auth]),
     read: () => controller.readDayForOpen(dateOnly),
-    onEmpty: () => onAddEventPressed(
-      context: context,
-      controller: controller,
-      date: date,
-      onMonthChanged: onMonthChanged,
-    ),
+    onEmpty: showDay,
     onEvents: (events) async {
       unawaited(controller.preloadWeatherForDay(events));
-      await showDialog<void>(
-        context: context,
-        builder: (_) => CalendarEventsDialog(
-          controllerCalendar: controller,
-          date: date,
-          onMonthChanged: onMonthChanged,
-        ),
-      );
+      await showDay();
     },
   );
 }

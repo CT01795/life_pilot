@@ -8,6 +8,7 @@ import 'package:life_pilot/pages/home/service/calendar_service.dart';
 import 'package:life_pilot/event/service_event_tracking.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/event_city_selector_button.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_card_header.dart';
+import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_notebook_card.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/async_action_checkbox.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_load_failure.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_header_summary.dart';
@@ -126,10 +127,9 @@ class RecommendEventCard extends StatelessWidget {
       (m) => m.isLoading(DashboardSection.recommendEvents),
     );
 
-    return Card(
-      color: colorScheme.brightness == Brightness.dark
-          ? colorScheme.surfaceContainerHigh
-          : const Color(0xFFF1E1CF),
+    const tone = DashboardNotebookTone.lilac;
+    return DashboardNotebookCard(
+      tone: tone,
       child: Padding(
         padding: Insets.all12,
         child: Column(
@@ -137,6 +137,7 @@ class RecommendEventCard extends StatelessWidget {
           children: [
             DashboardCardHeader(
               icon: Icons.local_activity,
+              accent: tone.accent(context),
               title: loc.recommendEvent,
               trailingWidth: isExpanded ? 208 : null,
               trailing: Row(

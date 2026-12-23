@@ -25,6 +25,7 @@ class ModelScheduleOverview {
     required this.nextEvent,
     required this.nextEventNeedsReview,
     required this.nextFreeAt,
+    this.nextPlannedEvent,
   });
 
   factory ModelScheduleOverview.from(List<CalendarEvent> events, DateTime now) {
@@ -102,6 +103,12 @@ class ModelScheduleOverview {
       nextEvent: next?.event,
       nextEventNeedsReview: next != null && _hasEnded(next, now),
       nextFreeAt: _findNextFreeHour(todayEvents, now),
+      nextPlannedEvent:
+          todayEvents
+              .where((event) => !_hasEnded(event, now))
+              .firstOrNull
+              ?.event ??
+          tomorrowEvents.firstOrNull?.event,
     );
   }
 
@@ -112,6 +119,7 @@ class ModelScheduleOverview {
   final int tomorrowCount;
   final int overdueCount;
   final int todayConflictCount;
+  final CalendarEvent? nextPlannedEvent;
   final int tomorrowConflictCount;
   final CalendarEvent? nextEvent;
   final bool nextEventNeedsReview;

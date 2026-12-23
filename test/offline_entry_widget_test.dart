@@ -787,6 +787,16 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.tap(find.text('16').first);
+      await tester.pumpAndSettle();
+      expect(find.byType(CalendarDayView), findsOneWidget);
+      expect(find.text(loc.calendarDayEmpty), findsOneWidget);
+      expect(
+        find.widgetWithText(FilledButton, loc.addSchedule),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip(loc.close));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('15').first);
       await tester.pumpAndSettle();
       final dayDialog = find.byType(CalendarDayView);

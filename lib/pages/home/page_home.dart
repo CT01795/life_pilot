@@ -4,6 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/model_auth_view.dart';
 import 'package:life_pilot/apps/controller_page_main.dart';
 import 'package:life_pilot/calendar/calendar_day_rollover.dart';
+import 'package:life_pilot/calendar/controller_calendar.dart';
+import 'package:life_pilot/calendar/page_calendar_add.dart';
+import 'package:life_pilot/event/widgets_event_editor_flow.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/pages/home/controller_dashboard.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_body.dart';
@@ -28,7 +32,7 @@ class _PageHomeState extends State<PageHome> {
   final _recommendPlacesKey = GlobalKey();
   final _accountingKey = GlobalKey();
   final _pointsKey = GlobalKey();
-  bool _todayScheduleExpanded = true;
+  bool _todayScheduleExpanded = false;
   bool _recommendEventsExpanded = false;
   bool _recommendPlacesExpanded = false;
   String? _coreAccount;
@@ -73,6 +77,44 @@ class _PageHomeState extends State<PageHome> {
     _coreAccount = account;
     _coreIncludedPoints = includePoints;
     await operation;
+  }
+
+  Future<void> _newHomeSchedule() async {
+    final main = context.read<ControllerPageMain>();
+    final calendar = context.read<ControllerCalendar?>();
+    final account = context.read<ModelAuthView>().account;
+    if (calendar == null ||
+        account == null ||
+        main.auth.isAnonymous ||
+        !main.canAccess(PageType.personalEvent)) {
+      return;
+    }
+    final current = calendar.captureCalendarMemoryScope();
+    final dashboard = context.read<ControllerDashboard>();
+    final homeScope = dashboard.scopeRevision;
+    await runWithSourceRouteScope(
+      context,
+      (
+        changes: Listenable.merge([calendar, main, main.auth, dashboard]),
+        isCurrent: () =>
+            mounted &&
+            current() &&
+            dashboard.scopeRevision == homeScope &&
+            main.canAccess(PageType.personalEvent),
+      ),
+      (scope) => openEventEditor(
+        context,
+        scope: scope,
+        builder: (_) => PageCalendarAdd(
+          controllerCalendar: calendar,
+          initialDate: DateTime.now(),
+        ),
+        onSaved: (_) => dashboard.retrySection(
+          section: DashboardSection.todaySchedule,
+          account: account,
+        ),
+      ),
+    );
   }
 
   void _openSection(
@@ -235,6 +277,25 @@ class _PageHomeState extends State<PageHome> {
       sections: [
         TodayLifeOverviewCard(
           overview: context.select((ControllerDashboard c) => c.todayOverview),
+          scheduleFailed: context.select(
+            (ControllerDashboard c) =>
+                c.hasFailed(DashboardSection.todaySchedule),
+          ),
+          onRetrySchedule: () async {
+            final account = context.read<ModelAuthView>().account;
+            if (account == null) return;
+            await context.read<ControllerDashboard>().retrySection(
+              section: DashboardSection.todaySchedule,
+              account: account,
+            );
+          },
+          onAddSchedule:
+              context.select(
+                (ControllerPageMain c) =>
+                    !c.auth.isAnonymous && c.canAccess(PageType.personalEvent),
+              )
+              ? _newHomeSchedule
+              : null,
           accountingQuickAddEnabled: !context.select<ControllerDashboard, bool>(
             (c) =>
                 c.quickEntry.switchingLedger(points: false) ||
@@ -273,6 +334,19 @@ class _PageHomeState extends State<PageHome> {
           onExpansionChanged: (value) =>
               setState(() => _todayScheduleExpanded = value),
         ),
+        OnlineDashboardLedgerCard(
+          points: false,
+          key: _accountingKey,
+          isExpanded: accountingExpanded,
+          onExpansionChanged: (value) => setLedgerExpanded(false, value),
+        ),
+        if (pointsEnabled)
+          OnlineDashboardLedgerCard(
+            points: true,
+            key: _pointsKey,
+            isExpanded: pointsExpanded,
+            onExpansionChanged: (value) => setLedgerExpanded(true, value),
+          ),
         RecommendEventCard(
           key: _recommendEventsKey,
           isExpanded: _recommendEventsExpanded,
@@ -293,19 +367,6 @@ class _PageHomeState extends State<PageHome> {
             if (value) unawaited(_ensureRecommendPlaces());
           },
         ),
-        OnlineDashboardLedgerCard(
-          points: false,
-          key: _accountingKey,
-          isExpanded: accountingExpanded,
-          onExpansionChanged: (value) => setLedgerExpanded(false, value),
-        ),
-        if (pointsEnabled)
-          OnlineDashboardLedgerCard(
-            points: true,
-            key: _pointsKey,
-            isExpanded: pointsExpanded,
-            onExpansionChanged: (value) => setLedgerExpanded(true, value),
-          ),
       ],
     );
   }

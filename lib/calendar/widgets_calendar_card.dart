@@ -67,39 +67,55 @@ class WidgetsCalendarCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
-    Widget buildHeader() {
-      return Row(
-        children: [
-          if (!offline && weather != null)
-            WidgetsEventWeather(
-              source: weather!,
-              locationDisplay: eventViewModel.locationDisplay,
-              eventDate:
-                  eventViewModel.endDate ?? eventViewModel.firstEventDate,
-            ),
-          Gaps.w8,
-          Expanded(
-            child: Text(
-              eventViewModel.name,
-              style: const TextStyle(fontWeight: FontWeight.bold),
-              softWrap: true, // 允許換行
-              overflow: TextOverflow.visible, // 文字超過不截斷
-              //overflow: TextOverflow.ellipsis, // 防止文字過長
-            ),
-          ),
-          ?trailing,
-        ],
-      );
-    }
+    final theme = Theme.of(context);
 
     final content = Padding(
-      padding: const EdgeInsets.fromLTRB(4, 4, 4, 72),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          buildHeader(),
+          Row(
+            children: [
+              if (!offline && weather != null) ...[
+                WidgetsEventWeather(
+                  source: weather!,
+                  locationDisplay: eventViewModel.locationDisplay,
+                  eventDate:
+                      eventViewModel.endDate ?? eventViewModel.firstEventDate,
+                ),
+                Gaps.w8,
+              ],
+              Expanded(
+                child: Text(
+                  eventViewModel.name,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
           if (eventViewModel.dateRange.isNotEmpty)
-            Text(eventViewModel.dateRange),
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.schedule_outlined,
+                    size: 16,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  Gaps.w8,
+                  Expanded(
+                    child: Text(
+                      eventViewModel.dateRange,
+                      style: theme.textTheme.labelLarge,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           if (eventViewModel.tags.isNotEmpty)
             _tags(context: context, typeList: eventViewModel.tags),
           if (eventViewModel.hasLocation) Text(eventViewModel.locationDisplay),
@@ -132,59 +148,58 @@ class WidgetsCalendarCard extends StatelessWidget {
       ),
     );
 
-    final container = Container(
-      margin: Insets.h8v16,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          WidgetsEventImage(
-            value: eventViewModel.masterGraphUrl,
-            preserveAspectRatio: true,
-            allowNetwork: !offline,
-          ),
-          content,
-        ],
-      ),
-    );
-
-    return Stack(
+    final canDelete = eventViewModel.canDelete && onDelete != null;
+    final hasActions =
+        trailing != null ||
+        onCopy != null ||
+        onAccounting != null ||
+        onPoints != null ||
+        canDelete;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        container,
-        PositionedDirectional(
-          end: Gaps.w16.width,
-          bottom: Gaps.h8.height,
-          child: Wrap(
-            spacing: eventCardActionSpacing,
-            children: [
-              if (onCopy != null)
-                EventCardActionButton(
-                  icon: Icons.copy_all_outlined,
-                  tooltip: loc.copyContent,
-                  onPressed: onCopy,
-                ),
-              if (onAccounting != null)
-                EventCardActionButton(
-                  icon: Icons.currency_exchange,
-                  tooltip: loc.accountRecords,
-                  onPressed: onAccounting,
-                ),
-              if (onPoints != null)
-                EventCardActionButton(
-                  icon: Icons.stars_rounded,
-                  tooltip: loc.pointsRecord,
-                  onPressed: onPoints,
-                ),
-              // 🗑 Delete（只有 canDelete）
-              if (eventViewModel.canDelete && onDelete != null)
-                EventCardActionButton(
-                  icon: Icons.delete,
-                  color: Theme.of(context).colorScheme.error,
-                  tooltip: loc.delete,
-                  onPressed: onDelete,
-                ),
-            ],
-          ),
+        WidgetsEventImage(
+          value: eventViewModel.masterGraphUrl,
+          preserveAspectRatio: true,
+          allowNetwork: !offline,
         ),
+        content,
+        if (hasActions)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+            child: Wrap(
+              spacing: eventCardActionSpacing,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                ?trailing,
+                if (onCopy != null)
+                  EventCardActionButton(
+                    icon: Icons.copy_all_outlined,
+                    tooltip: loc.copyContent,
+                    onPressed: onCopy,
+                  ),
+                if (onAccounting != null)
+                  EventCardActionButton(
+                    icon: Icons.currency_exchange,
+                    tooltip: loc.accountRecords,
+                    onPressed: onAccounting,
+                  ),
+                if (onPoints != null)
+                  EventCardActionButton(
+                    icon: Icons.stars_rounded,
+                    tooltip: loc.pointsRecord,
+                    onPressed: onPoints,
+                  ),
+                if (canDelete)
+                  EventCardActionButton(
+                    icon: Icons.delete,
+                    color: Theme.of(context).colorScheme.error,
+                    tooltip: loc.delete,
+                    onPressed: onDelete,
+                  ),
+              ],
+            ),
+          ),
       ],
     );
   }
