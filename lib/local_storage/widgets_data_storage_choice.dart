@@ -11,63 +11,50 @@ class DataStorageChoice extends StatelessWidget {
     this.localSubscriptionActive = true,
     this.localPromotionAccess = false,
     super.key,
-  }) : deviceOnly = false;
-
-  const DataStorageChoice.deviceOnly({super.key})
-    : value = DataStorageLocation.local,
-      onChanged = null,
-      localEnabled = true,
-      localSubscriptionActive = true,
-      localPromotionAccess = false,
-      deviceOnly = true;
+  });
 
   final DataStorageLocation value;
   final ValueChanged<DataStorageLocation>? onChanged;
   final bool localEnabled;
   final bool localSubscriptionActive;
   final bool localPromotionAccess;
-  final bool deviceOnly;
 
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              loc.dataStorageTitle,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            Gaps.h8,
-            if (!deviceOnly)
-              _StorageOption(
-                icon: Icons.cloud_outlined,
-                label: loc.dataStorageCloud,
-                description: loc.dataStorageCloudWarning,
-                selected: value == DataStorageLocation.cloud,
-                enabled: onChanged != null,
-                onTap: () => onChanged?.call(DataStorageLocation.cloud),
-              ),
-            if (!deviceOnly) Gaps.h8,
-            _StorageOption(
-              icon: Icons.devices_outlined,
-              label: loc.dataStorageLocal,
-              description: loc.dataStorageLocalWarning,
-              subtitle: localSubscriptionActive
-                  ? null
-                  : localPromotionAccess
-                  ? loc.dataStorageLocalPromotionNoSubscription
-                  : loc.localSubscriptionRequiredForChanges,
-              selected: value == DataStorageLocation.local,
-              enabled: onChanged != null && localEnabled,
-              onTap: () => onChanged?.call(DataStorageLocation.local),
-            ),
-          ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _StorageOption(
+          icon: Icons.cloud_outlined,
+          label: loc.dataStorageCloud,
+          description: value == DataStorageLocation.cloud
+              ? null
+              : loc.dataStorageCloudWarning,
+          selected: value == DataStorageLocation.cloud,
+          enabled: onChanged != null && value != DataStorageLocation.cloud,
+          onTap: () => onChanged?.call(DataStorageLocation.cloud),
         ),
-      ),
+        Gaps.h8,
+        _StorageOption(
+          icon: Icons.devices_outlined,
+          label: loc.dataStorageLocal,
+          description: value == DataStorageLocation.local
+              ? null
+              : loc.dataStorageLocalWarning,
+          subtitle: localSubscriptionActive
+              ? null
+              : localPromotionAccess
+              ? loc.dataStorageLocalPromotionNoSubscription
+              : loc.localSubscriptionRequiredForChanges,
+          selected: value == DataStorageLocation.local,
+          enabled:
+              onChanged != null &&
+              localEnabled &&
+              value != DataStorageLocation.local,
+          onTap: () => onChanged?.call(DataStorageLocation.local),
+        ),
+      ],
     );
   }
 }
@@ -105,7 +92,7 @@ class _StorageOption extends StatelessWidget {
         ),
       ),
       child: ListTile(
-        enabled: enabled,
+        enabled: enabled || selected,
         onTap: enabled ? onTap : null,
         leading: Icon(icon),
         title: Text(label, maxLines: 2),

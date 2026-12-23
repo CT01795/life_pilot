@@ -1,4 +1,5 @@
 import 'package:life_pilot/memory_trace/model_memory_paging.dart';
+import 'package:life_pilot/utils/widgets/widgets_editor_save_feedback.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_paging.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/accounting/accounting_account_navigation.dart';
@@ -167,10 +168,19 @@ class WidgetsMemoryList extends StatelessWidget {
             controllerEvent: controllerEvent,
             existingEvent: event.copyWith(),
             isCurrent: canEdit,
+            showSavedFeedback: false,
           ),
           scope: (changes: changes, isCurrent: canEdit),
-          onSaved: (saved) =>
-              controllerEvent.onEditEvent(event: event, updatedEvent: saved),
+          onSaved: (saved) => showEditorSaveFeedback(
+            context,
+            controllerEvent.memoryEditorFeedback(saved, originalId: event.id),
+            isCurrent: () =>
+                active() &&
+                controllerEvent.canDelete(
+                  account: event.account ?? '',
+                  isApproved: event.isApproved,
+                ),
+          ),
           closeSource: closeDetails ? () => Navigator.of(context).pop() : null,
         );
       },

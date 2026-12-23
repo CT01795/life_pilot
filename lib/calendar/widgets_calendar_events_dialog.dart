@@ -66,7 +66,7 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
         controller: controllerCalendar,
         date: date,
         onMonthChanged: widget.onMonthChanged,
-        closeDay: true,
+        fromDayDialog: true,
       ),
       actions: (context, event) {
         final isOwnEvent = controllerCalendar.isOwnEvent(event);

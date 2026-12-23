@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/utils/model_editor_save_result.dart';
+import 'package:life_pilot/utils/widgets/widgets_editor_save_feedback.dart';
 import 'package:life_pilot/utils/model_record_entry_defaults.dart';
 import 'package:life_pilot/accounting/page_ledger_sharing.dart';
 import 'package:life_pilot/accounting/service_ledger_sharing.dart';
@@ -206,7 +208,16 @@ Future<void> _openHomeAccountingQuickAdd(BuildContext context) async {
       context.mounted &&
       scope.isCurrent &&
       selectedId == accountId) {
-    await dashboard.refreshAccounting(accountId: accountId);
+    await _showHomeEditorFeedback(
+      context,
+      isCurrent: () =>
+          context.mounted &&
+          scope.isCurrent &&
+          dashboard.setting.accountingAccountId == accountId,
+      dashboard: dashboard,
+      section: DashboardSection.accounting,
+      refresh: () => dashboard.refreshAccounting(accountId: accountId),
+    );
   }
 }
 
@@ -348,9 +359,41 @@ Future<void> _openHomePointQuickAdd(BuildContext context) async {
       context.mounted &&
       scope.isCurrent &&
       selectedId == accountId) {
-    await dashboard.refreshPoints(accountId: accountId);
+    await _showHomeEditorFeedback(
+      context,
+      isCurrent: () =>
+          context.mounted &&
+          scope.isCurrent &&
+          dashboard.setting.pointAccountId == accountId,
+      dashboard: dashboard,
+      section: DashboardSection.points,
+      refresh: () => dashboard.refreshPoints(accountId: accountId),
+    );
   }
 }
+
+Future<void> _showHomeEditorFeedback(
+  BuildContext context, {
+  required bool Function() isCurrent,
+  required ControllerDashboard dashboard,
+  required DashboardSection section,
+  required Future<void> Function() refresh,
+}) => showEditorSaveFeedback(
+  context,
+  EditorSaveResult(
+    issues: () async {
+      final issue = await editorSaveReadIssue(
+        isCurrent: isCurrent,
+        read: () async {
+          await refresh();
+          return !dashboard.hasFailed(section);
+        },
+      );
+      return [?issue];
+    }(),
+  ),
+  isCurrent: isCurrent,
+);
 
 Future<void> openHomePointDetails(BuildContext context) => context
     .read<ControllerDashboard>()

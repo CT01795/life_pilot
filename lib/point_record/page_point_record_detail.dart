@@ -4,6 +4,8 @@ import 'package:life_pilot/record_statistics/widgets_ledger_record_sliver.dart';
 import 'package:life_pilot/record_statistics/widgets_ledger_detail_header.dart';
 import 'package:life_pilot/record_statistics/model_linked_entry_draft.dart';
 import 'package:flutter/material.dart';
+import 'package:life_pilot/utils/model_editor_save_result.dart';
+import 'package:life_pilot/utils/widgets/widgets_editor_save_feedback.dart';
 import 'package:life_pilot/record_statistics/model_ledger_record_tile.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_list_viewport.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_detail_app_bar.dart';
@@ -334,7 +336,11 @@ class _PagePointRecordDetailViewState
               ),
               onSave: (updated) async {
                 if (!isCurrent()) throw StateError('Record scope changed');
-                await controller.updatePointRecordDetail(updated);
+                await controller.updatePointRecordDetail(
+                  updated,
+                  reloadDetails: false,
+                );
+                return controller.editorFeedbackAfterSave(updated);
               },
             );
           },
@@ -529,7 +535,8 @@ class _PagePointRecordDetailViewState
         isNew: true,
         onSave: (record) async {
           if (!isCurrent()) throw StateError('Record scope changed');
-          await controller.commitRecords([record]);
+          await controller.commitRecords([record], reloadDetails: false);
+          return controller.editorFeedbackAfterSave(record);
         },
       );
       if (record == null || !mounted || !isCurrent()) return;
@@ -544,23 +551,34 @@ class _PagePointRecordDetailViewState
     BuildContext context,
     PointRecordPreview record, {
     bool isNew = false,
-    Future<void> Function(PointRecordPreview)? onSave,
-  }) {
+    Future<EditorSaveResult> Function(PointRecordPreview)? onSave,
+  }) async {
     final scope = inheritRouteViewScope(
       context,
       capturePersonalDataRouteScope(context.read<ControllerAuth>()),
     );
-    return showPointRecordDialog(
+    EditorSaveResult? feedback;
+    final saved = await showPointRecordDialog(
       context,
       record,
       isNew: isNew,
       scope: scope,
       onSave: onSave == null
           ? null
-          : (record) {
+          : (record) async {
               if (!scope.isCurrent()) throw StateError('Record scope changed');
-              return onSave(record);
+              feedback = await onSave(record);
             },
     );
+    if (saved != null && feedback != null && mounted) {
+      unawaited(
+        showEditorSaveFeedback(
+          this.context,
+          feedback!,
+          isCurrent: () => mounted && scope.isCurrent(),
+        ),
+      );
+    }
+    return saved;
   }
 }

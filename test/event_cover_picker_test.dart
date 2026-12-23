@@ -21,6 +21,45 @@ class _PendingFile extends XFile {
 }
 
 void main() {
+  testWidgets('an unreadable image never replaces a verified memory cover', (
+    tester,
+  ) async {
+    final picker = EventCoverPicker(
+      verifyImage: true,
+      pick: () async => XFile.fromData(Uint8List.fromList([1, 2, 3])),
+    );
+    var draft = 'Original';
+    late BuildContext source;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              source = context;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.runAsync(
+      () => picker.open(
+        source,
+        isCurrent: () => true,
+        onSelected: (value) => draft = value,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(draft, 'Original');
+    expect(
+      find.text(lookupAppLocalizations(const Locale('en')).unknownError),
+      findsOneWidget,
+    );
+  });
+
   for (final outcome in [
     'valid',
     'locked before read',

@@ -184,17 +184,18 @@ void main() {
     );
     await first;
     final old = controller.loadToday();
-    await controller.updateAccountingDetail(
-      AccountingPreview(
-        id: 'edited',
-        description: 'changed',
-        value: 3,
-        date: date,
-        currency: 'TWD',
-        exchangeRate: null,
-        primaryCategory: 'transport',
-      ),
+    final draft = AccountingPreview(
+      id: 'edited',
+      description: 'changed',
+      value: 3,
+      date: date,
+      currency: 'TWD',
+      exchangeRate: null,
+      primaryCategory: 'transport',
     );
+    await controller.updateAccountingDetail(draft, reloadDetails: false);
+    final feedback = controller.editorFeedbackAfterSave(draft);
+    expect(feedback.outsideFilter, isTrue);
     expect(controller.todayRecords.map((row) => row.id), ['keep']);
     service.requests[1].complete(
       LedgerExplorerPage(rows: [oldRow], nextOffset: null),
@@ -204,7 +205,8 @@ void main() {
     service.requests[2].completeError(StateError('read failed'));
     await Future<void>.delayed(Duration.zero);
     expect(controller.explorerError, isA<StateError>());
-    final retry = controller.retryExplorer();
+    final issue = (await feedback.issues)!.single;
+    final retry = issue.retry!.call();
     service.requests[3].complete(
       LedgerExplorerPage(
         rows: [keep],
@@ -213,6 +215,7 @@ void main() {
       ),
     );
     await retry;
+    expect(service.saves, 1);
     expect(controller.explorerTotals, (positive: 1, negative: 0));
     expect(service.saves, 1);
   });

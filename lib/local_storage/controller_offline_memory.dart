@@ -8,6 +8,7 @@ import 'package:life_pilot/event/model_event_deletion_result.dart';
 import 'package:life_pilot/event/model_event_search_index.dart';
 import 'package:life_pilot/local_storage/controller_offline_records.dart';
 import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
+import 'package:life_pilot/utils/model_editor_save_result.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
 import 'package:life_pilot/memory_trace/controller_memory_opening.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
@@ -150,6 +151,43 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
   }
 
   Future<void> refresh() => _read(append: false);
+
+  EditorSaveResult memoryEditorFeedback(EventItem saved) {
+    final scope = captureDataScope();
+    (String, DateTime?, DateTime?, String?, EventSearchLabels?) filters() {
+      final filter = search.searchFilter;
+      return (
+        filter.keywords,
+        filter.startDate,
+        filter.endDate,
+        selectedCity,
+        _labels,
+      );
+    }
+
+    final (keywords, from, to, city, labels) = filters();
+    final captured = (keywords, from, to, city, labels);
+    final lookup = ModelOfflineMemorySearch(
+      keywords: keywords,
+      start: from,
+      end: to,
+      labels: labels ?? (free: '', pay: '', outdoor: '', indoor: ''),
+    );
+    return EditorSaveResult(
+      isCurrent: () => scope() && filters() == captured,
+      outsideFilter: !lookup.matchesSavedMemory(saved, city: city),
+      issues: () async {
+        final issue = await editorSaveReadIssue(
+          isCurrent: () => scope() && filters() == captured,
+          read: () async {
+            await refresh();
+            return error == null;
+          },
+        );
+        return [?issue];
+      }(),
+    );
+  }
 
   EventCopyRefresh refreshAfterCopy(bool Function() isCurrent) =>
       EventCopyRefresh(isCurrent, [

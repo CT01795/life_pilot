@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/utils/widgets/widgets_editor_save_feedback.dart';
 import 'package:life_pilot/event/controller_appbar_actions.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
@@ -118,9 +119,16 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
       open: () => openEventEditor(
         context,
         scope: (changes: scope.changes, isCurrent: current),
-        builder: (_) =>
-            PageMemoryAdd(controllerEvent: controller, isCurrent: current),
-        onSaved: (_) => controller.refreshMemory(),
+        builder: (_) => PageMemoryAdd(
+          controllerEvent: controller,
+          isCurrent: current,
+          showSavedFeedback: false,
+        ),
+        onSaved: (saved) => showEditorSaveFeedback(
+          context,
+          controller.memoryEditorFeedback(saved),
+          isCurrent: current,
+        ),
       ),
     );
   }

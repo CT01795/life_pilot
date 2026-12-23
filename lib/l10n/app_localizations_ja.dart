@@ -1680,6 +1680,27 @@ class AppLocalizationsJa extends AppLocalizations {
   String get dataStorageLocalWarning => 'ローカルデータは、このデバイス、ブラウザ、現在のブラウザプロファイルでのみ表示できます。別のデバイス、ブラウザ、プロファイルには自動表示されません。アプリの削除やサイト／ブラウザデータの消去で永久に失われる可能性があります。プラン上限内であればクラウドへ戻せます。';
 
   @override
+  String get storageSettingsCurrentLocation => '現在の保存先';
+
+  @override
+  String get storageSettingsTransfer => 'データの移行';
+
+  @override
+  String get storageSettingsReconnectToTransfer => '移行には接続が必要です。オンラインで再ログインしてください。';
+
+  @override
+  String get storageSettingsTransferDescription => '移行するとデータの保存先が変わります。実行前に確認画面が表示されます。';
+
+  @override
+  String get storageSettingsExportDescription => 'コピーをエクスポートします。元のデータは移動も削除もされません。';
+
+  @override
+  String get storageSettingsDeviceExportOnly => 'この画面では、この端末に保存されたデータのみエクスポートできます。';
+
+  @override
+  String get storageSettingsCleanupDescription => 'クリーンアップではデータが削除されます。確定する前に対象を確認してください。';
+
+  @override
   String get dataStorageTitle => '保存先';
 
   @override
@@ -2423,6 +2444,18 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get editorSaved => '保存しました。';
+
+  @override
+  String get editorSavedOutsideFilter => '保存しました。現在の絞り込み条件には一致しません。';
+
+  @override
+  String get editorSavedRefreshFailed => '一覧を更新できませんでした。';
+
+  @override
+  String get calendarEditorAdvanced => '詳細設定';
+
+  @override
   String get eventSub => 'サブイベント';
 
   @override
@@ -2911,6 +2944,12 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get accountListEmpty => 'アカウントがまだ作成されていません。作成してから選択してください。';
+
+  @override
+  String get ledgerAccountOverviewEmpty => 'このカテゴリにはまだ自分のアカウントがありません。';
+
+  @override
+  String get ledgerAccountSearchEmpty => '一致するアカウントがありません。別のキーワードをお試しください。';
 
   @override
   String get accountListLoadFailed => 'アカウント一覧を読み込めませんでした。しばらくしてからもう一度お試しください';

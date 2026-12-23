@@ -3321,6 +3321,48 @@ abstract class AppLocalizations {
   /// **'Local data is visible only on this device, browser, and browser profile. It will not automatically appear on another device, browser, or profile. Removing the app or clearing site or browser data may permanently delete it. It can be moved to the cloud when it fits your plan limits.'**
   String get dataStorageLocalWarning;
 
+  /// Label for storageSettingsCurrentLocation
+  ///
+  /// In en, this message translates to:
+  /// **'Current storage'**
+  String get storageSettingsCurrentLocation;
+
+  /// Label for storageSettingsTransfer
+  ///
+  /// In en, this message translates to:
+  /// **'Move data'**
+  String get storageSettingsTransfer;
+
+  /// Label for storageSettingsReconnectToTransfer
+  ///
+  /// In en, this message translates to:
+  /// **'Signing in again while online lets you move your data between this device and the cloud.'**
+  String get storageSettingsReconnectToTransfer;
+
+  /// Label for storageSettingsTransferDescription
+  ///
+  /// In en, this message translates to:
+  /// **'Moving data changes where it is stored. You’ll be asked to confirm first.'**
+  String get storageSettingsTransferDescription;
+
+  /// Label for storageSettingsExportDescription
+  ///
+  /// In en, this message translates to:
+  /// **'Export a copy without moving or deleting the original data.'**
+  String get storageSettingsExportDescription;
+
+  /// Label for storageSettingsDeviceExportOnly
+  ///
+  /// In en, this message translates to:
+  /// **'This screen exports data stored on this device only.'**
+  String get storageSettingsDeviceExportOnly;
+
+  /// Label for storageSettingsCleanupDescription
+  ///
+  /// In en, this message translates to:
+  /// **'Cleanup removes data. Review the scope before confirming.'**
+  String get storageSettingsCleanupDescription;
+
   /// Label for dataStorageTitle
   ///
   /// In en, this message translates to:
@@ -4569,6 +4611,30 @@ abstract class AppLocalizations {
   /// **'{count} sessions'**
   String eventSessionCount(int count);
 
+  /// Label for editorSaved
+  ///
+  /// In en, this message translates to:
+  /// **'Saved.'**
+  String get editorSaved;
+
+  /// Label for editorSavedOutsideFilter
+  ///
+  /// In en, this message translates to:
+  /// **'Saved. This entry does not match the current filters.'**
+  String get editorSavedOutsideFilter;
+
+  /// Label for editorSavedRefreshFailed
+  ///
+  /// In en, this message translates to:
+  /// **'The list could not be refreshed.'**
+  String get editorSavedRefreshFailed;
+
+  /// Label for calendarEditorAdvanced
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced options'**
+  String get calendarEditorAdvanced;
+
   /// Label for Detailed activities
   ///
   /// In en, this message translates to:
@@ -5487,6 +5553,18 @@ abstract class AppLocalizations {
   /// **'No account has been created yet. Create one before selecting it.'**
   String get accountListEmpty;
 
+  /// Label for ledgerAccountOverviewEmpty
+  ///
+  /// In en, this message translates to:
+  /// **'You don’t have any accounts in this category yet.'**
+  String get ledgerAccountOverviewEmpty;
+
+  /// Label for ledgerAccountSearchEmpty
+  ///
+  /// In en, this message translates to:
+  /// **'No accounts match your search. Try another keyword.'**
+  String get ledgerAccountSearchEmpty;
+
   /// Shown when the account selector cannot load accounts
   ///
   /// In en, this message translates to:
@@ -5691,19 +5769,19 @@ abstract class AppLocalizations {
   /// **'Date'**
   String get recordDate;
 
-  /// No description provided for @ledgerSummaryTitle.
+  /// Label for ledgerSummaryTitle
   ///
   /// In en, this message translates to:
   /// **'Period summary'**
   String get ledgerSummaryTitle;
 
-  /// No description provided for @ledgerSummaryScope.
+  /// Label for ledgerSummaryScope
   ///
   /// In en, this message translates to:
   /// **'All dates · Current filters'**
   String get ledgerSummaryScope;
 
-  /// No description provided for @ledgerUndated.
+  /// Label for ledgerUndated
   ///
   /// In en, this message translates to:
   /// **'No date'**

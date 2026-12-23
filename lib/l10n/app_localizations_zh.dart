@@ -1680,6 +1680,27 @@ class AppLocalizationsZh extends AppLocalizations {
   String get dataStorageLocalWarning => '本機資料只有這台裝置、這個瀏覽器及目前的瀏覽器使用者設定檔看得到。換裝置、換瀏覽器或換瀏覽器設定檔時不會自動出現；解除安裝 App、清除網站或瀏覽器資料可能永久遺失。資料在方案額度內時可移回雲端。';
 
   @override
+  String get storageSettingsCurrentLocation => '目前儲存位置';
+
+  @override
+  String get storageSettingsTransfer => '移轉資料';
+
+  @override
+  String get storageSettingsReconnectToTransfer => '資料移轉需要連線。請在網路恢復後重新登入。';
+
+  @override
+  String get storageSettingsTransferDescription => '移轉會變更資料的儲存位置，執行前會請你確認。';
+
+  @override
+  String get storageSettingsExportDescription => '匯出是一份副本，不會移轉或刪除原始資料。';
+
+  @override
+  String get storageSettingsDeviceExportOnly => '此頁只提供此裝置的資料匯出。';
+
+  @override
+  String get storageSettingsCleanupDescription => '清理會移除資料。確認前請先檢查清理範圍。';
+
+  @override
   String get dataStorageTitle => '儲存位置';
 
   @override
@@ -2423,6 +2444,18 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get editorSaved => '已儲存。';
+
+  @override
+  String get editorSavedOutsideFilter => '已儲存，不在目前篩選結果。';
+
+  @override
+  String get editorSavedRefreshFailed => '清單未能更新。';
+
+  @override
+  String get calendarEditorAdvanced => '進階設定';
+
+  @override
   String get eventSub => '細項活動';
 
   @override
@@ -2911,6 +2944,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get accountListEmpty => '尚未建立帳戶，請先建立帳戶後再選擇。';
+
+  @override
+  String get ledgerAccountOverviewEmpty => '這個分類還沒有自己的帳戶。';
+
+  @override
+  String get ledgerAccountSearchEmpty => '找不到符合搜尋的帳戶，試試其他關鍵字。';
 
   @override
   String get accountListLoadFailed => '帳戶清單載入失敗，請稍後再試';

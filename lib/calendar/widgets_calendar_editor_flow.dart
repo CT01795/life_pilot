@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:life_pilot/event/widgets_event_editor_flow.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
-/// Shared day/editor routing. Only a newly created event in a different month
-/// supplies a destination for optional navigation.
+/// A day dialog stays on its original date. Only creation from the month
+/// toolbar can move the calendar to the saved event's month.
 Future<void> openCalendarEditor(
   BuildContext context, {
   required WidgetBuilder builder,
@@ -18,7 +18,7 @@ Future<void> openCalendarEditor(
     context,
     builder: builder,
     scope: source,
-    onSaved: createdMonthNavigation == null
+    onSaved: fromDayDialog || createdMonthNavigation == null
         ? null
         : (saved) async {
             final start = saved.startDate;
@@ -31,6 +31,5 @@ Future<void> openCalendarEditor(
               DateTime(start.year, start.month),
             );
           },
-    closeSource: fromDayDialog ? () => Navigator.pop(context) : null,
   ),
 );

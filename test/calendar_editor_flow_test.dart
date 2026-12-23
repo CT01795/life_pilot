@@ -7,11 +7,127 @@ import 'package:life_pilot/calendar/widgets_calendar_editor_flow.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/app_navigator.dart' show scaffoldMessengerKey;
+import 'package:life_pilot/utils/enum.dart';
+import 'package:life_pilot/utils/model_editor_save_result.dart';
 import 'package:life_pilot/utils/widgets/widgets_confirmation_dialog.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:provider/provider.dart';
 
 void main() {
+  testWidgets('notebook editor keeps the draft after a failed save', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 780);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetViewInsets);
+    final loc = lookupAppLocalizations(const Locale('en'));
+    final day = DateTime(2026, 12, 9);
+    final writes = <EventItem>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        scaffoldMessengerKey: scaffoldMessengerKey,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.of(context).push<EventItem>(
+              MaterialPageRoute(
+                builder: (_) => PageCalendarAdd.offline(
+                  offlineAccount: 'local@example.test',
+                  existingEvent: EventItem(
+                    id: 'test-event',
+                    name: 'Original',
+                    description: 'Keep the note',
+                    startDate: day,
+                    repeatOptions: CalendarRepeatRule.everyWeek,
+                    reminderOptions: const [CalendarReminderOption.oneHour],
+                  ),
+                  loadOfflineEventsOfDay: (_) async => [],
+                  saveOffline: (event, {required isNew}) async {
+                    expect(isNew, isFalse);
+                    writes.add(event);
+                    if (writes.length == 1) throw StateError('Write failed');
+                    return const EditorSaveResult();
+                  },
+                ),
+              ),
+            ),
+            child: const Text('Open editor'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open editor'));
+    await tester.pumpAndSettle();
+    final name = find.widgetWithText(TextFormField, 'Original');
+    expect(
+      tester.getTopLeft(name).dy,
+      lessThan(tester.getTopLeft(find.text(loc.startDate)).dy),
+    );
+    final advanced = find.text(loc.calendarEditorAdvanced);
+    await tester.scrollUntilVisible(
+      advanced,
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining(loc.repeatOptionsEveryWeek), findsOneWidget);
+    expect(
+      find.textContaining(loc.reminderOptionsOneHourBefore),
+      findsOneWidget,
+    );
+    expect(find.text('Keep the note'), findsNothing);
+    await tester.tap(advanced);
+    await tester.pumpAndSettle();
+    expect(find.text('Keep the note'), findsOneWidget);
+    await tester.tap(advanced);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(name);
+    await tester.enterText(name, 'Updated draft');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 310);
+    await tester.pumpAndSettle();
+    final save = find.widgetWithText(FilledButton, loc.save);
+    expect(tester.getBottomRight(save).dy, lessThan(470));
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.byType(PageCalendarAdd), findsOneWidget);
+    expect(find.text('Updated draft'), findsOneWidget);
+    expect(writes.single.description, 'Keep the note');
+    await tester.tap(save);
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(find.byType(PageCalendarAdd), findsNothing);
+    expect(writes.map((event) => event.name), [
+      'Updated draft',
+      'Updated draft',
+    ]);
+    expect(writes.last.repeatOptions, CalendarRepeatRule.everyWeek);
+    expect(writes.last.reminderOptions, [CalendarReminderOption.oneHour]);
+  });
+
+  test(
+    'changing a sub-event draft leaves the original calendar row intact',
+    () {
+      final original = DateTime(2026, 12, 9);
+      final edited = DateTime(2026, 12, 10);
+      final event = EventItem(
+        id: 'parent',
+        subEvents: [EventItem(id: 'child', startDate: original)],
+      );
+      final controller = ControllerPageCalendarAdd(
+        offlineAccount: 'local@example.test',
+        tableName: 'calendar_events',
+        existingEvent: event,
+      );
+      addTearDown(controller.dispose);
+      controller.setDate(edited, isStart: true, index: 0);
+      expect(event.subEvents.single.startDate, original);
+      expect(controller.subEvents.single.startDate, edited);
+    },
+  );
+
   for (final removeDay in [false, true]) {
     testWidgets('calendar editor follows its source day (removed=$removeDay)', (
       tester,
@@ -121,7 +237,7 @@ void main() {
                     },
                     saveOffline: (event, {required isNew}) async {
                       writes.add(event);
-                      return true;
+                      return const EditorSaveResult();
                     },
                   ),
                 ),
@@ -196,7 +312,11 @@ void main() {
                         saveOffline: (_, {required isNew}) async {
                           expect(isNew, isFalse);
                           writes++;
-                          return false;
+                          return EditorSaveResult(
+                            issues: Future.value(const [
+                              EditorSaveIssue(EditorSaveIssueKind.reminder),
+                            ]),
+                          );
                         },
                       ),
                     ),
@@ -213,7 +333,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(writes, 1);
     expect(result?.id, 'saved');
-    expect(find.textContaining(loc.eventSaved), findsOneWidget);
+    expect(find.textContaining(loc.editorSaved), findsOneWidget);
     expect(
       find.textContaining(loc.alarmSettingsSavedDeviceNotUpdated),
       findsOneWidget,
@@ -259,7 +379,7 @@ void main() {
   );
 
   testWidgets(
-    'cancel leaves the day open; saving closes it without a callback',
+    'cancel and save both return to the original day without changing month',
     (tester) async {
       final event = EventItem(
         id: 'edited',
@@ -284,6 +404,11 @@ void main() {
                             isCurrent: () => true,
                           ),
                           fromDayDialog: true,
+                          createdMonthNavigation: (
+                            visibleMonth: () => DateTime(2026, 12),
+                            goTo: (_) async =>
+                                fail('source day should not change'),
+                          ),
                           builder: (editor) => Scaffold(
                             body: Column(
                               children: [
@@ -321,7 +446,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Save editor'));
       await tester.pumpAndSettle();
-      expect(find.text('Day'), findsNothing);
+      expect(find.text('Day'), findsOneWidget);
     },
   );
 

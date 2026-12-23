@@ -7,14 +7,15 @@ import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/event/controller_page_event_add.dart';
 import 'package:life_pilot/event/event_save_exception.dart';
 import 'package:life_pilot/event/widgets_event_country_dropdown.dart';
-import 'package:life_pilot/utils/app_navigator.dart';
+import 'package:life_pilot/utils/model_editor_save_result.dart';
+import 'package:life_pilot/utils/widgets/widgets_editor_save_feedback.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/widgets/widgets_speech_input_field.dart';
 import 'package:life_pilot/event/model_event_item.dart';
-import 'package:life_pilot/utils/extension.dart';
 import 'package:life_pilot/utils/widgets/widgets_confirmation_dialog.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
+import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 import 'package:life_pilot/utils/widgets/widgets_adaptive_button.dart';
 import 'package:provider/provider.dart';
 import 'package:life_pilot/event/widgets_event_image.dart';
@@ -30,6 +31,7 @@ class PageMemoryAdd extends StatefulWidget {
   final EventItem? templateEvent;
   final DateTime? initialDate;
   final bool Function()? isCurrent;
+  final bool showSavedFeedback;
 
   const PageMemoryAdd({
     super.key,
@@ -38,6 +40,7 @@ class PageMemoryAdd extends StatefulWidget {
     this.templateEvent,
     this.initialDate,
     this.isCurrent,
+    this.showSavedFeedback = true,
   }) : offlineOwner = null,
        saveOffline = null;
 
@@ -50,6 +53,7 @@ class PageMemoryAdd extends StatefulWidget {
     this.templateEvent,
     this.initialDate,
     this.isCurrent,
+    this.showSavedFeedback = true,
   }) : controllerEvent = null;
 
   @override
@@ -57,13 +61,15 @@ class PageMemoryAdd extends StatefulWidget {
 }
 
 class _PageMemoryAddState extends State<PageMemoryAdd> {
-  final _coverPicker = EventCoverPicker();
+  final _coverPicker = EventCoverPicker(verifyImage: true);
   late final ControllerPageEventAdd controllerAdd;
   final _formKey = GlobalKey<FormState>();
   final _scrollController = ScrollController();
+  final _advanced = ExpansibleController();
   bool _isSaving = false;
   bool _hasUnsavedChanges = false;
   bool _allowPop = false;
+  String? _saveFailure;
 
   @override
   void initState() {
@@ -89,13 +95,17 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
   void dispose() {
     controllerAdd.onContentChanged = null;
     _scrollController.dispose();
+    _advanced.dispose();
     controllerAdd.dispose();
     super.dispose();
   }
 
   void _markUnsavedChanges() {
-    if (!mounted || _hasUnsavedChanges) return;
-    setState(() => _hasUnsavedChanges = true);
+    if (!mounted || (_hasUnsavedChanges && _saveFailure == null)) return;
+    setState(() {
+      _hasUnsavedChanges = true;
+      _saveFailure = null;
+    });
   }
 
   Future<void> _saveEvent(AppLocalizations loc) async {
@@ -111,7 +121,10 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
     }
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
-    setState(() => _isSaving = true);
+    setState(() {
+      _isSaving = true;
+      _saveFailure = null;
+    });
     try {
       FocusScope.of(context).unfocus();
 
@@ -130,7 +143,13 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
       }
 
       if (!isCurrent()) return;
-      AppNavigator.showSnackBar(loc.eventSaved);
+      if (widget.showSavedFeedback) {
+        await showEditorSaveFeedback(
+          context,
+          const EditorSaveResult(),
+          isCurrent: isCurrent,
+        );
+      }
       if (context.mounted) {
         setState(() {
           _hasUnsavedChanges = false;
@@ -148,7 +167,7 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
         EventSaveError.duplicate => loc.eventAlreadyExists,
         EventSaveError.permissionDenied => loc.eventSaveFailed,
       };
-      AppNavigator.showErrorBar(message);
+      setState(() => _saveFailure = message);
     } catch (error) {
       if (!isCurrent()) return;
       final message = subscriptionErrorMessage(loc, error);
@@ -160,8 +179,8 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
         return;
       }
       if (!isCurrent()) return;
-      AppNavigator.showErrorBar(
-        message.isEmpty ? loc.eventSaveFailed : message,
+      setState(
+        () => _saveFailure = message.isEmpty ? loc.eventSaveFailed : message,
       );
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -171,113 +190,247 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
-    Map<String, String> fields = {
+    final fields = {
       EventFields.name: loc.activityName,
-      EventFields.country: _countryLabel(),
+      EventFields.description: loc.description,
+      EventFields.country: loc.country,
       EventFields.city: loc.city,
       EventFields.location: loc.location,
       EventFields.type: loc.keywords,
       EventFields.masterUrl: loc.masterUrl,
-      EventFields.description: loc.description,
     };
+    Map<String, String> selectFields(List<String> keys) => {
+      for (final key in keys) key: fields[key]!,
+    };
+    final clay = DashboardNotebookTone.clay.accent(context);
     return ChangeNotifierProvider.value(
       value: controllerAdd,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(loc.eventAddEdit),
-          actions: [
-            EventEditorPopGuard(
-              hasChanges: _hasUnsavedChanges,
-              allowExit: _allowPop,
-              saving: _isSaving,
-              child: TextButton(
-                onPressed: _isSaving ? null : () => _saveEvent(loc),
-                style: TextButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  disabledForegroundColor: Colors.white70,
-                ),
-                child: _isSaving
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : Text(loc.save),
-              ),
+      child: EventEditorPopGuard(
+        hasChanges: _hasUnsavedChanges,
+        allowExit: _allowPop,
+        saving: _isSaving,
+        child: Scaffold(
+          appBar: AppBar(title: Text(loc.memoryTrace)),
+          bottomNavigationBar: Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.viewInsetsOf(context).bottom,
             ),
-          ],
-        ),
-        body: SafeArea(
-          child: Form(
-            key: _formKey,
-            child: ListView(
-              controller: _scrollController,
-              padding: Insets.directionalL4R4T4B8,
-              children: [
-                if (!controllerAdd.usesDeviceStorage &&
-                    widget.existingEvent == null)
-                  const SubscriptionUsageBanner(resource: 'memory_trace'),
-                ListenableBuilder(
-                  listenable: controllerAdd.auth ?? controllerAdd,
-                  builder: (_, _) => controllerAdd.canPickMemoryImage
-                      ? _buildOptionalImagePicker(loc)
-                      : Card(
-                          child: ListTile(
-                            leading: const Icon(Icons.lock_outline),
-                            title: Text(loc.subscriptionImagePlusOnly),
-                          ),
-                        ),
-                ),
-                _buildDateTimeRow(loc: loc, ctl: controllerAdd),
-                ..._buildTextFields(
-                  loc: loc,
-                  ctl: controllerAdd,
-                  fields: fields,
-                ),
-                Gaps.h16,
-                Text(loc.eventSub),
-                Selector<ControllerPageEventAdd, int>(
-                  selector: (_, ctl) => ctl.subEvents.length,
-                  builder: (_, length, _) {
-                    return Column(
-                      children: List.generate(
-                        length,
-                        (index) => _buildSubEventCard(
-                          loc: loc,
-                          ctl: controllerAdd,
-                          index: index,
-                          fields: fields,
+            child: _saveBar(loc, clay),
+          ),
+          body: SafeArea(
+            bottom: false,
+            child: IgnorePointer(
+              ignoring: _isSaving,
+              child: Form(
+                key: _formKey,
+                child: ListView(
+                  controller: _scrollController,
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+                  children: [
+                    _paperCard(
+                      clay,
+                      Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ..._buildTextFields(
+                              loc: loc,
+                              ctl: controllerAdd,
+                              fields: selectFields([EventFields.name]),
+                            ),
+                            _buildDateTimeRow(loc: loc, showTimes: false),
+                            Gaps.h8,
+                            ..._buildTextFields(
+                              loc: loc,
+                              ctl: controllerAdd,
+                              fields: selectFields([EventFields.description]),
+                            ),
+                          ],
                         ),
                       ),
-                    );
-                  },
+                    ),
+                    Gaps.h8,
+                    ListenableBuilder(
+                      listenable: controllerAdd.auth ?? controllerAdd,
+                      builder: (_, _) => controllerAdd.canPickMemoryImage
+                          ? _buildOptionalImagePicker(loc)
+                          : _paperCard(
+                              clay,
+                              ListTile(
+                                leading: const Icon(Icons.lock_outline),
+                                title: Text(loc.subscriptionImagePlusOnly),
+                              ),
+                            ),
+                    ),
+                    Gaps.h8,
+                    _paperCard(
+                      DashboardNotebookTone.lilac.accent(context),
+                      ExpansionTile(
+                        controller: _advanced,
+                        shape: const Border(),
+                        collapsedShape: const Border(),
+                        tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+                        childrenPadding: const EdgeInsets.fromLTRB(
+                          12,
+                          0,
+                          12,
+                          12,
+                        ),
+                        title: Text(loc.calendarEditorAdvanced),
+                        subtitle: _advancedSummary(loc),
+                        children: [
+                          _buildDateTimeRow(loc: loc, showDates: false),
+                          ..._buildTextFields(
+                            loc: loc,
+                            ctl: controllerAdd,
+                            fields: selectFields([
+                              EventFields.country,
+                              EventFields.city,
+                              EventFields.location,
+                              EventFields.type,
+                              EventFields.masterUrl,
+                            ]),
+                          ),
+                          Gaps.h12,
+                          Text(
+                            loc.eventSub,
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                          Selector<ControllerPageEventAdd, int>(
+                            selector: (_, ctl) => ctl.subEvents.length,
+                            builder: (_, length, _) => Column(
+                              children: [
+                                for (var index = 0; index < length; index++)
+                                  _buildSubEventCard(
+                                    loc: loc,
+                                    ctl: controllerAdd,
+                                    index: index,
+                                    fields: fields,
+                                  ),
+                              ],
+                            ),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: _addSubEvent,
+                            icon: const Icon(Icons.add),
+                            label: Text(loc.eventAddSub),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (!controllerAdd.usesDeviceStorage &&
+                        widget.existingEvent == null)
+                      const SubscriptionUsageBanner(resource: 'memory_trace'),
+                  ],
                 ),
-                ElevatedButton.icon(
-                  onPressed: () {
-                    controllerAdd.addSubEvent();
-                    // 自動滑到最下
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (!mounted) return;
-                      if (_scrollController.hasClients) {
-                        _scrollController.animateTo(
-                          _scrollController.position.maxScrollExtent,
-                          duration: const Duration(milliseconds: 300),
-                          curve: Curves.easeOut,
-                        );
-                      }
-                    });
-                  },
-                  icon: const Icon(Icons.add),
-                  label: Text(loc.eventAddSub),
-                ),
-              ],
+              ),
             ),
           ),
         ),
       ),
     );
+  }
+
+  Widget _paperCard(Color accent, Widget child) => Card(
+    margin: EdgeInsets.zero,
+    elevation: 0,
+    color: notebookPaper(context),
+    clipBehavior: Clip.antiAlias,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+      side: BorderSide(color: accent.withValues(alpha: .25)),
+    ),
+    child: child,
+  );
+
+  Widget _advancedSummary(AppLocalizations loc) {
+    final city = controllerAdd.getController(key: EventFields.city);
+    final place = controllerAdd.getController(key: EventFields.location);
+    final tags = controllerAdd.getController(key: EventFields.type);
+    final link = controllerAdd.getController(key: EventFields.masterUrl);
+    return ListenableBuilder(
+      listenable: Listenable.merge([controllerAdd, city, place, tags, link]),
+      builder: (context, _) {
+        final address = [
+          city.text.trim(),
+          place.text.trim(),
+        ].where((part) => part.isNotEmpty).join(' · ');
+        return Text(
+          [
+            if (controllerAdd.startTime case final time?) time.format(context),
+            if (controllerAdd.endTime case final time?)
+              '${loc.endTime}: ${time.format(context)}',
+            if (address.isNotEmpty) address,
+            if (tags.text.trim().isNotEmpty)
+              '${loc.keywords}: ${tags.text.trim()}',
+            if (link.text.trim().isNotEmpty) loc.masterUrl,
+            if (controllerAdd.subEvents.isNotEmpty)
+              '${loc.eventSub}: ${controllerAdd.subEvents.length}',
+          ].join(' · '),
+          style: Theme.of(context).textTheme.bodySmall,
+        );
+      },
+    );
+  }
+
+  Widget _saveBar(AppLocalizations loc, Color ink) => Material(
+    elevation: 2,
+    color: notebookPaper(context),
+    child: SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_saveFailure case final message?) WidgetsEditorSaveError(message),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: FilledButton(
+              onPressed: _isSaving || _allowPop ? null : () => _saveEvent(loc),
+              style: FilledButton.styleFrom(
+                backgroundColor: ink,
+                foregroundColor: notebookPaper(context),
+              ),
+              child: _isSaving
+                  ? Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            semanticsLabel: loc.loading,
+                          ),
+                        ),
+                        Gaps.w8,
+                        Flexible(child: Text(loc.save)),
+                      ],
+                    )
+                  : Text(loc.save),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  void _addSubEvent() {
+    controllerAdd.addSubEvent();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final bottom = _scrollController.position.maxScrollExtent;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _scrollController.jumpTo(bottom);
+      } else {
+        _scrollController.animateTo(
+          bottom,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
+      }
+    });
   }
 
   Widget _buildOptionalImagePicker(AppLocalizations loc) {
@@ -286,28 +439,32 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
       builder: (context, value, _) {
         final ctl = context.read<ControllerPageEventAdd>();
         final imageValue = value?.trim();
-        return Card(
-          clipBehavior: Clip.antiAlias,
-          child: Column(
+        final original = widget.existingEvent ?? widget.templateEvent;
+        final originalPhoto = imageValue == original?.masterGraphUrl?.trim();
+        final thumbnail = originalPhoto
+            ? original?.offlineImageThumbnail
+            : null;
+        final unprojected =
+            originalPhoto && original?.hasUnprojectedImage == true;
+        final hasValue = imageValue != null && imageValue.isNotEmpty;
+        final hasLocalPreview =
+            ctl.usesDeviceStorage &&
+            (thumbnail?.trim().isNotEmpty == true || unprojected);
+        final accent = DashboardNotebookTone.clay.accent(context);
+        return _paperCard(
+          accent,
+          Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (imageValue != null && imageValue.isNotEmpty)
-                WidgetsEventImage(
-                  value: imageValue,
-                  height: 190,
-                  preserveAspectRatio: true,
-                  allowNetwork: !ctl.usesDeviceStorage,
-                  offlineThumbnail:
-                      imageValue == widget.existingEvent?.masterGraphUrl?.trim()
-                      ? widget.existingEvent?.offlineImageThumbnail
-                      : null,
-                ),
               Padding(
                 padding: const EdgeInsets.all(12),
-                child: Row(
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
                   children: [
-                    const Expanded(child: Icon(Icons.photo_outlined)),
-                    if (imageValue != null && imageValue.isNotEmpty)
+                    Icon(Icons.photo_outlined, color: accent),
+                    Text(loc.coverPhotoOptional),
+                    if (hasValue)
                       IconButton(
                         tooltip: loc.delete,
                         onPressed: () => ctl.setMasterGraphUrl(null),
@@ -317,14 +474,21 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
                       onPressed: () => _pickImage(ctl),
                       icon: const Icon(Icons.add_photo_alternate_outlined),
                       label: AdaptiveButtonLabel(
-                        imageValue == null || imageValue.isEmpty
-                            ? loc.add
-                            : loc.edit,
+                        hasValue || hasLocalPreview ? loc.edit : loc.add,
                       ),
                     ),
                   ],
                 ),
               ),
+              if (hasValue || hasLocalPreview)
+                WidgetsEventImage(
+                  value: imageValue,
+                  height: 190,
+                  preserveAspectRatio: true,
+                  allowNetwork: !ctl.usesDeviceStorage,
+                  offlineThumbnail: thumbnail,
+                  hasUnprojectedImage: unprojected,
+                ),
             ],
           ),
         );
@@ -339,14 +503,13 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
       context,
       isCurrent: () =>
           !_isSaving &&
+          ctl.canPickMemoryImage &&
           active?.call() != false &&
           widget.isCurrent?.call() != false &&
           original == ctl.masterGraphUrl,
       onSelected: ctl.setMasterGraphUrl,
     );
   }
-
-  String _countryLabel() => AppLocalizations.of(context)!.country;
 
   // =====================================================
   // 🧱 組件建構部分
@@ -379,7 +542,8 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
 
   Widget _buildDateTimeRow({
     required AppLocalizations loc,
-    required ControllerPageEventAdd ctl,
+    bool showDates = true,
+    bool showTimes = true,
     int? index,
   }) {
     return Consumer<ControllerPageEventAdd>(
@@ -395,94 +559,96 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
 
         return Column(
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: _buildDateTile(
-                    loc: loc,
-                    date: dStart,
-                    onTap: () async {
-                      final picked = await showScopedDatePicker(
-                        context: context,
-                        initialDate: dStart ?? DateTime.now(),
-                        firstDate: DateTime(2000),
-                        lastDate: DateTime(2100),
-                      );
+            if (showDates)
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildDateTile(
+                      loc: loc,
+                      date: dStart,
+                      onTap: () async {
+                        final picked = await showScopedDatePicker(
+                          context: context,
+                          initialDate: dStart ?? DateTime.now(),
+                          firstDate: DateTime(2000),
+                          lastDate: DateTime(2100),
+                        );
 
-                      if (picked != null) {
-                        ctl.setDate(picked, isStart: true, index: index);
-                        if (ctl.hasInvalidDateRange(index: index)) {
-                          await showEventDateAlert(context);
+                        if (picked != null) {
+                          ctl.setDate(picked, isStart: true, index: index);
+                          if (ctl.hasInvalidDateRange(index: index)) {
+                            await showEventDateAlert(context);
+                          }
                         }
-                      }
-                    },
-                    type: CalendarMisc.startToS,
+                      },
+                      type: CalendarMisc.startToS,
+                    ),
                   ),
-                ),
-                const Text(' ~ '),
-                Expanded(
-                  child: _buildDateTile(
-                    loc: loc,
-                    date: dEnd,
-                    onTap: () async {
-                      final picked = await showScopedDatePicker(
-                        context: context,
-                        initialDate: dEnd ?? DateTime.now(),
-                        firstDate: DateTime(2000),
-                        lastDate: DateTime(2100),
-                      );
+                  const Text(' ~ '),
+                  Expanded(
+                    child: _buildDateTile(
+                      loc: loc,
+                      date: dEnd,
+                      onTap: () async {
+                        final picked = await showScopedDatePicker(
+                          context: context,
+                          initialDate: dEnd ?? DateTime.now(),
+                          firstDate: DateTime(2000),
+                          lastDate: DateTime(2100),
+                        );
 
-                      if (picked != null) {
-                        ctl.setDate(picked, isStart: false, index: index);
-                        if (ctl.hasInvalidDateRange(index: index)) {
-                          await showEventDateAlert(context);
+                        if (picked != null) {
+                          ctl.setDate(picked, isStart: false, index: index);
+                          if (ctl.hasInvalidDateRange(index: index)) {
+                            await showEventDateAlert(context);
+                          }
                         }
-                      }
-                    },
-                    type: CalendarMisc.endToE,
+                      },
+                      type: CalendarMisc.endToE,
+                    ),
                   ),
-                ),
-              ],
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: _buildTimeTile(
-                    loc: loc,
-                    time: tStart,
-                    onTap: () async {
-                      final picked = await showScopedTimePicker(
-                        context: context,
-                        initialTime: tStart ?? TimeOfDay.now(),
-                      );
+                ],
+              ),
+            if (showTimes)
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildTimeTile(
+                      loc: loc,
+                      time: tStart,
+                      onTap: () async {
+                        final picked = await showScopedTimePicker(
+                          context: context,
+                          initialTime: tStart ?? TimeOfDay.now(),
+                        );
 
-                      if (picked != null) {
-                        ctl.setTime(picked, isStart: true, index: index);
-                      }
-                    },
-                    type: CalendarMisc.startToS,
+                        if (picked != null) {
+                          ctl.setTime(picked, isStart: true, index: index);
+                        }
+                      },
+                      type: CalendarMisc.startToS,
+                    ),
                   ),
-                ),
-                const Text(' ~ '),
-                Expanded(
-                  child: _buildTimeTile(
-                    loc: loc,
-                    time: tEnd,
-                    onTap: () async {
-                      final picked = await showScopedTimePicker(
-                        context: context,
-                        initialTime: tEnd ?? TimeOfDay.now(),
-                      );
+                  const Text(' ~ '),
+                  Expanded(
+                    child: _buildTimeTile(
+                      loc: loc,
+                      time: tEnd,
+                      onTap: () async {
+                        final picked = await showScopedTimePicker(
+                          context: context,
+                          initialTime: tEnd ?? TimeOfDay.now(),
+                        );
 
-                      if (picked != null) {
-                        ctl.setTime(picked, isStart: false, index: index);
-                      }
-                    },
-                    type: CalendarMisc.endToE,
+                        if (picked != null) {
+                          ctl.setTime(picked, isStart: false, index: index);
+                        }
+                      },
+                      type: CalendarMisc.endToE,
+                    ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
           ],
         );
       },
@@ -498,14 +664,14 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
     required VoidCallback onTap,
     required String type,
   }) {
-    final text = date != null
-        ? date.formatDateString(passYear: false, formatShow: true)
-        : (type == CalendarMisc.startToS ? loc.startDate : loc.endDate);
     return ListTile(
       contentPadding: Insets.e0,
       visualDensity: VisualDensity(horizontal: -4, vertical: -2),
-      subtitle: Text(text, textAlign: TextAlign.center),
-      trailing: const Icon(Icons.calendar_today),
+      title: Text(type == CalendarMisc.startToS ? loc.startDate : loc.endDate),
+      subtitle: Text(
+        date == null ? '—' : DateFormat.yMd(loc.localeName).format(date),
+      ),
+      trailing: const Icon(Icons.calendar_today_outlined, size: 18),
       onTap: onTap,
     );
   }
@@ -516,14 +682,12 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
     required VoidCallback onTap,
     required String type,
   }) {
-    final text =
-        time?.format(context) ??
-        (type == CalendarMisc.startToS ? loc.startTime : loc.endTime);
     return ListTile(
       contentPadding: Insets.e0,
       visualDensity: VisualDensity(horizontal: -4, vertical: -2),
-      subtitle: Text(text, textAlign: TextAlign.center),
-      trailing: const Icon(Icons.access_time),
+      title: Text(type == CalendarMisc.startToS ? loc.startTime : loc.endTime),
+      subtitle: Text(time?.format(context) ?? '—'),
+      trailing: const Icon(Icons.access_time, size: 18),
       onTap: onTap,
     );
   }
@@ -538,12 +702,12 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
 
     return Card(
       key: ValueKey(d.id),
-      color: index % 2 == 0 ? Colors.blueGrey[50] : Colors.grey[300],
+      color: DashboardNotebookTone.lilac.accent(context).withValues(alpha: .08),
       child: Padding(
         padding: Insets.all4,
         child: Column(
           children: [
-            _buildDateTimeRow(loc: loc, ctl: ctl, index: index),
+            _buildDateTimeRow(loc: loc, index: index),
             ..._buildTextFields(
               loc: loc,
               ctl: ctl,
@@ -554,14 +718,17 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
               children: [
                 Expanded(
                   child: Text(
-                    '#${index + 1} ${DateFormat('MM/dd').format(d.startDate!)} ${d.startTime!.format(context)} ${d.name.substring(0, d.name.length > 5 ? 5 : d.name.length)}${d.name.length > 5 ? '...' : ''}',
+                    '#${index + 1} ${d.name}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.delete, color: Colors.pinkAccent),
+                  icon: Icon(
+                    Icons.delete_outline,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
                   tooltip: loc.delete,
                   onPressed: () async {
                     final event = ctl

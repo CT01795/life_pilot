@@ -7,19 +7,6 @@ import 'package:life_pilot/utils/widgets/widgets_ledger_account_form.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/utils/enum.dart';
 
-class LedgerAccountEditButton extends StatelessWidget {
-  const LedgerAccountEditButton({super.key, required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: AppLocalizations.of(context)!.edit,
-    icon: const Icon(Icons.edit_outlined),
-    onPressed: onPressed,
-  );
-}
-
 Future<bool> showLedgerAccountCreator(
   BuildContext context, {
   required bool points,

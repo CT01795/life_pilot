@@ -702,9 +702,14 @@ void main() {
       findsOneWidget,
     );
     expect(find.text(loc.dataStorageCloud), findsNothing);
-    await tester.tap(
-      find.descendant(of: cleanup, matching: find.text(loc.dataCleanupByDate)),
+    expect(find.text(loc.storageSettingsReconnectToTransfer), findsOneWidget);
+    final byDate = find.descendant(
+      of: cleanup,
+      matching: find.text(loc.dataCleanupByDate),
     );
+    await tester.ensureVisible(byDate);
+    await settleRoute();
+    await tester.tap(byDate);
     await settleRoute();
     expect(find.byType(DatePickerDialog), findsOneWidget);
     access.lock();
@@ -1245,7 +1250,7 @@ void main() {
     );
     final viewport = pages.viewportRevision;
     hold = Completer();
-    await records.updateWorkspaceLedgerEntry(
+    await records.saveWorkspaceLedgerEntry(
       kind,
       id: 'edited',
       accountId: 'wallet',

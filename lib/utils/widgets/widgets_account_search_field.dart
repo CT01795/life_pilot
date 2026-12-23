@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 
 class WidgetsAccountSearchField extends StatelessWidget {
   const WidgetsAccountSearchField({
@@ -24,18 +26,29 @@ class WidgetsAccountSearchField extends StatelessWidget {
         textInputAction: TextInputAction.search,
         decoration: InputDecoration(
           hintText: hintText,
-          prefixIcon: const Icon(Icons.search),
+          filled: true,
+          fillColor: notebookPaper(context),
+          prefixIcon: Icon(
+            Icons.search,
+            color: DashboardNotebookTone.honey.accent(context),
+          ),
           suffixIcon: value.text.isEmpty
               ? null
               : IconButton(
-                  tooltip: MaterialLocalizations.of(context).cancelButtonLabel,
+                  tooltip: AppLocalizations.of(context)!.clear,
                   icon: const Icon(Icons.clear),
                   onPressed: () {
                     controller.clear();
                     onClear();
                   },
                 ),
-          border: const OutlineInputBorder(),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: BorderSide(
+              color: Theme.of(context).colorScheme.outlineVariant,
+            ),
+          ),
           isDense: true,
         ),
         onChanged: onChanged,

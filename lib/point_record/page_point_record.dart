@@ -129,6 +129,8 @@ class _PagePointRecordState extends State<_PagePointRecordBody> {
           failed: controller.loadError != null,
           onRetry: () => controller.loadAccounts(),
           itemCount: contentCount,
+          hasOwnAccounts: accounts.isNotEmpty,
+          searching: controller.searchQuery.trim().isNotEmpty,
           footer: controller.accountFooter,
           onLoadMore: controller.loadMoreAccounts,
           itemBuilder: (context, index) {
@@ -209,6 +211,21 @@ class _AccountCard extends StatelessWidget {
           title: account.accountName == auth.account
               ? loc.accountDefault
               : account.accountName,
+          points: true,
+          unit: loc.pointsUnit,
+          onChangeImage: () async {
+            final target = controller.captureAccountImageTarget(account.id);
+            final route = ModalRoute.of(context);
+            bool current() =>
+                context.mounted &&
+                route?.isCurrent != false &&
+                imageScope.isCurrent() &&
+                target();
+            await runLedgerAccountImageChange(
+              isCurrent: current,
+              save: (picked) => images.save(picked, current),
+            );
+          },
           onOpen: () async {
             final service = context.read<ServicePointRecord>();
             await openLedgerOverviewDetail(
@@ -224,6 +241,7 @@ class _AccountCard extends StatelessWidget {
             );
           },
           image: AccountImageTile(
+            size: 64,
             capturePreviewTarget: () =>
                 controller.captureAccountImageTarget(account.id),
             previewScope: (
@@ -237,19 +255,6 @@ class _AccountCard extends StatelessWidget {
             imageRevision: revision,
             loadThumbnail: images.thumbnail,
             loadImage: images.original,
-            changeImage: () async {
-              final target = controller.captureAccountImageTarget(account.id);
-              final route = ModalRoute.of(context);
-              bool current() =>
-                  context.mounted &&
-                  route?.isCurrent != false &&
-                  imageScope.isCurrent() &&
-                  target();
-              await runLedgerAccountImageChange(
-                isCurrent: current,
-                save: (picked) => images.save(picked, current),
-              );
-            },
           ),
           totals: WidgetsRecordTotals(
             accountId: account.id,
@@ -268,8 +273,10 @@ class _AccountCard extends StatelessWidget {
                 )
               : null,
           actions: [
-            LedgerAccountEditButton(
-              onPressed: () {
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: Text(loc.edit),
+              onTap: () {
                 final scope = auth.dataScope;
                 final routeScope = capturePersonalDataRouteScope(
                   context.read<ControllerAuth>(),
@@ -299,12 +306,13 @@ class _AccountCard extends StatelessWidget {
                 kind: LedgerKind.points,
                 accountId: account.id,
               ),
-            // ===== 刪除 =====
-            IconButton(
-              tooltip: loc.delete,
-              icon: const Icon(Icons.delete),
-              color: Colors.redAccent,
-              onPressed: () async {
+            ListTile(
+              leading: Icon(
+                Icons.delete_outline,
+                color: Theme.of(context).colorScheme.error,
+              ),
+              title: Text(loc.delete),
+              onTap: () async {
                 final scope = auth.dataScope;
                 final routeScope = capturePersonalDataRouteScope(
                   context.read<ControllerAuth>(),

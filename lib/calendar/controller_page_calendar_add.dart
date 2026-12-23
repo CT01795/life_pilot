@@ -187,7 +187,9 @@ class ControllerPageCalendarAdd extends ControllerSpeechInput {
     name = parseStringValue(e?.name);
     type = parseStringValue(e?.type);
     description = parseStringValue(e?.description);
-    subEvents = e != null ? List.from(e.subEvents) : [];
+    // The editor can change a child's dates and fields before committing.
+    // Never mutate the snapshot read by the open day or month grid.
+    subEvents = e?.subEvents.map((sub) => sub.copyWith()).toList() ?? [];
     account = e?.account ?? _currentAccount;
     reminderOptions =
         e?.reminderOptions ?? const [CalendarReminderOption.dayBefore8am];

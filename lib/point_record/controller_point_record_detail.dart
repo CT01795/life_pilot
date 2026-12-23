@@ -4,6 +4,7 @@ import 'package:life_pilot/utils/logger.dart';
 
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/record_statistics/model_ledger_account_footer.dart';
+import 'package:life_pilot/utils/model_editor_save_result.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 import 'package:life_pilot/record_statistics/controller_ledger_pagination.dart';
 import 'package:life_pilot/point_record/model_point_record_detail.dart';
@@ -320,7 +321,10 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
     }
   }
 
-  Future<void> updatePointRecordDetail(PointRecordPreview preview) async {
+  Future<void> updatePointRecordDetail(
+    PointRecordPreview preview, {
+    bool reloadDetails = true,
+  }) async {
     final generation = _accountGeneration;
     if (!_isCurrent(generation) || preview.id == null) return;
 
@@ -338,7 +342,32 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
     _reconcileEditedEntry(preview, date);
     recordsRevision++;
     onRecordsChanged?.call();
-    if (_isCurrent(generation)) unawaited(_refreshAfterSave());
+    if (reloadDetails && _isCurrent(generation)) unawaited(_refreshAfterSave());
+  }
+
+  EditorSaveResult editorFeedbackAfterSave(PointRecordPreview preview) {
+    final scope = captureWriteScope();
+    final filter = _explorerFilter;
+    bool current() => scope() && filter.sameQueryAs(_explorerFilter);
+    return EditorSaveResult(
+      isCurrent: current,
+      outsideFilter: !filter.prepareMatcher()({
+        'value': preview.value,
+        'description': preview.description,
+        'group': preview.secondaryCategory?.trim() ?? '',
+        'primary_category': preview.primaryCategory,
+      }),
+      issues: () async {
+        final issue = await editorSaveReadIssue(
+          isCurrent: current,
+          read: () async {
+            await loadToday(force: true);
+            return explorerError == null;
+          },
+        );
+        return [?issue];
+      }(),
+    );
   }
 
   void _reconcileEditedEntry(PointRecordPreview preview, DateTime date) {

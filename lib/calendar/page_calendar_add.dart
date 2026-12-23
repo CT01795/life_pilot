@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:life_pilot/event/widgets_event_editor_pop_guard.dart';
 import 'package:life_pilot/event/widgets_event_date_alert.dart';
@@ -6,7 +8,8 @@ import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/controller_page_calendar_add.dart';
 import 'package:life_pilot/event/event_save_exception.dart';
 import 'package:life_pilot/event/widgets_event_country_dropdown.dart';
-import 'package:life_pilot/utils/app_navigator.dart';
+import 'package:life_pilot/utils/model_editor_save_result.dart';
+import 'package:life_pilot/utils/widgets/widgets_editor_save_feedback.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/widgets/widgets_speech_input_field.dart';
@@ -14,6 +17,7 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/utils/extension.dart';
 import 'package:life_pilot/utils/widgets/widgets_confirmation_dialog.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
+import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 import 'package:provider/provider.dart';
 import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 import 'package:life_pilot/subscription/widgets_quota_guidance.dart';
@@ -22,7 +26,8 @@ class PageCalendarAdd extends StatefulWidget {
   final ControllerCalendar? controllerCalendar;
   final String? offlineAccount;
   final Future<List<EventItem>> Function(DateTime)? loadOfflineEventsOfDay;
-  final Future<bool> Function(EventItem, {required bool isNew})? saveOffline;
+  final Future<EditorSaveResult> Function(EventItem, {required bool isNew})?
+  saveOffline;
   final EventItem? existingEvent;
   final EventItem? templateEvent;
   final DateTime? initialDate;
@@ -42,7 +47,7 @@ class PageCalendarAdd extends StatefulWidget {
     required String this.offlineAccount,
     required Future<List<EventItem>> Function(DateTime)
     this.loadOfflineEventsOfDay,
-    required Future<bool> Function(EventItem, {required bool isNew})
+    required Future<EditorSaveResult> Function(EventItem, {required bool isNew})
     this.saveOffline,
     this.existingEvent,
     this.templateEvent,
@@ -57,9 +62,11 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
   late final ControllerPageCalendarAdd controllerAdd;
   final _formKey = GlobalKey<FormState>();
   final _scrollController = ScrollController();
+  final _advanced = ExpansibleController();
   bool _isSaving = false;
   bool _hasUnsavedChanges = false;
   bool _allowPop = false;
+  String? _saveFailure;
 
   @override
   void initState() {
@@ -84,14 +91,18 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
   void dispose() {
     controllerAdd.onContentChanged = null;
     _scrollController.dispose();
+    _advanced.dispose();
     controllerAdd.dispose();
     super.dispose();
   }
 
   void _markUnsavedChanges() {
     controllerAdd.invalidateDraftConflictCheck();
-    if (!mounted || _hasUnsavedChanges) return;
-    setState(() => _hasUnsavedChanges = true);
+    if (!mounted || (_hasUnsavedChanges && _saveFailure == null)) return;
+    setState(() {
+      _hasUnsavedChanges = true;
+      _saveFailure = null;
+    });
   }
 
   Future<void> _saveEvent(AppLocalizations loc) async {
@@ -109,8 +120,16 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
       return;
     }
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (controllerAdd.name.trim().isEmpty) {
+      setState(() => _saveFailure = loc.eventSaveError);
+      if (_scrollController.hasClients) _scrollController.jumpTo(0);
+      return;
+    }
 
-    setState(() => _isSaving = true);
+    setState(() {
+      _isSaving = true;
+      _saveFailure = null;
+    });
     try {
       FocusScope.of(context).unfocus();
 
@@ -146,30 +165,42 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
         if (!shouldContinue || !isCurrent()) return;
       }
       final saveOffline = widget.saveOffline;
-      final bool deviceUpdated;
+      final EditorSaveResult feedback;
       if (saveOffline != null) {
-        deviceUpdated = await saveOffline(
+        feedback = await saveOffline(
           event,
           isNew: widget.existingEvent == null,
         );
       } else {
         event = await controllerAdd.prepareForSave(event);
         if (!isCurrent()) return;
-        deviceUpdated = await widget.controllerCalendar!
-            .saveEventWithNotification(
-              oldEvent: widget.existingEvent ?? event,
-              newEvent: event,
-              isNew: widget.existingEvent == null,
-            );
+        feedback = await widget.controllerCalendar!.saveEventWithFeedback(
+          oldEvent: widget.existingEvent ?? event,
+          newEvent: event,
+          isNew: widget.existingEvent == null,
+        );
       }
       final hasReminderChange =
           event.reminderOptions.isNotEmpty ||
           widget.existingEvent?.reminderOptions.isNotEmpty == true;
       if (!isCurrent()) return;
-      AppNavigator.showSnackBar(
-        hasReminderChange && !deviceUpdated
-            ? '${loc.eventSaved}\n${loc.alarmSettingsSavedDeviceNotUpdated}'
-            : loc.eventSaved,
+      unawaited(
+        showEditorSaveFeedback(
+          context,
+          hasReminderChange
+              ? feedback
+              : EditorSaveResult(
+                  isCurrent: feedback.isCurrent,
+                  issues: feedback.issues?.then(
+                    (issues) => issues
+                        .where(
+                          (issue) => issue.kind != EditorSaveIssueKind.reminder,
+                        )
+                        .toList(),
+                  ),
+                ),
+          isCurrent: calendarCurrent ?? () => true,
+        ),
       );
       if (context.mounted) {
         setState(() {
@@ -188,7 +219,7 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
         EventSaveError.duplicate => loc.eventAlreadyExists,
         EventSaveError.permissionDenied => loc.eventSaveFailed,
       };
-      AppNavigator.showErrorBar(message);
+      setState(() => _saveFailure = message);
     } catch (error) {
       if (!isCurrent()) return;
       final message = subscriptionErrorMessage(loc, error);
@@ -200,8 +231,8 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
         return;
       }
       if (!isCurrent()) return;
-      AppNavigator.showErrorBar(
-        message.isNotEmpty ? message : loc.eventSaveFailed,
+      setState(
+        () => _saveFailure = message.isNotEmpty ? message : loc.eventSaveFailed,
       );
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -229,118 +260,135 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
-    Map<String, String> fields = {
+    final fields = {
       EventFields.name: loc.activityName,
-      EventFields.country: _countryLabel(),
+      EventFields.country: loc.country,
       EventFields.city: loc.city,
       EventFields.location: loc.location,
       EventFields.type: loc.keywords,
       EventFields.masterUrl: loc.masterUrl,
       EventFields.description: loc.description,
-      //EventFields.fee: loc.fee,
-      //EventFields.unit: loc.sponsor,
-      //EventFields.ageMin: loc.ageMin,
-      //EventFields.ageMax: loc.ageMax,
-      //EventFields.isFree: loc.isFree,
-      //EventFields.priceMin: loc.priceMin,
-      //EventFields.priceMax: loc.priceMax,
-      //EventFields.isOutdoor: loc.isOutdoor,
     };
+    Map<String, String> selectFields(List<String> keys) => {
+      for (final key in keys) key: fields[key]!,
+    };
+    final ink = DashboardNotebookTone.sage.accent(context);
     return ChangeNotifierProvider.value(
       value: controllerAdd,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(loc.eventAddEdit),
-          actions: [
-            EventEditorPopGuard(
-              hasChanges: _hasUnsavedChanges,
-              allowExit: _allowPop,
-              saving: _isSaving,
-              child: TextButton(
-                onPressed: _isSaving ? null : () => _saveEvent(loc),
-                style: TextButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  disabledForegroundColor: Colors.white70,
-                ),
-                child: _isSaving
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : Text(loc.save),
-              ),
+      child: EventEditorPopGuard(
+        hasChanges: _hasUnsavedChanges,
+        allowExit: _allowPop,
+        saving: _isSaving,
+        child: Scaffold(
+          appBar: AppBar(title: Text(loc.eventAddEdit)),
+          bottomNavigationBar: Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.viewInsetsOf(context).bottom,
             ),
-          ],
-        ),
-        body: SafeArea(
-          child: Form(
-            key: _formKey,
-            child: ListView(
-              controller: _scrollController,
-              padding: Insets.directionalL4R4T4B8,
-              children: [
-                _buildDateTimeRow(loc: loc, ctl: controllerAdd),
-                ListenableBuilder(
-                  listenable: controllerAdd,
-                  builder: (_, _) {
-                    final retry = controllerAdd.conflictRetry;
-                    if (retry == null) return const SizedBox.shrink();
-                    return ListTile(
-                      title: Text(loc.dashboardLoadFailed),
-                      trailing: TextButton(
-                        onPressed: _isSaving
-                            ? null
-                            : () => _retryConflictCheck(retry),
-                        child: Text(loc.retry),
-                      ),
-                    );
-                  },
-                ),
-                ..._buildTextFields(
-                  loc: loc,
-                  ctl: controllerAdd,
-                  fields: fields,
-                ),
-                Gaps.h16,
-                Text(loc.eventSub),
-                Selector<ControllerPageCalendarAdd, int>(
-                  selector: (_, ctl) => ctl.subEvents.length,
-                  builder: (_, length, _) {
-                    return Column(
-                      children: List.generate(
-                        length,
-                        (index) => _buildSubEventCard(
-                          loc: loc,
-                          ctl: controllerAdd,
-                          index: index,
-                          fields: fields,
+            child: _saveBar(loc, ink),
+          ),
+          body: SafeArea(
+            bottom: false,
+            child: IgnorePointer(
+              ignoring: _isSaving,
+              child: Form(
+                key: _formKey,
+                child: ListView(
+                  controller: _scrollController,
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+                  children: [
+                    _notebookCard(
+                      ink,
+                      Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ..._buildTextFields(
+                              loc: loc,
+                              ctl: controllerAdd,
+                              fields: selectFields([EventFields.name]),
+                            ),
+                            Gaps.h8,
+                            _buildDateTimeRow(loc: loc, ctl: controllerAdd),
+                          ],
                         ),
                       ),
-                    );
-                  },
+                    ),
+                    Gaps.h8,
+                    _notebookCard(
+                      DashboardNotebookTone.clay.accent(context),
+                      Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          children: _buildTextFields(
+                            loc: loc,
+                            ctl: controllerAdd,
+                            fields: selectFields([
+                              EventFields.country,
+                              EventFields.city,
+                              EventFields.location,
+                            ]),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Gaps.h8,
+                    _notebookCard(
+                      DashboardNotebookTone.lilac.accent(context),
+                      ExpansionTile(
+                        controller: _advanced,
+                        shape: const Border(),
+                        collapsedShape: const Border(),
+                        tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+                        childrenPadding: const EdgeInsets.fromLTRB(
+                          12,
+                          0,
+                          12,
+                          12,
+                        ),
+                        title: Text(loc.calendarEditorAdvanced),
+                        subtitle: _advancedSummary(loc),
+                        children: [
+                          ..._buildTextFields(
+                            loc: loc,
+                            ctl: controllerAdd,
+                            fields: selectFields([
+                              EventFields.description,
+                              EventFields.masterUrl,
+                              EventFields.type,
+                            ]),
+                          ),
+                          Gaps.h12,
+                          Text(
+                            loc.eventSub,
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                          Selector<ControllerPageCalendarAdd, int>(
+                            selector: (_, ctl) => ctl.subEvents.length,
+                            builder: (_, length, _) => Column(
+                              children: [
+                                for (var index = 0; index < length; index++)
+                                  _buildSubEventCard(
+                                    loc: loc,
+                                    ctl: controllerAdd,
+                                    index: index,
+                                    fields: fields,
+                                  ),
+                              ],
+                            ),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: _addSubEvent,
+                            icon: const Icon(Icons.add),
+                            label: Text(loc.eventAddSub),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                ElevatedButton.icon(
-                  onPressed: () {
-                    controllerAdd.addSubEvent();
-                    // 自動滑到最下
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (!mounted) return;
-                      if (_scrollController.hasClients) {
-                        _scrollController.animateTo(
-                          _scrollController.position.maxScrollExtent,
-                          duration: const Duration(milliseconds: 300),
-                          curve: Curves.easeOut,
-                        );
-                      }
-                    });
-                  },
-                  icon: const Icon(Icons.add),
-                  label: Text(loc.eventAddSub),
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -348,7 +396,127 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
     );
   }
 
-  String _countryLabel() => AppLocalizations.of(context)!.country;
+  Widget _notebookCard(Color accent, Widget child) => Card(
+    margin: EdgeInsets.zero,
+    elevation: 0,
+    color: notebookPaper(context),
+    clipBehavior: Clip.antiAlias,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+      side: BorderSide(color: accent.withValues(alpha: .25)),
+    ),
+    child: child,
+  );
+
+  Widget _advancedSummary(AppLocalizations loc) {
+    final controls =
+        {
+          EventFields.description: loc.description,
+          EventFields.masterUrl: loc.masterUrl,
+          EventFields.type: loc.keywords,
+        }.map(
+          (key, label) =>
+              MapEntry(controllerAdd.getController(key: key), label),
+        );
+    return ListenableBuilder(
+      listenable: Listenable.merge([controllerAdd, ...controls.keys]),
+      builder: (context, _) {
+        final reminders = controllerAdd.reminderOptions;
+        final summary = [
+          controllerAdd.repeatOptions.label(loc),
+          if (reminders.isNotEmpty)
+            reminders.map((option) => option.label(loc)).join(', '),
+          for (final entry in controls.entries)
+            if (entry.key.text.trim().isNotEmpty) entry.value,
+          if (controllerAdd.subEvents.isNotEmpty)
+            '${loc.eventSub}: ${controllerAdd.subEvents.length}',
+        ];
+        return Text(
+          summary.join(' · '),
+          style: Theme.of(context).textTheme.bodySmall,
+        );
+      },
+    );
+  }
+
+  Widget _saveBar(AppLocalizations loc, Color ink) => Material(
+    elevation: 2,
+    color: notebookPaper(context),
+    child: SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_saveFailure case final message?) WidgetsEditorSaveError(message),
+          ListenableBuilder(
+            listenable: controllerAdd,
+            builder: (_, _) {
+              final retry = controllerAdd.conflictRetry;
+              if (retry == null) return const SizedBox.shrink();
+              return Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                children: [
+                  Text(loc.dashboardLoadFailed),
+                  TextButton(
+                    onPressed: _isSaving
+                        ? null
+                        : () => _retryConflictCheck(retry),
+                    child: Text(loc.retry),
+                  ),
+                ],
+              );
+            },
+          ),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: FilledButton(
+              onPressed: _isSaving || _allowPop ? null : () => _saveEvent(loc),
+              style: FilledButton.styleFrom(
+                backgroundColor: ink,
+                foregroundColor: notebookPaper(context),
+              ),
+              child: _isSaving
+                  ? Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            semanticsLabel: loc.loading,
+                          ),
+                        ),
+                        Gaps.w8,
+                        Flexible(child: Text(loc.save)),
+                      ],
+                    )
+                  : Text(loc.save),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  void _addSubEvent() {
+    controllerAdd.addSubEvent();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final bottom = _scrollController.position.maxScrollExtent;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _scrollController.jumpTo(bottom);
+      } else {
+        _scrollController.animateTo(
+          bottom,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
 
   // =====================================================
   // 🧱 組件建構部分
@@ -500,14 +668,10 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
     required VoidCallback onTap,
     required String type,
   }) {
-    final text = date != null
-        ? date.formatDateString(passYear: false, formatShow: true)
-        : (type == CalendarMisc.startToS ? loc.startDate : loc.endDate);
-    return ListTile(
-      contentPadding: Insets.e0,
-      visualDensity: VisualDensity(horizontal: -4, vertical: -2),
-      subtitle: Text(text, textAlign: TextAlign.center),
-      trailing: const Icon(Icons.calendar_today),
+    return _calendarPickerTile(
+      label: type == CalendarMisc.startToS ? loc.startDate : loc.endDate,
+      value: date == null ? '—' : DateFormat.yMd(loc.localeName).format(date),
+      icon: Icons.calendar_today_outlined,
       onTap: onTap,
     );
   }
@@ -518,15 +682,44 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
     required VoidCallback onTap,
     required String type,
   }) {
-    final text =
-        time?.format(context) ??
-        (type == CalendarMisc.startToS ? loc.startTime : loc.endTime);
-    return ListTile(
-      contentPadding: Insets.e0,
-      visualDensity: VisualDensity(horizontal: -4, vertical: -2),
-      subtitle: Text(text, textAlign: TextAlign.center),
-      trailing: const Icon(Icons.access_time),
+    return _calendarPickerTile(
+      label: type == CalendarMisc.startToS ? loc.startTime : loc.endTime,
+      value: time?.format(context) ?? '—',
+      icon: Icons.access_time,
       onTap: onTap,
+    );
+  }
+
+  Widget _calendarPickerTile({
+    required String label,
+    required String value,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
+    final ink = DashboardNotebookTone.sage.accent(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Ink(
+          decoration: BoxDecoration(
+            color: ink.withValues(alpha: .08),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ExcludeSemantics(child: Icon(icon, size: 16, color: ink)),
+                Text(label, style: Theme.of(context).textTheme.labelMedium),
+                Text(value, style: Theme.of(context).textTheme.titleSmall),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -540,7 +733,7 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
 
     return Card(
       key: ValueKey(d.id),
-      color: index % 2 == 0 ? Colors.blueGrey[50] : Colors.grey[300],
+      color: DashboardNotebookTone.lilac.accent(context).withValues(alpha: .08),
       child: Padding(
         padding: Insets.all4,
         child: Column(
@@ -556,14 +749,17 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
               children: [
                 Expanded(
                   child: Text(
-                    '#${index + 1} ${DateFormat('MM/dd').format(d.startDate!)} ${d.startTime!.format(context)} ${d.name.substring(0, d.name.length > 5 ? 5 : d.name.length)}${d.name.length > 5 ? '...' : ''}',
+                    '#${index + 1} ${d.name}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.delete, color: Colors.pinkAccent),
+                  icon: Icon(
+                    Icons.delete_outline,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
                   tooltip: loc.delete,
                   onPressed: () async {
                     final event = ctl
