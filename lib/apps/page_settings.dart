@@ -9,7 +9,7 @@ import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/local_storage/service_local_data_transfer.dart';
 import 'package:life_pilot/local_storage/widgets_data_storage_choice.dart';
 import 'package:life_pilot/local_storage/widgets_data_storage_settings.dart';
-import 'package:life_pilot/local_storage/widgets_device_data_actions.dart';
+import 'package:life_pilot/local_storage/widgets_device_data_export_button.dart';
 import 'package:life_pilot/pages/home/controller_personal_export.dart';
 import 'package:life_pilot/utils/service/export/service_export_platform.dart';
 import 'package:life_pilot/utils/widgets/widgets_export_feedback.dart';
@@ -247,11 +247,12 @@ class _PageSettingsState extends State<PageSettings> {
     final loc = AppLocalizations.of(context)!;
     final auth = context.watch<ControllerAuth>();
     return WidgetsDataStorageSettings(
+      location: auth.preferredStorage,
       header: Text(
         loc.dataStorageTitle,
         style: Theme.of(context).textTheme.headlineSmall,
       ),
-      choice: DataStorageChoice(
+      transferChoice: DataStorageChoice(
         value: auth.preferredStorage,
         localEnabled:
             auth.preferredStorage == DataStorageLocation.local ||
@@ -264,7 +265,7 @@ class _PageSettingsState extends State<PageSettings> {
             !auth.isSysAdmin &&
             auth.quotaFreePeriodActive &&
             !auth.hasActiveLocalSubscription,
-        onChanged: auth.isAnonymous
+        onChanged: auth.isAnonymous || _transferring
             ? null
             : (value) {
                 if (value == auth.preferredStorage) return;
@@ -277,8 +278,8 @@ class _PageSettingsState extends State<PageSettings> {
               },
       ),
       enrollment: const OfflineEnrollmentTile(),
-      actions: auth.preferredStorage == DataStorageLocation.local
-          ? DeviceDataActions(
+      deviceExport: auth.preferredStorage == DataStorageLocation.local
+          ? WidgetsDeviceDataExportButton(
               exportState: _export,
               onExport:
                   _transferring ||
@@ -288,9 +289,9 @@ class _PageSettingsState extends State<PageSettings> {
                       )
                   ? null
                   : () => _exportDevice(auth),
-              cleanup: const SubscriptionDataCleanup(),
             )
-          : const SubscriptionDataCleanup(),
+          : null,
+      cleanup: const SubscriptionDataCleanup(embedded: true),
       transferring: _transferring,
     );
   }

@@ -1,3 +1,4 @@
+import 'package:life_pilot/utils/model_editor_save_result.dart';
 import 'dart:async';
 import 'package:life_pilot/calendar/controller_calendar_memory_selection.dart';
 
@@ -838,11 +839,24 @@ class ControllerCalendar extends SafeChangeNotifier {
     required EventItem newEvent,
     bool isNew = true,
   }) async {
+    final result = await saveEventWithFeedback(
+      oldEvent: oldEvent,
+      newEvent: newEvent,
+      isNew: isNew,
+    );
+    return !(await result.issues ?? const []).any(
+      (issue) => issue.kind == EditorSaveIssueKind.reminder,
+    );
+  }
+
+  Future<EditorSaveResult> saveEventWithFeedback({
+    EventItem? oldEvent,
+    required EventItem newEvent,
+    bool isNew = true,
+  }) async {
     final current = captureCalendarMemoryScope();
     if (!current()) throw StateError('Calendar scope changed');
-    if (!isNew && oldEvent == null) {
-      throw ArgumentError.notNull('oldEvent');
-    }
+    if (!isNew && oldEvent == null) throw ArgumentError.notNull('oldEvent');
     if (!isNew &&
         oldEvent!.account?.isNotEmpty == true &&
         !isOwnEvent(oldEvent)) {
@@ -854,15 +868,15 @@ class ControllerCalendar extends SafeChangeNotifier {
         oldEvent,
         replacement: newEvent,
       );
-      if (current()) {
-        unawaited(
-          _publishMonthMutation(
-            _modelCalendar.publishEditedEvent(oldEvent, saved),
-          ),
-        );
-      }
-      // This write changes the owner's calendar, not this device's reminders.
-      return true;
+      if (!current()) return const EditorSaveResult();
+      final refresh = _editorMonthIssue(
+        _modelCalendar.publishEditedEvent(oldEvent, saved),
+      );
+      // The editor never touches the owner's device notifications.
+      return EditorSaveResult(
+        isCurrent: current,
+        issues: refresh.then((issue) => [?issue]),
+      );
     }
     await _serviceEvent.saveEvent(
       currentAccount: auth!.currentAccount ?? '',
@@ -870,29 +884,78 @@ class ControllerCalendar extends SafeChangeNotifier {
       isNew: isNew,
       tableName: _tableName,
     );
-    if (!current()) return false;
-    unawaited(
-      _publishMonthMutation(
-        isNew
-            ? _modelCalendar.publishCopiedEvent(newEvent)
-            : _modelCalendar.publishEditedEvent(oldEvent!, newEvent),
-      ),
+    if (!current()) return const EditorSaveResult();
+    final refresh = _editorMonthIssue(
+      isNew
+          ? _modelCalendar.publishCopiedEvent(newEvent)
+          : _modelCalendar.publishEditedEvent(oldEvent!, newEvent),
     );
-    if (!current()) return false;
+    final reminder = _editorReminderIssue(
+      newEvent,
+      oldEvent: isNew ? null : oldEvent,
+      current: current,
+    );
+    return EditorSaveResult(
+      isCurrent: current,
+      issues: (() async => [?(await refresh), ?(await reminder)])(),
+    );
+  }
+
+  Future<EditorSaveIssue?> _editorMonthIssue(Set<String> affected) {
+    final month = currentMonth;
+    final revision = _monthNavigationRevision;
+    final accountCurrent = captureCalendarMemoryScope();
+    bool current() =>
+        accountCurrent() &&
+        month == currentMonth &&
+        revision == _monthNavigationRevision;
+    var first = true;
+    return editorSaveReadIssue(
+      isCurrent: current,
+      read: () async {
+        if (first) {
+          first = false;
+          await _publishMonthMutation(affected);
+          return !affected.contains(month.toMonthKey()) ||
+              !visibleMonthLoad.failed;
+        }
+        await visibleMonthRetry?.call();
+        return !visibleMonthLoad.failed;
+      },
+    );
+  }
+
+  Future<EditorSaveIssue?> _editorReminderIssue(
+    EventItem saved, {
+    required EventItem? oldEvent,
+    required bool Function() current,
+  }) async {
+    if (!current()) return null;
+    Future<bool> sync(EventItem event) => oldEvent == null
+        ? _controllerNotification.syncEventReminder(event: event)
+        : _refreshNotification(oldEvent: oldEvent, newEvent: event);
+    var updated = false;
     try {
-      return isNew
-          ? await _controllerNotification.syncEventReminder(event: newEvent)
-          : await _refreshNotification(oldEvent: oldEvent!, newEvent: newEvent);
+      updated = await sync(saved);
     } catch (error, stackTrace) {
       logger.w(
         'Saved event reminder update failed',
         error: error,
         stackTrace: stackTrace,
       );
-      return false;
     } finally {
-      if (current()) _checkSavedRecurrence(newEvent);
+      if (current()) _checkSavedRecurrence(saved);
     }
+    if (updated || !current()) return null;
+    return EditorSaveIssue(
+      EditorSaveIssueKind.reminder,
+      retry: calendarDeviceReminderRetry(
+        saved: saved,
+        isCurrent: current,
+        readDay: readEventsForConflict,
+        sync: sync,
+      ),
+    );
   }
 
   Future<CalendarReminderSaveResult> saveReminderSettings({

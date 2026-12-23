@@ -38,6 +38,15 @@ class ModelOfflineMemorySearch {
 
   bool matchesKeywords(Map row) {
     final event = EventItem.fromJson(json: Map<String, dynamic>.from(row));
+    return _matchesEventKeywords(event);
+  }
+
+  bool matchesSavedMemory(EventItem event, {String? city}) =>
+      (city == null || city == eventRegionKey(event.city)) &&
+      _dates.matches(event) &&
+      _matchesEventKeywords(event);
+
+  bool _matchesEventKeywords(EventItem event) {
     try {
       return _keywords.matchesWithText(
         event,

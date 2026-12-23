@@ -136,7 +136,11 @@ class ControllerPageEventAdd extends ControllerSpeechInput {
     type = parseStringValue(e?.type);
     description = parseStringValue(e?.description);
     unit = parseStringValue(e?.unit);
-    subEvents = e != null ? List.from(e.subEvents) : [];
+    subEvents = e == null
+        ? []
+        : tableName == TableNames.memoryTrace
+        ? e.subEvents.map((sub) => sub.copyWith()).toList()
+        : List.from(e.subEvents);
     account = e?.account ?? _currentOwner;
     reminderOptions =
         e?.reminderOptions ?? const [CalendarReminderOption.dayBefore8am];

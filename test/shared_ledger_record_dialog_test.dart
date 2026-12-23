@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/accounting/model_accounting_preview.dart';
@@ -7,6 +9,139 @@ import 'package:life_pilot/point_record/model_point_record_preview.dart';
 import 'package:life_pilot/point_record/widgets_point_record_record_dialog.dart';
 
 void main() {
+  testWidgets('shared points editor keeps the proposal bounds and wording', (
+    tester,
+  ) async {
+    PointRecordPreview? proposed;
+    final loc = lookupAppLocalizations(const Locale('en'));
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                proposed = await showPointRecordDialog(
+                  context,
+                  PointRecordPreview(description: 'Shared points', value: -1),
+                  isNew: true,
+                  proposal: true,
+                );
+              },
+              child: const Text('Open proposal'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open proposal'));
+    await tester.pumpAndSettle();
+    final amount = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.labelText == loc.recordValue,
+    );
+    final submit = find.widgetWithText(
+      ElevatedButton,
+      loc.ledgerSubmitProposal,
+    );
+    await tester.enterText(amount, '2147483649');
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text(loc.recordInputInvalid), findsOneWidget);
+    expect(proposed, isNull);
+    await tester.enterText(amount, '2147483648');
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(proposed?.value, -2147483648);
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets(
+    'save stays above the keyboard and restores the source viewport',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 660);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetViewInsets);
+      final scroll = ScrollController(initialScrollOffset: 320);
+      addTearDown(scroll.dispose);
+      final loc = lookupAppLocalizations(const Locale('en'));
+      final write = Completer<void>();
+      final received = <AccountingPreview>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Column(
+              children: [
+                Builder(
+                  builder: (context) => TextButton(
+                    onPressed: () => showAccountingRecordDialog(
+                      context,
+                      AccountingPreview(
+                        description: 'Existing draft',
+                        value: -1200.1234,
+                        currency: 'TWD',
+                        exchangeRate: null,
+                        secondaryCategory: 'Coffee',
+                      ),
+                      onSave: (record) {
+                        received.add(record);
+                        return write.future;
+                      },
+                    ),
+                    child: const Text('Edit entry'),
+                  ),
+                ),
+                const Text('Active filter'),
+                Expanded(
+                  child: ListView.builder(
+                    controller: scroll,
+                    itemExtent: 48,
+                    itemCount: 60,
+                    itemBuilder: (_, index) => Text('Row $index'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Edit entry'));
+      await tester.pumpAndSettle();
+      final secondary = find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField &&
+            widget.decoration?.labelText == loc.recordSecondaryCategory,
+      );
+      expect(secondary, findsOneWidget);
+      expect(tester.widget<TextField>(secondary).controller!.text, 'Coffee');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 310);
+      await tester.pumpAndSettle();
+      final save = find.widgetWithText(ElevatedButton, loc.save);
+      expect(tester.getBottomRight(save).dy, lessThan(350));
+      await tester.tap(save);
+      await tester.tap(save);
+      await tester.pump();
+      expect(received.single.value, -1200.1234);
+      expect(received.single.secondaryCategory, 'Coffee');
+      expect(tester.widget<ElevatedButton>(save).onPressed, isNull);
+      write.complete();
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('Active filter'), findsOneWidget);
+      expect(scroll.offset, 320);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final isAccounting in [true, false]) {
     testWidgets(
       'ledger form closes its date picker on scope change (accounting=$isAccounting)',
@@ -146,16 +281,23 @@ void main() {
       final dialog = find.byType(AlertDialog);
       final loc = AppLocalizations.of(tester.element(dialog))!;
       final saveButton = find.widgetWithText(ElevatedButton, loc.save);
-      final fields = find.descendant(
-        of: dialog,
-        matching: find.byType(TextField),
+      Finder field(String label) => find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField && widget.decoration?.labelText == label,
       );
       await tester.tap(saveButton);
       await tester.pumpAndSettle();
       expect(find.text(loc.recordInputInvalid), findsOneWidget);
       expect(received, isEmpty);
-      await tester.enterText(fields.at(0), 'New record');
-      await tester.enterText(fields.at(1), '1200');
+      expect(
+        tester.getTopLeft(field(loc.recordValue)).dy,
+        lessThan(tester.getTopLeft(field(loc.description)).dy),
+      );
+      await tester.enterText(field(loc.description), 'New record');
+      await tester.enterText(
+        field(loc.recordValue),
+        isAccounting ? '1200.1234' : '1200',
+      );
       await tester.ensureVisible(saveButton);
       await tester.tap(saveButton);
       await tester.pumpAndSettle();
@@ -165,8 +307,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(dialog, findsNothing);
       expect(received, [
-        isAccounting ? -1200 : 1200,
-        isAccounting ? -1200 : 1200,
+        isAccounting ? -1200.1234 : 1200,
+        isAccounting ? -1200.1234 : 1200,
       ]);
     });
   }

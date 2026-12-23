@@ -4,6 +4,8 @@ import 'package:life_pilot/record_statistics/widgets_ledger_record_sliver.dart';
 import 'package:life_pilot/record_statistics/widgets_ledger_detail_header.dart';
 import 'package:life_pilot/record_statistics/model_linked_entry_draft.dart';
 import 'package:flutter/material.dart';
+import 'package:life_pilot/utils/model_editor_save_result.dart';
+import 'package:life_pilot/utils/widgets/widgets_editor_save_feedback.dart';
 import 'package:life_pilot/record_statistics/model_ledger_record_tile.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_list_viewport.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_detail_app_bar.dart';
@@ -344,7 +346,11 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
               ),
               onSave: (updated) async {
                 if (!isCurrent()) throw StateError('Record scope changed');
-                await controller.updateAccountingDetail(updated);
+                await controller.updateAccountingDetail(
+                  updated,
+                  reloadDetails: false,
+                );
+                return controller.editorFeedbackAfterSave(updated);
               },
             );
           },
@@ -546,7 +552,8 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
         isNew: true,
         onSave: (record) async {
           if (!isCurrent()) throw StateError('Record scope changed');
-          await controller.commitRecords([record]);
+          await controller.commitRecords([record], reloadDetails: false);
+          return controller.editorFeedbackAfterSave(record);
         },
       );
       if (record == null || !mounted || !isCurrent()) return;
@@ -562,13 +569,14 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
     BuildContext context,
     AccountingPreview record, {
     bool isNew = false,
-    Future<void> Function(AccountingPreview)? onSave,
-  }) {
+    Future<EditorSaveResult> Function(AccountingPreview)? onSave,
+  }) async {
     final scope = inheritRouteViewScope(
       context,
       capturePersonalDataRouteScope(context.read<ControllerAuth>()),
     );
-    return showAccountingRecordDialog(
+    EditorSaveResult? feedback;
+    final saved = await showAccountingRecordDialog(
       context,
       record,
       isNew: isNew,
@@ -576,10 +584,20 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
       scope: scope,
       onSave: onSave == null
           ? null
-          : (record) {
+          : (record) async {
               if (!scope.isCurrent()) throw StateError('Record scope changed');
-              return onSave(record);
+              feedback = await onSave(record);
             },
     );
+    if (saved != null && feedback != null && mounted) {
+      unawaited(
+        showEditorSaveFeedback(
+          this.context,
+          feedback!,
+          isCurrent: () => mounted && scope.isCurrent(),
+        ),
+      );
+    }
+    return saved;
   }
 }

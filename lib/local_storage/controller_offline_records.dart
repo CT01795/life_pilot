@@ -18,6 +18,7 @@ import 'package:life_pilot/event/event_save_exception.dart';
 import 'package:life_pilot/event/service_event_transfer.dart';
 import 'package:life_pilot/event/service_memory_thumbnail.dart';
 import 'dart:async';
+import 'package:life_pilot/utils/model_editor_save_result.dart';
 import 'package:life_pilot/event/model_event_copy.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/enum.dart';
@@ -505,9 +506,9 @@ final class ControllerOfflineRecords {
         currency: parseOptionalStringValue(row['currency']),
       );
 
-  Future<void> updateWorkspaceLedgerEntry(
+  Future<EditorSaveResult> saveWorkspaceLedgerEntry(
     OfflineRecordKind kind, {
-    required String id,
+    required String? id,
     required String accountId,
     required Map<String, Object?> fields,
     required bool Function() isCurrent,
@@ -527,8 +528,10 @@ final class ControllerOfflineRecords {
       parentId: accountId,
       assertTargetCurrent: assertCurrent,
     );
-    if (!isCurrent()) return;
-    final matches = filter().prepareMatcher()(row);
+    if (!isCurrent()) return const EditorSaveResult();
+    final savedFilter = filter();
+    final viewport = pages.viewportRevision;
+    final matches = savedFilter.prepareMatcher()(row);
     final updated = (
       source: Map<String, dynamic>.from(row),
       display: _entryTile(kind, row),
@@ -538,15 +541,37 @@ final class ControllerOfflineRecords {
       category: parseStringValue(row.source['primary_category']),
       date: tryParseDateTimeValue(row.source['date']),
     );
-    unawaited(
-      pages.refreshAfterWrite(
-        (visible) => visible.source['id'] != id
-            ? visible
-            : matches
-            ? updated
-            : null,
-        order: (a, b) => compareLedgerExplorerOrder(order(a), order(b)),
-      ),
+    var first = true;
+    bool sameViewport() =>
+        isCurrent() &&
+        identical(pages.viewportRevision, viewport) &&
+        savedFilter.sameQueryAs(filter());
+    return EditorSaveResult(
+      isCurrent: sameViewport,
+      outsideFilter: !matches,
+      issues: () async {
+        final issue = await editorSaveReadIssue(
+          isCurrent: sameViewport,
+          read: () async {
+            if (!first) {
+              await pages.retry();
+              return pages.error == null;
+            }
+            first = false;
+            return pages.refreshAfterWrite(
+              (visible) => id == null || visible.source['id'] != id
+                  ? visible
+                  : matches
+                  ? updated
+                  : null,
+              order: id == null
+                  ? null
+                  : (a, b) => compareLedgerExplorerOrder(order(a), order(b)),
+            );
+          },
+        );
+        return [?issue];
+      }(),
     );
   }
 

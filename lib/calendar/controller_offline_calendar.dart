@@ -1,3 +1,4 @@
+import 'package:life_pilot/utils/model_editor_save_result.dart';
 import 'dart:async';
 import 'dart:ui';
 
@@ -180,11 +181,15 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
 
   Future<void>? _visibleRead;
   Future<void>? _visibleEventsReady;
+  int _monthNavigationRevision = 0;
 
   Future<void> goTo(DateTime date) {
     if (notifierDisposed || !canAdd) return Future.value();
     final target = DateTime(date.year, date.month);
-    if (month.toMonthKey() != target.toMonthKey()) _dayRequests.invalidate();
+    if (month.toMonthKey() != target.toMonthKey()) {
+      _monthNavigationRevision++;
+      _dayRequests.invalidate();
+    }
     grid.currentMonth = target;
     return _startVisibleRead(target);
   }
@@ -454,29 +459,76 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
   }
 
   Future<bool> save(EventItem event, {required bool isNew}) async {
+    final result = await saveWithFeedback(event, isNew: isNew);
+    return !(await result.issues ?? const []).any(
+      (issue) => issue.kind == EditorSaveIssueKind.reminder,
+    );
+  }
+
+  Future<EditorSaveResult> saveWithFeedback(
+    EventItem event, {
+    required bool isNew,
+  }) async {
     final (:previous, :saved) = await records.saveCalendarEvent(
       event,
       isNew: isNew,
     );
-    if (notifierDisposed || !canAdd) return false;
-    unawaited(
-      _publishMonthMutation(
-        previous == null
-            ? grid.publishCopiedEvent(saved)
-            : grid.publishEditedEvent(previous, saved),
-      ),
+    bool current() => !notifierDisposed && canAdd;
+    if (!current()) return const EditorSaveResult();
+    final affected = previous == null
+        ? grid.publishCopiedEvent(saved)
+        : grid.publishEditedEvent(previous, saved);
+    final target = month;
+    final navigation = _monthNavigationRevision;
+    var first = true;
+    final refresh = editorSaveReadIssue(
+      isCurrent: () =>
+          current() &&
+          month == target &&
+          navigation == _monthNavigationRevision,
+      read: () async {
+        if (first) {
+          first = false;
+          await _publishMonthMutation(affected);
+          return !affected.contains(target.toMonthKey()) || error == null;
+        }
+        await visibleMonthRetry?.call();
+        return error == null;
+      },
     );
-    if (notifierDisposed || !canAdd) return false;
-    final deviceUpdated = await _syncReminder(
-      saved,
-      cancelled: saved.isCompleted,
+    final reminder = () async {
+      Future<bool> sync(EventItem event) =>
+          _syncReminder(event, cancelled: event.isCompleted);
+      var updated = false;
+      try {
+        updated = await sync(saved);
+      } catch (error, stackTrace) {
+        logger.w(
+          'Saved local event reminder update failed',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
+      if (current() && ModelCalendarRecurrence.isDue(saved, DateTime.now())) {
+        unawaited(checkRecurringEvents());
+      }
+      if (updated || !current()) return null;
+      return EditorSaveIssue(
+        EditorSaveIssueKind.reminder,
+        retry: notifications == null
+            ? null
+            : calendarDeviceReminderRetry(
+                saved: saved,
+                isCurrent: current,
+                readDay: readEventsForConflict,
+                sync: sync,
+              ),
+      );
+    }();
+    return EditorSaveResult(
+      isCurrent: current,
+      issues: (() async => [?(await refresh), ?(await reminder)])(),
     );
-    if (!notifierDisposed &&
-        canAdd &&
-        ModelCalendarRecurrence.isDue(saved, DateTime.now())) {
-      unawaited(checkRecurringEvents());
-    }
-    return deviceUpdated;
   }
 
   Future<void> _publishMonthMutation(Set<String> affected) async {

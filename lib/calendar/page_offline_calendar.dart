@@ -97,7 +97,7 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
       builder: (_) => PageCalendarAdd.offline(
         offlineAccount: _controller.account,
         loadOfflineEventsOfDay: _controller.readEventsForConflict,
-        saveOffline: _controller.save,
+        saveOffline: _controller.saveWithFeedback,
         existingEvent: event,
         initialDate: day,
       ),

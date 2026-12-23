@@ -24,6 +24,7 @@ class SubscriptionDataCleanup extends StatefulWidget {
     this.offlineController,
     this.onOfflineCommitted,
     this.prepareOfflineRefresh,
+    this.embedded = false,
   }) : assert(offlineController == null || dateOnly);
   final ServiceSubscription? service;
   final RepositoryPersonalDateCleanup dateRepository;
@@ -31,6 +32,7 @@ class SubscriptionDataCleanup extends StatefulWidget {
   final ControllerPersonalDateCleanup? offlineController;
   final void Function(Set<PersonalCleanupModule>)? onOfflineCommitted;
   final DateCleanupRefresh Function()? prepareOfflineRefresh;
+  final bool embedded;
 
   @override
   State<SubscriptionDataCleanup> createState() =>
@@ -483,56 +485,57 @@ class _SubscriptionDataCleanupState extends State<SubscriptionDataCleanup> {
         ? context.watch<ControllerAuth>()
         : null;
     final loc = AppLocalizations.of(context)!;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              loc.dataCleanupTitle,
-              style: Theme.of(context).textTheme.titleMedium,
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!widget.embedded)
+          Text(
+            loc.dataCleanupTitle,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        if (!widget.dateOnly &&
+            auth?.isSysAdmin == true &&
+            auth?.preferredStorage == DataStorageLocation.cloud) ...[
+          Gaps.h12,
+          TextField(
+            controller: _email,
+            keyboardType: TextInputType.emailAddress,
+            decoration: InputDecoration(
+              labelText: loc.dataCleanupTargetEmail,
+              prefixIcon: const Icon(Icons.person_search_outlined),
             ),
-            if (!widget.dateOnly &&
-                auth?.isSysAdmin == true &&
-                auth?.preferredStorage == DataStorageLocation.cloud) ...[
-              Gaps.h12,
-              TextField(
-                controller: _email,
-                keyboardType: TextInputType.emailAddress,
-                decoration: InputDecoration(
-                  labelText: loc.dataCleanupTargetEmail,
-                  prefixIcon: const Icon(Icons.person_search_outlined),
-                ),
-              ),
-            ],
-            Gaps.h12,
-            if (!widget.dateOnly)
-              OutlinedButton.icon(
-                onPressed: _busy ? null : _open,
-                icon: _busy
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.cleaning_services_outlined),
-                label: Text(loc.dataCleanupAction),
-              ),
-            Gaps.h8,
-            OutlinedButton.icon(
-              onPressed:
-                  _busy ||
-                      auth?.isAnonymous == true ||
-                      widget.offlineController?.isCurrent == false
-                  ? null
-                  : _openDateCleanup,
-              icon: const Icon(Icons.date_range_outlined),
-              label: Text(loc.dataCleanupByDate),
-            ),
-          ],
+          ),
+        ],
+        Gaps.h12,
+        if (!widget.dateOnly)
+          OutlinedButton.icon(
+            onPressed: _busy ? null : _open,
+            icon: _busy
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.cleaning_services_outlined),
+            label: Text(loc.dataCleanupAction),
+          ),
+        Gaps.h8,
+        OutlinedButton.icon(
+          onPressed:
+              _busy ||
+                  auth?.isAnonymous == true ||
+                  widget.offlineController?.isCurrent == false
+              ? null
+              : _openDateCleanup,
+          icon: const Icon(Icons.date_range_outlined),
+          label: Text(loc.dataCleanupByDate),
         ),
-      ),
+      ],
     );
+    return widget.embedded
+        ? content
+        : Card(
+            child: Padding(padding: const EdgeInsets.all(16), child: content),
+          );
   }
 }
 

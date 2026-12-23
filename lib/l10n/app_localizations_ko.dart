@@ -1680,6 +1680,27 @@ class AppLocalizationsKo extends AppLocalizations {
   String get dataStorageLocalWarning => '로컬 데이터는 이 기기, 브라우저 및 현재 브라우저 프로필에서만 볼 수 있습니다. 다른 기기, 브라우저 또는 프로필에는 자동으로 나타나지 않습니다. 앱을 삭제하거나 사이트 또는 브라우저 데이터를 지우면 영구적으로 사라질 수 있습니다. 요금제 한도 내에서는 클라우드로 다시 이동할 수 있습니다.';
 
   @override
+  String get storageSettingsCurrentLocation => '현재 저장 위치';
+
+  @override
+  String get storageSettingsTransfer => '데이터 이동';
+
+  @override
+  String get storageSettingsReconnectToTransfer => '데이터를 이동하려면 온라인 상태에서 다시 로그인하세요.';
+
+  @override
+  String get storageSettingsTransferDescription => '데이터를 이동하면 저장 위치가 변경됩니다. 실행 전에 확인을 요청합니다.';
+
+  @override
+  String get storageSettingsExportDescription => '원본을 이동하거나 삭제하지 않고 사본을 내보냅니다.';
+
+  @override
+  String get storageSettingsDeviceExportOnly => '이 화면에서는 이 기기에 저장된 데이터만 내보낼 수 있습니다.';
+
+  @override
+  String get storageSettingsCleanupDescription => '정리하면 데이터가 삭제됩니다. 확정하기 전에 대상 범위를 확인하세요.';
+
+  @override
   String get dataStorageTitle => '저장 위치';
 
   @override
@@ -2423,6 +2444,18 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String get editorSaved => '저장했습니다.';
+
+  @override
+  String get editorSavedOutsideFilter => '저장했습니다. 현재 필터 조건에는 맞지 않습니다.';
+
+  @override
+  String get editorSavedRefreshFailed => '목록을 새로고침하지 못했습니다.';
+
+  @override
+  String get calendarEditorAdvanced => '고급 설정';
+
+  @override
   String get eventSub => '하위 이벤트';
 
   @override
@@ -2911,6 +2944,12 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get accountListEmpty => '아직 계정이 없습니다. 계정을 만든 후 선택해 주세요.';
+
+  @override
+  String get ledgerAccountOverviewEmpty => '이 카테고리에 아직 내 계정이 없습니다.';
+
+  @override
+  String get ledgerAccountSearchEmpty => '검색 결과가 없습니다. 다른 검색어를 입력해 보세요.';
 
   @override
   String get accountListLoadFailed => '계정 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요';

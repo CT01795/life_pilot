@@ -4,6 +4,7 @@ import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/calendar/controller_page_calendar_add.dart';
 import 'package:life_pilot/event/controller_page_event_add.dart';
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/event/widgets_event_image.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/memory_trace/page_memory_add.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
@@ -57,12 +58,21 @@ void main() {
   testWidgets(
     'the common memory editor works without an online auth provider',
     (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 600);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
       EventItem? saved;
       bool? isNewMemory;
+      var attempts = 0;
+      const originalPhoto = 'https://example.invalid/private-memory.jpg';
       final existing = EventItem.fromJson(
         json: const {
           'id': 'local-memory',
           'name': 'Offline memory',
+          'description': 'Keep this note',
+          'location': 'Original place',
+          'master_graph_url': originalPhoto,
           'start_date': '2026-12-01',
         },
       );
@@ -82,6 +92,8 @@ void main() {
                       offlineOwner: 'offline@example.test',
                       existingEvent: existing,
                       saveOffline: (item, {required isNew}) async {
+                        attempts++;
+                        if (attempts == 1) throw StateError('Save failed');
                         saved = item;
                         isNewMemory = isNew;
                       },
@@ -101,14 +113,39 @@ void main() {
       expect(find.byIcon(Icons.add_photo_alternate_outlined), findsOneWidget);
       expect(find.byIcon(Icons.mic), findsNothing);
       expect(find.text('Offline memory'), findsOneWidget);
+      expect(find.text('Keep this note'), findsOneWidget);
+      expect(find.text(loc.offlineImageUnavailable), findsOneWidget);
+      final preview = tester.widget<WidgetsEventImage>(
+        find.byType(WidgetsEventImage),
+      );
+      expect(preview.allowNetwork, isFalse);
+      expect(preview.value, originalPhoto);
+      expect(
+        find.widgetWithText(TextFormField, 'Original place'),
+        findsNothing,
+      );
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Offline memory'),
         'Edited memory',
       );
-      await tester.tap(find.widgetWithText(TextButton, loc.save));
+      tester.view.viewInsets = const FakeViewPadding(bottom: 250);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+      final save = find.widgetWithText(FilledButton, loc.save);
+      expect(tester.getBottomRight(save).dy, lessThan(350));
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(attempts, 1);
+      expect(saved, isNull);
+      expect(find.text('Edited memory'), findsOneWidget);
+      expect(find.text('Keep this note'), findsOneWidget);
+      await tester.tap(save);
+      tester.view.resetViewInsets();
       await tester.pumpAndSettle();
       expect(saved?.name, 'Edited memory');
       expect(saved?.account, 'offline@example.test');
+      expect(saved?.masterGraphUrl, originalPhoto);
+      expect(saved?.location, 'Original place');
       expect(isNewMemory, false);
       expect(find.byType(PageMemoryAdd), findsNothing);
     },

@@ -1255,11 +1255,11 @@ void main() {
     await show(failed: true, count: 1);
     final loc = AppLocalizations.of(tester.element(find.byType(TextField)))!;
     expect(find.text('Existing account'), findsOneWidget);
-    expect(find.text(loc.accountListEmpty), findsNothing);
+    expect(find.text(loc.ledgerAccountOverviewEmpty), findsNothing);
     await tester.tap(find.text(loc.retry));
     expect(retries, 1);
     await show(failed: false, count: 0);
-    expect(find.text(loc.accountListEmpty), findsOneWidget);
+    expect(find.text(loc.ledgerAccountOverviewEmpty), findsOneWidget);
     expect(find.text(loc.retry), findsNothing);
   });
 

@@ -25,7 +25,7 @@ Future<void> onAddEventPressed({
   required ControllerCalendar controller,
   required DateTime date,
   VoidCallback? onMonthChanged,
-  bool closeDay = false,
+  bool fromDayDialog = false,
 }) => openCalendarEditor(
   context,
   scope: _calendarEditorScope(controller),
@@ -42,7 +42,7 @@ Future<void> onAddEventPressed({
     existingEvent: null,
     initialDate: date,
   ),
-  fromDayDialog: closeDay,
+  fromDayDialog: fromDayDialog,
 );
 
 Future<void> onEditPressed({

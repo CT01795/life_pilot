@@ -19,6 +19,8 @@ import 'package:life_pilot/event/model_event_page.dart';
 import 'package:life_pilot/event/model_event_load_policy.dart';
 import 'package:life_pilot/event/model_memory_browser_page.dart';
 import 'package:life_pilot/event/model_event_search_index.dart';
+import 'package:life_pilot/local_storage/model_offline_memory_search.dart';
+import 'package:life_pilot/utils/model_editor_save_result.dart';
 import 'package:life_pilot/event/model_event_preference.dart';
 import 'package:life_pilot/event/model_event_view_cache.dart';
 import 'package:life_pilot/event/public_event_refresh.dart';
@@ -794,6 +796,44 @@ class ControllerEvent extends SafeChangeNotifier {
   }
 
   Future<void> refreshMemory() => loadEvents(force: true);
+
+  EditorSaveResult memoryEditorFeedback(EventItem saved, {String? originalId}) {
+    if (originalId != null) _invalidateViewModel(originalId);
+    final scope = captureDataScope();
+    (String, DateTime?, DateTime?, String?, EventSearchLabels?) filters() {
+      final filter = _modelEvent.searchFilter;
+      return (
+        filter.keywords,
+        filter.startDate,
+        filter.endDate,
+        _memoryCity,
+        _memoryBrowserLabels,
+      );
+    }
+
+    final (keywords, from, to, city, labels) = filters();
+    final captured = (keywords, from, to, city, labels);
+    final lookup = ModelOfflineMemorySearch(
+      keywords: keywords,
+      start: from,
+      end: to,
+      labels: labels ?? (free: '', pay: '', outdoor: '', indoor: ''),
+    );
+    return EditorSaveResult(
+      isCurrent: () => scope() && filters() == captured,
+      outsideFilter: !lookup.matchesSavedMemory(saved, city: city),
+      issues: () async {
+        final issue = await editorSaveReadIssue(
+          isCurrent: () => scope() && filters() == captured,
+          read: () async {
+            await refreshMemory();
+            return !hasLoadEventsError;
+          },
+        );
+        return [?issue];
+      }(),
+    );
+  }
 
   Future<void> loadEvents({bool force = false}) {
     if (_disposed) return Future<void>.value();

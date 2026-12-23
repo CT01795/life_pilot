@@ -15,6 +15,7 @@ class AccountImageTile extends StatefulWidget {
     this.imageRevision,
     this.previewScope,
     this.capturePreviewTarget,
+    this.size,
     super.key,
   });
   final String name;
@@ -24,6 +25,7 @@ class AccountImageTile extends StatefulWidget {
   final Future<Uint8List?> Function() loadThumbnail;
   final RouteViewScope? previewScope;
   final bool Function() Function()? capturePreviewTarget;
+  final double? size;
 
   @override
   State<AccountImageTile> createState() => _AccountImageTileState();
@@ -151,7 +153,9 @@ class _AccountImageTileState extends State<AccountImageTile> {
     // Grow smoothly with the device instead of holding every sub-400px phone
     // at 84px. The old hard breakpoint made the image look proportionally
     // smaller as phones approached 400 logical pixels wide.
-    final size = (MediaQuery.sizeOf(context).width * 0.25).clamp(92.0, 120.0);
+    final size =
+        widget.size ??
+        (MediaQuery.sizeOf(context).width * 0.25).clamp(92.0, 120.0);
     return SizedBox.square(
       dimension: size,
       child: Material(

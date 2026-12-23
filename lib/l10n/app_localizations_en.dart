@@ -1680,6 +1680,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dataStorageLocalWarning => 'Local data is visible only on this device, browser, and browser profile. It will not automatically appear on another device, browser, or profile. Removing the app or clearing site or browser data may permanently delete it. It can be moved to the cloud when it fits your plan limits.';
 
   @override
+  String get storageSettingsCurrentLocation => 'Current storage';
+
+  @override
+  String get storageSettingsTransfer => 'Move data';
+
+  @override
+  String get storageSettingsReconnectToTransfer => 'Signing in again while online lets you move your data between this device and the cloud.';
+
+  @override
+  String get storageSettingsTransferDescription => 'Moving data changes where it is stored. You’ll be asked to confirm first.';
+
+  @override
+  String get storageSettingsExportDescription => 'Export a copy without moving or deleting the original data.';
+
+  @override
+  String get storageSettingsDeviceExportOnly => 'This screen exports data stored on this device only.';
+
+  @override
+  String get storageSettingsCleanupDescription => 'Cleanup removes data. Review the scope before confirming.';
+
+  @override
   String get dataStorageTitle => 'Storage';
 
   @override
@@ -2423,6 +2444,18 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get editorSaved => 'Saved.';
+
+  @override
+  String get editorSavedOutsideFilter => 'Saved. This entry does not match the current filters.';
+
+  @override
+  String get editorSavedRefreshFailed => 'The list could not be refreshed.';
+
+  @override
+  String get calendarEditorAdvanced => 'Advanced options';
+
+  @override
   String get eventSub => 'Detailed activities';
 
   @override
@@ -2911,6 +2944,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accountListEmpty => 'No account has been created yet. Create one before selecting it.';
+
+  @override
+  String get ledgerAccountOverviewEmpty => 'You don’t have any accounts in this category yet.';
+
+  @override
+  String get ledgerAccountSearchEmpty => 'No accounts match your search. Try another keyword.';
 
   @override
   String get accountListLoadFailed => 'Could not load the account list. Please try again later';

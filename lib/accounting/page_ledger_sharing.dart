@@ -1,4 +1,5 @@
 import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
+import 'package:life_pilot/accounting/widgets_ledger_account_card.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
@@ -499,96 +500,55 @@ class _SharedLedgerAccountCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
     final auth = context.read<ControllerAuth?>();
-    final compact = MediaQuery.sizeOf(context).width < 400;
-    return Card(
-      color: Colors.grey[50],
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      elevation: 2,
-      child: InkWell(
-        onTap: () =>
-            openSharedLedger(context, kind: kind, shareId: id, name: name),
-        child: Padding(
-          padding: const EdgeInsets.all(8),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              AccountImageTile(
-                previewScope: auth == null
-                    ? null
-                    : capturePersonalDataRouteScope(auth),
-                key: ValueKey((id, revision)),
-                name: name,
-                loadThumbnail: () => const RepositoryAccountImage().readShared(
-                  id,
-                  thumbnail: true,
-                ),
-                loadImage: () => const RepositoryAccountImage().readShared(
-                  id,
-                  thumbnail: false,
-                ),
-                changeImage: canChangeImage
-                    ? () async {
-                        final changed = await _replaceSharedLedgerImage(
-                          context,
-                          id,
-                        );
-                        if (changed) onRefresh?.call();
-                      }
-                    : null,
-              ),
-              SizedBox(width: compact ? 8 : 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF212121),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Chip(
-                      avatar: const Icon(Icons.group_outlined),
-                      label: Text(loc.ledgerSharedAccount),
-                    ),
-                    _SharedLedgerTotals(
-                      id: id,
-                      kind: kind,
-                      revision: revision,
-                      overviewTotals: overviewTotals,
-                    ),
-                    _SharedLedgerStatisticsButton(
-                      id: id,
-                      kind: kind,
-                      name: name,
-                    ),
-                    Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: TextButton(
-                        onPressed: onDecline,
-                        child: Text(loc.ledgerDeclineShare),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (showRefresh)
-                IconButton(
-                  tooltip: loc.refreshList,
-                  onPressed: onRefresh,
-                  icon: const Icon(Icons.refresh),
-                )
-              else
-                const Icon(Icons.chevron_right, color: Color(0xFF212121)),
-            ],
-          ),
-        ),
+    return WidgetsLedgerAccountCard(
+      title: name,
+      points: kind == LedgerKind.points,
+      shared: true,
+      unit: kind == LedgerKind.points
+          ? loc.pointsUnit
+          : overviewTotals?['currency']?.toString(),
+      onOpen: () =>
+          openSharedLedger(context, kind: kind, shareId: id, name: name),
+      image: AccountImageTile(
+        size: 64,
+        previewScope: auth == null ? null : capturePersonalDataRouteScope(auth),
+        key: ValueKey((id, revision)),
+        name: name,
+        loadThumbnail: () =>
+            const RepositoryAccountImage().readShared(id, thumbnail: true),
+        loadImage: () =>
+            const RepositoryAccountImage().readShared(id, thumbnail: false),
       ),
+      onChangeImage: canChangeImage
+          ? () async {
+              final changed = await _replaceSharedLedgerImage(context, id);
+              if (changed) onRefresh?.call();
+            }
+          : null,
+      totals: _SharedLedgerTotals(
+        id: id,
+        kind: kind,
+        revision: revision,
+        overviewTotals: overviewTotals,
+      ),
+      belowTotals: _SharedLedgerStatisticsButton(
+        id: id,
+        kind: kind,
+        name: name,
+      ),
+      actions: [
+        if (showRefresh)
+          ListTile(
+            leading: const Icon(Icons.refresh),
+            title: Text(loc.refreshList),
+            onTap: onRefresh,
+          ),
+        ListTile(
+          leading: const Icon(Icons.group_remove_outlined),
+          title: Text(loc.ledgerDeclineShare),
+          onTap: onDecline,
+        ),
+      ],
     );
   }
 }
