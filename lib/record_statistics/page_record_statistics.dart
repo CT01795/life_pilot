@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -11,6 +10,8 @@ import 'package:life_pilot/record_statistics/service_record_statistics.dart';
 import 'package:life_pilot/record_statistics/service_offline_record_statistics.dart';
 import 'package:life_pilot/record_statistics/record_statistics_formats.dart';
 import 'package:life_pilot/record_statistics/record_statistics_presentation.dart';
+import 'package:life_pilot/record_statistics/widgets_record_statistics_notebook.dart';
+import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 class PageRecordStatistics extends StatefulWidget {
@@ -36,7 +37,9 @@ class PageRecordStatistics extends StatefulWidget {
 class _PageRecordStatisticsState extends State<PageRecordStatistics> {
   late final ControllerRecordStatistics controller;
   late final bool Function() _isCurrent;
-  bool cumulative = true;
+  final _scroll = ScrollController();
+  bool _cumulative = true;
+  DateTime? _selectedMonth;
   RecordStatisticsPresentation? _presentation;
   @override
   void initState() {
@@ -57,6 +60,7 @@ class _PageRecordStatisticsState extends State<PageRecordStatistics> {
   @override
   void dispose() {
     controller.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -70,6 +74,10 @@ class _PageRecordStatisticsState extends State<PageRecordStatistics> {
   Widget _buildPage(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
     final formats = RecordStatisticsFormats.forLocale(loc.localeName);
+    final points = widget.kind == RecordStatisticsKind.points;
+    final tone = points
+        ? DashboardNotebookTone.lilac
+        : DashboardNotebookTone.sage;
     return Scaffold(
       appBar: AppBar(
         title: Text(loc.recordStatistics),
@@ -89,224 +97,221 @@ class _PageRecordStatisticsState extends State<PageRecordStatistics> {
       body: AnimatedBuilder(
         animation: controller,
         builder: (context, _) {
-          final currentYear = DateTime.now().year;
           final data = controller.data;
+          final hasChart =
+              data != null && data.hasChartData && data.months.isNotEmpty;
+          if (!hasChart) _presentation = null;
           final error = controller.error;
-          final shared = widget.service?.sharedLedgerId != null;
-          final code = error is PostgrestException ? error.code : null;
-          final failureMessage = controller.accountUnavailable
-              ? loc.ledgerQuickAccountMissing
-              : !shared
-              ? loc.dashboardLoadFailed
-              : code == 'PGRST202'
-              ? loc.sharedLedgerStatisticsUnavailable
-              : '${loc.sharedLedgerStatisticsLoadFailed}${code == null ? '' : ' ($code)'}';
-          final hasChart = data != null && data.hasChartData;
-          if (!hasChart && controller.loading) {
-            _presentation = null;
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (data == null || !hasChart) {
-            _presentation = null;
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (error != null) ...[
-                      Text(failureMessage, textAlign: TextAlign.center),
-                      if (!controller.accountUnavailable)
-                        TextButton(
-                          onPressed: controller.retry,
-                          child: Text(loc.retry),
+          final unit = points
+              ? loc.pointsUnit
+              : (widget.currency ?? data?.currency ?? '').trim();
+          final theme = Theme.of(context);
+          final accent = tone.accent(context);
+          final failureMessage = _failureMessage(loc, error);
+
+          return Scrollbar(
+            controller: _scroll,
+            child: ListView(
+              controller: _scroll,
+              key: const ValueKey('record-statistics-scroll'),
+              padding: const EdgeInsets.all(12),
+              children: [
+                RecordStatisticsNotebookCard(
+                  tone: tone,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        points
+                            ? Icons.stars_outlined
+                            : Icons.auto_stories_outlined,
+                        color: accent,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        widget.accountName,
+                        style: theme.textTheme.titleLarge,
+                      ),
+                      Text(
+                        loc.lastTwelveMonths,
+                        style: theme.textTheme.labelLarge,
+                      ),
+                      if (data != null && data.months.isNotEmpty)
+                        Text(
+                          '${formats.month(data.months.first.month)} – '
+                          '${formats.month(data.months.last.month)}',
+                          style: theme.textTheme.bodySmall,
                         ),
-                    ] else
-                      Text(loc.statisticsNoData),
-                  ],
-                ),
-              ),
-            );
-          }
-          final series = data.series(cumulative: cumulative);
-          final values = series.values;
-          final maximum = series.maximum;
-          var presentation = _presentation;
-          if (presentation == null ||
-              !presentation.matches(
-                series: series,
-                formats: formats,
-                currentYear: currentYear,
-              )) {
-            _presentation = presentation = RecordStatisticsPresentation(
-              series: series,
-              formats: formats,
-              currentYear: currentYear,
-            );
-          }
-          final rows = presentation.rows;
-          final points = widget.kind == RecordStatisticsKind.points;
-          final currency = widget.currency ?? data.currency;
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              if (controller.loading) const LinearProgressIndicator(),
-              if (error != null)
-                ListTile(
-                  leading: const Icon(Icons.error_outline),
-                  title: Text(failureMessage),
-                  trailing: TextButton(
-                    onPressed: controller.loading ? null : controller.retry,
-                    child: Text(loc.retry),
+                      if (hasChart) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          loc.statisticsPeriodNet,
+                          style: theme.textTheme.labelLarge,
+                        ),
+                        Text(
+                          key: const ValueKey('record-statistics-period-net'),
+                          _withUnit(formats.value(data.periodNet), unit),
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: data.periodNet < 0
+                                ? theme.colorScheme.error
+                                : accent,
+                          ),
+                        ),
+                      ],
+                      if (data != null && (hasChart || data.total != 0)) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          key: const ValueKey(
+                            'record-statistics-account-total',
+                          ),
+                          '${loc.statisticsAccountTotal} · '
+                          '${_withUnit(formats.value(data.total), unit)}',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-              Text(
-                widget.accountName,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              Text(
-                points
-                    ? '${loc.lastTwelveMonths} ${loc.pointsUnit}'
-                    : loc.lastTwelveMonths,
-              ),
-              if (!points && currency != null && currency.trim().isNotEmpty)
-                Text('${loc.currencyLabel}：${currency.trim()}'),
-              Text(
-                '${points ? loc.totalPoints : loc.totalIncomeExpense}：'
-                '${formats.value(data.total)}'
-                '${points
-                    ? ' ${loc.pointsUnit}'
-                    : currency == null
-                    ? ''
-                    : ' $currency'}',
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  ChoiceChip(
-                    label: Text(loc.cumulativeMonthly),
-                    selected: cumulative,
-                    onSelected: (_) => setState(() => cumulative = true),
-                  ),
-                  ChoiceChip(
-                    label: Text(loc.monthlyNet),
-                    selected: !cumulative,
-                    onSelected: (_) => setState(() => cumulative = false),
-                  ),
+                if (controller.loading) ...[
+                  const SizedBox(height: 8),
+                  const LinearProgressIndicator(),
                 ],
-              ),
-              const SizedBox(height: 16),
-              LayoutBuilder(
-                builder: (context, constraints) => SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: SizedBox(
-                    width: math.max(840, constraints.maxWidth),
-                    height: 320,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
+                if (error != null || (!hasChart && !controller.loading)) ...[
+                  const SizedBox(height: 12),
+                  RecordStatisticsNotebookCard(
+                    tone: error == null ? tone : DashboardNotebookTone.clay,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        for (var i = 0; i < rows.length; i++)
-                          Expanded(
-                            child: Tooltip(
-                              message:
-                                  '${rows[i].monthLabel}: ${rows[i].valueLabel}',
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  SizedBox(
-                                    height: 44,
-                                    child: Text(
-                                      key: ValueKey((
-                                        'record-chart-value',
-                                        rows[i].month,
-                                      )),
-                                      rows[i].valueLabel,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        color: values[i] < 0
-                                            ? Theme.of(
-                                                context,
-                                              ).colorScheme.error
-                                            : null,
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(
-                                    height: 180,
-                                    child: Stack(
-                                      children: [
-                                        const Positioned(
-                                          left: 0,
-                                          right: 0,
-                                          top: 89,
-                                          child: Divider(height: 1),
-                                        ),
-                                        Positioned(
-                                          left: 12,
-                                          right: 12,
-                                          top: values[i] < 0
-                                              ? 90
-                                              : 90 -
-                                                    88 *
-                                                        values[i].abs() /
-                                                        maximum,
-                                          height:
-                                              88 * values[i].abs() / maximum,
-                                          child: ColoredBox(
-                                            color: values[i] < 0
-                                                ? Theme.of(
-                                                    context,
-                                                  ).colorScheme.error
-                                                : Theme.of(
-                                                    context,
-                                                  ).colorScheme.primary,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    key: ValueKey((
-                                      'record-axis-month',
-                                      rows[i].month,
-                                    )),
-                                    rows[i].axisLabel,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  const SizedBox(height: 18),
-                                ],
-                              ),
-                            ),
+                        Icon(
+                          error == null
+                              ? Icons.bar_chart_rounded
+                              : Icons.error_outline,
+                          color: error == null
+                              ? accent
+                              : theme.colorScheme.error,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          error == null ? loc.statisticsNoData : failureMessage,
+                        ),
+                        if (error != null && !controller.accountUnavailable)
+                          TextButton(
+                            onPressed: controller.loading
+                                ? null
+                                : controller.retry,
+                            child: Text(loc.retry),
                           ),
                       ],
                     ),
                   ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              for (var i = 0; i < rows.length; i++)
-                ListTile(
-                  key: ValueKey(('record-month-row', rows[i].month)),
-                  title: Text(rows[i].monthLabel),
-                  subtitle: Text(
-                    rows[i].valueLabel,
-                    style: TextStyle(
-                      color: values[i] < 0
-                          ? Theme.of(context).colorScheme.error
-                          : null,
-                    ),
+                ],
+                if (hasChart)
+                  ..._chart(
+                    context,
+                    data: data,
+                    formats: formats,
+                    tone: tone,
+                    unit: unit,
                   ),
-                ),
-            ],
+              ],
+            ),
           );
         },
       ),
     );
+  }
+
+  String _failureMessage(AppLocalizations loc, Object? error) {
+    if (controller.accountUnavailable) return loc.ledgerQuickAccountMissing;
+    if (widget.service?.sharedLedgerId == null) return loc.dashboardLoadFailed;
+    final code = error is PostgrestException ? error.code : null;
+    return code == 'PGRST202'
+        ? loc.sharedLedgerStatisticsUnavailable
+        : '${loc.sharedLedgerStatisticsLoadFailed}${code == null ? '' : ' ($code)'}';
+  }
+
+  String _withUnit(String value, String unit) =>
+      unit.isEmpty ? value : '$value $unit';
+
+  List<Widget> _chart(
+    BuildContext context, {
+    required ModelRecordStatistics data,
+    required RecordStatisticsFormats formats,
+    required DashboardNotebookTone tone,
+    required String unit,
+  }) {
+    final loc = AppLocalizations.of(context)!;
+    final series = data.series(cumulative: _cumulative);
+    final currentYear = DateTime.now().year;
+    var presentation = _presentation;
+    if (presentation == null ||
+        !presentation.matches(
+          series: series,
+          formats: formats,
+          currentYear: currentYear,
+        )) {
+      _presentation = presentation = RecordStatisticsPresentation(
+        series: series,
+        formats: formats,
+        currentYear: currentYear,
+      );
+    }
+    final rows = presentation.rows;
+    final match = rows.indexWhere((row) => row.month == _selectedMonth);
+    final index = match < 0 ? 0 : match;
+    void select(int index) =>
+        setState(() => _selectedMonth = rows[index].month);
+    final mode = _cumulative ? loc.cumulativeMonthly : loc.monthlyNet;
+    return [
+      const SizedBox(height: 12),
+      RecordStatisticsNotebookCard(
+        tone: tone,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 8,
+              children: [
+                ChoiceChip(
+                  label: Text(loc.monthlyNet),
+                  selected: !_cumulative,
+                  onSelected: (_) => setState(() => _cumulative = false),
+                ),
+                ChoiceChip(
+                  label: Text(loc.cumulativeMonthly),
+                  selected: _cumulative,
+                  onSelected: (_) => setState(() => _cumulative = true),
+                ),
+              ],
+            ),
+            Text(
+              loc.statisticsTapMonth,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 8),
+            RecordStatisticsMonthChart(
+              series: series,
+              rows: rows,
+              selected: index,
+              onSelected: select,
+              accent: tone.accent(context),
+              unit: unit,
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 8),
+      RecordStatisticsMonthDetail(
+        row: rows[index],
+        value: series.values[index],
+        mode: mode,
+        unit: unit,
+        older: index + 1 < rows.length ? () => select(index + 1) : null,
+        newer: index > 0 ? () => select(index - 1) : null,
+        tone: tone,
+      ),
+    ];
   }
 }

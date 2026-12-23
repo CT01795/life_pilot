@@ -66,23 +66,43 @@ void main() {
       await tester.pump();
       service.finish(0);
       await tester.pumpAndSettle();
-      final graph = find.text(loc.monthlyNet);
+      final graph = find.widgetWithText(ChoiceChip, loc.monthlyNet);
       expect(graph, findsOneWidget);
+      await tester.tap(graph);
+      final now = DateTime.now();
+      final previousMonth = DateTime(now.year, now.month - 1);
+      final month = find.byKey(ValueKey(('record-chart-month', previousMonth)));
+      await tester.tap(month);
+      await tester.pumpAndSettle();
+      void expectSelection() {
+        expect(tester.widget<ChoiceChip>(graph).selected, isTrue);
+        expect(tester.widget<Semantics>(month).properties.selected, isTrue);
+      }
+
       await tester.tap(find.byTooltip(loc.refreshList));
       await tester.pump();
       expect(graph, findsOneWidget);
+      expectSelection();
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
       service.reads.last.completeError(StateError('refresh failed'));
       await tester.pumpAndSettle();
       expect(graph, findsOneWidget);
+      expectSelection();
       expect(find.text(loc.retry), findsOneWidget);
       await tester.tap(find.text(loc.retry));
       await tester.pump();
       expect(graph, findsOneWidget);
-      auth.change(account: 'other@example.com');
+      expectSelection();
       service.finish(2);
       await tester.pumpAndSettle();
+      expectSelection();
+      await tester.tap(find.byTooltip(loc.refreshList));
+      await tester.pump();
+      auth.change(account: 'other@example.com');
+      service.finish(3);
+      await tester.pumpAndSettle();
       expect(graph, findsNothing);
+      expect(month, findsNothing);
       expect(find.text('Open chart'), findsOneWidget);
     },
   );

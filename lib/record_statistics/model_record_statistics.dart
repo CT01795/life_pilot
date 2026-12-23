@@ -52,6 +52,14 @@ class ModelRecordStatistics {
     this.hasChartData = true,
     this.currency,
   }) : months = List.unmodifiable(months);
+
+  /// Net inside the displayed window. [total] remains the full account total,
+  /// which can also include opening history and future records.
+  late final num periodNet = months.fold<num>(
+    0,
+    (sum, month) => sum + month.net,
+  );
+
   late final RecordStatisticsSeries _cumulative = RecordStatisticsSeries(
     months,
     cumulative: true,

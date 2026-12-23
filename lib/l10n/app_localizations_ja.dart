@@ -3658,6 +3658,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get lastTwelveMonths => '直近12か月';
 
   @override
+  String get statisticsPeriodNet => '期間の純増減';
+
+  @override
+  String get statisticsAccountTotal => 'アカウント全体の合計';
+
+  @override
+  String get statisticsTapMonth => '月を選ぶと数値を確認できます';
+
+  @override
   String get invalidEventDateRange => '終了日は開始日より前にできません。';
 
   @override
