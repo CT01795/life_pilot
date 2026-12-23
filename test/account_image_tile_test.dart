@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:life_pilot/accounting/controller_ledger_account_browse.dart';
 import 'package:life_pilot/accounting/widgets_account_image_tile.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 
@@ -203,6 +204,80 @@ void main() {
     expect(originals, 2);
     expect(thumbnails, 1);
     expect(find.byType(Image), findsOneWidget);
+  });
+
+  testWidgets('preview keeps the original browse scope until filters change', (
+    tester,
+  ) async {
+    final browse = ControllerLedgerAccountBrowse();
+    final refresh = ValueNotifier(0);
+    addTearDown(browse.dispose);
+    addTearDown(refresh.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: AccountImageTile(
+            name: 'Wallet',
+            previewScope: (
+              changes: Listenable.merge([browse, refresh]),
+              isCurrent: () => true,
+            ),
+            capturePreviewTarget: browse.capture,
+            loadThumbnail: () async => null,
+            loadImage: () async => pixel,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(InkWell));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    refresh.value++;
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    browse.changed();
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    await tester.tap(find.byType(InkWell));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+  });
+
+  testWidgets('leaving the overview closes its preview without popping home', (
+    tester,
+  ) async {
+    final showing = ValueNotifier(true);
+    addTearDown(showing.dispose);
+    final original = Completer<Uint8List?>();
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: ValueListenableBuilder(
+            valueListenable: showing,
+            builder: (_, visible, _) => visible
+                ? AccountImageTile(
+                    name: 'Wallet',
+                    loadThumbnail: () async => null,
+                    loadImage: () => original.future,
+                  )
+                : const Text('Home still present'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(InkWell));
+    await tester.pump();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    showing.value = false;
+    await tester.pump();
+    original.complete(pixel);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Home still present'), findsOneWidget);
   });
 
   testWidgets('scope change closes image preview but keeps a later route', (

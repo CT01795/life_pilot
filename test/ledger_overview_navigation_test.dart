@@ -11,9 +11,11 @@ void main() {
       final active = ValueNotifier(true);
       addTearDown(active.dispose);
       final refreshed = <String>[];
+      final navigator = GlobalKey<NavigatorState>();
       late void Function(String) open;
       await tester.pumpWidget(
         MaterialApp(
+          navigatorKey: navigator,
           home: Scaffold(
             body: Builder(
               builder: (context) {
@@ -22,12 +24,12 @@ void main() {
                   opening: opening,
                   scope: (changes: active, isCurrent: () => active.value),
                   refreshAccount: () async => refreshed.add(id),
-                  buildDetail: (detail, changed) => Scaffold(
+                  buildDetail: (changed) => Scaffold(
                     appBar: AppBar(title: Text(id)),
                     body: TextButton(
                       onPressed: () {
                         changed();
-                        Navigator.pop(detail);
+                        navigator.currentState!.pop();
                       },
                       child: const Text('Save'),
                     ),

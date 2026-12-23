@@ -11,20 +11,26 @@ Future<void> openCalendarEditor(
   ({DateTime Function() visibleMonth, Future<void> Function(DateTime) goTo})?
   createdMonthNavigation,
   bool fromDayDialog = false,
-}) => openEventEditor(
+}) => runWithSourceRouteScope(
   context,
-  builder: builder,
-  scope: scope,
-  onSaved: createdMonthNavigation == null
-      ? null
-      : (saved) async {
-          final start = saved.startDate;
-          if (start == null) return;
-          final visible = createdMonthNavigation.visibleMonth();
-          if (start.year == visible.year && start.month == visible.month) {
-            return;
-          }
-          await createdMonthNavigation.goTo(DateTime(start.year, start.month));
-        },
-  closeSource: fromDayDialog ? () => Navigator.pop(context) : null,
+  inheritRouteViewScope(context, scope),
+  (source) => openEventEditor(
+    context,
+    builder: builder,
+    scope: source,
+    onSaved: createdMonthNavigation == null
+        ? null
+        : (saved) async {
+            final start = saved.startDate;
+            if (start == null) return;
+            final visible = createdMonthNavigation.visibleMonth();
+            if (start.year == visible.year && start.month == visible.month) {
+              return;
+            }
+            await createdMonthNavigation.goTo(
+              DateTime(start.year, start.month),
+            );
+          },
+    closeSource: fromDayDialog ? () => Navigator.pop(context) : null,
+  ),
 );

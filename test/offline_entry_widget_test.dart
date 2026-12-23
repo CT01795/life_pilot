@@ -96,6 +96,20 @@ class _PendingCalendarReminders implements ControllerNotification {
   }
 }
 
+class _PendingReminderStartup implements ControllerNotification {
+  final started = Completer<void>();
+  final release = Completer<void>();
+
+  @override
+  Future<void> initialize() {
+    started.complete();
+    return release.future;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   late Database db;
   late LocalDataStore store;
@@ -172,6 +186,47 @@ void main() {
       await retry();
       expect(countingStore.calendarReads, readsAfterReturn);
       expect(controller.visibleMonthRetry, isNotNull);
+    },
+  );
+
+  test(
+    'opening the offline month does not wait for reminder startup',
+    () async {
+      final access = ControllerOfflineAccess(RepositoryOfflineProfiles(store));
+      addTearDown(access.dispose);
+      await store.setPreferredLocation(account, DataStorageLocation.local);
+      await access.profiles.enroll(
+        account: account,
+        userId: 'offline-calendar-user',
+        pin: '12345678',
+        planEnd: null,
+        isCurrent: () => true,
+      );
+      expect(await access.unlock(account, '12345678'), isTrue);
+      final records = ControllerOfflineRecords(
+        access,
+        access.active!,
+        store: store,
+      );
+      final reminders = _PendingReminderStartup();
+      final calendar = ControllerOfflineCalendar(
+        records,
+        notifications: reminders,
+      );
+      addTearDown(records.dispose);
+      addTearDown(calendar.dispose);
+      final opened = calendar.openVisibleMonth(
+        const Locale('en'),
+        reminderCloseText: 'Close',
+      );
+      await reminders.started.future;
+      await opened;
+      expect(calendar.loading, isFalse);
+      expect(calendar.error, isNull);
+      expect(reminders.release.isCompleted, isFalse);
+      access.lock();
+      reminders.release.complete();
+      await Future<void>.delayed(Duration.zero);
     },
   );
   test(

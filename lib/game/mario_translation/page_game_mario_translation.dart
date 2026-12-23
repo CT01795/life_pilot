@@ -36,7 +36,6 @@ class PageGameMarioTranslation extends FlameGame
   final bool audioEnabled;
   final bool deviceSpeechOnly;
   final ServiceOfflineTranslationSpeech? offlineSpeech;
-  final VoidCallback? onClosed;
   final String userName;
   final String scoreLabel;
   final String questionLabel;
@@ -63,7 +62,6 @@ class PageGameMarioTranslation extends FlameGame
     this.audioEnabled = true,
     this.deviceSpeechOnly = false,
     this.offlineSpeech,
-    this.onClosed,
   });
 
   @override
@@ -353,7 +351,6 @@ class PageGameMarioTranslation extends FlameGame
 
   @override
   void onRemove() {
-    onClosed?.call();
     if (_controllerStarted) controller.dispose();
     super.onRemove();
   }

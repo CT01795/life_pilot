@@ -64,7 +64,6 @@ class _PageGameSocialState extends State<PageGameSocial> {
 
   @override
   void dispose() {
-    widget.offline?.clearSocialBank();
     controller.dispose();
     super.dispose();
   }

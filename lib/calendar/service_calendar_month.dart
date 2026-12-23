@@ -11,12 +11,18 @@ class ServiceCalendarMonth {
   final ServiceEvent _events;
   final Future<CalendarHolidaySnapshot> Function(DateTime, DateTime, Locale)
   _holidays;
+  final Future<CalendarHolidaySnapshot> Function(DateTime, DateTime, Locale)
+  _freshHolidays;
 
   ServiceCalendarMonth({
     ServiceEvent? serviceEvent,
     Future<List<EventItem>> Function(DateTime, DateTime, Locale)? holidays,
   }) : _events = serviceEvent ?? ServiceEvent(),
-       _holidays = _holidayReader(holidays);
+       _holidays = _holidayReader(holidays),
+       _freshHolidays = holidays == null
+           ? ((start, end, locale) =>
+                 ServiceCalendar.fetchHolidays(start, end, locale, force: true))
+           : _holidayReader(holidays);
 
   static Future<CalendarHolidaySnapshot> Function(DateTime, DateTime, Locale)
   _holidayReader(
@@ -34,6 +40,14 @@ class ServiceCalendarMonth {
     final end = query.end.add(const Duration(days: 2));
     return _holidays(start, end, query.locale);
   }
+
+  Future<CalendarHolidaySnapshot> loadFreshHolidays(
+    ModelCalendarMonthQuery query,
+  ) => _freshHolidays(
+    query.start.subtract(const Duration(days: 2)),
+    query.end.add(const Duration(days: 2)),
+    query.locale,
+  );
 
   Future<List<EventItem>> loadEvents(
     ModelCalendarMonthQuery query, {

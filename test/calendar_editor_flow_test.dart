@@ -8,9 +8,84 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/app_navigator.dart' show scaffoldMessengerKey;
 import 'package:life_pilot/utils/widgets/widgets_confirmation_dialog.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:provider/provider.dart';
 
 void main() {
+  for (final removeDay in [false, true]) {
+    testWidgets('calendar editor follows its source day (removed=$removeDay)', (
+      tester,
+    ) async {
+      final active = ValueNotifier(true);
+      addTearDown(active.dispose);
+      final navigator = GlobalKey<NavigatorState>();
+      late Route<void> source;
+      var saved = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigator,
+          home: Scaffold(
+            body: TextButton(
+              onPressed: () {
+                source = MaterialPageRoute<void>(
+                  builder: (_) => WidgetsRouteScope(
+                    changes: active,
+                    isCurrent: () => active.value,
+                    child: Builder(
+                      builder: (day) => Scaffold(
+                        body: TextButton(
+                          onPressed: () => openCalendarEditor(
+                            day,
+                            scope: (
+                              changes: const AlwaysStoppedAnimation(true),
+                              isCurrent: () => true,
+                            ),
+                            fromDayDialog: true,
+                            createdMonthNavigation: (
+                              visibleMonth: () => DateTime(2026, 1),
+                              goTo: (_) async {
+                                saved++;
+                              },
+                            ),
+                            builder: (_) =>
+                                const Scaffold(body: Text('Calendar editor')),
+                          ),
+                          child: const Text('Open editor'),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+                navigator.currentState!.push(source);
+              },
+              child: const Text('Open source day'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open source day'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open editor'));
+      await tester.pumpAndSettle();
+      expect(find.text('Calendar editor'), findsOneWidget);
+      navigator.currentState!.push<void>(
+        MaterialPageRoute(
+          builder: (_) => const Scaffold(body: Text('Unrelated route')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (removeDay) {
+        navigator.currentState!.removeRoute(source);
+      } else {
+        active.value = false;
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Calendar editor', skipOffstage: false), findsNothing);
+      expect(find.text('Unrelated route'), findsOneWidget);
+      expect(saved, 0);
+    });
+  }
+
   testWidgets('conflict retry only reads the original unmodified draft', (
     tester,
   ) async {

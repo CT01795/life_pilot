@@ -1,4 +1,34 @@
 import 'package:life_pilot/utils/const.dart';
+import 'package:life_pilot/utils/value_parser.dart';
+
+/// Account data needed to pick and open a local ledger from an event.
+class OfflineLinkedLedgerAccount {
+  const OfflineLinkedLedgerAccount._({
+    required this.id,
+    required this.name,
+    required this.category,
+    required this.currency,
+  });
+
+  factory OfflineLinkedLedgerAccount.fromRow(Map<String, dynamic> row) =>
+      OfflineLinkedLedgerAccount._(
+        id: parseStringValue(row['id']),
+        name: parseStringValue(row['account']),
+        category: parseStringValue(row['category']),
+        currency: parseOptionalStringValue(row['main_currency']),
+      );
+
+  final String id, name, category;
+  final String? currency;
+
+  // The existing workspace detail also handles rows from the account overview.
+  Map<String, dynamic> toWorkspaceParent() => {
+    'id': id,
+    'account': name,
+    'category': category,
+    if (currency != null) 'main_currency': currency,
+  };
+}
 
 enum OfflineRecordKind {
   calendar(TableNames.calendarEvents, 'name', 'start_date'),

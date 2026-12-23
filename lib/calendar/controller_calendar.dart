@@ -111,26 +111,44 @@ class ControllerCalendar extends SafeChangeNotifier {
 
   Future<void> retryVisibleHolidays() async {
     final month = currentMonth;
-    final key = month.toMonthKey();
     if (notifierDisposed ||
         visibleMonthLoad.loading ||
         !visibleHolidaysUnavailable ||
         retryingVisibleHolidays) {
       return;
     }
+    await _loadMissingMonthHolidays(month, force: true);
+  }
+
+  Future<void> _loadMissingMonthHolidays(
+    DateTime month, {
+    bool force = false,
+  }) async {
+    final key = month.toMonthKey();
+    if (notifierDisposed ||
+        !_missingHolidays.contains(key) ||
+        !_modelCalendar.hasMonthSnapshot(key) ||
+        _holidayRetries.containsKey(key)) {
+      return;
+    }
     final generation = _dataGeneration;
     final scope = _currentDataScopeKey(auth);
-    final monthToken = _reloadTokensByMonth[key];
     final token = Object();
     _holidayRetries[key] = token;
     notifyListeners();
     try {
-      final result = await _monthLoader.loadHolidays(_monthQuery(month));
+      final query = _monthQuery(month);
+      final result = await (force
+          ? _monthLoader.loadFreshHolidays(query)
+          : _monthLoader.loadHolidays(query));
       if (!_isCurrentDataScope(generation, scope) ||
-          _reloadTokensByMonth[key] != monthToken) {
+          !identical(_holidayRetries[key], token) ||
+          !_modelCalendar.hasMonthSnapshot(key) ||
+          !_missingHolidays.contains(key)) {
         return;
       }
       if (result.available) {
+        // Merge into the latest month, never the event rows originally read.
         _modelCalendar.replaceMonthHolidays(month, result.events);
         _missingHolidays.remove(key);
       }
@@ -567,7 +585,13 @@ class ControllerCalendar extends SafeChangeNotifier {
     int generation,
     String scope,
   ) async {
-    if (!_isCurrentDataScope(generation, scope)) return;
+    final key = month.toMonthKey();
+    if (!_isCurrentDataScope(generation, scope) ||
+        (_modelCalendar.hasMonthSnapshot(key) &&
+            !_previewMonths.contains(key)) ||
+        !_preloadingMonths.add(key)) {
+      return;
+    }
     try {
       await reloadEvents(month: month, notify: false);
     } catch (error, stackTrace) {
@@ -578,8 +602,12 @@ class ControllerCalendar extends SafeChangeNotifier {
         error: error,
         stackTrace: stackTrace,
       );
+    } finally {
+      if (_isCurrentDataScope(generation, scope)) _preloadingMonths.remove(key);
     }
   }
+
+  final _preloadingMonths = <String>{};
 
   Future<void> _goToOffsetMonth({required int offset}) async {
     final current = _requestedMonth ?? _modelCalendar.currentMonth;
@@ -1254,7 +1282,11 @@ class ControllerCalendar extends SafeChangeNotifier {
   Future<List<EventItem>?> readDayForOpen(DateTime date) async {
     final isCurrent = captureCalendarMemoryScope();
     final visibleMonth = currentMonth.toMonthKey();
-    bool active() => isCurrent() && currentMonth.toMonthKey() == visibleMonth;
+    final navigation = _monthNavigationRevision;
+    bool active() =>
+        isCurrent() &&
+        navigation == _monthNavigationRevision &&
+        currentMonth.toMonthKey() == visibleMonth;
     List<EventItem>? known() => _modelCalendar.cachedEventsOfDay(
       date,
       acceptsMonth: (month) => !_previewMonths.contains(month.toMonthKey()),
@@ -1266,9 +1298,12 @@ class ControllerCalendar extends SafeChangeNotifier {
     await reloadEvents(
       month: target,
       notify: target.toMonthKey() == visibleMonth,
+      eventsOnly: true,
     );
     if (!active()) return null;
-    return known() ?? (throw StateError('Calendar day not loaded'));
+    final events = known() ?? (throw StateError('Calendar day not loaded'));
+    unawaited(_loadMissingMonthHolidays(target));
+    return events;
   }
 
   // ------------------------
@@ -1276,6 +1311,7 @@ class ControllerCalendar extends SafeChangeNotifier {
   // ------------------------
   void clearAll({bool notify = true}) {
     _previewMonths.clear();
+    _preloadingMonths.clear();
     _missingHolidays.clear();
     _holidayRetries.clear();
     _monthFeedback = null;

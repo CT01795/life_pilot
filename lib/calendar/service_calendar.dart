@@ -76,8 +76,9 @@ class ServiceCalendar {
   static Future<CalendarHolidaySnapshot> fetchHolidays(
     DateTime start,
     DateTime end,
-    Locale locale,
-  ) async {
+    Locale locale, {
+    bool force = false,
+  }) async {
     final accessToken = supabase.auth.currentSession?.accessToken;
     if (accessToken == null || accessToken.isEmpty) {
       logger.w('Skip holidays because the user session is unavailable');
@@ -100,6 +101,7 @@ class ServiceCalendar {
         end: endDate,
         languageCode: languageCode,
         accessToken: accessToken,
+        force: force,
       );
       return (
         available: true,
@@ -130,21 +132,74 @@ class ServiceCalendar {
     required DateTime end,
     required String languageCode,
     required String accessToken,
+    required bool force,
   }) async {
     final years = ModelCalendarHolidays.requiredYears(start, end);
+    if (force) {
+      final date = _cacheUtcDate;
+      final before = {
+        for (final year in years) year: _yearCache['$languageCode:$year'],
+      };
+      final work = _refreshHolidayYears(
+        years: years,
+        languageCode: languageCode,
+        accessToken: accessToken,
+        force: true,
+      );
+      final owned = {
+        for (final year in years)
+          year: work.then(
+            (rows) => rows[year] ?? const <CalendarHolidayRecord>[],
+          ),
+      };
+      for (final year in years) {
+        _yearCache['$languageCode:$year'] = owned[year]!;
+      }
+      bool current(int year) =>
+          date == _cacheUtcDate &&
+          identical(owned[year], _yearCache['$languageCode:$year']);
+      try {
+        // Attach handlers to each derived read, including when no other caller
+        // joins the refresh, then persist only years we still own.
+        final result = await Future.wait(owned.values);
+        unawaited(
+          _saveDeviceHolidays(languageCode, {
+            for (var i = 0; i < years.length; i++)
+              if (current(years[i])) years[i]: result[i],
+          }),
+        );
+        return [for (final rows in result) ...rows];
+      } catch (_) {
+        for (final year in years.where(current)) {
+          final key = '$languageCode:$year';
+          if (before[year] case final prior?) {
+            _yearCache[key] = prior;
+          } else {
+            _yearCache.remove(key);
+          }
+        }
+        rethrow;
+      }
+    }
     final missing = [
       for (final year in years)
         if (!_yearCache.containsKey('$languageCode:$year')) year,
     ];
     Future<Map<int, List<CalendarHolidayRecord>>>? batch;
+    final owned = <String, Future<List<CalendarHolidayRecord>>>{};
     if (missing.isNotEmpty) {
       batch = _loadHolidayYearBatch(
         years: missing,
         languageCode: languageCode,
         accessToken: accessToken,
+        isCurrent: (year) => identical(
+          _yearCache['$languageCode:$year'],
+          owned['$languageCode:$year'],
+        ),
       );
       for (final year in missing) {
-        _yearCache['$languageCode:$year'] = batch.then(
+        final key = '$languageCode:$year';
+        _yearCache[key] = owned[key] = batch.then(
           (rows) => rows[year] ?? const [],
         );
       }
@@ -159,7 +214,7 @@ class ServiceCalendar {
         for (final year in missing) {
           final key = '$languageCode:$year';
           final request = _yearCache[key];
-          if (request != null) _yearCache.remove(key);
+          if (identical(request, owned[key])) _yearCache.remove(key);
         }
       }
       rethrow;
@@ -170,6 +225,7 @@ class ServiceCalendar {
     required List<int> years,
     required String languageCode,
     required String accessToken,
+    required bool Function(int) isCurrent,
   }) async {
     final cacheDate = _cacheUtcDate;
     final cached = await RepositoryExternalCache().holidayYears(
@@ -187,7 +243,12 @@ class ServiceCalendar {
         cached.every((row) => row['cached'] == true);
     final allFresh = cached.every((row) => row['fresh'] == true);
     if (allCached) {
-      unawaited(_saveDeviceHolidays(languageCode, rows));
+      unawaited(
+        _saveDeviceHolidays(languageCode, {
+          for (final entry in rows.entries)
+            if (isCurrent(entry.key)) entry.key: entry.value,
+        }),
+      );
       if (!allFresh) {
         unawaited(() async {
           try {
@@ -197,11 +258,17 @@ class ServiceCalendar {
               accessToken: accessToken,
             );
             if (cacheDate != _cacheUtcDate) return;
+            final accepted = <int, List<CalendarHolidayRecord>>{};
             for (final year in years) {
-              _yearCache['$languageCode:$year'] = Future.value(
-                refreshed[year] ?? const [],
-              );
+              final key = '$languageCode:$year';
+              if (isCurrent(year)) {
+                final records =
+                    refreshed[year] ?? const <CalendarHolidayRecord>[];
+                _yearCache[key] = Future.value(records);
+                accepted[year] = records;
+              }
             }
+            unawaited(_saveDeviceHolidays(languageCode, accepted));
           } catch (error, stackTrace) {
             logger.w(
               'Holiday background refresh failed; keeping cached dates',
@@ -213,24 +280,31 @@ class ServiceCalendar {
       }
       return rows;
     }
-    return _refreshHolidayYears(
+    final fresh = await _refreshHolidayYears(
       years: years,
       languageCode: languageCode,
       accessToken: accessToken,
     );
+    unawaited(
+      _saveDeviceHolidays(languageCode, {
+        for (final entry in fresh.entries)
+          if (isCurrent(entry.key)) entry.key: entry.value,
+      }),
+    );
+    return fresh;
   }
 
   static Future<Map<int, List<CalendarHolidayRecord>>> _refreshHolidayYears({
     required List<int> years,
     required String languageCode,
     required String accessToken,
+    bool force = false,
   }) async {
-    final result = await RepositoryCalendarHolidayRefresh(apiCloud).fetchYears(
+    return RepositoryCalendarHolidayRefresh(apiCloud).fetchYears(
       years: years,
       languageCode: languageCode,
       accessToken: accessToken,
+      force: force,
     );
-    unawaited(_saveDeviceHolidays(languageCode, result));
-    return result;
   }
 }

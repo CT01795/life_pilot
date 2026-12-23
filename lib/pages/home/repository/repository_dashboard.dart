@@ -5,7 +5,6 @@ import 'package:life_pilot/pages/home/model/dashboard/dashboard_city.dart';
 import 'package:life_pilot/pages/home/model/dashboard/dashboard_setting.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_dashboard_recommendations.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_dashboard_schedule_query.dart';
-import 'package:life_pilot/pages/home/model/dashboard/model_dashboard_detail_projection.dart';
 import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
 import 'package:life_pilot/pages/home/model/event/recommended_event.dart';
 import 'package:life_pilot/pages/home/model/place/recommended_place.dart';
@@ -16,6 +15,7 @@ import 'package:life_pilot/utils/in_flight_read_pool.dart';
 import 'package:life_pilot/utils/value_parser.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/utils/service/network_availability.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 typedef _RecommendationCities = ({
   List<DashboardCity> events,
@@ -210,19 +210,17 @@ class DashboardRepository {
     final start = DateTime(now.year, now.month, now.day);
     final monthStart = DateTime(now.year, now.month);
     final monthEnd = DateTime(now.year, now.month + 1);
-    final result = await supabase.rpc(
-      'get_or_create_my_dashboard_core_v2',
-      params: {
-        'p_expected_email': account,
-        'p_month_start': monthStart.toUtc().toIso8601String(),
-        'p_month_end': monthEnd.toUtc().toIso8601String(),
-        'p_day_start': start.toUtc().toIso8601String(),
-        'p_day_end': start
-            .add(const Duration(days: 1))
-            .toUtc()
-            .toIso8601String(),
-      },
-    );
+    final result =
+        await _withoutLedgerPreview('get_or_create_my_dashboard_core_v2', {
+          'p_expected_email': account,
+          'p_month_start': monthStart.toUtc().toIso8601String(),
+          'p_month_end': monthEnd.toUtc().toIso8601String(),
+          'p_day_start': start.toUtc().toIso8601String(),
+          'p_day_end': start
+              .add(const Duration(days: 1))
+              .toUtc()
+              .toIso8601String(),
+        }, deferShared: true);
     if (result is! Map ||
         result['setting'] is! Map ||
         result['today_events'] is! List ||
@@ -403,44 +401,35 @@ class DashboardRepository {
         account['main_currency'],
         fallback: 'TWD',
       );
-      final details = await _todayLocalDetails(
+      final todayTotal = await _todayLocalTotal(
         owner: localOwner,
         resource: TableNames.accountingDetail,
         accountId: accountId,
         currency: currency,
       );
       return AccountingDashboardSummary(
-        records: details.previewRows.map(IncomeExpenseItem.fromJson).toList(),
         total: parseNumValue(account['balance']),
-        todayTotal: details.todayTotal,
+        todayTotal: todayTotal,
         currency: currency,
       );
     }
     final now = DateTime.now();
     final start = DateTime(now.year, now.month, now.day);
     final end = start.add(const Duration(days: 1));
-    final result = await supabase.rpc(
-      'get_my_dashboard_ledger_summary',
-      params: {
-        'p_kind': 'accounting',
-        'p_account_id': accountId,
-        'p_day_start': start.toUtc().toIso8601String(),
-        'p_day_end': end.toUtc().toIso8601String(),
-      },
-    );
+    final result =
+        await _withoutLedgerPreview('get_my_dashboard_ledger_summary', {
+          'p_kind': 'accounting',
+          'p_account_id': accountId,
+          'p_day_start': start.toUtc().toIso8601String(),
+          'p_day_end': end.toUtc().toIso8601String(),
+        });
     return _decodeAccountingSummary(result);
   }
 
   AccountingDashboardSummary _decodeAccountingSummary(Object? result) {
     if (result == null) return const AccountingDashboardSummary.empty();
     final row = Map<String, dynamic>.from(result as Map);
-    final records = (row['records'] as List? ?? const [])
-        .map(
-          (item) => IncomeExpenseItem.fromJson(Map<String, dynamic>.from(item)),
-        )
-        .toList(growable: false);
     return AccountingDashboardSummary(
-      records: records,
       total: parseNumValue(row['total']),
       todayTotal: parseNumValue(row['today_total']),
       currency: parseStringValue(row['currency'], fallback: 'TWD'),
@@ -461,29 +450,26 @@ class DashboardRepository {
       if (account == null || account[Fields.isValid] != true) {
         return const PointDashboardSummary.empty();
       }
-      final details = await _todayLocalDetails(
+      final todayTotal = await _todayLocalTotal(
         owner: localOwner,
         resource: TableNames.pointRecordDetail,
         accountId: accountId,
       );
       return PointDashboardSummary(
-        records: details.previewRows.map(PointRecordItem.fromJson).toList(),
         total: parseIntValue(account['points']),
-        todayTotal: details.todayTotal.toInt(),
+        todayTotal: todayTotal.toInt(),
       );
     }
     final now = DateTime.now();
     final start = DateTime(now.year, now.month, now.day);
     final end = start.add(const Duration(days: 1));
-    final result = await supabase.rpc(
-      'get_my_dashboard_ledger_summary',
-      params: {
-        'p_kind': 'points',
-        'p_account_id': accountId,
-        'p_day_start': start.toUtc().toIso8601String(),
-        'p_day_end': end.toUtc().toIso8601String(),
-      },
-    );
+    final result =
+        await _withoutLedgerPreview('get_my_dashboard_ledger_summary', {
+          'p_kind': 'points',
+          'p_account_id': accountId,
+          'p_day_start': start.toUtc().toIso8601String(),
+          'p_day_end': end.toUtc().toIso8601String(),
+        });
     return _decodePointSummary(result);
   }
 
@@ -554,19 +540,44 @@ class DashboardRepository {
   PointDashboardSummary _decodePointSummary(Object? result) {
     if (result == null) return const PointDashboardSummary.empty();
     final row = Map<String, dynamic>.from(result as Map);
-    final records = (row['records'] as List? ?? const [])
-        .map(
-          (item) => PointRecordItem.fromJson(Map<String, dynamic>.from(item)),
-        )
-        .toList(growable: false);
     return PointDashboardSummary(
-      records: records,
       total: parseIntValue(row['total']),
       todayTotal: parseIntValue(row['today_total']),
     );
   }
 
-  Future<ModelDashboardDetailProjection> _todayLocalDetails({
+  Future<Object?> _withoutLedgerPreview(
+    String rpc,
+    Map<String, dynamic> params, {
+    bool deferShared = false,
+  }) async {
+    if (deferShared) {
+      try {
+        return await supabase.rpc(
+          rpc,
+          params: {
+            ...params,
+            'p_include_preview': false,
+            'p_include_shared_preview': false,
+          },
+        );
+      } on PostgrestException catch (error) {
+        if (error.code != 'PGRST202') rethrow;
+      }
+    }
+    try {
+      return await supabase.rpc(
+        rpc,
+        params: {...params, 'p_include_preview': false},
+      );
+    } on PostgrestException catch (error) {
+      // Older deployments still return totals; discard their inline previews.
+      if (error.code != 'PGRST202') rethrow;
+      return await supabase.rpc(rpc, params: params);
+    }
+  }
+
+  Future<num> _todayLocalTotal({
     required String owner,
     required String resource,
     required String accountId,
@@ -578,7 +589,8 @@ class DashboardRepository {
       accountId: accountId,
       day: DateTime.now(),
       currency: currency,
+      previewLimit: 0,
     );
-    return ModelDashboardDetailProjection(summary.rows, summary.total);
+    return summary.total;
   }
 }

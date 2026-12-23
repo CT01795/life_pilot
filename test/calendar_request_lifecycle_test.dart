@@ -19,7 +19,10 @@ class _Model extends ModelCalendar {
   final previews = <void Function(List<EventItem>)?>[];
   final holidayStatus = <void Function(bool)?>[];
   final holidayReads = <Completer<CalendarHolidaySnapshot>>[];
+  int forcedHolidayReads = 0;
   final eventRetries = <DateTime>[];
+  final dayReads = <Completer<List<EventItem>>>[];
+  bool deferEvents = false;
 }
 
 class _Loader extends ServiceCalendarMonth {
@@ -31,6 +34,11 @@ class _Loader extends ServiceCalendarMonth {
     bool Function()? shouldContinue,
   }) async {
     model.eventRetries.add(query.month);
+    if (model.deferEvents) {
+      final request = Completer<List<EventItem>>();
+      model.dayReads.add(request);
+      return request.future;
+    }
     return [];
   }
 
@@ -39,6 +47,14 @@ class _Loader extends ServiceCalendarMonth {
     final request = Completer<CalendarHolidaySnapshot>();
     model.holidayReads.add(request);
     return request.future;
+  }
+
+  @override
+  Future<CalendarHolidaySnapshot> loadFreshHolidays(
+    ModelCalendarMonthQuery query,
+  ) {
+    model.forcedHolidayReads++;
+    return loadHolidays(query);
   }
 
   @override
@@ -125,6 +141,7 @@ void main() {
       expect(controller.visibleHolidaysUnavailable, isTrue);
       expect(controller.visibleMonthLoad.failed, isFalse);
       final retry = controller.retryVisibleHolidays();
+      expect(model.forcedHolidayReads, 1);
       expect(model.requests, hasLength(1));
       final holiday = EventItem(
         id: 'holiday',
@@ -161,16 +178,56 @@ void main() {
       final month = DateTime(2026, 10);
       final day = DateTime(2026, 9, 30);
       model.currentMonth = month;
+      model.deferEvents = true;
       final failure = controller.readDayForOpen(day);
       final checked = expectLater(failure, throwsStateError);
-      model.requests.single.completeError(StateError('not loaded'));
+      model.dayReads.single.completeError(StateError('not loaded'));
       await checked;
       expect(model.cachedEventsOfDay(day), isNull);
       final retry = controller.readDayForOpen(day);
-      model.requests.last.complete([]);
+      model.dayReads.last.complete([]);
       expect(await retry, isEmpty);
-      expect(model.months, [DateTime(2026, 9), DateTime(2026, 9)]);
+      expect(model.eventRetries, [DateTime(2026, 9), DateTime(2026, 9)]);
+      model.holidayReads.single.complete((
+        available: true,
+        events: <EventItem>[],
+      ));
       expect(controller.currentMonth, month);
+    },
+  );
+
+  test(
+    'day opens before holidays and a late merge preserves deletion',
+    () async {
+      final day = DateTime(2026, 9, 30);
+      model.currentMonth = DateTime(2026, 10);
+      model.deferEvents = true;
+      final event = EventItem(id: 'deleted', name: 'Deleted', startDate: day);
+      final peer = EventItem(id: 'peer', name: 'Peer', startDate: day);
+      final opened = controller.readDayForOpen(day);
+      model.dayReads.single.complete([event, peer]);
+      expect(
+        (await opened)!.map((e) => e.id),
+        unorderedEquals(['deleted', 'peer']),
+      );
+      expect(model.holidayReads.single.isCompleted, isFalse);
+      model.removeEvent(event);
+      model.holidayReads.single.complete((
+        available: true,
+        events: [
+          EventItem(
+            id: 'holiday',
+            name: 'Holiday',
+            startDate: day,
+            isHoliday: true,
+          ),
+        ],
+      ));
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        model.cachedEventsOfDay(day)!.map((e) => e.id),
+        unorderedEquals(['peer', 'holiday']),
+      );
     },
   );
 

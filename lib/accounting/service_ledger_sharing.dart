@@ -205,6 +205,41 @@ class ServiceLedgerSharing {
     });
   }
 
+  Future<SharedLedgerHomeSnapshot> homeTotals(String id) async {
+    final db = _db;
+    final now = DateTime.now();
+    final day = DateTime(now.year, now.month, now.day);
+    String utc(DateTime date) => date.toUtc().toIso8601String();
+    try {
+      final rows =
+          await db.rpc(
+                'get_my_ledger_home_totals',
+                params: {
+                  'p_share_id': id,
+                  'p_month_start': utc(DateTime(day.year, day.month)),
+                  'p_month_end': utc(DateTime(day.year, day.month + 1)),
+                  'p_day_start': utc(day),
+                  'p_day_end': utc(DateTime(day.year, day.month, day.day + 1)),
+                },
+              )
+              as List;
+      final row = rows
+          .whereType<Map>()
+          .where((row) => row['share_id'] == id)
+          .firstOrNull;
+      if (row == null) throw StateError('Shared ledger no longer available');
+      final snapshot = row['snapshot'] as Map;
+      return (
+        totals: Map<String, dynamic>.unmodifiable(snapshot['totals'] as Map),
+        entries: const <Map<String, dynamic>>[],
+      );
+    } on PostgrestException catch (error) {
+      if (error.code != 'PGRST202') rethrow;
+      final fallback = await homePreview(id);
+      return (totals: fallback.totals, entries: const <Map<String, dynamic>>[]);
+    }
+  }
+
   SharedLedgerDetailReads detailFirstPage(String id, {bool fresh = false}) {
     const rpc = 'get_my_shared_ledger_detail_first_page';
     final db = _db;

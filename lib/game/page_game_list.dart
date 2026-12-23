@@ -16,6 +16,7 @@ import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/game/controller_game_list.dart';
 import 'package:life_pilot/game/controller_game_progress.dart';
 import 'package:life_pilot/game/game_question_bank_visibility.dart';
+import 'package:life_pilot/game/game_question_source_rules.dart';
 import 'package:life_pilot/game/game_exit_guard.dart';
 import 'package:life_pilot/game/page_game_question_create.dart';
 import 'package:life_pilot/utils/value_parser.dart';
@@ -251,7 +252,7 @@ class _PageGameListState extends State<PageGameList> {
       isSessionCurrent: scope.isCurrent,
     );
     final questionService = offline?.questionManagementService;
-    final gameName = controllerGameList.questionBankGameName(game);
+    final gameName = GameQuestionSourceRules.bankGameName(game);
     final level = selectedLevel ?? 1;
     final social = _isSocialGame;
     final Widget page = social
@@ -275,18 +276,15 @@ class _PageGameListState extends State<PageGameList> {
                   initialLevel: level,
                   service: questionService,
                 ));
-    try {
-      final added = await openGameQuestionRoute(
-        context,
-        child: page,
-        scope: scope,
-      );
-      if (create && added == true && offline == null && isSelectionCurrent()) {
-        if (selectedQuestionBank != 'mine') _launch.selectionChanged();
-        setState(() => selectedQuestionBank = 'mine');
-      }
-    } finally {
-      offline?.clearQuestionBanks();
+    final added = await openGameQuestionRoute(
+      context,
+      child: page,
+      scope: scope,
+    );
+    // Successful local writes advance only the affected bank's revision.
+    if (create && added == true && offline == null && isSelectionCurrent()) {
+      if (selectedQuestionBank != 'mine') _launch.selectionChanged();
+      setState(() => selectedQuestionBank = 'mine');
     }
   }
 
@@ -372,7 +370,6 @@ class _PageGameListState extends State<PageGameList> {
               )
             : PageGameTranslation.offline(
                 offlineSource: offline,
-                onOfflineClosed: offline.clearTranslationBank,
                 offlineOwner: offline.profile.account,
                 gameName: game.gameName,
                 gameId: id,
@@ -400,7 +397,6 @@ class _PageGameListState extends State<PageGameList> {
           AuthConstants.guest,
       service: _serviceGame,
       deviceSpeechOnly: _isLocalStorage || offline != null,
-      onClosed: offline?.clearTranslationBank,
       scoreLabel: gameLoc.gameScore,
       questionLabel: gameLoc.question,
       onFinished: () {

@@ -6,7 +6,7 @@ Future<void> openLedgerOverviewDetail({
   required BuildContext context,
   required ControllerLedgerOverviewOpening opening,
   required RouteViewScope scope,
-  required Widget Function(BuildContext, VoidCallback) buildDetail,
+  required Widget Function(VoidCallback) buildDetail,
   required Future<void> Function() refreshAccount,
 }) {
   final route = ModalRoute.of(context);
@@ -15,14 +15,12 @@ Future<void> openLedgerOverviewDetail({
     isCurrent: () => current() && (route?.isCurrent ?? true),
     open: () async {
       var changed = false;
-      await Navigator.of(context).push<bool>(
+      await Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (_) => WidgetsRouteScope(
             changes: scope.changes,
             isCurrent: scope.isCurrent,
-            child: Builder(
-              builder: (detail) => buildDetail(detail, () => changed = true),
-            ),
+            child: buildDetail(() => changed = true),
           ),
         ),
       );

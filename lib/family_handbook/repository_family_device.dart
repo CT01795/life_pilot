@@ -25,8 +25,9 @@ final class RepositoryFamilyDevice
   RecordRef<String, FamilyJson> get _summaryRevision =>
       _summaryState.record(owner);
   Finder get _own => Finder(filter: Filter.equals('owner', owner));
-  FamilyJson _project(FamilyJson row) => {
-    'owner': owner,
+  FamilyJson _project(FamilyJson row) => _indexFields(row, owner: owner);
+  static FamilyJson _indexFields(FamilyJson row, {String? owner}) => {
+    'owner': ?owner,
     'id': row['id'],
     'version': row['version'],
     'index': row['index'],
@@ -58,11 +59,17 @@ final class RepositoryFamilyDevice
         await _clearSummaries(tx);
         final entries = await _records.find(tx, finder: _own);
         final rows = <FamilyJson>[];
-        for (final entry in entries) {
+        const batchSize = 128;
+        for (var offset = 0; offset < entries.length; offset += batchSize) {
           guard();
-          final row = _project(entry.value);
-          await _summary(row['id'] as String).put(tx, row);
-          rows.add({...row}..remove('owner'));
+          final batch = entries.skip(offset).take(batchSize);
+          final projected = [for (final entry in batch) _project(entry.value)];
+          await _summaries
+              .records([
+                for (final row in projected) '$owner/${row['id'] as String}',
+              ])
+              .put(tx, projected);
+          rows.addAll(projected.map(_indexFields));
         }
         await _summaryRevision.put(tx, {'version': current['version']});
         guard();
@@ -70,9 +77,7 @@ final class RepositoryFamilyDevice
       }
       final rows = await _summaries.find(tx, finder: _own);
       guard();
-      return [
-        for (final row in rows) {...row.value}..remove('owner'),
-      ];
+      return [for (final row in rows) _indexFields(row.value)];
     });
   }
 

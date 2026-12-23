@@ -61,7 +61,6 @@ class _PageGameWordSearchState extends State<PageGameWordSearch> {
 
   @override
   void dispose() {
-    widget.offline?.clearTranslationBank();
     controller.dispose();
     super.dispose();
   }

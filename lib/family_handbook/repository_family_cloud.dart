@@ -24,6 +24,8 @@ final class RepositoryFamilyCloud implements FamilyVaultStore {
   Future<List<FamilyJson>> index(FamilyGuard guard) async {
     final result = <FamilyJson>[];
     String? after;
+    var remainingEstimate = 0;
+    var batchSize = _indexPageSize;
     while (true) {
       guard();
       if (client.auth.currentUser?.id != owner) {
@@ -37,20 +39,25 @@ final class RepositoryFamilyCloud implements FamilyVaultStore {
           .eq('owner_id', owner);
       if (after != null) query = query.gt('entry_id', after);
       final request = query.order('entry_id').limit(_indexPageSize);
-      // Ask for a count only on the first request. Most vaults fit in one
-      // batch; the count also distinguishes a server-side cap from EOF.
-      if (after == null) {
-        final first = await request.count(CountOption.exact);
+      // Count the initial window and the likely final window only. A count
+      // scoped to the current cursor avoids a trailing empty request without
+      // treating the old count as an authoritative limit after concurrent writes.
+      if (after == null || remainingEstimate <= batchSize) {
+        final page = await request.count(CountOption.exact);
         guard();
-        result.addAll(first.data.map(Map<String, dynamic>.from));
-        if (first.data.isEmpty || result.length >= first.count) return result;
-        after = first.data.last['id'] as String;
+        result.addAll(page.data);
+        if (page.data.isEmpty || page.data.length >= page.count) return result;
+        batchSize = page.data.length;
+        remainingEstimate = page.count - batchSize;
+        after = page.data.last['id'] as String;
         continue;
       }
       final page = await request;
       guard();
       if (page.isEmpty) return result;
-      result.addAll(page.map(Map<String, dynamic>.from));
+      result.addAll(page);
+      batchSize = page.length;
+      remainingEstimate -= batchSize;
       after = page.last['id'] as String;
     }
   }

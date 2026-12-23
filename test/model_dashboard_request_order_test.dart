@@ -119,13 +119,16 @@ void main() {
 
       final fullRefresh = model.refreshCore(account: 'user');
       await Future<void>.delayed(Duration.zero);
-      final latestSelection = model.refreshAccounting(accountId: 'new-account');
+      final latestSelection = model.refreshAccounting(accountId: 'old-account');
       await latestSelection;
 
-      repository.oldAccounting.complete([_income('old')]);
+      repository.oldAccounting.complete(
+        const AccountingDashboardSummary(total: 99, currency: 'USD'),
+      );
       await fullRefresh;
 
-      expect(model.state.todayIncomeExpense.single.description, 'new');
+      expect(model.state.accountingTotal, 1);
+      expect(model.state.accountingCurrency, 'TWD');
     },
   );
 
@@ -150,10 +153,20 @@ void main() {
       final repository = _ClearSelectionRepository();
       final model = _model(repository)..switchAccount('user');
 
-      await model.refreshAccounting(accountId: 'account');
-      await model.refreshPoints(accountId: 'points');
-      expect(model.state.todayIncomeExpense, isNotEmpty);
-      expect(model.state.todayPoints, isNotEmpty);
+      await model.changeAccountingAccount(
+        account: 'user',
+        accountId: 'account',
+        accountName: 'Accounting',
+      );
+      await model.changePointAccount(
+        account: 'user',
+        accountId: 'points',
+        accountName: 'Points',
+      );
+      await model.retryLedgerPreview(points: false);
+      await model.retryLedgerPreview(points: true);
+      expect(model.ledgerCard(points: false).rows, isNotEmpty);
+      expect(model.ledgerCard(points: true).rows, isNotEmpty);
 
       await model.changeAccountingAccount(
         account: 'user',
@@ -170,15 +183,15 @@ void main() {
       expect(model.setting.accountingAccountName, isNull);
       expect(model.setting.pointAccountId, isNull);
       expect(model.setting.pointAccountName, isNull);
-      expect(model.state.todayIncomeExpense, isEmpty);
-      expect(model.state.todayPoints, isEmpty);
+      expect(model.ledgerCard(points: false).rows, isEmpty);
+      expect(model.ledgerCard(points: true).rows, isEmpty);
       expect(repository.savedSetting?.accountingAccountId, isNull);
       expect(repository.savedSetting?.pointAccountId, isNull);
     },
   );
 
   test(
-    'selecting dashboard accounts immediately reloads homepage records',
+    'selecting dashboard accounts loads totals and defers previews until expanded',
     () async {
       final repository = _ClearSelectionRepository();
       final model = _model(repository)..switchAccount('user');
@@ -194,8 +207,15 @@ void main() {
         accountName: 'Points',
       );
 
-      expect(model.state.todayIncomeExpense.single.description, 'record');
-      expect(model.state.todayPoints.single.description, 'record');
+      expect(model.ledgerCard(points: false).total, 1);
+      expect(model.ledgerCard(points: true).total, 1);
+      expect(model.ledgerCard(points: false).rows, isEmpty);
+      expect(model.ledgerCard(points: true).rows, isEmpty);
+      model.setLedgerExpanded(points: false, expanded: true);
+      model.setLedgerExpanded(points: true, expanded: true);
+      await Future<void>.delayed(Duration.zero);
+      expect(model.ledgerCard(points: false).rows.single.description, 'record');
+      expect(model.ledgerCard(points: true).rows.single.description, 'record');
       expect(repository.savedSetting?.accountingAccountId, 'account');
       expect(repository.savedSetting?.pointAccountId, 'points');
     },
@@ -250,8 +270,8 @@ void main() {
 
     expect(model.state.recommendEvents.single.name, 'Event first');
     expect(model.state.recommendPlaces, isEmpty);
-    expect(model.state.todayIncomeExpense, isEmpty);
-    expect(model.state.todayPoints, isEmpty);
+    expect(model.ledgerCard(points: false).rows, isEmpty);
+    expect(model.ledgerCard(points: true).rows, isEmpty);
 
     repository.recommendPlaces.complete([]);
     await Future<void>.delayed(Duration.zero);
@@ -286,8 +306,8 @@ void main() {
     await Future<void>.delayed(Duration.zero);
 
     expect(model.state.todayEvents.single.name, 'Today first');
-    expect(model.state.todayIncomeExpense, isEmpty);
-    expect(model.state.todayPoints, isEmpty);
+    expect(model.ledgerCard(points: false).rows, isEmpty);
+    expect(model.ledgerCard(points: true).rows, isEmpty);
 
     repository.accounting.complete(const AccountingDashboardSummary.empty());
     repository.points.complete(const PointDashboardSummary.empty());
@@ -441,7 +461,7 @@ class _RecommendationOrderRepository extends DashboardRepository
 
 class _RefreshOrderRepository extends DashboardRepository
     with DashboardRecommendationTestMixin {
-  final oldAccounting = Completer<List<IncomeExpenseItem>>();
+  final oldAccounting = Completer<AccountingDashboardSummary>();
   int _accountingCalls = 0;
 
   @override
@@ -464,19 +484,9 @@ class _RefreshOrderRepository extends DashboardRepository
   }) {
     _accountingCalls++;
     return _accountingCalls == 1
-        ? oldAccounting.future.then(
-            (records) => AccountingDashboardSummary(
-              records: records,
-              total: 1,
-              currency: 'TWD',
-            ),
-          )
+        ? oldAccounting.future
         : Future.value(
-            AccountingDashboardSummary(
-              records: [_income('new')],
-              total: 1,
-              currency: 'TWD',
-            ),
+            const AccountingDashboardSummary(total: 1, currency: 'TWD'),
           );
   }
 
@@ -706,19 +716,22 @@ class _ClearSelectionRepository extends DashboardRepository
   @override
   Future<AccountingDashboardSummary> loadAccountingSummary({
     required String accountId,
-  }) async => AccountingDashboardSummary(
-    records: [_income('record')],
-    total: 1,
-    currency: 'TWD',
-  );
+  }) async => const AccountingDashboardSummary(total: 1, currency: 'TWD');
 
   @override
   Future<PointDashboardSummary> loadPointSummary({
     required String accountId,
-  }) async => PointDashboardSummary(
-    records: [PointRecordItem(description: 'record', type: 'point', value: 1)],
-    total: 1,
-  );
+  }) async => const PointDashboardSummary(total: 1);
+
+  @override
+  Future<List<IncomeExpenseItem>> loadAccountingPreview(
+    String accountId,
+  ) async => [_income('record')];
+
+  @override
+  Future<List<PointRecordItem>> loadPointsPreview(String accountId) async => [
+    PointRecordItem(description: 'record', type: 'point', value: 1),
+  ];
 }
 
 class _CityCacheRepository extends DashboardRepository

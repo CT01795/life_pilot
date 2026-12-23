@@ -55,15 +55,15 @@ class SharedLedgerHomePreview extends StatefulWidget {
     required this.kind,
     required this.id,
     required this.name,
-    this.snapshot,
-    this.onRefresh,
+    required this.snapshot,
+    required this.onRefresh,
     super.key,
   });
   final LedgerKind kind;
   final String id;
   final String name;
   final Future<SharedLedgerHomeSnapshot>? snapshot;
-  final VoidCallback? onRefresh;
+  final VoidCallback onRefresh;
 
   @override
   State<SharedLedgerHomePreview> createState() =>
@@ -77,8 +77,8 @@ class _SharedLedgerHomePreviewState extends State<SharedLedgerHomePreview>
   bool? _routeCurrent;
 
   void _load() {
-    final snapshot =
-        widget.snapshot ?? ServiceLedgerSharing().homePreview(widget.id);
+    final snapshot = widget.snapshot;
+    if (snapshot == null) return;
     _summary = snapshot.then((data) => data.totals);
     _entries = snapshot.then((data) => data.entries);
   }
@@ -99,12 +99,7 @@ class _SharedLedgerHomePreviewState extends State<SharedLedgerHomePreview>
   }
 
   void _refresh() {
-    final callback = widget.onRefresh;
-    if (callback == null) {
-      setState(_load);
-    } else {
-      callback();
-    }
+    widget.onRefresh();
   }
 
   @override
@@ -134,6 +129,7 @@ class _SharedLedgerHomePreviewState extends State<SharedLedgerHomePreview>
 
   @override
   Widget build(BuildContext context) {
+    if (widget.snapshot == null) return const LinearProgressIndicator();
     final loc = AppLocalizations.of(context)!;
     final accounting = widget.kind == LedgerKind.accounting;
     final formatter = NumberFormat(

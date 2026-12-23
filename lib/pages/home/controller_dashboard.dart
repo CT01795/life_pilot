@@ -39,7 +39,13 @@ class ControllerDashboard extends SafeChangeNotifier {
   int _settingsRequest = 0;
   Future<void>? _settingsSaveTail;
 
-  ControllerDashboard({required this.repository, required this.localeProvider});
+  ControllerDashboard({
+    required this.repository,
+    required this.localeProvider,
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now;
+
+  final DateTime Function() _now;
 
   final Map<DashboardSection, int> _sectionLoadingCounts = {};
   final Map<DashboardSection, int> _retryRequests = {};
@@ -51,10 +57,19 @@ class ControllerDashboard extends SafeChangeNotifier {
   int _todayScheduleRequest = 0;
   final _eventCompletions = <(int, String), Future<CalendarCompletionStatus>>{};
   final _eventDetails = <String, Future<CalendarEvent>>{};
+  final _expandedLedgers = <bool>{};
+  final _previewLoads =
+      <bool, ((String, String, DateTime), int, RefreshRequestCoordinator)>{};
   final _ledgerPreviews =
       <
         bool,
-        ({String id, int request, Object token, bool loading, bool failed})
+        ({
+          (String, String, DateTime) scope,
+          int request,
+          Object token,
+          DashboardLedgerStatus status,
+          List<DashboardLedgerRow> rows,
+        })
       >{};
 
   bool isLoading(DashboardSection section) =>
@@ -126,6 +141,7 @@ class ControllerDashboard extends SafeChangeNotifier {
 
   final _sharedLedgers = <bool, ({String id, String name})>{};
   final _sharedSummaries = <bool, Future<SharedLedgerHomeSnapshot>>{};
+  final _sharedPreviewScopes = <bool, (String, DateTime)>{};
   final _sharedReads = <bool, RefreshRequestCoordinator>{};
   final _sharedReadRevisions = <bool, int>{};
   final _sharedToday = <bool, Map<String, dynamic>>{};
@@ -170,8 +186,20 @@ class ControllerDashboard extends SafeChangeNotifier {
     required bool force,
   }) async {
     final revision = _sharedReadRevisions[points];
+    final expanded = isLedgerExpanded(points: points);
+    final date = _now();
+    if (expanded) {
+      _sharedPreviewScopes[points] = (
+        id,
+        DateTime(date.year, date.month, date.day),
+      );
+    } else {
+      _sharedPreviewScopes.remove(points);
+    }
     final future = Future<SharedLedgerHomeSnapshot>.sync(
-      () => _sharing.homePreview(id, force: force),
+      () => expanded
+          ? _sharing.homePreview(id, force: force)
+          : _sharing.homeTotals(id),
     );
     _sharedSummaries[points] = future;
     bool current() =>
@@ -183,7 +211,10 @@ class ControllerDashboard extends SafeChangeNotifier {
       final snapshot = await future;
       if (current()) _sharedToday[points] = snapshot.totals;
     } catch (_) {
-      if (current()) _sharedToday.remove(points);
+      if (current()) {
+        _sharedToday.remove(points);
+        _sharedPreviewScopes.remove(points);
+      }
     }
     if (current()) notifyListeners();
   }
@@ -212,10 +243,14 @@ class ControllerDashboard extends SafeChangeNotifier {
     _sharedReads.remove(points);
     _sharedReadRevisions.remove(points);
     _sharedToday.remove(points);
+    _sharedPreviewScopes.remove(points);
+    _sharedSummaries.remove(points);
     _ledgerPreviews.remove(points);
+    _previewLoads.remove(points);
     if (selection == null) {
       _sharedLedgers.remove(points);
       _sharedSummaries.remove(points);
+      _refreshExpandedLedgerPreview(points: points);
       notifyListeners();
     } else {
       _sharedLedgers[points] = selection;
@@ -248,6 +283,7 @@ class ControllerDashboard extends SafeChangeNotifier {
           name: row['account_name']?.toString() ?? '',
         );
         _applySharedSnapshot(points, row);
+        _loadExpandedSharedPreview(points);
       }
       notifyListeners();
     } catch (_) {
@@ -262,13 +298,10 @@ class ControllerDashboard extends SafeChangeNotifier {
     }
     final snapshot = (
       totals: Map<String, dynamic>.unmodifiable(raw['totals'] as Map),
-      entries: List<Map<String, dynamic>>.unmodifiable(
-        (raw['entries'] as List).map(
-          (entry) => Map<String, dynamic>.unmodifiable(entry as Map),
-        ),
-      ),
+      entries: const <Map<String, dynamic>>[],
     );
     _sharedReads.remove(points);
+    _sharedPreviewScopes.remove(points);
     _sharedSummaries[points] = Future.value(snapshot);
     _sharedToday[points] = snapshot.totals;
   }
@@ -289,6 +322,7 @@ class ControllerDashboard extends SafeChangeNotifier {
     _includeCloudShares = includeCloudShares;
     _sharedLedgers.clear();
     _sharedSummaries.clear();
+    _sharedPreviewScopes.clear();
     _sharedReads.clear();
     _sharedReadRevisions.clear();
     _sharedToday.clear();
@@ -299,6 +333,8 @@ class ControllerDashboard extends SafeChangeNotifier {
     _eventCompletions.clear();
     _eventDetails.clear();
     _ledgerPreviews.clear();
+    _previewLoads.clear();
+    _expandedLedgers.clear();
     _ledgerSummaryRevisions.clear();
     _activeAccount = account;
     _settingsLoad = null;
@@ -397,9 +433,24 @@ class ControllerDashboard extends SafeChangeNotifier {
         request != _settingsRequest) {
       return DashboardBootstrap(setting: _setting);
     }
+    final previous = _setting;
     _setting = bootstrap.setting.copyWith(
       language: localeProvider.locale.languageCode,
     );
+    if (previous.accountingAccountId != _setting.accountingAccountId) {
+      _clearLedgerSummary(
+        points: false,
+        hasAccount: _setting.accountingAccountId != null,
+        invalidateRequest: false,
+      );
+    }
+    if (previous.pointAccountId != _setting.pointAccountId) {
+      _clearLedgerSummary(
+        points: true,
+        hasAccount: _setting.pointAccountId != null,
+        invalidateRequest: false,
+      );
+    }
     if (_includeCloudShares &&
         !_sharedRestored &&
         bootstrap.sharedLedgers != null) {
@@ -464,8 +515,10 @@ class ControllerDashboard extends SafeChangeNotifier {
     final generation = _accountGeneration;
     if (!_isCurrentRequest(account, generation)) return;
     final scheduleRequest = ++_todayScheduleRequest;
-    final accountingRequest = ++_accountingRequest;
-    final pointsRequest = ++_pointsRequest;
+    var accountingRequest = ++_accountingRequest;
+    var pointsRequest = ++_pointsRequest;
+    final accountingAtStart = _setting.accountingAccountId;
+    final pointsAtStart = _setting.pointAccountId;
     final sharedAtStart = refreshShared ? Map.of(_sharedSummaries) : null;
     final sharedRevisions = refreshShared ? Map.of(_sharedReadRevisions) : null;
     final selectionRevision = _sharedSelectionRevision;
@@ -475,9 +528,21 @@ class ControllerDashboard extends SafeChangeNotifier {
 
     try {
       if (!_isCurrentRequest(account, generation)) return;
-      final bootstrap = await _loadSettings(account, generation);
+      final settingsRead = _loadSettings(account, generation);
+      final bootstrap = await settingsRead;
       final setting = bootstrap.setting;
       if (!_isCurrentRequest(account, generation)) return;
+      if (identical(settingsRead, _settingsLoad)) {
+        if (accountingAtStart != setting.accountingAccountId &&
+            accountingRequest != _accountingRequest) {
+          accountingRequest = ++_accountingRequest;
+        }
+        if (includePoints &&
+            pointsAtStart != setting.pointAccountId &&
+            pointsRequest != _pointsRequest) {
+          pointsRequest = ++_pointsRequest;
+        }
+      }
 
       final sharedFuture =
           sharedAtStart != null &&
@@ -525,11 +590,11 @@ class ControllerDashboard extends SafeChangeNotifier {
                 accounting != null) {
               _ledgerSummaryRevisions[false] = Object();
               _state = _state.copyWith(
-                todayIncomeExpense: accounting.records,
                 accountingTotal: accounting.total,
                 todayAccountingTotal: accounting.todayTotal,
                 accountingCurrency: accounting.currency,
               );
+              _refreshExpandedLedgerPreview(points: false);
               notifyListeners();
             }
           });
@@ -549,10 +614,10 @@ class ControllerDashboard extends SafeChangeNotifier {
                   points != null) {
                 _ledgerSummaryRevisions[true] = Object();
                 _state = _state.copyWith(
-                  todayPoints: points.records,
                   pointsTotal: points.total,
                   todayPointsTotal: points.todayTotal,
                 );
+                _refreshExpandedLedgerPreview(points: true);
                 notifyListeners();
               }
             })
@@ -569,6 +634,35 @@ class ControllerDashboard extends SafeChangeNotifier {
         notifyListeners();
       }
     }
+  }
+
+  /// Refreshes only date-sensitive sections, not recommendations or settings.
+  Future<void> refreshForDayChange({
+    required String account,
+    required bool includePoints,
+  }) async {
+    final generation = _accountGeneration;
+    if (!_isCurrentRequest(account, generation)) return;
+    await _settingsLoad;
+    await _sharedRestore;
+    if (!_isCurrentRequest(account, generation)) return;
+
+    Future<void> refreshLedger(bool points) {
+      if (!_isCurrentRequest(account, generation)) return Future.value();
+      if (sharedLedger(points: points) != null) {
+        return refreshSharedSummary(points: points);
+      }
+      return retrySection(
+        section: points ? DashboardSection.points : DashboardSection.accounting,
+        account: account,
+      );
+    }
+
+    await Future.wait([
+      retrySection(section: DashboardSection.todaySchedule, account: account),
+      refreshLedger(false),
+      if (includePoints) refreshLedger(true),
+    ]);
   }
 
   Future<void> _refreshSelectedSharedLedgers(
@@ -589,6 +683,9 @@ class ControllerDashboard extends SafeChangeNotifier {
       if (row != null) {
         try {
           _applySharedSnapshot(points, row);
+          if (isLedgerExpanded(points: points)) {
+            pending.add(refreshSharedSummary(points: points, force: false));
+          }
           continue;
         } on FormatException catch (error) {
           logger.w('Invalid shared ledger snapshot', error: error);
@@ -761,65 +858,59 @@ class ControllerDashboard extends SafeChangeNotifier {
     }
   }
 
-  Future<void> refreshAccounting({required String accountId}) =>
-      _refreshSection(
-        section: DashboardSection.accounting,
-        account: _activeAccount,
-        advance: () => ++_accountingRequest,
-        isLatest: (request) => request == _accountingRequest,
-        read: () => repository.loadAccountingSummary(accountId: accountId),
-        apply: (summary) {
-          _failedSections.remove(DashboardSection.accounting);
-          _ledgerSummaryRevisions[false] = Object();
-          _state = _state.copyWith(
-            todayIncomeExpense: summary.records,
-            accountingTotal: summary.total,
-            todayAccountingTotal: summary.todayTotal,
-            accountingCurrency: summary.currency,
-          );
-        },
-      );
+  Future<void> refreshAccounting({required String accountId}) {
+    if (_setting.accountingAccountId != accountId) return Future.value();
+    return _refreshSection(
+      section: DashboardSection.accounting,
+      account: _activeAccount,
+      advance: () => ++_accountingRequest,
+      isLatest: (request) =>
+          request == _accountingRequest &&
+          _setting.accountingAccountId == accountId,
+      read: () => repository.loadAccountingSummary(accountId: accountId),
+      apply: (summary) {
+        _failedSections.remove(DashboardSection.accounting);
+        _ledgerSummaryRevisions[false] = Object();
+        _state = _state.copyWith(
+          accountingTotal: summary.total,
+          todayAccountingTotal: summary.todayTotal,
+          accountingCurrency: summary.currency,
+        );
+        _refreshExpandedLedgerPreview(points: false);
+      },
+    );
+  }
 
-  Future<void> refreshPoints({required String accountId}) => _refreshSection(
-    section: DashboardSection.points,
-    account: _activeAccount,
-    advance: () => ++_pointsRequest,
-    isLatest: (request) => request == _pointsRequest,
-    read: () => repository.loadPointSummary(accountId: accountId),
-    apply: (summary) {
-      _failedSections.remove(DashboardSection.points);
-      _ledgerSummaryRevisions[true] = Object();
-      _state = _state.copyWith(
-        todayPoints: summary.records,
-        pointsTotal: summary.total,
-        todayPointsTotal: summary.todayTotal,
-      );
-    },
-  );
+  Future<void> refreshPoints({required String accountId}) {
+    if (_setting.pointAccountId != accountId) return Future.value();
+    return _refreshSection(
+      section: DashboardSection.points,
+      account: _activeAccount,
+      advance: () => ++_pointsRequest,
+      isLatest: (request) =>
+          request == _pointsRequest && _setting.pointAccountId == accountId,
+      read: () => repository.loadPointSummary(accountId: accountId),
+      apply: (summary) {
+        _failedSections.remove(DashboardSection.points);
+        _ledgerSummaryRevisions[true] = Object();
+        _state = _state.copyWith(
+          pointsTotal: summary.total,
+          todayPointsTotal: summary.todayTotal,
+        );
+        _refreshExpandedLedgerPreview(points: true);
+      },
+    );
+  }
 
-  final _ledgerCardRows = Expando<List<DashboardLedgerRow>>();
   final _ledgerSummaryRevisions = <bool, Object>{};
 
   DashboardLedgerCardState ledgerCard({required bool points}) {
     final section = _ledgerSection(points);
     final revision = _ledgerSummaryRevisions[points];
-    final rows = points
-        ? _ledgerCardRows[_state.todayPoints] ??= List.unmodifiable([
-            for (final row in _state.todayPoints)
-              (
-                description: row.description,
-                group: row.group,
-                value: row.value,
-              ),
-          ])
-        : _ledgerCardRows[_state.todayIncomeExpense] ??= List.unmodifiable([
-            for (final row in _state.todayIncomeExpense)
-              (
-                description: row.description,
-                group: row.group,
-                value: row.value,
-              ),
-          ]);
+    final cached = _ledgerPreviews[points];
+    final preview = cached?.scope == _ledgerPreviewScope(points)
+        ? cached
+        : null;
     return (
       accountId: _selectedLedgerId(points),
       currency: points ? '' : _state.accountingCurrency,
@@ -831,8 +922,13 @@ class ControllerDashboard extends SafeChangeNotifier {
           : (points ? _state.pointsTotal : _state.accountingTotal),
       summaryRevision: revision,
       summary: (loading: isLoading(section), failed: hasFailed(section)),
-      preview: _ledgerPreviewStatus(points),
-      rows: rows,
+      preview: (
+        loading:
+            preview?.request == _sectionRequest(section) &&
+            preview?.status.loading == true,
+        failed: preview?.status.failed == true,
+      ),
+      rows: preview?.rows ?? const [],
     );
   }
 
@@ -842,55 +938,146 @@ class ControllerDashboard extends SafeChangeNotifier {
   String? _selectedLedgerId(bool points) =>
       points ? _setting.pointAccountId : _setting.accountingAccountId;
 
-  ({bool loading, bool failed}) _ledgerPreviewStatus(bool points) {
-    final section = _ledgerSection(points);
-    final preview = _ledgerPreviews[points];
-    if (preview != null &&
-        preview.id == _selectedLedgerId(points) &&
-        preview.request == _sectionRequest(section)) {
-      return (loading: preview.loading, failed: preview.failed);
+  (String, String, DateTime)? _ledgerPreviewScope(bool points) {
+    final id = _selectedLedgerId(points);
+    if (id == null || id.isEmpty || sharedLedger(points: points) != null) {
+      return null;
     }
-    return (loading: isLoading(section), failed: false);
+    final now = _now();
+    return (
+      id,
+      points ? '' : _state.accountingCurrency,
+      DateTime(now.year, now.month, now.day),
+    );
   }
 
-  Future<void> retryLedgerPreview({required bool points}) async {
-    final id = _selectedLedgerId(points);
-    final account = _activeAccount;
-    final section = _ledgerSection(points);
-    if (notifierDisposed ||
-        id == null ||
-        account == null ||
-        sharedLedger(points: points) != null ||
-        _ledgerPreviewStatus(points).loading) {
+  bool isLedgerExpanded({required bool points}) =>
+      _expandedLedgers.contains(points);
+
+  void _loadExpandedSharedPreview(bool points) {
+    final id = _sharedLedgers[points]?.id;
+    if (id == null || !isLedgerExpanded(points: points)) return;
+    final now = _now();
+    if (_sharedPreviewScopes[points] !=
+        (id, DateTime(now.year, now.month, now.day))) {
+      unawaited(refreshSharedSummary(points: points));
+    }
+  }
+
+  void setLedgerExpanded({required bool points, required bool expanded}) {
+    if (notifierDisposed) return;
+    final changed = expanded
+        ? _expandedLedgers.add(points)
+        : _expandedLedgers.remove(points);
+    if (!changed) return;
+    if (expanded) {
+      if (_sharedLedgers.containsKey(points)) {
+        _loadExpandedSharedPreview(points);
+      } else {
+        _refreshExpandedLedgerPreview(points: points);
+      }
+    }
+    notifyListeners();
+  }
+
+  void _refreshExpandedLedgerPreview({required bool points}) {
+    if (!isLedgerExpanded(points: points) ||
+        !_ledgerSummaryRevisions.containsKey(points)) {
       return;
     }
+    unawaited(_loadLedgerPreview(points: points, retry: false));
+  }
+
+  Future<void> retryLedgerPreview({required bool points}) =>
+      _loadLedgerPreview(points: points, retry: true);
+
+  Future<void> _loadLedgerPreview({required bool points, required bool retry}) {
+    final scope = _ledgerPreviewScope(points);
+    if (notifierDisposed || scope == null) return Future.value();
+    final request = _sectionRequest(_ledgerSection(points));
+    var work = _previewLoads[points];
+    if (work == null || work.$1 != scope || work.$2 != request) {
+      work = (scope, request, RefreshRequestCoordinator());
+      _previewLoads[points] = work;
+    }
+    final captured = work;
+    return captured.$3.run(() async {
+      if (!identical(_previewLoads[points]?.$3, captured.$3) ||
+          _ledgerPreviewScope(points) != scope ||
+          _sectionRequest(_ledgerSection(points)) != request) {
+        return;
+      }
+      await _readLedgerPreview(
+        points: points,
+        scope: scope,
+        request: request,
+        retry: retry,
+      );
+    }, force: retry);
+  }
+
+  Future<void> _readLedgerPreview({
+    required bool points,
+    required (String, String, DateTime) scope,
+    required int request,
+    required bool retry,
+  }) async {
+    final account = _activeAccount;
+    if (account == null) return;
     final generation = _accountGeneration;
-    final request = _sectionRequest(section);
+    final section = _ledgerSection(points);
+    final previous = _ledgerPreviews[points];
+    final sameScope = previous?.scope == scope;
+    if (sameScope &&
+        previous?.request == request &&
+        (!retry || previous?.status.loading == true)) {
+      return;
+    }
+    var rows = sameScope ? previous!.rows : const <DashboardLedgerRow>[];
     final token = Object();
     final pending = (
-      id: id,
+      scope: scope,
       request: request,
       token: token,
-      loading: true,
-      failed: false,
+      status: (loading: true, failed: false),
+      rows: rows,
     );
     _ledgerPreviews[points] = pending;
     bool isCurrent() =>
         _isCurrentRequest(account, generation) &&
         _sectionRequest(section) == request &&
-        _selectedLedgerId(points) == id &&
-        sharedLedger(points: points) == null &&
+        _ledgerPreviewScope(points) == scope &&
         identical(_ledgerPreviews[points]?.token, token);
     notifyListeners();
     if (!isCurrent()) return;
     var failed = false;
     try {
       if (points) {
-        final rows = await repository.loadPointsPreview(id);
-        if (isCurrent()) _state = _state.copyWith(todayPoints: rows);
+        final records = await repository.loadPointsPreview(scope.$1);
+        if (isCurrent()) {
+          rows = List.unmodifiable(
+            records.map(
+              (row) => (
+                description: row.description,
+                group: row.group,
+                value: row.value,
+              ),
+            ),
+          );
+        }
       } else {
-        final rows = await repository.loadAccountingPreview(id);
-        if (isCurrent()) _state = _state.copyWith(todayIncomeExpense: rows);
+        final records = await repository.loadAccountingPreview(scope.$1);
+        if (isCurrent()) {
+          rows = List.unmodifiable(
+            records.map(
+              (row) => (
+                description: row.description,
+                group: row.group,
+                value: row.value,
+              ),
+            ),
+          );
+        }
       }
     } catch (error, stack) {
       failed = true;
@@ -904,11 +1091,11 @@ class ControllerDashboard extends SafeChangeNotifier {
     } finally {
       if (isCurrent()) {
         _ledgerPreviews[points] = (
-          id: id,
+          scope: scope,
           request: request,
           token: token,
-          loading: false,
-          failed: failed,
+          status: (loading: false, failed: failed),
+          rows: rows,
         );
         notifyListeners();
       }
@@ -1007,7 +1194,7 @@ class ControllerDashboard extends SafeChangeNotifier {
   Future<bool> _saveSetting({
     required String account,
     required DashboardSetting Function(DashboardSetting current) update,
-    void Function()? onCommitted,
+    void Function(DashboardSetting previous)? onCommitted,
   }) async {
     final generation = _accountGeneration;
     if (!_isCurrentRequest(account, generation)) return false;
@@ -1025,8 +1212,9 @@ class ControllerDashboard extends SafeChangeNotifier {
       if (!_isCurrentRequest(account, generation)) return false;
       // Reads started before this write completed cannot restore old settings.
       _settingsRequest++;
+      final previousSetting = _setting;
       _setting = setting;
-      onCommitted?.call();
+      onCommitted?.call(previousSetting);
       notifyListeners();
       return _isCurrentRequest(account, generation);
     } catch (_) {
@@ -1079,8 +1267,11 @@ class ControllerDashboard extends SafeChangeNotifier {
         accountingAccountId: accountId,
         accountingAccountName: accountName,
       ),
-      onCommitted: () =>
-          _clearLedgerSummary(points: false, hasAccount: accountId != null),
+      onCommitted: (previous) {
+        if (previous.accountingAccountId != accountId) {
+          _clearLedgerSummary(points: false, hasAccount: accountId != null);
+        }
+      },
     )) {
       return;
     }
@@ -1103,8 +1294,11 @@ class ControllerDashboard extends SafeChangeNotifier {
         pointAccountId: accountId,
         pointAccountName: accountName,
       ),
-      onCommitted: () =>
-          _clearLedgerSummary(points: true, hasAccount: accountId != null),
+      onCommitted: (previous) {
+        if (previous.pointAccountId != accountId) {
+          _clearLedgerSummary(points: true, hasAccount: accountId != null);
+        }
+      },
     )) {
       return;
     }
@@ -1113,7 +1307,13 @@ class ControllerDashboard extends SafeChangeNotifier {
     }
   }
 
-  void _clearLedgerSummary({required bool points, required bool hasAccount}) {
+  void _clearLedgerSummary({
+    required bool points,
+    required bool hasAccount,
+    bool invalidateRequest = true,
+  }) {
+    _ledgerPreviews.remove(points);
+    _previewLoads.remove(points);
     final section = _ledgerSection(points);
     _retryRequests[section] = (_retryRequests[section] ?? 0) + 1;
     _failedSections.remove(section);
@@ -1123,16 +1323,11 @@ class ControllerDashboard extends SafeChangeNotifier {
       _ledgerSummaryRevisions[points] = Object();
     }
     if (points) {
-      _pointsRequest++;
-      _state = _state.copyWith(
-        todayPoints: const [],
-        pointsTotal: 0,
-        todayPointsTotal: 0,
-      );
+      if (invalidateRequest) _pointsRequest++;
+      _state = _state.copyWith(pointsTotal: 0, todayPointsTotal: 0);
     } else {
-      _accountingRequest++;
+      if (invalidateRequest) _accountingRequest++;
       _state = _state.copyWith(
-        todayIncomeExpense: const [],
         accountingTotal: 0,
         todayAccountingTotal: 0,
         accountingCurrency: '',

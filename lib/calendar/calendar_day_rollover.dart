@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:life_pilot/utils/date_time.dart';
 
-/// Watches the local day only while a calendar view is mounted.
+/// Watches the local day while the owning view is mounted.
 final class CalendarDayRollover extends ValueNotifier<DateTime>
     with WidgetsBindingObserver {
   CalendarDayRollover(this.onDayChanged, {DateTime Function()? now})

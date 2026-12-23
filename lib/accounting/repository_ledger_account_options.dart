@@ -9,6 +9,7 @@ class RepositoryLedgerAccountOptions {
   RepositoryLedgerAccountOptions(this._client);
 
   final SupabaseClient _client;
+  static final _sorted = Expando<List<ModelLedgerAccountOption>>();
 
   static Future<ModelLedgerAccountOptionPage> readLocalPage({
     required LocalDataStore store,
@@ -20,9 +21,10 @@ class RepositoryLedgerAccountOptions {
     required int limit,
   }) async {
     final keyword = search.trim().toLowerCase();
-    final rows = await store.readOnlyMatchingRows(
+    final rows = await store.readLedgerAccountOptionRows(
       owner: owner,
       resource: resource,
+      keyword: keyword,
       matches: (row) =>
           ModelLedgerAccountCategory.isActive(row) &&
           (keyword.isEmpty ||
@@ -31,7 +33,7 @@ class RepositoryLedgerAccountOptions {
                   ) ??
                   false)),
     );
-    final options = ModelLedgerAccountOption.selectLocal(
+    final options = _sorted[rows] ??= ModelLedgerAccountOption.selectLocal(
       rows.map(
         (row) => {
           ...row,

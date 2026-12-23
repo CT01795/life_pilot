@@ -142,9 +142,9 @@ final class _PendingCleanupStore
 void main() {
   const password = 'independent document passphrase';
 
-  for (final capped in [false, true]) {
+  for (final (capped, grows) in [(false, false), (true, false), (true, true)]) {
     test(
-      'cloud index avoids an empty probe when complete (capped: $capped)',
+      'cloud index avoids an empty probe (capped: $capped, grows: $grows)',
       () async {
         const owner = 'owner';
         final requests = <http.Request>[];
@@ -157,6 +157,7 @@ void main() {
             final ids = switch (cursor) {
               null => ['a'],
               'gt.a' when capped => ['b'],
+              'gt.b' when grows => ['c'],
               _ => <String>[],
             };
             return http.Response(
@@ -167,9 +168,12 @@ void main() {
               request: request,
               headers: {
                 'content-type': 'application/json',
-                'content-range': cursor == null
-                    ? (capped ? '0-0/2' : '0-0/1')
-                    : '*/*',
+                'content-range': switch (cursor) {
+                  null => capped ? '0-0/2' : '0-0/1',
+                  'gt.a' when capped => grows ? '0-0/2' : '0-0/1',
+                  'gt.b' when grows => '0-0/1',
+                  _ => '*/*',
+                },
               },
             );
           }),
@@ -190,13 +194,64 @@ void main() {
           }),
         );
         final rows = await RepositoryFamilyCloud(client, owner).index(() {});
-        expect(rows.map((row) => row['id']), capped ? ['a', 'b'] : ['a']);
-        expect(requests, hasLength(capped ? 3 : 1));
+        expect(rows.map((row) => row['id']), [
+          'a',
+          if (capped) 'b',
+          if (grows) 'c',
+        ]);
+        expect(
+          requests,
+          hasLength(
+            grows
+                ? 3
+                : capped
+                ? 2
+                : 1,
+          ),
+        );
         expect(requests.first.url.queryParameters['limit'], '600');
         expect(requests.first.headers['prefer'], contains('count=exact'));
       },
     );
   }
+
+  test('fast event-date parsing preserves canonical and legacy values', () {
+    for (final value in [
+      '2026-07-03',
+      '2024-02-29',
+      '2024-02-30',
+      '0000-01-01',
+      '20240703',
+      '2024-07-03T03:45:00+08:00',
+      '-0012-10-02',
+      '2024-13-01',
+    ]) {
+      expect(parseFamilyRecordDay(value), DateTime.parse(value), reason: value);
+    }
+    expect(() => parseFamilyRecordDay('2026-xx-01'), throwsFormatException);
+  });
+
+  test('fast record timestamps preserve precision and legacy formats', () {
+    for (final value in [
+      '2026-07-03T01:02:03.456Z',
+      '2026-07-03T01:02:03.456789Z',
+      '0000-01-01T00:00:00.000Z',
+      '2024-02-30T03:45:00.123Z',
+      '2024-07-03T03:45:00.123+08:00',
+      '-0012-10-02T01:02:03.456Z',
+      '20240703',
+    ]) {
+      expect(
+        parseFamilyRecordTimestamp(value),
+        DateTime.parse(value),
+        reason: value,
+      );
+    }
+    expect(
+      () => parseFamilyRecordTimestamp('2026-07-03T01:02:03.4x6Z'),
+      throwsFormatException,
+    );
+  });
 
   test('device rebuilds an old summary index and keeps it in sync', () async {
     final db = await newDatabaseFactoryMemory().openDatabase('legacy-handbook');
@@ -256,6 +311,45 @@ void main() {
     );
     expect(await device.index(() {}), isEmpty);
   });
+
+  test(
+    'locking during a batched rebuild rolls back the encrypted projection',
+    () async {
+      final db = await newDatabaseFactoryMemory().openDatabase(
+        'batched-handbook',
+      );
+      addTearDown(db.close);
+      await stringMapStoreFactory.store('vaults').record('owner').put(db, {
+        'vault': 'vault',
+        'version': 'legacy',
+      });
+      final entries = stringMapStoreFactory.store('entries');
+      final ids = [for (var i = 0; i < 130; i++) '$i'];
+      await entries.records([for (final id in ids) 'owner/$id']).put(db, [
+        for (final id in ids)
+          {
+            'owner': 'owner',
+            'id': id,
+            'version': 'r1',
+            'index': 'encrypted',
+            'body': 'not in projection',
+          },
+      ]);
+      final device = RepositoryFamilyDevice(Future.value(db), 'owner');
+      var checks = 0;
+      await expectLater(
+        device.index(() {
+          if (++checks == 4) throw StateError('locked');
+        }),
+        throwsStateError,
+      );
+      final summaries = stringMapStoreFactory.store('entry_summaries_v1');
+      expect(await summaries.find(db), isEmpty);
+      final result = await device.index(() {});
+      expect(result.map((row) => row['id']), unorderedEquals(ids));
+      expect(result.every((row) => !row.containsKey('body')), isTrue);
+    },
+  );
 
   test(
     'storage status distinguishes cloud sign-in from a failed read',
@@ -657,6 +751,25 @@ void main() {
     }
   });
 
+  test('bulk index ordering matches the single-row comparator', () {
+    final rows = List<FamilyRecordIndex>.generate(180, (i) {
+      final day = DateTime(2026 + i % 2, 1 + i % 3, 1 + i % 13);
+      return (
+        id: 'row-${i.toString().padLeft(3, '0')}',
+        templateId: 'weekly',
+        recordDate: day,
+        recordMinute: i % 3 == 0 ? null : (i % 4) * 60,
+        dateUncertain: i.isEven,
+        createdAt: day.add(Duration(minutes: i % 5)),
+        updatedAt: day,
+        version: 'test',
+      );
+    });
+    final expected = [...rows]..sort(compareFamilyRecords);
+    sortFamilyRecordIndex(rows);
+    expect(rows, expected);
+  });
+
   test('event time wins within the day; equal times sort by creation', () {
     final day = DateTime(2026, 12, 11);
     FamilyRecordIndex row(String id, int? minute, int created) => (
@@ -817,6 +930,100 @@ void main() {
       expect(await original.snapshot(), snapshot);
     },
   );
+
+  test(
+    'large unlock sorts summaries without reading any record bodies',
+    () async {
+      final db = await newDatabaseFactoryMemory().openDatabase(
+        'family-large-index',
+      );
+      addTearDown(db.close);
+      final device = RepositoryFamilyDevice(Future.value(db), 'device');
+      final tracked = _FaultyTransferStore(device);
+      final repository = RepositoryFamilyVault('owner', tracked, device);
+      final controller = ControllerFamilyHandbook(
+        repository: repository,
+        authorized: () => true,
+        exportFile: (_, _) async => null,
+      );
+      addTearDown(controller.dispose);
+      await controller.load();
+      await controller.create(password);
+      for (var minute = 0; minute < 70; minute++) {
+        await controller.save(
+          template: familyTemplatesById['grandparents']!,
+          date: DateTime(2026, 10),
+          minute: minute,
+          dateUncertain: false,
+          input: {'timeline': 'entry $minute'},
+        );
+      }
+      final expected = controller.index!.toList();
+      controller.lock();
+      expect(controller.index, isNull);
+      await controller.unlockIndex(password);
+      expect(controller.index, orderedEquals(expected));
+      expect(tracked.recordReads, 0);
+    },
+  );
+
+  for (final storage in FamilyStorage.values) {
+    test(
+      'handbook opens with one early encrypted index read ($storage)',
+      () async {
+        final db = await newDatabaseFactoryMemory().openDatabase('family-warm');
+        addTearDown(db.close);
+        final preferences = RepositoryFamilyDevice(Future.value(db), 'owner');
+        final tracked = _FaultyTransferStore(
+          RepositoryFamilyDevice(Future.value(db), storage.name),
+        );
+        await preferences.write(storage, () {});
+        final repository = RepositoryFamilyVault(
+          'owner',
+          storage == FamilyStorage.device ? tracked : preferences,
+          preferences,
+          cloud: storage == FamilyStorage.cloud ? tracked : null,
+        );
+        final controller = ControllerFamilyHandbook(
+          repository: repository,
+          authorized: () => true,
+          exportFile: (_, _) async => null,
+        );
+        addTearDown(controller.dispose);
+        await controller.load();
+        await controller.create(password);
+        for (var i = 0; i < 3; i++) {
+          await controller.save(
+            template: familyTemplatesById['grandparents']!,
+            date: DateTime(2026, 10),
+            minute: i,
+            dateUncertain: false,
+            input: {'timeline': 'entry $i'},
+          );
+        }
+        controller.lock();
+        final headers = tracked.headerReads;
+        final indexes = tracked.indexReads;
+        final derived = repository.keyDerivations;
+        final warmed = tracked.indexCompleted = Completer<void>();
+        await controller.load();
+        await warmed.future;
+        tracked.indexCompleted = null;
+        expect(controller.index, isNull);
+        expect(repository.keyDerivations, derived);
+        expect(tracked.headerReads, headers + 1);
+        expect(tracked.indexReads, indexes + 1);
+        final dismiss = controller.prepareUnlockIndex();
+        await controller.unlockIndex(password);
+        dismiss();
+        expect(tracked.headerReads, headers + 2);
+        expect(tracked.indexReads, indexes + 1);
+        expect(tracked.recordReads, 0);
+        expect(repository.keyDerivations, derived + 1);
+        expect(controller.index!.map((row) => row.recordMinute), [2, 1, 0]);
+      },
+    );
+  }
 
   test(
     'unlock reuses only same-version encrypted summaries read during password entry',

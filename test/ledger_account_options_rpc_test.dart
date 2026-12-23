@@ -48,6 +48,58 @@ void main() {
       expect(await visible('disabled'), ['a']);
       expect(await visible('other'), ['a']);
       expect(await visible('deleted'), ['a']);
+      final first = await RepositoryLedgerAccountOptions.readLocalPage(
+        store: store,
+        resource: resource,
+        owner: owner,
+        search: '',
+        cursor: null,
+        selectedId: null,
+        limit: 1,
+      );
+      final cached = await RepositoryLedgerAccountOptions.readLocalPage(
+        store: store,
+        resource: resource,
+        owner: owner,
+        search: '',
+        cursor: null,
+        selectedId: null,
+        limit: 1,
+      );
+      expect(cached.rows.single, same(first.rows.single));
+      final page = await RepositoryLedgerAccountOptions.readLocalPage(
+        store: store,
+        resource: resource,
+        owner: owner,
+        search: '',
+        cursor: first.nextCursor,
+        selectedId: null,
+        limit: 1,
+      );
+      expect(page.rows.single.id, 'z');
+      await store.put(
+        owner: owner,
+        resource: resource,
+        id: 'a',
+        data: {
+          'id': 'a',
+          'account': 'Alpha',
+          'is_valid': false,
+          'category': 'personal',
+        },
+      );
+      expect(await visible('a'), ['z']);
+      store.clearLedgerAccountOptionReads(owner);
+      final afterClear = await RepositoryLedgerAccountOptions.readLocalPage(
+        store: store,
+        resource: resource,
+        owner: owner,
+        search: '',
+        cursor: null,
+        selectedId: null,
+        limit: 1,
+      );
+      expect(afterClear.rows.single, isNot(same(page.rows.single)));
     },
   );
   test('dashboard account selectors use lightweight option services', () {

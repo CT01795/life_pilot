@@ -46,7 +46,7 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
   Object? error;
   Locale _locale = const Locale('zh');
 
-  set locale(Locale value) {
+  void _setLocale(Locale value) {
     if (_locale == value) return;
     _locale = value;
     _clearSnapshots();
@@ -117,7 +117,16 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
 
   Future<void>? _reminderCheck;
 
-  Future<void> checkTodayReminders(String closeText) async {
+  Future<void> openVisibleMonth(Locale language, {String? reminderCloseText}) {
+    _setLocale(language);
+    final read = goTo(month);
+    if (reminderCloseText != null) {
+      unawaited(_startTodayReminderCheck(reminderCloseText));
+    }
+    return read;
+  }
+
+  Future<void> _startTodayReminderCheck(String closeText) async {
     final active = _reminderCheck;
     if (active != null) return active;
     final request = _checkTodayReminders(closeText);

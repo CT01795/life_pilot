@@ -1532,6 +1532,7 @@ class LocalDataStore {
     String owner,
     String resource, {
     bool Function(Map data)? matches,
+    Set<String>? fields,
   }) async {
     final snapshots = await _records
         .find(
@@ -1551,10 +1552,14 @@ class LocalDataStore {
         )
         .timeout(const Duration(seconds: 10));
     return List<Map<String, dynamic>>.unmodifiable(
-      snapshots.map(
-        (snapshot) =>
-            Map<String, dynamic>.unmodifiable(snapshot.value['data']! as Map),
-      ),
+      snapshots.map((snapshot) {
+        final data = snapshot.value['data']! as Map;
+        return Map<String, dynamic>.unmodifiable(
+          fields == null
+              ? data
+              : {for (final field in fields) field: data[field]},
+        );
+      }),
     );
   }
 
@@ -1564,19 +1569,53 @@ class LocalDataStore {
     required String resource,
     required bool Function(Map data) matches,
     Object? cacheScope,
+  }) => _readMatchingRows(
+    owner: owner,
+    resource: resource,
+    matches: matches,
+    cacheScope: cacheScope,
+  );
+
+  Future<List<Map<String, dynamic>>> readLedgerAccountOptionRows({
+    required String owner,
+    required String resource,
+    required String keyword,
+    required bool Function(Map data) matches,
+  }) => _readMatchingRows(
+    owner: owner,
+    resource: resource,
+    matches: matches,
+    cacheScope: (#ledgerAccountOptions, keyword),
+    fields: const {'id', 'account', 'created_at', 'category'},
+  );
+
+  Future<List<Map<String, dynamic>>> _readMatchingRows({
+    required String owner,
+    required String resource,
+    required bool Function(Map data) matches,
+    Object? cacheScope,
+    Set<String>? fields,
   }) async {
-    if (cacheScope == null) return _loadList(owner, resource, matches: matches);
+    if (cacheScope == null) {
+      return _loadList(owner, resource, matches: matches, fields: fields);
+    }
     final key = _resourceCacheKey(owner, resource);
     final previous = _scopedLists[key];
     final request = previous != null && previous.$1 == cacheScope
         ? previous.$2
-        : _loadList(owner, resource, matches: matches);
+        : _loadList(owner, resource, matches: matches, fields: fields);
     _scopedLists[key] = (cacheScope, request);
     try {
       return await request;
     } catch (_) {
       if (identical(_scopedLists[key]?.$2, request)) _scopedLists.remove(key);
       rethrow;
+    }
+  }
+
+  void clearLedgerAccountOptionReads(String owner) {
+    for (final resource in ['accounting_account', 'point_record_account']) {
+      _scopedLists.remove(_resourceCacheKey(owner, resource));
     }
   }
 

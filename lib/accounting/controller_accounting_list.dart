@@ -72,6 +72,7 @@ class ControllerAccountingList extends SafeChangeNotifier {
 
   @override
   void dispose() {
+    _browse.dispose();
     _searchDebounce?.cancel();
     auth?.removeListener(_onAuthChanged);
     super.dispose();
@@ -613,6 +614,8 @@ class ControllerAccountingList extends SafeChangeNotifier {
     final browseCurrent = captureAccountBrowse();
     return () => browseCurrent() && getAccountById(accountId) != null;
   }
+
+  Listenable get accountImageChanges => Listenable.merge([this, _browse]);
 
   Future<void> updateAccountImage(
     String accountId,

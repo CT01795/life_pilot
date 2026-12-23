@@ -69,8 +69,8 @@ class FamilyRecord {
     recordDate: DateTime.parse(map['recordDate'] as String),
     recordMinute: map['recordMinute'] as int?,
     dateUncertain: map['dateUncertain'] == true,
-    createdAt: DateTime.parse(map['createdAt'] as String),
-    updatedAt: DateTime.parse(map['updatedAt'] as String),
+    createdAt: parseFamilyRecordTimestamp(map['createdAt'] as String),
+    updatedAt: parseFamilyRecordTimestamp(map['updatedAt'] as String),
     values: Map<String, String>.from(map['values'] as Map),
   );
 }
@@ -97,6 +97,111 @@ int compareFamilyRecords(FamilyRecordIndex left, FamilyRecordIndex right) {
   if (order != 0) return order;
   final created = right.createdAt.compareTo(left.createdAt);
   return created != 0 ? created : left.id.compareTo(right.id);
+}
+
+/// Fast path for the canonical event date emitted by [familyDateKey].
+/// Older date/time forms keep the same Dart parsing and timezone behavior.
+int _familyDigits(String value, int start, int end) {
+  var number = 0;
+  for (var i = start; i < end; i++) {
+    final digit = value.codeUnitAt(i) - 48;
+    if (digit < 0 || digit > 9) return -1;
+    number = number * 10 + digit;
+  }
+  return number;
+}
+
+/// Fast path for timestamps emitted by DateTime.toUtc().toIso8601String().
+/// Imported and older timestamp formats retain the normal Dart parser.
+DateTime parseFamilyRecordTimestamp(String value) {
+  final length = value.length;
+  if ((length == 24 || length == 27) &&
+      value.codeUnitAt(4) == 45 &&
+      value.codeUnitAt(7) == 45 &&
+      value.codeUnitAt(10) == 84 &&
+      value.codeUnitAt(13) == 58 &&
+      value.codeUnitAt(16) == 58 &&
+      value.codeUnitAt(19) == 46 &&
+      value.codeUnitAt(length - 1) == 90) {
+    final year = _familyDigits(value, 0, 4);
+    final month = _familyDigits(value, 5, 7);
+    final day = _familyDigits(value, 8, 10);
+    final hour = _familyDigits(value, 11, 13);
+    final minute = _familyDigits(value, 14, 16);
+    final second = _familyDigits(value, 17, 19);
+    final millis = _familyDigits(value, 20, 23);
+    final micros = length == 27 ? _familyDigits(value, 23, 26) : 0;
+    if (year >= 0 &&
+        month > 0 &&
+        month <= 12 &&
+        day > 0 &&
+        day <= 31 &&
+        hour >= 0 &&
+        hour < 24 &&
+        minute >= 0 &&
+        minute < 60 &&
+        second >= 0 &&
+        second < 60 &&
+        millis >= 0 &&
+        micros >= 0) {
+      return DateTime.utc(
+        year,
+        month,
+        day,
+        hour,
+        minute,
+        second,
+        millis,
+        micros,
+      );
+    }
+  }
+  return DateTime.parse(value);
+}
+
+DateTime parseFamilyRecordDay(String value) {
+  if (value.length == 10 &&
+      value.codeUnitAt(4) == 45 &&
+      value.codeUnitAt(7) == 45) {
+    final year = _familyDigits(value, 0, 4);
+    final month = _familyDigits(value, 5, 7);
+    final day = _familyDigits(value, 8, 10);
+    if (year >= 0 && month > 0 && month <= 12 && day > 0 && day <= 31) {
+      return DateTime(year, month, day);
+    }
+  }
+  return DateTime.parse(value);
+}
+
+/// Sort a whole index without repeatedly extracting calendar fields from dates.
+/// The incremental insert comparator and this bulk ordering have the same keys.
+void sortFamilyRecordIndex(List<FamilyRecordIndex> rows) {
+  if (rows.length < 64) {
+    if (rows.length > 1) rows.sort(compareFamilyRecords);
+    return;
+  }
+  final keyed =
+      [
+        for (final row in rows)
+          (
+            row: row,
+            day:
+                row.recordDate.year * 512 +
+                row.recordDate.month * 32 +
+                row.recordDate.day,
+            minute: row.recordMinute ?? -1,
+          ),
+      ]..sort((left, right) {
+        final day = right.day.compareTo(left.day);
+        if (day != 0) return day;
+        final minute = right.minute.compareTo(left.minute);
+        if (minute != 0) return minute;
+        final created = right.row.createdAt.compareTo(left.row.createdAt);
+        return created != 0 ? created : left.row.id.compareTo(right.row.id);
+      });
+  for (var i = 0; i < rows.length; i++) {
+    rows[i] = keyed[i].row;
+  }
 }
 
 int compareFamilyEventTime(
