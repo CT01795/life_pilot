@@ -2,6 +2,7 @@ import 'package:life_pilot/record_statistics/model_linked_entry_draft.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/apps/controller_page_main.dart';
 import 'package:life_pilot/accounting/widgets_linked_ledger_picker.dart';
+import 'package:life_pilot/accounting/model_linked_ledger_picker_account.dart';
 import 'package:life_pilot/accounting/widgets_linked_ledger_navigation.dart';
 import 'package:life_pilot/pages/home/controller_dashboard.dart';
 import 'package:provider/provider.dart';
@@ -82,7 +83,10 @@ extension _PointRecordAccountNavigation on ControllerPointRecordList {
               eventId: eventId,
             ),
             idOf: (row) => row.id,
-            nameOf: (row) => row.accountName,
+            detailsOf: (row) => LinkedLedgerPickerAccount(
+              name: row.accountName,
+              category: row.category,
+            ),
             scope: routeScope,
           ),
           buildDetail: (_, account, markChanged) => PagePointRecordDetail(

@@ -449,13 +449,23 @@ void main() {
           },
         );
         await store.put(
+          owner: b,
+          resource: OfflineRecordKind.accounting.resource,
+          id: 'foreign-wallet',
+          data: {
+            'id': 'foreign-wallet',
+            'account': 'Other owner wallet',
+            'is_valid': true,
+            'main_currency': 'JPY',
+          },
+        );
+        await store.put(
           owner: a,
           resource: OfflineRecordKind.accountingEntry.resource,
           id: 'entry',
           data: {
             'id': 'entry',
             'account_id': 'wallet',
-            'event_id': 'memory',
             'description': 'Linked entry',
             'date': '2026-12-01',
             'value': -20,
@@ -500,17 +510,37 @@ void main() {
       await settle();
       final detailFinder = find.byType(WidgetsMemoryDialog);
       final sourceRoute = ModalRoute.of(tester.element(detailFinder));
-      final detail = tester.widget<WidgetsMemoryDialog>(detailFinder);
-      detail.onAccounting!();
-      await settle();
+      Future<void> pickWallet() async {
+        tester.widget<WidgetsMemoryDialog>(detailFinder).onAccounting!();
+        await settle();
+        final picker = find.byKey(const ValueKey('linked-ledger-picker'));
+        final wallet = find.byKey(
+          const ValueKey(('linked-ledger-account', 'wallet')),
+        );
+        expect(picker, findsOneWidget);
+        expect(
+          find.descendant(of: wallet, matching: find.text('TWD')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: picker,
+            matching: find.text('Other owner wallet'),
+          ),
+          findsNothing,
+        );
+        await tester.tap(wallet);
+        await settle();
+      }
+
+      await pickWallet();
       expect(find.byType(WidgetsLedgerDetailAppBar), findsOneWidget);
       await tester.binding.handlePopRoute();
       await settle();
       expect(ModalRoute.of(tester.element(detailFinder)), same(sourceRoute));
 
       // Remove the source beneath an open ledger without locking the device.
-      tester.widget<WidgetsMemoryDialog>(detailFinder).onAccounting!();
-      await settle();
+      await pickWallet();
       expect(find.byType(WidgetsLedgerDetailAppBar), findsOneWidget);
       sourceRoute!.navigator!.removeRoute(sourceRoute);
       await settle();
