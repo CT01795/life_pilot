@@ -1748,9 +1748,27 @@ void main() {
   testWidgets('locking the device closes an open statistics route', (
     tester,
   ) async {
+    final now = DateTime.now();
+    final previous = DateTime(now.year, now.month - 1, 15);
     await tester.runAsync(() async {
       await enroll(a, aPin);
       expect(await access.unlock(a, aPin), isTrue);
+      await store.put(
+        owner: a,
+        resource: OfflineRecordKind.accounting.resource,
+        id: 'wallet',
+        data: {'id': 'wallet', 'account': 'Wallet', 'main_currency': 'TWD'},
+      );
+      final records = ControllerOfflineRecords(
+        access,
+        access.active!,
+        store: store,
+      );
+      await records.save(OfflineRecordKind.accountingEntry, {
+        'date': previous.toUtc().toIso8601String(),
+        'value': 25.125,
+        'currency': 'TWD',
+      }, parentId: 'wallet');
     });
     final service = ServiceOfflineRecordStatistics(access, access.active!);
     await tester.pumpWidget(
@@ -1767,6 +1785,7 @@ void main() {
                     accountName: 'Wallet',
                     kind: RecordStatisticsKind.accounting,
                     offline: service,
+                    currency: 'TWD',
                   ),
                 ),
               ),
@@ -1780,7 +1799,23 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.byType(PageRecordStatistics), findsOneWidget);
+    final month = DateTime(previous.year, previous.month);
+    final mark = find.byKey(ValueKey(('record-chart-month', month)));
+    for (var i = 0; i < 20 && mark.evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+    expect(mark, findsOneWidget);
+    await tester.ensureVisible(mark);
+    await tester.tap(mark);
+    await tester.pump();
+    final detail = find.byKey(ValueKey(('record-chart-value', month)));
+    expect(tester.widget<Text>(detail).data, '25.125 TWD');
     access.lock();
+    await tester.pump();
+    expect(detail, findsNothing);
     await tester.pumpAndSettle();
     expect(
       find.byType(PageRecordStatistics, skipOffstage: false),

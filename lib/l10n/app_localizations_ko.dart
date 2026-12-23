@@ -3658,6 +3658,15 @@ class AppLocalizationsKo extends AppLocalizations {
   String get lastTwelveMonths => '최근 12개월';
 
   @override
+  String get statisticsPeriodNet => '기간 순합계';
+
+  @override
+  String get statisticsAccountTotal => '계정 전체 합계';
+
+  @override
+  String get statisticsTapMonth => '월을 선택하면 수치를 볼 수 있습니다';
+
+  @override
   String get invalidEventDateRange => '종료일은 시작일보다 빠를 수 없습니다.';
 
   @override

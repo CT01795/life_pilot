@@ -345,7 +345,25 @@ void main() {
       await tester.tap(find.text(loc.recordStatistics));
       await tester.pumpAndSettle();
       expect(find.byType(PageRecordStatistics), findsOneWidget);
-      expect(find.text('${loc.currencyLabel}：TWD'), findsOneWidget);
+      final contextOnChart = tester.element(find.byType(PageRecordStatistics));
+      final localizations = MaterialLocalizations.of(contextOnChart);
+      final formats = RecordStatisticsFormats.forLocale(loc.localeName);
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const ValueKey('record-statistics-period-net')),
+            )
+            .data,
+        '${formats.value(-187.6544)} TWD',
+      );
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const ValueKey('record-statistics-account-total')),
+            )
+            .data,
+        '${loc.statisticsAccountTotal} · ${formats.value(-87.6544)} TWD',
+      );
       expect(records.calls, 2);
       final now = DateTime.now();
       final currentMonth = DateTime(now.year, now.month);
@@ -355,72 +373,63 @@ void main() {
           DateTime(currentMonth.year, currentMonth.month - i),
       ];
       for (final month in chartMonths) {
-        final axis = tester.widget<Text>(
-          find.byKey(ValueKey(('record-axis-month', month))),
+        final target = find.byKey(ValueKey(('record-chart-month', month)));
+        final box = tester.getRect(target);
+        expect(box.left, greaterThanOrEqualTo(0));
+        expect(box.right, lessThanOrEqualTo(320));
+        expect(
+          tester
+              .widget<Text>(find.byKey(ValueKey(('record-axis-month', month))))
+              .data,
+          localizations.formatDecimal(month.month),
         );
-        // In December all 12 labels are in the current year.
-        final expectedFormat = month.year == currentMonth.year
-            ? DateFormat.MMM(loc.localeName)
-            : DateFormat.yMMM(loc.localeName);
-        expect(axis.data, expectedFormat.format(month));
       }
       expect(
         tester
-            .getTopLeft(
-              find.byKey(ValueKey(('record-axis-month', currentMonth))),
+            .getCenter(
+              find.byKey(ValueKey(('record-chart-month', currentMonth))),
             )
             .dx,
-        lessThan(
+        greaterThan(
           tester
-              .getTopLeft(
-                find.byKey(ValueKey(('record-axis-month', previousMonth))),
+              .getCenter(
+                find.byKey(ValueKey(('record-chart-month', previousMonth))),
               )
               .dx,
         ),
       );
       expect(find.byType(ChoiceChip), findsNWidgets(2));
-      await tester.tap(find.text(loc.monthlyNet));
+      final monthly = find.widgetWithText(ChoiceChip, loc.monthlyNet);
+      await tester.ensureVisible(monthly);
+      await tester.tap(monthly);
       await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, loc.monthlyNet))
-            .selected,
-        true,
+      expect(tester.widget<ChoiceChip>(monthly).selected, isTrue);
+
+      final monthTarget = find.byKey(
+        ValueKey(('record-chart-month', previousMonth)),
       );
-      expect(tester.takeException(), null);
-      final negativeChartValue = tester.widget<Text>(
-        find.byKey(ValueKey(('record-chart-value', previousMonth))),
-      );
+      await tester.ensureVisible(monthTarget);
+      await tester.tap(monthTarget);
+      await tester.pumpAndSettle();
+      final value = find.byKey(ValueKey(('record-chart-value', previousMonth)));
+      await tester.ensureVisible(value);
       expect(
-        records.calls,
-        2,
-      ); // Switching projections never redownloads history.
-      expect(negativeChartValue.data, '-200');
-      final errorColor = Theme.of(
-        tester.element(find.byType(PageRecordStatistics)),
-      ).colorScheme.error;
+        find.text(DateFormat.yMMM(loc.localeName).format(previousMonth)),
+        findsOneWidget,
+      );
+      final negativeChartValue = tester.widget<Text>(value);
+      expect(negativeChartValue.data, '-200 TWD');
+      final errorColor = Theme.of(contextOnChart).colorScheme.error;
       expect(negativeChartValue.style!.color, errorColor);
-      await tester.scrollUntilVisible(
-        find.byKey(ValueKey(('record-month-row', currentMonth))),
-        150,
-        scrollable: find.byType(Scrollable).first,
-      );
-      final latestRow = tester.widget<ListTile>(
-        find.byKey(ValueKey(('record-month-row', currentMonth))),
-      );
-      expect(
-        (latestRow.title as Text).data,
-        DateFormat.yMMM(loc.localeName).format(currentMonth),
-      );
-      await tester.scrollUntilVisible(
-        find.byKey(ValueKey(('record-month-row', previousMonth))),
-        100,
-        scrollable: find.byType(Scrollable).first,
-      );
-      final negativeRow = tester.widget<ListTile>(
-        find.byKey(ValueKey(('record-month-row', previousMonth))),
-      );
-      expect((negativeRow.subtitle as Text).style!.color, errorColor);
+      expect(tester.widget<Semantics>(monthTarget).properties.selected, isTrue);
+
+      final cumulative = find.widgetWithText(ChoiceChip, loc.cumulativeMonthly);
+      await tester.ensureVisible(cumulative);
+      await tester.tap(cumulative);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(value).data, '-100 TWD');
+      expect(records.calls, 2); // UI changes never redownload history.
+      expect(tester.takeException(), null);
       await tester.pumpWidget(const SizedBox());
     });
     testWidgets(

@@ -3658,6 +3658,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get lastTwelveMonths => 'Last 12 months';
 
   @override
+  String get statisticsPeriodNet => 'Net for this period';
+
+  @override
+  String get statisticsAccountTotal => 'Full account total';
+
+  @override
+  String get statisticsTapMonth => 'Select a month to see its value';
+
+  @override
   String get invalidEventDateRange => 'The end date cannot be before the start date.';
 
   @override

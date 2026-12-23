@@ -5979,55 +5979,55 @@ abstract class AppLocalizations {
   /// **'Fail'**
   String get gameFailed;
 
-  /// No description provided for @gameContinue.
+  /// Label for game continue
   ///
   /// In en, this message translates to:
   /// **'Continue playing'**
   String get gameContinue;
 
-  /// No description provided for @gameChoose.
+  /// Label for gameChoose
   ///
   /// In en, this message translates to:
   /// **'Choose a game'**
   String get gameChoose;
 
-  /// No description provided for @gameManagement.
+  /// Label for gameManagement
   ///
   /// In en, this message translates to:
   /// **'Question & level management'**
   String get gameManagement;
 
-  /// No description provided for @gameProgressNote.
+  /// Label for gameProgressNote
   ///
   /// In en, this message translates to:
   /// **'Progress note'**
   String get gameProgressNote;
 
-  /// No description provided for @gameResumeUnknown.
+  /// Label for gameResumeUnknown
   ///
   /// In en, this message translates to:
   /// **'Older progress does not identify the original question bank. Select a game, bank and level to play.'**
   String get gameResumeUnknown;
 
-  /// No description provided for @gameSelectionExpired.
+  /// Label for gameSelectionExpired
   ///
   /// In en, this message translates to:
   /// **'This saved selection is no longer available. Choose a game, question bank and level again.'**
   String get gameSelectionExpired;
 
-  /// No description provided for @gameBankNotDownloaded.
+  /// Label for gameBankNotDownloaded
   ///
   /// In en, this message translates to:
   /// **'This question bank has not been downloaded to this device.'**
   String get gameBankNotDownloaded;
 
-  /// No description provided for @gameBankNoPlayable.
+  /// Label for gameBankNoPlayable
   ///
   /// In en, this message translates to:
   /// **'There are no playable questions in this bank for this level.'**
   String get gameBankNoPlayable;
 
-  /// No description provided for @gameBankReadFailed.
+  /// Label for gameBankReadFailed
   ///
   /// In en, this message translates to:
   /// **'Could not read this question bank. Retry without changing your selection.'**
@@ -6914,6 +6914,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Last 12 months'**
   String get lastTwelveMonths;
+
+  /// Label for statisticsPeriodNet
+  ///
+  /// In en, this message translates to:
+  /// **'Net for this period'**
+  String get statisticsPeriodNet;
+
+  /// Label for statisticsAccountTotal
+  ///
+  /// In en, this message translates to:
+  /// **'Full account total'**
+  String get statisticsAccountTotal;
+
+  /// Label for statisticsTapMonth
+  ///
+  /// In en, this message translates to:
+  /// **'Select a month to see its value'**
+  String get statisticsTapMonth;
 
   /// Record statistics and content insights: invalidEventDateRange
   ///

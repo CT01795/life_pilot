@@ -3658,6 +3658,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get lastTwelveMonths => '近 12 個月';
 
   @override
+  String get statisticsPeriodNet => '期間淨額';
+
+  @override
+  String get statisticsAccountTotal => '帳戶完整合計';
+
+  @override
+  String get statisticsTapMonth => '點選月份即可查看數值';
+
+  @override
   String get invalidEventDateRange => '結束日期不得早於開始日期。';
 
   @override

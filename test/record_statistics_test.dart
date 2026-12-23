@@ -91,6 +91,17 @@ void main() {
     expect(result.months.last.month, DateTime(2026, 10));
     expect(result.months.every((m) => m.net == 0 && m.cumulative == 0), true);
   });
+  test('period net uses the 12 chart buckets, not the full account total', () {
+    final result = model([
+      row(DateTime(2025, 10, 31), 100),
+      row(DateTime(2025, 11, 1), 15.125),
+      row(DateTime(2026, 10, 19), -3.0625),
+      row(DateTime(2026, 11, 1), 200),
+    ], total: 900);
+    expect(result.periodNet, 12.0625);
+    expect(result.total, 900);
+    expect(result.months.last.cumulative, 112.0625);
+  });
   test('month is a calendar month rather than rolling thirty days', () {
     final result = model([
       row(DateTime(2026, 9, 30, 23, 59), 100),
