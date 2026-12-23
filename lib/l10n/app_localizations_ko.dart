@@ -3120,6 +3120,33 @@ class AppLocalizationsKo extends AppLocalizations {
   String get gameFailed => '실패';
 
   @override
+  String get gameContinue => '이어서 플레이';
+
+  @override
+  String get gameChoose => '게임 선택';
+
+  @override
+  String get gameManagement => '문제 은행 및 레벨 관리';
+
+  @override
+  String get gameProgressNote => '플레이 노트';
+
+  @override
+  String get gameResumeUnknown => '이전 기록에는 문제 은행 정보가 없습니다. 게임, 문제 은행, 레벨을 선택해 주세요.';
+
+  @override
+  String get gameSelectionExpired => '저장된 선택을 사용할 수 없습니다. 게임, 문제 은행, 레벨을 다시 선택해 주세요.';
+
+  @override
+  String get gameBankNotDownloaded => '이 문제 은행은 기기에 다운로드되지 않았습니다.';
+
+  @override
+  String get gameBankNoPlayable => '이 레벨에서 플레이할 수 있는 문제가 없습니다.';
+
+  @override
+  String get gameBankReadFailed => '문제 은행을 읽을 수 없습니다. 기존 선택을 유지한 채 다시 시도할 수 있습니다.';
+
+  @override
   String get gameLevel => '레벨';
 
   @override

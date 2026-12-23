@@ -3120,6 +3120,33 @@ class AppLocalizationsJa extends AppLocalizations {
   String get gameFailed => '失敗';
 
   @override
+  String get gameContinue => '続きをプレイ';
+
+  @override
+  String get gameChoose => 'ゲームを選ぶ';
+
+  @override
+  String get gameManagement => '問題バンクとレベルの管理';
+
+  @override
+  String get gameProgressNote => 'プレイノート';
+
+  @override
+  String get gameResumeUnknown => '以前の記録には問題バンクが保存されていません。ゲーム、問題バンク、レベルを選んでください。';
+
+  @override
+  String get gameSelectionExpired => '以前の選択は利用できません。ゲーム、問題バンク、レベルを選び直してください。';
+
+  @override
+  String get gameBankNotDownloaded => 'この問題バンクは端末にダウンロードされていません。';
+
+  @override
+  String get gameBankNoPlayable => 'このレベルでプレイできる問題がありません。';
+
+  @override
+  String get gameBankReadFailed => '問題バンクを読み込めませんでした。選択を変えずに再試行できます。';
+
+  @override
   String get gameLevel => 'レベル';
 
   @override

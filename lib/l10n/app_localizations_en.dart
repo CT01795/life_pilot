@@ -3120,6 +3120,33 @@ class AppLocalizationsEn extends AppLocalizations {
   String get gameFailed => 'Fail';
 
   @override
+  String get gameContinue => 'Continue playing';
+
+  @override
+  String get gameChoose => 'Choose a game';
+
+  @override
+  String get gameManagement => 'Question & level management';
+
+  @override
+  String get gameProgressNote => 'Progress note';
+
+  @override
+  String get gameResumeUnknown => 'Older progress does not identify the original question bank. Select a game, bank and level to play.';
+
+  @override
+  String get gameSelectionExpired => 'This saved selection is no longer available. Choose a game, question bank and level again.';
+
+  @override
+  String get gameBankNotDownloaded => 'This question bank has not been downloaded to this device.';
+
+  @override
+  String get gameBankNoPlayable => 'There are no playable questions in this bank for this level.';
+
+  @override
+  String get gameBankReadFailed => 'Could not read this question bank. Retry without changing your selection.';
+
+  @override
   String get gameLevel => 'Level';
 
   @override

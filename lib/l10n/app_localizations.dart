@@ -5901,6 +5901,60 @@ abstract class AppLocalizations {
   /// **'Fail'**
   String get gameFailed;
 
+  /// No description provided for @gameContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue playing'**
+  String get gameContinue;
+
+  /// No description provided for @gameChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a game'**
+  String get gameChoose;
+
+  /// No description provided for @gameManagement.
+  ///
+  /// In en, this message translates to:
+  /// **'Question & level management'**
+  String get gameManagement;
+
+  /// No description provided for @gameProgressNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Progress note'**
+  String get gameProgressNote;
+
+  /// No description provided for @gameResumeUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Older progress does not identify the original question bank. Select a game, bank and level to play.'**
+  String get gameResumeUnknown;
+
+  /// No description provided for @gameSelectionExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'This saved selection is no longer available. Choose a game, question bank and level again.'**
+  String get gameSelectionExpired;
+
+  /// No description provided for @gameBankNotDownloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'This question bank has not been downloaded to this device.'**
+  String get gameBankNotDownloaded;
+
+  /// No description provided for @gameBankNoPlayable.
+  ///
+  /// In en, this message translates to:
+  /// **'There are no playable questions in this bank for this level.'**
+  String get gameBankNoPlayable;
+
+  /// No description provided for @gameBankReadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read this question bank. Retry without changing your selection.'**
+  String get gameBankReadFailed;
+
   /// Game level label
   ///
   /// In en, this message translates to:

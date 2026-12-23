@@ -6,20 +6,28 @@ import 'package:life_pilot/game/page_game_list.dart';
 import 'package:life_pilot/game/page_game_my_questions.dart';
 import 'package:life_pilot/game/page_game_question_create.dart';
 import 'package:life_pilot/game/service_offline_game.dart';
+import 'package:life_pilot/game/game_question_source_rules.dart';
+import 'package:life_pilot/game/repository_game_resume.dart';
 import 'package:life_pilot/game/steam_monomino/page_game_steam_monomino.dart';
 import 'package:life_pilot/game/widgets_offline_game_lease.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:sembast/sembast_memory.dart' hide Finder;
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets(
     'offline question actions open the selected bank and level directly',
     (tester) async {
+      tester.view.physicalSize = const Size(800, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       const account = 'game-device@example.test';
       const game = 'Translation (CH-JP)';
-      final (db, access) =
+      SharedPreferences.setMockInitialValues({});
+      final (db, access, store) =
           await tester.runAsync(() async {
             final db = await databaseFactoryMemory.openDatabase(
               'offline-question-navigation',
@@ -66,7 +74,14 @@ void main() {
                 'created_at': DateTime.now().toIso8601String(),
               },
             );
-            return (db, access);
+            await const RepositoryGameResume().write(account, true, (
+              id: 'jp-1',
+              category: 'Translation',
+              name: game,
+              level: 1,
+              bank: 'my',
+            ));
+            return (db, access, store);
           }) ??
           (throw StateError('fixture not initialized'));
       addTearDown(() async {
@@ -95,6 +110,38 @@ void main() {
       final loc = lookupAppLocalizations(const Locale('en'));
       expect(find.widgetWithText(AppBar, loc.game), findsOneWidget);
       await settle();
+      final resume = find.text(loc.gameContinue).last;
+      await tester.tap(resume);
+      await settle();
+      final notDownloaded = find.text(loc.gameBankNotDownloaded);
+      await tester.scrollUntilVisible(
+        notDownloaded,
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(notDownloaded, findsOneWidget);
+      expect(find.text('${loc.gameLevel} 1'), findsOneWidget);
+      await tester.runAsync(
+        () => store.put(
+          owner: account,
+          resource: GameQuestionSourceRules.translationTable,
+          id: 'not-this-level',
+          data: {
+            'id': 'not-this-level',
+            'group': '日翻中',
+            'level': 2,
+            'question': 'こんにちは',
+            'answer': '你好',
+          },
+        ),
+      );
+      final play = find.text(loc.gameStart);
+      await tester.ensureVisible(play);
+      await tester.pumpAndSettle();
+      await tester.tap(play);
+      await settle();
+      expect(find.text(loc.gameBankNoPlayable), findsOneWidget);
+      expect(find.text('${loc.gameLevel} 1'), findsOneWidget);
       final practiceCategory = find
           .byType(DropdownButtonFormField<String>)
           .first;
@@ -134,6 +181,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text(game).last);
       await settle();
+      final management = find.text(loc.gameManagement);
+      await tester.scrollUntilVisible(
+        management,
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(management);
+      await tester.pumpAndSettle();
       final manage = find.text(loc.myQuestions);
       await tester.ensureVisible(manage);
       final openQuestions = tester

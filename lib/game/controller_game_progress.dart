@@ -1,5 +1,6 @@
 import 'package:life_pilot/game/model_game_user.dart';
 import 'package:life_pilot/game/model_game_progress_summary.dart';
+import 'package:life_pilot/game/model_game_resume.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/utils/logger.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
@@ -40,6 +41,16 @@ class ControllerGameProgress extends SafeChangeNotifier {
   bool get hasMore => _hasMore;
   Object? get loadError => _loadError;
   Object? get loadMoreError => _loadMoreError;
+
+  Set<String> recordedAttempts(ModelGameResume item) => {
+    if (_gameType == item.category && _gameName == item.name)
+      for (final row in _records)
+        if (row.gameId == item.id &&
+            row.level == item.level &&
+            row.id != null &&
+            row.id!.isNotEmpty)
+          row.id!,
+  };
 
   int? resolveSelectedLevel(Iterable<int> levels, {int? preferredLevel}) {
     int? first;

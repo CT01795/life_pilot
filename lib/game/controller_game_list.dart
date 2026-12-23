@@ -1,5 +1,7 @@
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/game/model_game_catalog.dart';
+import 'package:life_pilot/game/model_game_resume.dart';
+import 'package:life_pilot/game/repository_game_resume.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart'
     show DataStorageLocation;
 import 'package:life_pilot/utils/const.dart';
@@ -9,12 +11,17 @@ import 'package:life_pilot/game/model_game_practice.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/utils/refresh_request_coordinator.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
+import 'package:life_pilot/game/game_question_source_rules.dart';
+import 'package:life_pilot/utils/logger.dart';
+
+enum GameBankIssue { notDownloaded, empty, tooFew, readFailed }
 
 /// Loads the catalog; play history belongs to ControllerGameProgress.
 class ControllerGameList extends SafeChangeNotifier {
   ControllerGameList({required this._serviceGame});
 
   final ServiceGame _serviceGame;
+  final _resumeRepository = const RepositoryGameResume();
   ModelGameCatalog _catalog = ModelGameCatalog(const []);
   final _loads = RefreshRequestCoordinator();
   int _revision = 0;
@@ -26,6 +33,56 @@ class ControllerGameList extends SafeChangeNotifier {
   Map<String, Map<String, List<ModelGameItem>>> get gamesByCategory =>
       _catalog.gamesByCategory;
   bool get hasCatalog => !_catalog.isEmpty;
+
+  ModelGameItem? findExactGame(String? category, String? name, int? level) =>
+      _catalog.findExactGame(category, name, level);
+
+  ModelGameItem? resolveResume(ModelGameResume item, {required bool local}) {
+    final game = findExactGame(item.category, item.name, item.level);
+    final availableBank = local
+        ? item.bank == 'my'
+        : item.bank == 'admin' ||
+              (item.bank == 'mine' && !_serviceGame.canManageAdminQuestionBank);
+    return game?.id == item.id && availableBank ? game : null;
+  }
+
+  Future<ModelGameResume?> readResume(String account, bool local) =>
+      _resumeRepository.read(account, local);
+
+  Future<void> rememberResume(
+    String account,
+    bool local,
+    ModelGameResume item,
+  ) => _resumeRepository.write(account, local, item);
+
+  Future<GameBankIssue?> checkBank(ModelGameResume item) async {
+    if (!GameQuestionSourceRules.supportsQuestionBank(item.name)) return null;
+    try {
+      final availability = await _serviceGame.getQuestionBankAvailability(
+        gameName: item.name,
+        level: item.level,
+        questionBank: item.bank,
+      );
+      if (availability.canPlay) return null;
+      if (availability.hasLocalBank == false) {
+        return GameBankIssue.notDownloaded;
+      }
+      if (availability.hasLocalBank == true &&
+          availability.questionCount == 0) {
+        return GameBankIssue.empty;
+      }
+      return availability.requiresThreeInGroup
+          ? GameBankIssue.tooFew
+          : GameBankIssue.empty;
+    } catch (error, stackTrace) {
+      logger.e(
+        'Check question bank availability failed',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return GameBankIssue.readFailed;
+    }
+  }
 
   int launchLevel(ModelGameItem game, {required bool pinOffline}) =>
       pinOffline && isGamePracticeId(game.id) ? -1 : game.level;
