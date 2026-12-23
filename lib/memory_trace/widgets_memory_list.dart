@@ -20,6 +20,7 @@ import 'package:life_pilot/memory_trace/page_memory_add.dart';
 import 'package:life_pilot/event/widgets_event_editor_flow.dart';
 import 'package:life_pilot/utils/widgets/widgets_protected_read_retry.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
+import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:provider/provider.dart';
 
@@ -320,6 +321,9 @@ class WidgetsMemoryTimelineList extends StatelessWidget {
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
     final timelineCounts = ModelMemoryTimeline.forSnapshot(events);
+    final lilac = DashboardNotebookTone.lilac.accent(context);
+    final paper = notebookPaper(context);
+    final text = Theme.of(context).textTheme;
     final dateFormats = _dateFormatsCache.putIfAbsent(
       loc.localeName,
       () => _MemoryDateFormats(loc.localeName),
@@ -353,29 +357,38 @@ class WidgetsMemoryTimelineList extends StatelessWidget {
                   vertical: 10,
                 ),
                 decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.primaryContainer,
+                  color: Color.alphaBlend(lilac.withValues(alpha: .12), paper),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Row(
                   children: [
-                    Icon(
-                      Icons.auto_stories_outlined,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
+                    Icon(Icons.auto_stories_outlined, color: lilac),
                     Gaps.w8,
                     Expanded(
-                      child: Text(
-                        dateFormats.month.format(header.date),
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                    Text(
-                      loc.memoryCountForMonth(
-                        timelineCounts.countForMonth(header.date, fallback: 1),
-                      ),
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
+                      child: Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 12,
+                        runSpacing: 4,
+                        children: [
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              dateFormats.month.format(header.date),
+                              style: text.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            loc.memoryCountForMonth(
+                              timelineCounts.countForMonth(
+                                header.date,
+                                fallback: 1,
+                              ),
+                            ),
+                            style: text.labelMedium?.copyWith(color: lilac),
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -384,14 +397,17 @@ class WidgetsMemoryTimelineList extends StatelessWidget {
             if (header != null && header.day)
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 16, 12, 2),
-                child: Row(
+                child: Wrap(
+                  spacing: 10,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Expanded(
+                    Semantics(
+                      header: true,
                       child: Text(
                         dateFormats.day.format(header.date),
-                        style: const TextStyle(
-                          color: Color(0xFF6D4876),
-                          fontSize: 18,
+                        style: text.titleSmall?.copyWith(
+                          color: lilac,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
@@ -402,15 +418,15 @@ class WidgetsMemoryTimelineList extends StatelessWidget {
                         vertical: 5,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFEDE0F0),
+                        color: lilac.withValues(alpha: .11),
                         borderRadius: BorderRadius.circular(99),
                       ),
                       child: Text(
                         loc.memoryCountForDay(
                           timelineCounts.countForDay(header.date, fallback: 1),
                         ),
-                        style: const TextStyle(
-                          color: Color(0xFF6D4876),
+                        style: text.labelMedium?.copyWith(
+                          color: lilac,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -420,33 +436,29 @@ class WidgetsMemoryTimelineList extends StatelessWidget {
               ),
             Stack(
               children: [
-                const Positioned(
-                  left: 18,
+                PositionedDirectional(
+                  start: 14,
                   top: 0,
                   bottom: 0,
                   child: SizedBox(
                     width: 2,
-                    child: ColoredBox(color: Color(0xFFE1CDE6)),
+                    child: ColoredBox(color: lilac.withValues(alpha: .24)),
                   ),
                 ),
-                Positioned(
-                  left: 12,
-                  top: 28,
+                PositionedDirectional(
+                  start: 10,
+                  top: 24,
                   child: Container(
-                    width: 14,
-                    height: 14,
+                    width: 10,
+                    height: 10,
                     decoration: BoxDecoration(
-                      color: const Color(0xFF9B67A7),
+                      color: lilac,
                       shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 3),
-                      boxShadow: const [
-                        BoxShadow(color: Color(0x337E5787), blurRadius: 5),
-                      ],
                     ),
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.only(left: 38),
+                  padding: const EdgeInsetsDirectional.only(start: 22, end: 4),
                   child: cardBuilder(context, events[index]),
                 ),
               ],
@@ -472,24 +484,28 @@ class _MemoryJourneySummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
-    final colors = Theme.of(context).colorScheme;
+    final clay = DashboardNotebookTone.clay.accent(context);
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: colors.secondaryContainer,
+        color: Color.alphaBlend(
+          clay.withValues(alpha: .10),
+          notebookPaper(context),
+        ),
+        border: Border.all(color: clay.withValues(alpha: .22)),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
         children: [
-          Icon(Icons.route_outlined, color: colors.onSecondaryContainer),
+          Icon(Icons.photo_album_outlined, color: clay),
           Gaps.w8,
           Expanded(
             child: Text(
               loc.memoryJourneySummary(memoryCount, dayCount, cityCount),
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: colors.onSecondaryContainer,
+                color: clay,
                 fontWeight: FontWeight.w700,
               ),
             ),

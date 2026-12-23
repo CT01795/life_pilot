@@ -241,6 +241,10 @@ class _PagePointRecordDetailViewState
                 resource: 'point_record_detail',
               ),
               summary: _buildSummary(account, controller),
+              periodSummary: WidgetsLedgerPeriodSummary(
+                points: true,
+                totals: controller.explorerTotals,
+              ),
               datePicker: WidgetsRecordDateTimePicker(
                 value: _newRecordDate.value,
                 enabled: !_entryOpening.isOpening,
@@ -253,7 +257,7 @@ class _PagePointRecordDetailViewState
               onManualEntry: () => _addManualRecord(context, controller),
               openingManualEntry: _entryOpening.isOpening,
               voiceAction: _buildMicButton(context, controller),
-              filters: _buildRecordExplorer(controller),
+              filters: _buildRecordExplorer(),
               loading: controller.isLoading,
               failed: controller.explorerError != null,
               empty: visibleRecords.isEmpty,
@@ -266,7 +270,7 @@ class _PagePointRecordDetailViewState
     );
   }
 
-  Widget _buildRecordExplorer(ControllerPointRecordDetail controller) {
+  Widget _buildRecordExplorer() {
     return WidgetsLedgerRecordFilters(
       searchController: _recordSearchController,
       points: true,
@@ -277,7 +281,6 @@ class _PagePointRecordDetailViewState
       onSearchChanged: _changeExplorerKeyword,
       onCategorySelected: (value) =>
           _filters.selectCategory(value, _applyExplorer),
-      totals: controller.explorerTotals,
     );
   }
 
@@ -298,6 +301,10 @@ class _PagePointRecordDetailViewState
   ) {
     return buildLedgerRecordSliver(
       recordCount: visibleRecords.length,
+      groupAt: (index) {
+        final record = visibleRecords[index];
+        return ledgerRecordDayGroup(record.date, record.primaryCategory);
+      },
       footer: controller.pageFooter,
       onLoadMore: controller.loadMore,
       recordBuilder: (context, index) {

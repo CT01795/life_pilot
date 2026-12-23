@@ -8,6 +8,7 @@ class WidgetsLedgerDetailHeader extends StatelessWidget {
     super.key,
     this.usage,
     this.summary,
+    required this.periodSummary,
     required this.datePicker,
     required this.onManualEntry,
     this.openingManualEntry = false,
@@ -20,7 +21,7 @@ class WidgetsLedgerDetailHeader extends StatelessWidget {
   });
 
   final Widget? usage, summary, voiceAction;
-  final Widget datePicker, filters;
+  final Widget datePicker, filters, periodSummary;
   final VoidCallback? onManualEntry;
   final bool openingManualEntry;
   final VoidCallback onRetry;
@@ -32,6 +33,13 @@ class WidgetsLedgerDetailHeader extends StatelessWidget {
     return Column(
       children: [
         const SizedBox(height: 8),
+        periodSummary,
+        datePicker,
+        _LedgerManualEntryButton(
+          onPressed: onManualEntry,
+          opening: openingManualEntry,
+        ),
+        ?voiceAction,
         ?usage,
         if (summary case final card?)
           Center(
@@ -43,12 +51,6 @@ class WidgetsLedgerDetailHeader extends StatelessWidget {
               ),
             ),
           ),
-        datePicker,
-        _LedgerManualEntryButton(
-          onPressed: onManualEntry,
-          opening: openingManualEntry,
-        ),
-        ?voiceAction,
         filters,
         WidgetsLedgerResultStatus(
           loading: loading,

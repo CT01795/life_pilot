@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/calendar/calendar_day_rollover.dart';
 import 'package:life_pilot/calendar/widgets_calendar.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 
 void main() {
   testWidgets('midnight moves today highlights without rereading a week', (
@@ -50,24 +51,29 @@ void main() {
     );
     Color? color(String text) =>
         tester.widget<Text>(find.text(text)).style?.color;
+    final context = tester.element(find.byType(CalendarMonthGrid));
+    final todayColor = DashboardNotebookTone.sage.accent(context);
+    final weekendColor = DashboardNotebookTone.clay.accent(context);
+    final weekdayColor = Theme.of(context).colorScheme.onSurfaceVariant;
     final loc = lookupAppLocalizations(const Locale('en'));
-    expect(color('29'), Colors.blueAccent);
-    expect(color(loc.weekDaySat), Colors.blueAccent);
+    expect(color('29'), todayColor);
+    expect(color(loc.weekDaySat), todayColor);
     expect(weekReads, 2);
 
     now = DateTime(2026, 8, 30);
     await tester.pump(const Duration(minutes: 1));
-    expect(color('29'), Colors.black);
-    expect(color('30'), Colors.blueAccent);
-    expect(color(loc.weekDaySun), Colors.blueAccent);
+    expect(color('29'), weekendColor);
+    expect(color(loc.weekDaySat), weekendColor);
+    expect(color('30'), todayColor);
+    expect(color(loc.weekDaySun), todayColor);
     expect(checks, 1);
 
     now = DateTime(2026, 9, 1);
     rollover.didChangeAppLifecycleState(AppLifecycleState.resumed);
     await tester.pump();
-    expect(color(loc.weekDaySun), Colors.black);
-    expect(color(loc.weekDayTue), Colors.black);
-    expect(color('1'), Colors.blueAccent);
+    expect(color(loc.weekDaySun), weekendColor);
+    expect(color(loc.weekDayTue), weekdayColor);
+    expect(color('1'), todayColor);
     expect(
       tester.widget<CalendarMonthGrid>(find.byType(CalendarMonthGrid)).month,
       month,

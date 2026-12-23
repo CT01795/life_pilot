@@ -837,10 +837,6 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
 
   Widget _recordExplorer() {
     final points = !_kind.needsCurrency;
-    final currency = points
-        ? ''
-        : parseOptionalStringValue(_parent?['main_currency']) ??
-              currencyList.first;
     return WidgetsLedgerRecordFilters(
       searchController: _ledgerSearch,
       points: points,
@@ -851,8 +847,6 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       onSearchChanged: _searchLedger,
       onCategorySelected: (value) =>
           _filters.selectCategory(value, () => unawaited(_loadLedger())),
-      totals: _ledgerPages.page?.totals,
-      currency: currency,
     );
   }
 
@@ -2006,6 +2000,16 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                     final entryKind = _kind;
                     final entryAccount = _parent;
                     final header = WidgetsLedgerDetailHeader(
+                      periodSummary: WidgetsLedgerPeriodSummary(
+                        points: !entryKind.needsCurrency,
+                        totals: page?.totals,
+                        currency: entryKind.needsCurrency
+                            ? parseOptionalStringValue(
+                                    entryAccount?['main_currency'],
+                                  ) ??
+                                  currencyList.first
+                            : null,
+                      ),
                       summary: _parent == null
                           ? null
                           : _ledgerTotals(_kind.parent!, _parent!),
@@ -2047,6 +2051,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                         SliverToBoxAdapter(child: header),
                         buildLedgerRecordSliver(
                           recordCount: rows.length,
+                          groupAt: (index) => rows[index].display!.dayGroup,
                           recordBuilder: (_, index) =>
                               _ledgerEntryTile(rows[index]),
                           footer: footer,

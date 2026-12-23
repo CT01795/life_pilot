@@ -18,22 +18,34 @@ void main() {
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             home: Scaffold(
-              body: WidgetsLedgerRecordFilters(
-                searchController: search,
-                points: points,
-                category: null,
-                direction: null,
-                currency: points ? null : 'TWD',
-                onSearchChanged: (_) {},
-                onCategorySelected: (_) {},
-                onDirectionSelected: choices.add,
-                totals: (positive: 2, negative: -3),
+              body: Column(
+                children: [
+                  WidgetsLedgerPeriodSummary(
+                    points: points,
+                    currency: points ? null : 'TWD',
+                    totals: (positive: 2, negative: -3),
+                  ),
+                  WidgetsLedgerRecordFilters(
+                    searchController: search,
+                    points: points,
+                    category: null,
+                    direction: null,
+                    onSearchChanged: (_) {},
+                    onCategorySelected: (_) {},
+                    onDirectionSelected: choices.add,
+                  ),
+                ],
               ),
             ),
           ),
         );
         final positive = points ? loc.eventPointIncrease : loc.eventIncome;
         final negative = points ? loc.eventPointDecrease : loc.eventExpense;
+        expect(find.text(loc.ledgerSummaryScope), findsOneWidget);
+        expect(
+          tester.getTopLeft(find.text(loc.ledgerSummaryTitle)).dy,
+          lessThan(tester.getTopLeft(find.byType(TextField)).dy),
+        );
         await tester.tap(find.widgetWithText(FilterChip, positive));
         await tester.tap(find.widgetWithText(FilterChip, negative));
         expect(choices, [true, false]);

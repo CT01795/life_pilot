@@ -4,6 +4,7 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/record_categories.dart';
+import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 
 /// Shared ledger presentation; querying and paging stay with the caller.
 class WidgetsLedgerRecordFilters extends StatelessWidget {
@@ -16,18 +17,15 @@ class WidgetsLedgerRecordFilters extends StatelessWidget {
     required this.onSearchChanged,
     required this.onCategorySelected,
     required this.onDirectionSelected,
-    required this.totals,
-    this.currency,
   });
 
   final TextEditingController searchController;
   final bool points;
-  final String? category, currency;
+  final String? category;
   final bool? direction;
   final ValueChanged<String> onSearchChanged;
   final ValueChanged<String?> onCategorySelected;
   final ValueChanged<bool?> onDirectionSelected;
-  final LedgerExplorerTotals? totals;
 
   @override
   Widget build(BuildContext context) {
@@ -52,12 +50,7 @@ class WidgetsLedgerRecordFilters extends StatelessWidget {
       onSearchChanged: onSearchChanged,
       onCategorySelected: onCategorySelected,
       onDirectionSelected: onDirectionSelected,
-      metrics: buildLedgerExplorerMetrics(
-        context,
-        points: points,
-        totals: totals,
-        currency: currency,
-      ),
+      metrics: const [],
     );
   }
 }
@@ -173,11 +166,12 @@ class _WidgetsRecordExplorerState extends State<WidgetsRecordExplorer> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final accent = DashboardNotebookTone.honey.accent(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: colors.surfaceContainerLow,
+          color: notebookPaper(context),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: colors.outlineVariant),
         ),
@@ -192,7 +186,7 @@ class _WidgetsRecordExplorerState extends State<WidgetsRecordExplorer> {
                 decoration: InputDecoration(
                   isDense: true,
                   hintText: widget.searchHint,
-                  prefixIcon: const Icon(Icons.search),
+                  prefixIcon: Icon(Icons.search, color: accent),
                   suffixIcon: widget.searchController.text.isEmpty
                       ? null
                       : IconButton(
@@ -296,6 +290,84 @@ class _WidgetsRecordExplorerState extends State<WidgetsRecordExplorer> {
   }
 }
 
+class WidgetsLedgerPeriodSummary extends StatelessWidget {
+  const WidgetsLedgerPeriodSummary({
+    super.key,
+    required this.points,
+    required this.totals,
+    this.currency,
+  });
+
+  final bool points;
+  final LedgerExplorerTotals? totals;
+  final String? currency;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final accent = DashboardNotebookTone.honey.accent(context);
+    final loc = AppLocalizations.of(context)!;
+    final metrics = buildLedgerExplorerMetrics(
+      context,
+      points: points,
+      totals: totals,
+      currency: currency,
+    );
+    if (metrics.isEmpty) return const SizedBox.shrink();
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: .09),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                loc.ledgerSummaryTitle,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: accent,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            Text(loc.ledgerSummaryScope, style: theme.textTheme.bodySmall),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 16,
+              runSpacing: 8,
+              children: [
+                for (final metric in metrics)
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(metric.label, style: theme.textTheme.labelMedium),
+                      Text(
+                        metric.value,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: metric.color == Colors.green
+                              ? DashboardNotebookTone.sage.accent(context)
+                              : metric.color,
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class WidgetsLedgerResultStatus extends StatelessWidget {
   const WidgetsLedgerResultStatus({
     super.key,
@@ -316,10 +388,34 @@ class WidgetsLedgerResultStatus extends StatelessWidget {
     if (loading) return const LinearProgressIndicator();
     if (failed) {
       return Center(
-        child: TextButton(onPressed: onRetry, child: Text(retryLabel)),
+        child: Column(
+          children: [
+            Text(
+              AppLocalizations.of(context)!.dashboardLoadFailed,
+              textAlign: TextAlign.center,
+            ),
+            TextButton(onPressed: onRetry, child: Text(retryLabel)),
+          ],
+        ),
       );
     }
-    return empty ? Center(child: Text(emptyLabel)) : const SizedBox.shrink();
+    return empty
+        ? Center(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                children: [
+                  Icon(
+                    Icons.receipt_long_outlined,
+                    color: DashboardNotebookTone.honey.accent(context),
+                  ),
+                  Gaps.h8,
+                  Text(emptyLabel, textAlign: TextAlign.center),
+                ],
+              ),
+            ),
+          )
+        : const SizedBox.shrink();
   }
 }
 
