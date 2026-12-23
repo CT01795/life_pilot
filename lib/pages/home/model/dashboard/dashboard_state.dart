@@ -1,15 +1,11 @@
-import 'package:life_pilot/pages/home/model/accounting/income_expense_item.dart';
 import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
 import 'package:life_pilot/pages/home/model/event/recommended_event.dart';
 import 'package:life_pilot/pages/home/model/place/recommended_place.dart';
-import 'package:life_pilot/pages/home/model/point/point_record_item.dart';
 
 class DashboardState {
   final List<CalendarEvent> todayEvents;
   final List<RecommendedEvent> recommendEvents;
   final List<RecommendedPlace> recommendPlaces;
-  final List<IncomeExpenseItem> todayIncomeExpense;
-  final List<PointRecordItem> todayPoints;
   final num accountingTotal;
   final num todayAccountingTotal;
   final String accountingCurrency;
@@ -20,8 +16,6 @@ class DashboardState {
     required this.todayEvents,
     required this.recommendEvents,
     required this.recommendPlaces,
-    required this.todayIncomeExpense,
-    required this.todayPoints,
     required this.accountingTotal,
     required this.todayAccountingTotal,
     required this.accountingCurrency,
@@ -34,8 +28,6 @@ class DashboardState {
       todayEvents: [],
       recommendEvents: [],
       recommendPlaces: [],
-      todayIncomeExpense: [],
-      todayPoints: [],
       accountingTotal: 0,
       todayAccountingTotal: 0,
       accountingCurrency: 'TWD',
@@ -48,8 +40,6 @@ class DashboardState {
     List<CalendarEvent>? todayEvents,
     List<RecommendedEvent>? recommendEvents,
     List<RecommendedPlace>? recommendPlaces,
-    List<IncomeExpenseItem>? todayIncomeExpense,
-    List<PointRecordItem>? todayPoints,
     num? accountingTotal,
     num? todayAccountingTotal,
     String? accountingCurrency,
@@ -60,8 +50,6 @@ class DashboardState {
       todayEvents: todayEvents ?? this.todayEvents,
       recommendEvents: recommendEvents ?? this.recommendEvents,
       recommendPlaces: recommendPlaces ?? this.recommendPlaces,
-      todayIncomeExpense: todayIncomeExpense ?? this.todayIncomeExpense,
-      todayPoints: todayPoints ?? this.todayPoints,
       accountingTotal: accountingTotal ?? this.accountingTotal,
       todayAccountingTotal: todayAccountingTotal ?? this.todayAccountingTotal,
       accountingCurrency: accountingCurrency ?? this.accountingCurrency,

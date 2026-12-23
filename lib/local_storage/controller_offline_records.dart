@@ -68,6 +68,7 @@ final class ControllerOfflineRecords {
 
   void _clearDraftsWhenLocked() {
     if (!identical(access.active, profile)) {
+      _store.clearLedgerAccountOptionReads(profile.account);
       _imageRevisions.clear();
       _draftTargets.clear();
       _draftDefaults.clear();
@@ -76,6 +77,7 @@ final class ControllerOfflineRecords {
 
   void dispose() {
     access.removeListener(_clearDraftsWhenLocked);
+    _store.clearLedgerAccountOptionReads(profile.account);
     _imageRevisions.clear();
     _draftTargets.clear();
     _draftDefaults.clear();
@@ -115,7 +117,7 @@ final class ControllerOfflineRecords {
   static bool _usableLedger(Map? row) =>
       ModelLedgerAccountCategory.isActive(row);
 
-  Future<Map<String, dynamic>?> linkedLedger(
+  Future<OfflineLinkedLedgerAccount?> linkedLedger(
     OfflineRecordKind kind,
     String eventId,
   ) async {
@@ -131,7 +133,7 @@ final class ControllerOfflineRecords {
           detailResource: kind.child!.resource,
         );
     await access.confirmActive(profile);
-    return account;
+    return account == null ? null : OfflineLinkedLedgerAccount.fromRow(account);
   }
 
   static String _homeAccountKey(OfflineRecordKind kind) => switch (kind) {
@@ -296,7 +298,25 @@ final class ControllerOfflineRecords {
     return page;
   }
 
-  Future<List<Map<String, dynamic>>> readLedgerRows(
+  Future<List<OfflineLinkedLedgerAccount>> readLinkableLedgerAccounts(
+    OfflineRecordKind kind, {
+    required AccountCategory category,
+    required String search,
+    required int offset,
+    required int limit,
+  }) async {
+    if (!kind.isLedger) throw ArgumentError.value(kind);
+    final rows = await _readLedgerRows(
+      kind,
+      accountCategory: category,
+      ledgerSearch: search,
+      offset: offset,
+      limit: limit,
+    );
+    return List.unmodifiable(rows.map(OfflineLinkedLedgerAccount.fromRow));
+  }
+
+  Future<List<Map<String, dynamic>>> _readLedgerRows(
     OfflineRecordKind kind, {
     String? parentId,
     int offset = 0,
@@ -394,7 +414,7 @@ final class ControllerOfflineRecords {
     String? currency,
   }) async {
     num positive = 0, negative = 0;
-    final rows = await readLedgerRows(
+    final rows = await _readLedgerRows(
       kind,
       parentId: parentId,
       ledgerSearch: ledgerSearch,
@@ -433,7 +453,7 @@ final class ControllerOfflineRecords {
       rows = first.rows;
       totals = (positive: first.positive, negative: first.negative);
     } else {
-      rows = await readLedgerRows(
+      rows = await _readLedgerRows(
         kind,
         offset: offset,
         parentId: parentId,
@@ -530,7 +550,7 @@ final class ControllerOfflineRecords {
     );
   }
 
-  Future<Map<String, dynamic>> createLinkedLedger(
+  Future<OfflineLinkedLedgerAccount> createLinkedLedger(
     OfflineRecordKind kind,
     AccountCategory category,
     String name, {
@@ -546,7 +566,7 @@ final class ControllerOfflineRecords {
       if (kind.needsCurrency) 'main_currency': currency ?? currencyList.first,
     }, newId: eventId);
     _ensureCurrent();
-    return created;
+    return OfflineLinkedLedgerAccount.fromRow(created);
   }
 
   String? newLedgerCurrency(OfflineRecordKind kind) =>

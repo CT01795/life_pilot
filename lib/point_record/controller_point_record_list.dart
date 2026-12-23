@@ -84,6 +84,7 @@ class ControllerPointRecordList extends SafeChangeNotifier {
 
   @override
   void dispose() {
+    _browse.dispose();
     _searchDebounce?.cancel();
     auth?.removeListener(_onAuthChanged);
     super.dispose();
@@ -544,6 +545,8 @@ class ControllerPointRecordList extends SafeChangeNotifier {
     final browseCurrent = captureAccountBrowse();
     return () => browseCurrent() && getAccountById(accountId) != null;
   }
+
+  Listenable get accountImageChanges => Listenable.merge([this, _browse]);
 
   Future<void> updateAccountImage(
     String accountId,

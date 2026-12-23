@@ -138,9 +138,15 @@ export function createHandler({ env, fetchImpl = fetch, now = Date.now }) {
         p_user_limit: limit(`EDGE_${kind.toUpperCase()}_USER_LIMIT`, perUser),
         p_daily_limit: limit(`EDGE_${kind.toUpperCase()}_DAILY_LIMIT`, perDay),
       }, true);
-      async function cached(kind, key, produce, perUser = 30, perDay = 1000) {
+      async function cached(kind, key, produce, perUser = 30, perDay = 1000, bypassHit = false) {
         const lease = await rpc('life_pilot_edge_claim', { p_kind: kind, p_key: key }, true);
-        if (lease?.cached === true) return lease.payload;
+        if (lease?.cached === true) {
+          if (!bypassHit) return lease.payload;
+          // Manual holiday retry must not silently return cached data. Keep
+          // the normal upstream quotas and do not write without a cache lease.
+          await admit(kind, perUser, perDay);
+          return (await produce()).payload;
+        }
         if (lease?.claimed !== true || !lease.token) fail(409, 'refresh_in_progress');
         try {
           await admit(kind, perUser, perDay);
@@ -269,6 +275,7 @@ export function createHandler({ env, fetchImpl = fetch, now = Date.now }) {
         return respond({ results });
       }
       if (route === 'external/holidays') {
+        if (body.force !== undefined && typeof body.force !== 'boolean') fail(400, 'invalid_holiday_refresh');
         if (typeof body.start !== 'string' || typeof body.end !== 'string') fail(400, 'invalid_holiday_range');
         const calendar = calendars[body.language_code], start = new Date(body.start), end = new Date(body.end);
         if (!calendar || !Number.isFinite(+start) || !Number.isFinite(+end) || end <= start || end - start > 366 * 86400000) fail(400, 'invalid_holiday_range');
@@ -287,7 +294,7 @@ export function createHandler({ env, fetchImpl = fetch, now = Date.now }) {
               rows.push({ date, summary, source_event_id: typeof row.id === 'string' && row.id ? row.id : `generated_${await hash(`${calendar[0]}|${date}|${summary}`)}` });
             }
             return { payload: { items: rows }, expires: new Date((Math.floor(now() / 86400000) + 1) * 86400000).toISOString(), meta: { country: calendar[0], language: body.language_code, year } };
-          }, 20, 32);
+          }, 20, 32, body.force === true);
           if (!Array.isArray(result?.items)) fail(502, 'invalid_holiday_cache');
           items.push(...result.items.filter((row) => row.date >= body.start.slice(0, 10) && row.date < body.end.slice(0, 10)));
         }

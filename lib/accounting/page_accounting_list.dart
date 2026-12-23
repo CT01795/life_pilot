@@ -187,7 +187,7 @@ class _AccountCard extends StatelessWidget {
               context: context,
               opening: controller.overviewOpening,
               scope: imageScope,
-              buildDetail: (_, changed) => PageAccountingDetail(
+              buildDetail: (changed) => PageAccountingDetail(
                 service: service,
                 account: account,
                 onRecordsChanged: changed,
@@ -196,8 +196,13 @@ class _AccountCard extends StatelessWidget {
             );
           },
           image: AccountImageTile(
+            capturePreviewTarget: () =>
+                controller.captureAccountImageTarget(account.id),
             previewScope: (
-              changes: Listenable.merge([imageScope.changes, controller]),
+              changes: Listenable.merge([
+                imageScope.changes,
+                controller.accountImageChanges,
+              ]),
               isCurrent: canViewImage,
             ),
             name: account.accountName,

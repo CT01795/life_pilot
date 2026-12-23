@@ -154,23 +154,11 @@ final class ServiceOfflineGame extends ServiceGame {
 
   final _questionBanks =
       <(String, int, String), (int, Future<List<Map<String, dynamic>>>)>{};
-  final _bankEpochs = <String, int>{};
   int _sessionEpoch = 0;
   final _random = Random();
 
-  void clearSocialBank() => _clearBank(TableNames.gameSocialScenarios);
-  void clearGrammarBank() => _clearBank(GameQuestionSourceRules.grammarTable);
-  void clearSentenceBank() => _clearBank(GameQuestionSourceRules.sentenceTable);
-  void clearTranslationBank() =>
-      _clearBank(GameQuestionSourceRules.translationTable);
-  void _clearBank(String table) {
-    _bankEpochs.update(table, (epoch) => epoch + 1, ifAbsent: () => 1);
-    _questionBanks.removeWhere((key, _) => key.$1 == table);
-  }
-
   void clearQuestionBanks() {
     _sessionEpoch++;
-    _bankEpochs.clear();
     _questionBanks.clear();
   }
 
@@ -198,9 +186,8 @@ final class ServiceOfflineGame extends ServiceGame {
   }) async {
     final key = (resource, level, variant);
     final session = _sessionEpoch;
-    final bank = _bankEpochs[resource];
     void assertBankOpen() {
-      if (_sessionEpoch != session || _bankEpochs[resource] != bank) {
+      if (_sessionEpoch != session) {
         throw StateError('local_question_bank_closed');
       }
     }

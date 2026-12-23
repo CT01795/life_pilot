@@ -727,8 +727,17 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
     if (!identical(_filteredSource, list) || _filteredScope != scope) {
       _filteredSource = list;
       _filteredScope = scope;
-      _filteredRows =
-          list?.where(_matchesFilter).toList(growable: false) ?? const [];
+      _filteredRows = switch (list) {
+        null => const [],
+        final rows
+            when _section == null &&
+                _date == null &&
+                rows.every(
+                  (row) => familyTemplatesById.containsKey(row.templateId),
+                ) =>
+          rows,
+        final rows => rows.where(_matchesFilter).toList(growable: false),
+      };
     }
     final filtered = _filteredRows;
     final header = Column(

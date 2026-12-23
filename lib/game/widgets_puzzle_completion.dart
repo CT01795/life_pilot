@@ -114,7 +114,6 @@ Future<void> finishPuzzleRound(
                 : PageGameTranslation.offline(
                     offlineSource: offline,
                     offlineOwner: offline.profile.account,
-                    onOfflineClosed: offline.clearTranslationBank,
                     gameId: id,
                     gameLevel: level,
                     gameName: challenge.gameName,

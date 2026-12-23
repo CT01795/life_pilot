@@ -76,6 +76,8 @@ abstract interface class FamilyVaultPreferences {
 /// Only ciphertext crosses a storage adapter. Authentication and encryption
 /// are independent of the device database and the Life Pilot host.
 final class RepositoryFamilyVault {
+  static const _backgroundIndexThreshold = 64;
+
   RepositoryFamilyVault(
     this.owner,
     this.device,
@@ -105,7 +107,28 @@ final class RepositoryFamilyVault {
 
   /// Overlap storage latency with password entry. This retains ciphertext
   /// only, for one prompt, and never derives or stores a key here.
-  VoidCallback prepareIndex(FamilyStorage location, FamilyGuard guard) {
+  VoidCallback prepareIndex(FamilyStorage location, FamilyGuard guard) =>
+      _prepareIndex(location, guard);
+
+  /// Reuse the header from the existence check instead of fetching it again
+  /// to start a speculative read. [list] still checks a fresh header.
+  Future<VoidCallback?> probeAndPrepareIndex(
+    FamilyStorage location,
+    FamilyGuard guard,
+  ) async {
+    guard();
+    final header = await _store(location).header();
+    guard();
+    return header == null
+        ? null
+        : _prepareIndex(location, guard, header: header);
+  }
+
+  VoidCallback _prepareIndex(
+    FamilyStorage location,
+    FamilyGuard guard, {
+    FamilyJson? header,
+  }) {
     final store = _store(location);
     final token = Object();
     void active() {
@@ -115,17 +138,17 @@ final class RepositoryFamilyVault {
       }
     }
 
-    final header = Future<FamilyJson?>.microtask(() async {
+    final readHeader = Future<FamilyJson?>.microtask(() async {
       try {
         active();
-        final value = await store.header();
+        final value = header ?? await store.header();
         active();
         return value;
       } catch (_) {
         return null;
       }
     });
-    final rows = header.then<List<FamilyJson>?>((value) async {
+    final rows = readHeader.then<List<FamilyJson>?>((value) async {
       if (value == null) return null;
       try {
         active();
@@ -141,7 +164,7 @@ final class RepositoryFamilyVault {
     _preparedIndex = (
       location: location,
       token: token,
-      header: header,
+      header: readHeader,
       rows: rows,
     );
     return () {
@@ -511,13 +534,32 @@ final class RepositoryFamilyVault {
         if (response.error case final error?) {
           Error.throwWithStackTrace(error, response.trace!);
         }
+        final rows = response.rows!;
+        if (!kIsWeb && rows.length >= _backgroundIndexThreshold) {
+          // This runs only after the password proof has been verified. Use a
+          // short-lived copy, rather than sending the repository or session.
+          final workerKey = Uint8List.fromList(key);
+          try {
+            final result = await compute(_decodeIndexInBackground, (
+              owner: owner,
+              vault: vault,
+              key: workerKey,
+              rows: rows,
+            ), debugLabel: 'family-handbook-index');
+            reading();
+            return result;
+          } finally {
+            _wipe(workerKey);
+          }
+        }
         final result = <FamilyRecordIndex>[];
         final seen = <String>{};
+        final eventDates = <String, DateTime>{};
         final frame = Stopwatch()..start();
-        for (final entry in response.rows!) {
+        for (final entry in rows) {
           final id = entry['id'] as String;
           if (seen.add(id)) {
-            result.add(_index(entry, _openEntry(key, vault, entry, 'index')));
+            result.add(_decodeIndexRow(owner, vault, key, entry, eventDates));
           }
           if (frame.elapsedMilliseconds >= 8) {
             await Future<void>.delayed(Duration.zero);
@@ -525,7 +567,8 @@ final class RepositoryFamilyVault {
             frame.reset();
           }
         }
-        return result..sort(compareFamilyRecords);
+        sortFamilyRecordIndex(result);
+        return result;
       });
     } finally {
       cancelled = true;
@@ -841,16 +884,65 @@ final class RepositoryFamilyVault {
       ? null
       : Map<String, dynamic>.from(snapshot['header'] as Map);
 
-  FamilyRecordIndex _index(FamilyJson entry, FamilyJson meta) => (
-    id: entry['id'] as String,
-    templateId: meta['template'] as String,
-    recordDate: DateTime.parse(meta['recordDate'] as String),
-    recordMinute: meta['recordMinute'] as int?,
-    dateUncertain: meta['dateUncertain'] == true,
-    createdAt: DateTime.parse(meta['createdAt'] as String),
-    updatedAt: DateTime.parse(meta['updatedAt'] as String),
-    version: entry['version'] as String,
+  static List<FamilyRecordIndex> _decodeIndexInBackground(
+    ({String owner, String vault, Uint8List key, List<FamilyJson> rows}) job,
+  ) {
+    try {
+      final seen = <String>{};
+      final eventDates = <String, DateTime>{};
+      final result = [
+        for (final entry in job.rows)
+          if (seen.add(entry['id'] as String))
+            _decodeIndexRow(job.owner, job.vault, job.key, entry, eventDates),
+      ];
+      sortFamilyRecordIndex(result);
+      return result;
+    } finally {
+      _wipe(job.key);
+    }
+  }
+
+  static FamilyRecordIndex _decodeIndexRow(
+    String owner,
+    String vault,
+    Uint8List key,
+    FamilyJson entry,
+    Map<String, DateTime> eventDates,
+  ) => _index(
+    entry,
+    _openForOwner(
+      owner,
+      key,
+      '$vault/${entry['id']}/${entry['version']}/index',
+      entry['index'] as String,
+    ),
+    eventDates: eventDates,
   );
+
+  static FamilyRecordIndex _index(
+    FamilyJson entry,
+    FamilyJson meta, {
+    Map<String, DateTime>? eventDates,
+  }) {
+    final day = meta['recordDate'] as String;
+    final created = meta['createdAt'] as String;
+    final updated = meta['updatedAt'] as String;
+    final createdAt = parseFamilyRecordTimestamp(created);
+    return (
+      id: entry['id'] as String,
+      templateId: meta['template'] as String,
+      recordDate:
+          eventDates?.putIfAbsent(day, () => parseFamilyRecordDay(day)) ??
+          parseFamilyRecordDay(day),
+      recordMinute: meta['recordMinute'] as int?,
+      dateUncertain: meta['dateUncertain'] == true,
+      createdAt: createdAt,
+      updatedAt: updated == created
+          ? createdAt
+          : parseFamilyRecordTimestamp(updated),
+      version: entry['version'] as String,
+    );
+  }
 
   FamilyJson _openEntry(
     Uint8List key,
@@ -867,16 +959,26 @@ final class RepositoryFamilyVault {
     final nonce = _randomBytes(12);
     final input = Uint8List.fromList(utf8.encode(jsonEncode(body)));
     try {
-      final cipher = GCMBlockCipher(
-        AESEngine(),
-      )..init(true, AEADParameters(KeyParameter(key), 128, nonce, _aad(scope)));
+      final cipher = GCMBlockCipher(AESEngine())
+        ..init(
+          true,
+          AEADParameters(KeyParameter(key), 128, nonce, _aad(owner, scope)),
+        );
       return base64Encode([...nonce, ...cipher.process(input)]);
     } finally {
       _wipe(input);
     }
   }
 
-  FamilyJson _open(Uint8List key, String scope, String sealed) {
+  FamilyJson _open(Uint8List key, String scope, String sealed) =>
+      _openForOwner(owner, key, scope, sealed);
+
+  static FamilyJson _openForOwner(
+    String owner,
+    Uint8List key,
+    String scope,
+    String sealed,
+  ) {
     final bytes = base64Decode(sealed);
     if (bytes.length < 28) throw const FormatException('Invalid vault record');
     final cipher = GCMBlockCipher(AESEngine())
@@ -886,7 +988,7 @@ final class RepositoryFamilyVault {
           KeyParameter(key),
           128,
           bytes.sublist(0, 12),
-          _aad(scope),
+          _aad(owner, scope),
         ),
       );
     final plain = cipher.process(bytes.sublist(12));
@@ -897,7 +999,7 @@ final class RepositoryFamilyVault {
     }
   }
 
-  Uint8List _aad(String scope) =>
+  static Uint8List _aad(String owner, String scope) =>
       Uint8List.fromList(utf8.encode('family-handbook-v1/$owner/$scope'));
 }
 

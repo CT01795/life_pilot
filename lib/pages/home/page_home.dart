@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/model_auth_view.dart';
 import 'package:life_pilot/apps/controller_page_main.dart';
+import 'package:life_pilot/calendar/calendar_day_rollover.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/pages/home/controller_dashboard.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_body.dart';
@@ -30,8 +31,6 @@ class _PageHomeState extends State<PageHome> {
   bool _todayScheduleExpanded = true;
   bool _recommendEventsExpanded = false;
   bool _recommendPlacesExpanded = false;
-  bool _accountingExpanded = false;
-  bool _pointsExpanded = false;
   String? _coreAccount;
   Future<void>? _recommendEventsLoad;
   Future<void>? _recommendPlacesLoad;
@@ -39,6 +38,32 @@ class _PageHomeState extends State<PageHome> {
   int? _recommendPlacesScope;
   int? _visibleScope;
   bool? _coreIncludedPoints;
+  late final CalendarDayRollover _dayRollover;
+
+  @override
+  void initState() {
+    super.initState();
+    _dayRollover = CalendarDayRollover(_refreshDateSections);
+  }
+
+  void _refreshDateSections() {
+    final account = context.read<ModelAuthView>().account;
+    if (account == null || account.isEmpty) return;
+    unawaited(
+      context.read<ControllerDashboard>().refreshForDayChange(
+        account: account,
+        includePoints: context.read<ControllerPageMain>().canAccess(
+          PageType.pointsRecord,
+        ),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _dayRollover.dispose();
+    super.dispose();
+  }
 
   Future<void> _loadCore(String account, {required bool includePoints}) async {
     final operation = context.read<ControllerDashboard>().refreshCore(
@@ -130,6 +155,21 @@ class _PageHomeState extends State<PageHome> {
 
   @override
   Widget build(BuildContext context) {
+    final (accountingExpanded, pointsExpanded) = context
+        .select<ControllerDashboard, (bool, bool)>(
+          (controller) => (
+            controller.isLedgerExpanded(points: false),
+            controller.isLedgerExpanded(points: true),
+          ),
+        );
+    void setLedgerExpanded(bool points, bool expanded) => context
+        .read<ControllerDashboard>()
+        .setLedgerExpanded(points: points, expanded: expanded);
+    void revealLedger(GlobalKey key, bool points) {
+      setLedgerExpanded(points, true);
+      revealDashboardSection(key, isCurrent: () => mounted);
+    }
+
     final pointsEnabled = context.select<ControllerPageMain, bool>(
       (controller) => controller.canAccess(PageType.pointsRecord),
     );
@@ -210,10 +250,8 @@ class _PageHomeState extends State<PageHome> {
           showPoints: pointsEnabled,
           onSchedulePressed: () =>
               _openSection(_scheduleKey, () => _todayScheduleExpanded = true),
-          onAccountingPressed: () =>
-              _openSection(_accountingKey, () => _accountingExpanded = true),
-          onPointsPressed: () =>
-              _openSection(_pointsKey, () => _pointsExpanded = true),
+          onAccountingPressed: () => revealLedger(_accountingKey, false),
+          onPointsPressed: () => revealLedger(_pointsKey, true),
           onAccountingQuickAdd: () =>
               unawaited(openHomeAccountingQuickAdd(context)),
           onPointsQuickAdd: () => unawaited(openHomePointQuickAdd(context)),
@@ -258,17 +296,15 @@ class _PageHomeState extends State<PageHome> {
         OnlineDashboardLedgerCard(
           points: false,
           key: _accountingKey,
-          isExpanded: _accountingExpanded,
-          onExpansionChanged: (value) =>
-              setState(() => _accountingExpanded = value),
+          isExpanded: accountingExpanded,
+          onExpansionChanged: (value) => setLedgerExpanded(false, value),
         ),
         if (pointsEnabled)
           OnlineDashboardLedgerCard(
             points: true,
             key: _pointsKey,
-            isExpanded: _pointsExpanded,
-            onExpansionChanged: (value) =>
-                setState(() => _pointsExpanded = value),
+            isExpanded: pointsExpanded,
+            onExpansionChanged: (value) => setLedgerExpanded(true, value),
           ),
       ],
     );

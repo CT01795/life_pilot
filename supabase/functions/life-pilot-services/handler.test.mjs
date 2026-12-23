@@ -283,6 +283,22 @@ test('incomplete paged holiday response is not cached',async()=>{
   assert.equal(s.calls.some(c=>c.url.pathname.endsWith('life_pilot_edge_finish')),false);
 });
 
+test('manual holiday refresh bypasses a cache hit but keeps upstream limits', async () => {
+  const query = { start: '2026-01-01', end: '2027-01-01', language_code: 'en' };
+  const lease = { cached: true, payload: { items: [{ date: '2026-01-01', summary: 'Cached' }] } };
+  const s = setup({ lease, fetch: (url) => url.hostname === 'www.googleapis.com'
+    ? json({ items: [{ id: 'h', start: { date: '2026-01-01' }, summary: 'Fresh' }] }) : undefined });
+  assert.equal((await s.run('external/holidays', query)).data.items[0].summary, 'Cached');
+  assert.equal((await s.run('external/holidays', { ...query, force: true })).data.items[0].summary, 'Fresh');
+  assert.equal(s.calls.filter(c => c.url.pathname.endsWith('life_pilot_edge_admit')).length, 1);
+  assert.equal(s.calls.filter(c => c.url.pathname.endsWith('life_pilot_edge_finish')).length, 0);
+
+  const limited = setup({ lease, fetch: (url) => url.pathname.endsWith('edge_admit')
+    ? json({ message: 'daily_service_budget_exceeded' }, 400) : undefined });
+  assert.equal((await limited.run('external/holidays', { ...query, force: true })).response.status, 429);
+  assert.equal(limited.calls.some(c => c.url.hostname === 'www.googleapis.com'), false);
+});
+
 test('failed shared-cache write does not claim a successful refresh',async()=>{
   const s=setup({fetch:(url)=>{
     if(url.hostname==='api.openweathermap.org') return json([]);

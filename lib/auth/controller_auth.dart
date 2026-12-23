@@ -896,6 +896,7 @@ class ControllerAuth extends SafeChangeNotifier {
       isCurrent: current,
     );
     if (!current()) return;
+    _localStore.clearLedgerAccountOptionReads(account);
     _preferredStorage = location;
     _personalDataRevision++;
     _markSubscriptionUnverified(pending: true);
@@ -1070,6 +1071,7 @@ class ControllerAuth extends SafeChangeNotifier {
     final signedOutAccount = _currentAccount;
     if (_currentAccount != null && !_isAnonymous) {
       _prefilledEmail = _currentAccount!;
+      _localStore.clearLedgerAccountOptionReads(_currentAccount!);
     }
 
     _update(() {
@@ -1424,6 +1426,9 @@ class ControllerAuth extends SafeChangeNotifier {
       }
       final oldAccount = _currentAccount;
       final accountChanged = oldAccount != account;
+      if (accountChanged && oldAccount != null) {
+        _localStore.clearLedgerAccountOptionReads(oldAccount);
+      }
       if (accountChanged) _calendarStartupPending = user != null;
 
       // 有時在剛登入／註冊完畢會延遲更新；

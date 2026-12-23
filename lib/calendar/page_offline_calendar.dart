@@ -49,8 +49,10 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
     if (_loadedLocale == locale) return;
     final firstOpen = _loadedLocale == null;
     _loadedLocale = locale;
-    _controller.locale = locale;
-    final visibleRead = _controller.goTo(_controller.month);
+    final visibleRead = _controller.openVisibleMonth(
+      locale,
+      reminderCloseText: firstOpen ? AppLocalizations.of(context)!.close : null,
+    );
     unawaited(visibleRead);
     if (firstOpen) {
       _rollover = CalendarDayRollover(
@@ -60,9 +62,6 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
         visibleRead.then((_) async {
           if (mounted) await _controller.checkRecurringEvents();
         }),
-      );
-      unawaited(
-        _controller.checkTodayReminders(AppLocalizations.of(context)!.close),
       );
     }
   }

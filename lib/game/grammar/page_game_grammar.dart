@@ -75,7 +75,6 @@ class _PageGameGrammarState extends State<PageGameGrammar> {
 
   @override
   void dispose() {
-    widget.offline?.clearGrammarBank();
     controller.dispose();
     super.dispose();
   }

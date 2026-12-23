@@ -154,7 +154,15 @@ void main() {
     () async {
       const account = 'person@example.com';
       final bootstraps = <Completer<Object>>[];
+      var requestArrived = Completer<void>();
+      Future<void> waitForBootstrap(int count) async {
+        while (bootstraps.length < count) {
+          await requestArrived.future.timeout(const Duration(seconds: 4));
+        }
+      }
+
       var standaloneReads = 0;
+      var previewReads = 0;
       Map<String, Object> event(String id) => {
         'id': id,
         'name': id,
@@ -190,9 +198,27 @@ void main() {
           if (request.url.path.endsWith(
             '/get_or_create_my_dashboard_core_v2',
           )) {
+            expect(
+              (jsonDecode(request.body) as Map)['p_include_shared_preview'],
+              isFalse,
+            );
             final pending = Completer<Object>();
             bootstraps.add(pending);
+            requestArrived.complete();
+            requestArrived = Completer<void>();
             body = await pending.future;
+          } else if (request.url.path.endsWith(
+            '/get_my_shared_ledger_home_preview',
+          )) {
+            previewReads++;
+            body = {
+              'totals': {'total': 3},
+              'entries': [
+                {
+                  'entry': {'description': 'loaded after expansion'},
+                },
+              ],
+            };
           } else {
             expect(request.url.path, endsWith('/calendar_events'));
             standaloneReads++;
@@ -208,17 +234,35 @@ void main() {
       );
       supabase = client;
       addTearDown(client.dispose);
+      await client.auth.setInitialSession(
+        jsonEncode({
+          'access_token': 'dashboard-test-token',
+          'token_type': 'bearer',
+          'user': {
+            'id': 'test-user',
+            'email': account,
+            'aud': 'authenticated',
+            'app_metadata': {},
+            'user_metadata': {},
+            'created_at': '2026-01-01T00:00:00Z',
+          },
+        }),
+      );
+      final database = await newDatabaseFactoryMemory().openDatabase(
+        'shared-home-lazy',
+      );
+      addTearDown(database.close);
       final locale = ProviderLocale(locale: const Locale('zh'));
       addTearDown(locale.dispose);
       final controller = ControllerDashboard(
-        repository: DashboardRepository(),
+        repository: DashboardRepository(
+          localStore: LocalDataStore.withDatabase(database),
+        ),
         localeProvider: locale,
       )..switchAccount(account);
       addTearDown(controller.dispose);
-      Future<void> flush() => Future<void>.delayed(Duration.zero);
-
       final initial = controller.refreshCore(account: account);
-      await flush();
+      await waitForBootstrap(1);
       bootstraps.single.complete(snapshot('initial', 1));
       await initial;
       expect(controller.sharedToday(points: false)?['total'], 1);
@@ -231,7 +275,7 @@ void main() {
         account: account,
         refreshShared: true,
       );
-      await flush();
+      await waitForBootstrap(3);
       bootstraps[2].complete(snapshot('newest', 3));
       await newest;
       bootstraps[1].complete(snapshot('obsolete', 2));
@@ -243,6 +287,11 @@ void main() {
       await controller.refreshTodaySchedule(account: account);
       expect(controller.state.todayEvents.single.id, 'direct');
       expect(standaloneReads, 1);
+      expect(previewReads, 0);
+      controller.setLedgerExpanded(points: false, expanded: true);
+      final expanded = await controller.sharedSummary(points: false);
+      expect(expanded?.entries, hasLength(1));
+      expect(previewReads, 1);
     },
   );
 
@@ -347,11 +396,15 @@ void main() {
 
     expect(accounting.total, 120.5);
     expect(accounting.todayTotal, -30.5);
-    expect(accounting.records.single.description, 'recent');
     expect(points.total, 1500);
     expect(points.todayTotal, 20);
-    expect(points.records.single.description, 'recent');
     expect(requests, hasLength(2));
+    expect(
+      requests.every(
+        (r) => (jsonDecode(r.body) as Map)['p_include_preview'] == false,
+      ),
+      isTrue,
+    );
     expect(
       requests.every(
         (request) =>

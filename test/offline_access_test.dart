@@ -69,6 +69,27 @@ import 'package:life_pilot/utils/widgets/widgets_ledger_detail_app_bar.dart';
 import 'package:sembast/sembast_memory.dart';
 import 'package:provider/provider.dart';
 
+Future<List<Map<String, dynamic>>> _readWorkspaceRows(
+  ControllerOfflineRecords records,
+  OfflineRecordKind kind, {
+  String? parentId,
+  AccountCategory? accountCategory,
+  String ledgerSearch = '',
+  bool? positiveEntry,
+}) async {
+  final page = await records.readWorkspaceLedgerPage(
+    kind,
+    offset: 0,
+    parentId: parentId,
+    accountCategory: accountCategory,
+    filter: LedgerExplorerFilter(
+      keyword: ledgerSearch,
+      positive: positiveEntry,
+    ),
+  );
+  return [for (final row in page.rows) row.source];
+}
+
 class _MemoryWorkbookExporter implements ServiceExportPlatform {
   Uint8List? bytes;
 
@@ -487,6 +508,31 @@ void main() {
       await settle();
       expect(ModalRoute.of(tester.element(detailFinder)), same(sourceRoute));
 
+      // Remove the source beneath an open ledger without locking the device.
+      tester.widget<WidgetsMemoryDialog>(detailFinder).onAccounting!();
+      await settle();
+      expect(find.byType(WidgetsLedgerDetailAppBar), findsOneWidget);
+      sourceRoute!.navigator!.removeRoute(sourceRoute);
+      await settle();
+      expect(
+        find.byType(WidgetsLedgerDetailAppBar, skipOffstage: false),
+        findsNothing,
+      );
+      expect(access.active?.account, a);
+      expect(find.byType(WidgetsMemoryCard), findsOneWidget);
+      await tester.runAsync(() async {
+        final stored = await store.readOnlyRow(
+          owner: a,
+          resource: OfflineRecordKind.accountingEntry.resource,
+          id: 'entry',
+        );
+        expect(stored?['value'], -20);
+      });
+
+      tester.widget<WidgetsMemoryCard>(find.byType(WidgetsMemoryCard)).onTap!();
+      await settle();
+      expect(find.byType(WidgetsMemoryDialog), findsOneWidget);
+
       access.lock();
       await settle();
       expect(
@@ -515,20 +561,21 @@ void main() {
         eventId: 'trip-event',
         currency: 'JPY',
       );
-      expect(account['id'], 'trip-event');
+      expect(account.id, 'trip-event');
+      expect(account.currency, 'JPY');
       final stored = await store.readOnlyRow(
         owner: a,
         resource: TableNames.accountingAccount,
-        id: account['id'] as String,
+        id: account.id,
       );
-      expect(account['created_by'], a);
+      expect(stored?['created_by'], a);
       expect(stored?['category'], 'project');
       expect(stored?['main_currency'], 'JPY');
       expect(
         await store.readOnlyRow(
           owner: b,
           resource: TableNames.accountingAccount,
-          id: account['id'] as String,
+          id: account.id,
         ),
         isNull,
       );
@@ -555,11 +602,20 @@ void main() {
         'Event account',
         eventId: eventId,
       );
-      expect(created['id'], eventId);
+      expect(created.id, eventId);
       final reopened = await records.linkedLedger(kind, eventId);
-      expect(reopened?['id'], created['id']);
+      expect(reopened?.id, created.id);
+      final choices = await records.readLinkableLedgerAccounts(
+        kind,
+        category: AccountCategory.personal,
+        search: 'Event',
+        offset: 0,
+        limit: 20,
+      );
+      expect(choices.single.id, eventId);
+      expect(choices.single.name, 'Event account');
       expect(
-        await records.readLedgerRows(kind.child!, parentId: eventId),
+        await _readWorkspaceRows(records, kind.child!, parentId: eventId),
         isEmpty,
       );
       await expectLater(
@@ -572,7 +628,7 @@ void main() {
         throwsStateError,
       );
       expect(
-        (await records.linkedLedger(kind, eventId))?['account'],
+        (await records.linkedLedger(kind, eventId))?.name,
         'Event account',
       );
     }
@@ -944,7 +1000,7 @@ void main() {
         (await records.linkedLedger(
           OfflineRecordKind.accounting,
           'linked',
-        ))?['id'],
+        ))?.id,
         'wallet',
       );
       await records.delete(OfflineRecordKind.accountingEntry, 'line-0');
@@ -1003,7 +1059,7 @@ void main() {
               },
             );
         Future<Object?> selected() async =>
-            (await records.linkedLedger(kind, 'trip'))?['id'];
+            (await records.linkedLedger(kind, 'trip'))?.id;
         await account('earlier', true);
         await account('later', true);
         await account('disabled', false);
@@ -1286,9 +1342,12 @@ void main() {
     expect(await access.unlock(a, aPin), isTrue);
     final profile = access.active!;
     final records = ControllerOfflineRecords(access, profile, store: store);
-    expect(await records.readLedgerRows(OfflineRecordKind.accounting), isEmpty);
+    expect(
+      await _readWorkspaceRows(records, OfflineRecordKind.accounting),
+      isEmpty,
+    );
     await expectLater(
-      records.readLedgerRows(OfflineRecordKind.points),
+      _readWorkspaceRows(records, OfflineRecordKind.points),
       throwsStateError,
     );
     await expectLater(
@@ -1632,7 +1691,8 @@ void main() {
           }, parentId: id);
           await controller.load(force: true);
           expect(controller.data?.total, 92);
-          final last = (await records.readLedgerRows(
+          final last = (await _readWorkspaceRows(
+            records,
             entry,
             parentId: id,
           )).singleWhere((row) => row['value'] == 5);
@@ -2133,18 +2193,16 @@ void main() {
     expect(await access.unlock(a, aPin), isTrue);
     final tracked = _QuestionReadStore(db);
     final game = ServiceOfflineGame(access, access.active!, store: tracked);
-    for (final (resource, gameName, fetch, close) in [
+    for (final (resource, gameName, fetch) in [
       (
         GameQuestionSourceRules.grammarTable,
         'English RPG Adventure',
         () async => (await game.fetchGrammarQuestion(a, 1)).correctAnswer,
-        game.clearGrammarBank,
       ),
       (
         GameQuestionSourceRules.sentenceTable,
         'Word and Sentence Builder',
         () async => (await game.fetchSentenceQuestion(a, 1)).correctAnswer,
-        game.clearSentenceBank,
       ),
     ]) {
       Future<void> write(String answer) => tracked.put(
@@ -2174,10 +2232,12 @@ void main() {
       await write('second');
       expect(await fetch(), 'second');
       expect(tracked.reads[resource], 2);
-      close();
       expect(await fetch(), 'second');
-      expect(tracked.reads[resource], 3);
+      expect(tracked.reads[resource], 2);
     }
+    // Updating sentences must not discard the already loaded grammar bank.
+    expect((await game.fetchGrammarQuestion(a, 1)).correctAnswer, 'second');
+    expect(tracked.reads[GameQuestionSourceRules.grammarTable], 2);
     access.lock();
     await expectLater(game.fetchSentenceQuestion(a, 1), throwsStateError);
   });
@@ -2237,9 +2297,8 @@ void main() {
         contains('Japanese replaced'),
       );
       expect(tracked.reads[resource], 4);
-      game.clearTranslationBank();
       await game.fetchTranslationQuestion(a, 1, jp);
-      expect(tracked.reads[resource], 5);
+      expect(tracked.reads[resource], 4);
       access.lock();
       await expectLater(game.fetchWordSearchQuestion(a, 1), throwsStateError);
     },
@@ -2279,7 +2338,7 @@ void main() {
       );
       expect(results.where((created) => created), hasLength(1));
       await records.save(kind, {'account': 'wallet', 'category': 'project'});
-      expect(await records.readLedgerRows(kind), hasLength(2));
+      expect(await _readWorkspaceRows(records, kind), hasLength(2));
     });
 
     test(
@@ -2374,16 +2433,18 @@ void main() {
           (await records.readHomeLedgerAccount(kind, parent))?['id'],
           parent,
         );
-        expect((await records.readLedgerRows(kind)).single['id'], parent);
+        expect((await _readWorkspaceRows(records, kind)).single['id'], parent);
         expect(
-          (await records.readLedgerRows(
+          (await _readWorkspaceRows(
+            records,
             kind,
             accountCategory: AccountCategory.personal,
           )).single['id'],
           parent,
         );
         expect(
-          await records.readLedgerRows(
+          await _readWorkspaceRows(
+            records,
             kind,
             accountCategory: AccountCategory.project,
           ),
@@ -2393,13 +2454,15 @@ void main() {
           'account': 'New team',
           'category': AccountCategory.project.name,
         });
-        final project = (await records.readLedgerRows(
+        final project = (await _readWorkspaceRows(
+          records,
           kind,
           accountCategory: AccountCategory.project,
         )).single;
         expect(project['category'], 'project');
         await records.save(kind, {'account': 'Default account'});
-        final personal = await records.readLedgerRows(
+        final personal = await _readWorkspaceRows(
+          records,
           kind,
           accountCategory: AccountCategory.personal,
         );
@@ -2427,7 +2490,8 @@ void main() {
           accountId: parent,
         );
         expect(draft?['value'], 35);
-        final entry = (await records.readLedgerRows(
+        final entry = (await _readWorkspaceRows(
+          records,
           kind.child!,
           parentId: parent,
         )).firstWhere((row) => row['value'] == 35);
@@ -2482,7 +2546,8 @@ void main() {
         expect(saved['group'], 'Trip');
         expect(saved['date'], editedTime.toIso8601String());
         expect(
-          (await records.readLedgerRows(
+          (await _readWorkspaceRows(
+            records,
             kind.child!,
             parentId: parent,
           )).singleWhere((row) => row['value'] == -10)['primary_category'],
@@ -2617,35 +2682,39 @@ void main() {
       );
       addTearDown(dashboard.dispose);
       await dashboard.refreshAll();
-      final home = dashboard.summary!;
-      expect(home.accounting?['id'], 'wallet');
-      expect(home.accountingToday, 400);
+      const accountingSection = OfflineHomeSection.accounting;
+      final home = dashboard.todayOverview;
+      expect(dashboard.ledgerCard(accountingSection).accountId, 'wallet');
+      expect(home.accounting.total, 400);
       expect(
         await records.explicitHomeLedgerId(OfflineRecordKind.accounting),
         isNull,
       );
       await records.selectHomeLedger(OfflineRecordKind.accounting, null);
       await dashboard.refresh(OfflineHomeSection.accounting);
-      final cleared = dashboard.summary!;
-      expect(cleared.accounting, isNull);
+      final cleared = dashboard.todayOverview;
+      expect(dashboard.ledgerCard(accountingSection).accountId, isNull);
+      expect(cleared.accounting.ready, isTrue);
       expect(identical(cleared.events, home.events), isTrue);
-      expect(cleared.pointsToday, home.pointsToday);
+      expect(cleared.points, home.points);
       await records.selectHomeLedger(OfflineRecordKind.accounting, 'wallet');
       expect(
         await records.explicitHomeLedgerId(OfflineRecordKind.accounting),
         'wallet',
       );
       await dashboard.refresh(OfflineHomeSection.accounting);
-      expect(dashboard.summary!.accountingToday, 400);
+      expect(dashboard.ledgerCard(accountingSection).today, 400);
       expect(
-        await records.readLedgerRows(
+        await _readWorkspaceRows(
+          records,
           OfflineRecordKind.accounting,
           ledgerSearch: '  WALLET ',
         ),
         hasLength(1),
       );
       expect(
-        (await records.readLedgerRows(
+        (await _readWorkspaceRows(
+          records,
           OfflineRecordKind.accountingEntry,
           parentId: 'wallet',
           ledgerSearch: 'transit',
@@ -2655,7 +2724,7 @@ void main() {
       );
       access.lock();
       await dashboard.refreshAll();
-      expect(dashboard.summary, isNull);
+      expect(dashboard.ledgerCard(accountingSection).summaryRevision, isNull);
     },
   );
 
@@ -2742,7 +2811,8 @@ void main() {
         isEmpty,
       );
       expect(
-        await records.readLedgerRows(
+        await _readWorkspaceRows(
+          records,
           OfflineRecordKind.accountingEntry,
           parentId: 'wallet',
         ),
@@ -2766,7 +2836,8 @@ void main() {
         alreadyCompleted.skippedStatus,
         CalendarCompletionStatus.alreadyCompleted,
       );
-      final rows = await records.readLedgerRows(
+      final rows = await _readWorkspaceRows(
+        records,
         OfflineRecordKind.accountingEntry,
         parentId: 'wallet',
       );
@@ -2775,7 +2846,7 @@ void main() {
         (await records.linkedLedger(
           OfflineRecordKind.accounting,
           'calendar-transaction',
-        ))?['id'],
+        ))?.id,
         'wallet',
       );
       expect(
@@ -2941,7 +3012,8 @@ void main() {
         'main_currency': 'TWD',
       });
       final wallet =
-          (await alice.readLedgerRows(
+          (await _readWorkspaceRows(
+                alice,
                 OfflineRecordKind.accounting,
               )).single['id']
               as String;
@@ -2952,7 +3024,8 @@ void main() {
         'currency': 'TWD',
       }, parentId: wallet);
       expect(
-        (await alice.readLedgerRows(
+        (await _readWorkspaceRows(
+          alice,
           OfflineRecordKind.accountingEntry,
           parentId: wallet,
         )).single['value'],

@@ -6,7 +6,6 @@ import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/text_normalization.dart';
 import 'package:life_pilot/game/model_game_item.dart';
 import 'package:life_pilot/game/model_game_practice.dart';
-import 'package:life_pilot/game/game_question_source_rules.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/utils/refresh_request_coordinator.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
@@ -27,9 +26,6 @@ class ControllerGameList extends SafeChangeNotifier {
   Map<String, Map<String, List<ModelGameItem>>> get gamesByCategory =>
       _catalog.gamesByCategory;
   bool get hasCatalog => !_catalog.isEmpty;
-
-  String questionBankGameName(String game) =>
-      GameQuestionSourceRules.bankGameName(game);
 
   int launchLevel(ModelGameItem game, {required bool pinOffline}) =>
       pinOffline && isGamePracticeId(game.id) ? -1 : game.level;

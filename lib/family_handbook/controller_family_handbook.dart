@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
@@ -38,11 +39,12 @@ final class ControllerFamilyHandbook extends ChangeNotifier {
   bool busy = false;
   bool _disposed = false;
   int _scope = 0;
+  VoidCallback? _cancelEarlyIndex;
+  Timer? _earlyIndexExpiry;
 
   void lock() {
     _scope++;
-    _index = null;
-    _repository.clearSessionKey();
+    _clearUnlockedData();
     if (!_disposed) notifyListeners();
   }
 
@@ -74,6 +76,7 @@ final class ControllerFamilyHandbook extends ChangeNotifier {
   Future<void> load() => _run(_readStorage);
 
   Future<void> _readStorage(FamilyGuard guard) async {
+    _takeEarlyIndex()?.call();
     storageStatus = FamilyHandbookStorageStatus.checking;
     hasVault = null;
     final copy = _copyDestination;
@@ -98,7 +101,26 @@ final class ControllerFamilyHandbook extends ChangeNotifier {
         storageStatus = FamilyHandbookStorageStatus.cloudSignInRequired;
         return;
       }
-      final found = await _repository.exists(location);
+      final bool found;
+      if (_index == null && !cleanupPending) {
+        final cancel = await _repository.probeAndPrepareIndex(location, guard);
+        try {
+          guard();
+        } catch (_) {
+          cancel?.call();
+          rethrow;
+        }
+        found = cancel != null;
+        if (cancel != null) {
+          _cancelEarlyIndex = cancel;
+          _earlyIndexExpiry = Timer(
+            const Duration(seconds: 30),
+            () => _takeEarlyIndex()?.call(),
+          );
+        }
+      } else {
+        found = await _repository.exists(location);
+      }
       guard();
       hasVault = found;
       if (!found) _clearUnlockedData();
@@ -111,8 +133,17 @@ final class ControllerFamilyHandbook extends ChangeNotifier {
   }
 
   void _clearUnlockedData() {
+    _takeEarlyIndex()?.call();
     _index = null;
     _repository.clearSessionKey();
+  }
+
+  VoidCallback? _takeEarlyIndex() {
+    _earlyIndexExpiry?.cancel();
+    _earlyIndexExpiry = null;
+    final cancel = _cancelEarlyIndex;
+    _cancelEarlyIndex = null;
+    return cancel;
   }
 
   Future<void> create(String password) => _run((guard) async {
@@ -124,9 +155,14 @@ final class ControllerFamilyHandbook extends ChangeNotifier {
   });
 
   Future<void> unlockIndex(String password) => _run((guard) async {
-    final result = await _repository.list(location, password, guard);
-    guard();
-    _index = List.unmodifiable(result);
+    final cancel = _takeEarlyIndex();
+    try {
+      final result = await _repository.list(location, password, guard);
+      guard();
+      _index = UnmodifiableListView(result);
+    } finally {
+      cancel?.call();
+    }
   });
 
   Future<void> copyAsNew(String password) => _run((guard) async {
@@ -163,6 +199,8 @@ final class ControllerFamilyHandbook extends ChangeNotifier {
         (location == FamilyStorage.cloud && !supportsCloud)) {
       return () {};
     }
+    final ready = _takeEarlyIndex();
+    if (ready != null) return ready;
     final scope = _scope;
     final storage = location;
     var cancelled = false;
@@ -197,7 +235,7 @@ final class ControllerFamilyHandbook extends ChangeNotifier {
   Future<void> refreshIndex() => _run((guard) async {
     final result = await _repository.list(location, null, guard);
     guard();
-    _index = List.unmodifiable(result);
+    _index = UnmodifiableListView(result);
   });
 
   Future<FamilyRecord> read(FamilyRecordIndex entry) =>
@@ -332,8 +370,7 @@ final class ControllerFamilyHandbook extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _scope++;
-    _index = null;
-    _repository.clearSessionKey();
+    _clearUnlockedData();
     super.dispose();
   }
 }

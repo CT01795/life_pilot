@@ -270,7 +270,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(home.ledgerSelection(accounting).$1, 'new');
       expect(home.ledgerCard(accounting).today, isNull);
-      expect(home.summary?.accounting, isNull);
+      expect(home.ledgerCard(accounting).summaryRevision, isNull);
       pending.last.completeError(StateError('Summary unavailable'));
       await changed;
       pending[1].complete(summary(999));
@@ -279,9 +279,15 @@ void main() {
       expect(home.ledgerCard(accounting).today, isNull);
       expect(home.ledgerCard(accounting).summary.failed, isTrue);
       final readCount = pending.length;
-      await home.refreshAccountingIfSelected('account');
+      await home.refreshLedgerIfSelected(
+        OfflineHomeSection.accounting,
+        'account',
+      );
       expect(pending, hasLength(readCount));
-      final retry = home.refreshAccountingIfSelected('new');
+      final retry = home.refreshLedgerIfSelected(
+        OfflineHomeSection.accounting,
+        'new',
+      );
       expect(pending, hasLength(readCount + 1));
       pending.last.complete((
         events: <CalendarEvent>[],
@@ -297,6 +303,43 @@ void main() {
       expect(writes, 1);
     },
   );
+  test('a linked points change refreshes just the selected target', () async {
+    final access = ValueNotifier(true);
+    final reads = <OfflineHomeSection>[];
+    var fail = true;
+    final home = ControllerOfflineHome(
+      accessChanges: access,
+      canRead: () => access.value,
+      sections: const [schedule, accounting, points],
+      readSection: (section, _) async {
+        reads.add(section);
+        if (fail) throw StateError('Summary unavailable');
+        return (
+          events: <CalendarEvent>[],
+          accounting: null,
+          points: {'id': 'new-points'},
+          currency: '',
+          accountingToday: 0,
+          pointsToday: 9,
+        );
+      },
+    );
+    addTearDown(access.dispose);
+    addTearDown(home.dispose);
+    await home.changeLedgerSelection(
+      points,
+      () async => (id: 'new-points', name: 'New points', currency: ''),
+    );
+    expect(home.ledgerCard(points).summaryRevision, isNull);
+    await home.refreshLedgerIfSelected(points, 'old-points');
+    expect(reads, [points]);
+    fail = false;
+    await home.refreshLedgerIfSelected(points, 'new-points');
+    expect(reads, [points, points]);
+    expect(home.ledgerCard(points).today, 9);
+    expect(home.failed(points), isFalse);
+  });
+
   test(
     'completion refreshes schedule and only the changed ledger sections',
     () async {
@@ -365,10 +408,10 @@ void main() {
       fail = true;
       amount = 2;
       await home.refreshAll();
-      expect(home.summary!.accountingToday, 1);
+      expect(home.ledgerCard(accounting).today, 1);
       expect(home.ledgerCard(accounting).summaryRevision, revision);
       expect(home.failed(accounting), isTrue);
-      expect(home.summary!.pointsToday, 2);
+      expect(home.ledgerCard(points).today, 2);
       expect(home.failed(points), isFalse);
 
       calls.clear();
@@ -376,9 +419,9 @@ void main() {
       amount = 3;
       await home.refresh(accounting);
       expect(calls, [accounting]);
-      expect(home.summary!.accountingToday, 3);
+      expect(home.ledgerCard(accounting).today, 3);
       expect(home.failed(accounting), isFalse);
-      expect(home.summary!.pointsToday, 2);
+      expect(home.ledgerCard(points).today, 2);
     },
   );
 
@@ -403,16 +446,16 @@ void main() {
     await second;
     reads[0].completeError(StateError('obsolete'));
     await first;
-    expect(home.summary!.accountingToday, 2);
+    expect(home.ledgerCard(accounting).today, 2);
     expect(home.failed(accounting), isFalse);
 
     final beforeLock = home.refresh(accounting);
     access.value = false;
-    expect(home.summary, isNull);
+    expect(home.ledgerCard(accounting).summaryRevision, isNull);
     expect(home.loading(accounting), isFalse);
     access.value = true;
     reads[2].complete(summary(99));
     await beforeLock;
-    expect(home.summary, isNull);
+    expect(home.ledgerCard(accounting).summaryRevision, isNull);
   });
 }

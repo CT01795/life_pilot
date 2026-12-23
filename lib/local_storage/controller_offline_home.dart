@@ -132,14 +132,14 @@ class ControllerOfflineHome extends SafeChangeNotifier {
   int _revision = 0;
   int _sessionRevision = 0;
 
-  OfflineHomeSummary? get summary =>
+  OfflineHomeSummary? get _summary =>
       _canRead() && _revisions.isNotEmpty ? _data : null;
   bool loading(OfflineHomeSection section) => _pending.containsKey(section);
   bool failed(OfflineHomeSection section) => _failed.contains(section);
   int? _revisionOf(OfflineHomeSection section) => _revisions[section];
 
   TodayLifeOverview get todayOverview {
-    final data = summary;
+    final data = _summary;
     TodayLedgerOverview ledger(OfflineHomeSection section, bool points) {
       final ready = data != null && _revisionOf(section) != null;
       final hasAccount = ledgerTarget(section) != null;
@@ -165,7 +165,7 @@ class ControllerOfflineHome extends SafeChangeNotifier {
   }
 
   DashboardLedgerCardState ledgerCard(OfflineHomeSection section) {
-    final data = summary;
+    final data = _summary;
     final points = section == OfflineHomeSection.points;
     final scope = _previewScope(section);
     final cached = _previews[section];
@@ -186,7 +186,7 @@ class ControllerOfflineHome extends SafeChangeNotifier {
   }
 
   (String, String, DateTime)? _previewScope(OfflineHomeSection section) {
-    final data = summary;
+    final data = _summary;
     if (data == null || section == OfflineHomeSection.schedule) return null;
     final points = section == OfflineHomeSection.points;
     final row = points ? data.points : data.accounting;
@@ -321,8 +321,11 @@ class ControllerOfflineHome extends SafeChangeNotifier {
 
   Future<void> refresh(OfflineHomeSection section) => _refresh(section, _now());
 
-  Future<void> refreshAccountingIfSelected(String id) async {
-    const section = OfflineHomeSection.accounting;
+  Future<void> refreshLedgerIfSelected(
+    OfflineHomeSection section,
+    String id,
+  ) async {
+    if (section == OfflineHomeSection.schedule) return;
     final selection = ledgerSelection(section);
     final session = _sessionRevision;
     if (selection.$1 != id) return;
@@ -330,7 +333,7 @@ class ControllerOfflineHome extends SafeChangeNotifier {
     if (session == _sessionRevision &&
         ledgerSelection(section) == selection &&
         failed(section)) {
-      throw StateError('Cannot refresh local accounting summary');
+      throw StateError('Cannot refresh local ledger summary');
     }
   }
 

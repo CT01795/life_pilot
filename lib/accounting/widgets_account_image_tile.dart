@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -13,6 +14,7 @@ class AccountImageTile extends StatefulWidget {
     required this.loadThumbnail,
     this.imageRevision,
     this.previewScope,
+    this.capturePreviewTarget,
     super.key,
   });
   final String name;
@@ -21,6 +23,7 @@ class AccountImageTile extends StatefulWidget {
   final Future<void> Function()? changeImage;
   final Future<Uint8List?> Function() loadThumbnail;
   final RouteViewScope? previewScope;
+  final bool Function() Function()? capturePreviewTarget;
 
   @override
   State<AccountImageTile> createState() => _AccountImageTileState();
@@ -32,6 +35,7 @@ class _AccountImageTileState extends State<AccountImageTile> {
   int _coverRequest = 0;
   bool _coverPending = false;
   bool _changing = false;
+  ValueNotifier<bool>? _previewAlive;
 
   Future<void> _changeImage() async {
     final change = widget.changeImage;
@@ -79,19 +83,26 @@ class _AccountImageTileState extends State<AccountImageTile> {
   }
 
   void _openPreview() {
+    if (_previewAlive != null) return;
     final scope = widget.previewScope;
     if (scope?.isCurrent() == false) return;
+    final targetCurrent = widget.capturePreviewTarget?.call();
+    if (targetCurrent?.call() == false) return;
     final name = widget.name;
     final read = widget.loadImage;
     final navigator = Navigator.of(context, rootNavigator: true);
     final source = ModalRoute.of(context);
     final sourceAlive = ValueNotifier(true);
+    _previewAlive = sourceAlive;
     var previewOpen = true;
     source?.popped.then((_) {
       if (previewOpen) sourceAlive.value = false;
     });
     bool current() =>
-        mounted && sourceAlive.value && scope?.isCurrent() != false;
+        mounted &&
+        sourceAlive.value &&
+        scope?.isCurrent() != false &&
+        targetCurrent?.call() != false;
     final preview = protectedDialogRoute<void>(
       context: context,
       scope: (
@@ -109,8 +120,21 @@ class _AccountImageTileState extends State<AccountImageTile> {
     );
     navigator.push(preview).whenComplete(() {
       previewOpen = false;
+      if (identical(_previewAlive, sourceAlive)) _previewAlive = null;
     });
     preview.completed.whenComplete(sourceAlive.dispose);
+  }
+
+  @override
+  void dispose() {
+    // An overview can be replaced without popping the enclosing route.
+    final alive = _previewAlive;
+    if (alive != null) {
+      scheduleMicrotask(() {
+        if (identical(_previewAlive, alive)) alive.value = false;
+      });
+    }
+    super.dispose();
   }
 
   @override

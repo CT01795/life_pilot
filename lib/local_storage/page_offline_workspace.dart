@@ -22,6 +22,7 @@ import 'package:life_pilot/auth/app_shell.dart';
 import 'package:life_pilot/auth/model_offline_profile.dart';
 import 'package:life_pilot/auth/page_auth_check.dart';
 import 'package:life_pilot/calendar/page_offline_calendar.dart';
+import 'package:life_pilot/calendar/calendar_day_rollover.dart';
 import 'package:life_pilot/calendar/controller_notification.dart';
 import 'package:life_pilot/calendar/controller_offline_calendar.dart';
 import 'package:life_pilot/calendar/model_calendar_completion_status.dart';
@@ -51,7 +52,6 @@ import 'package:life_pilot/memory_trace/widgets_memory_results.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_toolbar.dart';
 import 'package:life_pilot/memory_trace/memory_browse_presentation.dart';
 import 'package:life_pilot/memory_trace/page_memory_add.dart';
-import 'package:life_pilot/pages/home/model/dashboard/model_offline_home_summary.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_account_selector.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_body.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_ledger_card.dart';
@@ -179,8 +179,9 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     accessChanges: widget.access,
   );
   late final _home = ControllerOfflineHome.forRecords(_controller);
+  CalendarDayRollover? _homeDayRollover;
   Map<String, dynamic>? _parent;
-  bool _entryReturnHome = false;
+  ({OfflineHomeSection section, String? accountId})? _entryReturnHome;
   bool _entryChanged = false;
   ({
     OfflineRecordKind kind,
@@ -268,7 +269,12 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     setState(() {
       _returnOverview = previous;
       _entryChanged = false;
-      _entryReturnHome = kind.isEntry && _atHome;
+      _entryReturnHome = kind.isEntry && _atHome
+          ? (
+              section: _homeLedgerSection(kind.parent!),
+              accountId: parseOptionalStringValue(parent?['id']),
+            )
+          : null;
       _atHome = false;
       _memoryBrowse.reset();
       _filters.reset();
@@ -290,10 +296,12 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       return;
     }
     final previous = _returnOverview;
-    if (_entryReturnHome) {
-      final changedLedger = _entryChanged ? _kind.parent : null;
+    if (_entryReturnHome case final target?) {
+      final changedId = _entryChanged ? target.accountId : null;
       _showHome();
-      if (changedLedger != null) _reloadHomeLedger(changedLedger);
+      if (changedId != null) {
+        unawaited(_refreshSelectedHomeLedger(target.section, changedId));
+      }
     } else if (previous != null) {
       _filters.cancelPending();
       setState(() {
@@ -346,6 +354,11 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         }
       });
     } else {
+      _homeDayRollover = CalendarDayRollover(() {
+        if (identical(widget.access.active, widget.profile)) {
+          unawaited(_home.refreshAll());
+        }
+      });
       unawaited(_home.refreshAll());
     }
   }
@@ -365,6 +378,8 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
 
   @override
   void dispose() {
+    _ledgerBrowse.dispose();
+    _homeDayRollover?.dispose();
     _calendar?.dispose();
     _filters.cancelPending();
     _ledgerSearch.dispose();
@@ -395,7 +410,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     setState(() {
       _atHome = true;
       _entryChanged = false;
-      _entryReturnHome = false;
+      _entryReturnHome = null;
       _returnOverview = null;
       _ledgerPages.clear();
     });
@@ -404,7 +419,6 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   Widget _buildHome() => ListenableBuilder(
     listenable: _home,
     builder: (context, _) {
-      final data = _home.summary;
       if (!identical(widget.access.active, widget.profile) ||
           !widget.profile.validAt(DateTime.now())) {
         return const SizedBox.shrink();
@@ -460,8 +474,8 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               isCurrent: _hasCurrentHomeView,
             ),
           ),
-          _homeLedger(OfflineRecordKind.accounting, data),
-          if (_pointsAllowed) _homeLedger(OfflineRecordKind.points, data),
+          _homeLedger(OfflineRecordKind.accounting),
+          if (_pointsAllowed) _homeLedger(OfflineRecordKind.points),
         ],
       );
     },
@@ -493,9 +507,19 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
   void _reloadHomeLedger(OfflineRecordKind kind) =>
       unawaited(_home.refresh(_homeLedgerSection(kind)));
 
-  Widget _homeLedger(OfflineRecordKind kind, OfflineHomeSummary? home) {
+  Future<void> _refreshSelectedHomeLedger(
+    OfflineHomeSection section,
+    String id,
+  ) async {
+    try {
+      await _home.refreshLedgerIfSelected(section, id);
+    } catch (_) {
+      // The home card exposes a read-only retry for the failed summary.
+    }
+  }
+
+  Widget _homeLedger(OfflineRecordKind kind) {
     final points = kind == OfflineRecordKind.points;
-    final account = points ? home?.points : home?.accounting;
     final section = _homeLedgerSection(kind);
     final state = _home.ledgerCard(section);
     final id = state.accountId;
@@ -512,7 +536,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       captureScope: () => _ledgerRouteScope(() => _atHome),
       icon: points ? Icons.stars : Icons.account_balance_wallet,
       selectedAccountId: id,
-      selectedAccountName: _homeAccountName({'account': target?.name}),
+      selectedAccountName: _homeAccountName(target?.name),
       accountPageLabel: points ? loc.pointsRecord : loc.accountRecords,
       onOpenAccountPage: () => _section(kind),
       loadAccounts: _deviceAccountLoader(kind),
@@ -541,7 +565,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       onQuickAdd: switching ? null : () => unawaited(_quickAdd(kind)),
       onRetrySummary: () => _home.refresh(section),
       onRetryPreview: () => _home.retryLedgerPreview(section),
-      totals: id == null || account == null
+      totals: id == null || state.summaryRevision == null
           ? null
           : WidgetsRecordTotals(
               accountId: id,
@@ -576,8 +600,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     },
   );
 
-  String? _homeAccountName(Map<String, dynamic>? account) {
-    final name = parseOptionalStringValue(account?['account']);
+  String? _homeAccountName(String? name) {
     return name == widget.profile.account
         ? AppLocalizations.of(context)!.accountDefault
         : name;
@@ -635,9 +658,9 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     final choice = await showEventCompletionSheet(
       context,
       eventName: event.name,
-      accountingAccountName: _homeAccountName({'account': accounting?.name}),
+      accountingAccountName: _homeAccountName(accounting?.name),
       accountingCurrency: accounting?.currency ?? '',
-      pointAccountName: _homeAccountName({'account': points?.name}),
+      pointAccountName: _homeAccountName(points?.name),
       allowPoints: allowPoints,
       scope: (
         changes: Listenable.merge([scope.changes, _home]),
@@ -1450,7 +1473,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
             for (final row in page.rows)
               DashboardAccountOption(
                 id: row.id,
-                name: _homeAccountName({'account': row.name}) ?? '',
+                name: _homeAccountName(row.name) ?? '',
                 category: row.category,
               ),
           ],
@@ -1480,65 +1503,78 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         profile.allowsResource(ledger.resource) &&
         profile.allowsResource(entryKind.resource);
     if (!current()) return;
-    final loc = AppLocalizations.of(context)!;
-    final routeScope = (
-      changes: Listenable.merge([access, sourceScope.changes]),
-      isCurrent: current,
+    final source = sourceDialog ?? context;
+    final loc = AppLocalizations.of(source)!;
+    await runWithSourceRouteScope(
+      source,
+      (
+        changes: Listenable.merge([access, sourceScope.changes]),
+        isCurrent: current,
+      ),
+      (routeScope) async {
+        try {
+          final changedAccount =
+              await openLinkedLedgerDetail<OfflineLinkedLedgerAccount>(
+                context: source,
+                scope: routeScope,
+                findAccount: () => _controller.linkedLedger(ledger, eventId),
+                pickAccount: () =>
+                    showLinkedLedgerPicker<OfflineLinkedLedgerAccount>(
+                      source,
+                      points: ledger == OfflineRecordKind.points,
+                      currency: _controller.newLedgerCurrency(ledger),
+                      load: (category, search, offset, limit) =>
+                          _controller.readLinkableLedgerAccounts(
+                            ledger,
+                            category: category,
+                            search: search,
+                            offset: offset,
+                            limit: limit,
+                          ),
+                      create: (draft) => _controller.createLinkedLedger(
+                        ledger,
+                        draft.category,
+                        draft.name,
+                        eventId: eventId,
+                        currency: draft.currency,
+                      ),
+                      idOf: (row) => row.id,
+                      nameOf: (row) => _homeAccountName(row.name) ?? '',
+                      scope: routeScope,
+                    ),
+                confirmAccess: () => access.confirmActive(profile),
+                buildDetail: (_, account, markChanged) =>
+                    PageOfflineWorkspace._linked(
+                      access: access,
+                      profile: profile,
+                      entry: (
+                        kind: entryKind,
+                        account: account.toWorkspaceParent(),
+                        event: ModelLinkedEntryDraft(
+                          id: eventId,
+                          name: eventName,
+                        ),
+                        onChanged: markChanged,
+                      ),
+                    ),
+              );
+          final changedId = changedAccount?.id;
+          if (changedId != null && routeScope.isCurrent()) {
+            _controller.invalidateLedgerStatistics(ledger, changedId);
+            await _refreshSelectedHomeLedger(
+              _homeLedgerSection(ledger),
+              changedId,
+            );
+          }
+        } catch (_) {
+          if (routeScope.isCurrent()) {
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text(loc.dashboardLoadFailed)));
+          }
+        }
+      },
     );
-    try {
-      final changedAccount = await openLinkedLedgerDetail<Map<String, dynamic>>(
-        context: sourceDialog ?? context,
-        scope: routeScope,
-        findAccount: () => _controller.linkedLedger(ledger, eventId),
-        pickAccount: () => showLinkedLedgerPicker<Map<String, dynamic>>(
-          sourceDialog ?? context,
-          points: ledger == OfflineRecordKind.points,
-          currency: _controller.newLedgerCurrency(ledger),
-          load: (category, search, offset, limit) => _controller.readLedgerRows(
-            ledger,
-            accountCategory: category,
-            ledgerSearch: search,
-            offset: offset,
-            limit: limit,
-          ),
-          create: (draft) => _controller.createLinkedLedger(
-            ledger,
-            draft.category,
-            draft.name,
-            eventId: eventId,
-            currency: draft.currency,
-          ),
-          idOf: (row) => parseStringValue(row['id']),
-          nameOf: (row) => _homeAccountName(row) ?? '',
-          scope: routeScope,
-        ),
-        confirmAccess: () => access.confirmActive(profile),
-        buildDetail: (_, account, markChanged) => PageOfflineWorkspace._linked(
-          access: access,
-          profile: profile,
-          entry: (
-            kind: entryKind,
-            account: account,
-            event: ModelLinkedEntryDraft(id: eventId, name: eventName),
-            onChanged: markChanged,
-          ),
-        ),
-      );
-      final selected = ledger == OfflineRecordKind.points
-          ? _home.summary?.points
-          : _home.summary?.accounting;
-      final changedId = parseOptionalStringValue(changedAccount?['id']);
-      if (changedId != null && current()) {
-        _controller.invalidateLedgerStatistics(ledger, changedId);
-        if (selected?['id'] == changedId) _reloadHomeLedger(ledger);
-      }
-    } catch (_) {
-      if (current()) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(loc.dashboardLoadFailed)));
-      }
-    }
   }
 
   Future<void> _openMemory(String id) {
@@ -1634,7 +1670,11 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               identical(visit, _memoryViewVisit),
         );
         return (
-          changes: Listenable.merge([scope.changes, _ledgerPages]),
+          changes: Listenable.merge([
+            scope.changes,
+            _ledgerPages,
+            _ledgerBrowse,
+          ]),
           isCurrent: scope.isCurrent,
         );
       });
@@ -1704,7 +1744,6 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     final kind = _kind;
     final name = parseStringValue(row['account']);
     final scope = _ledgerRouteScope(() => !_atHome && _kind == kind);
-    final browse = _ledgerBrowse.capture();
     final images = _controller.accountImages(kind, id);
     return WidgetsLedgerAccountCard(
       key: ValueKey(id),
@@ -1717,11 +1756,11 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         open: () async => _section(kind.child!, row),
       ),
       image: AccountImageTile(
+        capturePreviewTarget: _ledgerBrowse.capture,
         previewScope: (
           changes: Listenable.merge([scope.changes, _ledgerPages]),
           isCurrent: () =>
               scope.isCurrent() &&
-              browse() &&
               _ledgerPages.page?.rows.any((row) => row.source['id'] == id) ==
                   true,
         ),
@@ -1742,7 +1781,10 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               id,
               pages: _ledgerPages,
               isCurrent: scope.isCurrent,
-              refreshSummary: _home.refreshAccountingIfSelected,
+              refreshSummary: (id) => _home.refreshLedgerIfSelected(
+                OfflineHomeSection.accounting,
+                id,
+              ),
             ),
           ),
         LedgerAccountEditButton(onPressed: () => _editLedgerAccount(kind, row)),

@@ -242,7 +242,7 @@ Future<void> _openHomeAccountingDetails(BuildContext context) async {
   );
   if (account == null || !context.mounted || !scope.isCurrent) return;
   var changed = false;
-  await Navigator.of(context).push<bool>(
+  await Navigator.of(context).push<void>(
     MaterialPageRoute(
       builder: (_) => PageAccountingDetail(
         service: service,
@@ -383,7 +383,7 @@ Future<void> _openHomePointDetails(BuildContext context) async {
   );
   if (account == null || !context.mounted || !scope.isCurrent) return;
   var changed = false;
-  await Navigator.of(context).push<bool>(
+  await Navigator.of(context).push<void>(
     MaterialPageRoute(
       builder: (_) => PagePointRecordDetail(
         service: service,
