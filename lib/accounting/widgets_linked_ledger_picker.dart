@@ -9,6 +9,7 @@ import 'package:life_pilot/accounting/controller_linked_ledger_picker.dart';
 import 'package:life_pilot/accounting/model_linked_ledger_picker_account.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_actions.dart';
 import 'package:life_pilot/accounting/widgets_ledger_picker_results.dart';
+import 'package:life_pilot/accounting/widgets_ledger_picker_account_tile.dart';
 import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 
 Future<T?> showLinkedLedgerPicker<T>(
@@ -277,56 +278,17 @@ class _LinkedLedgerAccountTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
     final currency = account.currency?.trim() ?? '';
     final tags = [
       _categoryLabel(loc, account.category, points),
       if (!points && currency.isNotEmpty) currency,
       if (account.isShared) loc.ledgerSharedAccount,
     ];
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      elevation: 0,
-      color: theme.colorScheme.surface,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: accent.withValues(alpha: .25)),
-      ),
-      child: ListTile(
-        enabled: onTap != null,
-        title: Text(account.name, style: theme.textTheme.titleMedium),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            children: [
-              for (final text in tags)
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: accent.withValues(alpha: .09),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    child: Text(
-                      text,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: accent,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: onTap,
-      ),
+    return WidgetsLedgerPickerAccountTile(
+      name: account.name,
+      tags: tags,
+      accent: accent,
+      onTap: onTap,
     );
   }
 }

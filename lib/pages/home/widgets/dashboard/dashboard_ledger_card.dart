@@ -69,11 +69,11 @@ class DashboardLedgerCard extends StatelessWidget {
                   : Icons.account_balance_wallet_outlined,
               accent: tone.accent(context),
               title: title,
-              trailingWidth: isExpanded && showActions ? 284 : null,
+              trailingWidth: isExpanded ? 284 : null,
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (isExpanded && showActions) ...[
+                  if (isExpanded) ...[
                     IconButton(
                       tooltip: points
                           ? loc.addPointDetail

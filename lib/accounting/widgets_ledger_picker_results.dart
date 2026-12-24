@@ -12,45 +12,29 @@ class WidgetsLedgerPickerResults<T, C extends Object> extends StatelessWidget {
     required this.searchController,
     required this.onSearchChanged,
     required this.buildRow,
-    this.leading,
     this.scrollController,
     this.enabled = true,
-    this.notebookHeader,
+    required this.notebookHeader,
     this.searching,
+    this.emptyMessage,
+    this.emptyAction,
   });
 
   final ControllerLedgerPickerPaging<T, C> controller;
   final TextEditingController searchController;
   final ValueChanged<String> onSearchChanged;
   final Widget Function(T) buildRow;
-  final Widget? leading;
   final ScrollController? scrollController;
   final bool enabled;
-  final Widget? notebookHeader;
+  final Widget notebookHeader;
   final bool Function()? searching;
+  final String? emptyMessage;
+  final Widget? emptyAction;
 
   @override
-  Widget build(BuildContext context) => notebookHeader == null
-      ? Column(
-          children: [
-            TextField(
-              controller: searchController,
-              enabled: enabled,
-              decoration: InputDecoration(
-                prefixIcon: const Icon(Icons.search),
-                hintText: AppLocalizations.of(context)!.search,
-              ),
-              onChanged: onSearchChanged,
-            ),
-            const SizedBox(height: 8),
-            Expanded(child: _results()),
-          ],
-        )
-      : _notebookResults();
-
-  // The linked picker uses one scroll surface so search, the category labels,
-  // and the result states stay reachable with the keyboard open.
-  Widget _notebookResults() => ListenableBuilder(
+  // One scroll surface keeps the heading, search, and result states reachable
+  // with the keyboard open.
+  Widget build(BuildContext context) => ListenableBuilder(
     listenable: controller,
     builder: (context, _) {
       final loc = AppLocalizations.of(context)!;
@@ -81,7 +65,7 @@ class WidgetsLedgerPickerResults<T, C extends Object> extends StatelessWidget {
                 itemCount: rows.length + 1,
                 itemBuilder: (context, index) => index < rows.length
                     ? buildRow(rows[index])
-                    : _footer(rows.length, explainError: true, loc: loc),
+                    : _footer(rows.length, loc),
               ),
             ),
         ],
@@ -116,68 +100,22 @@ class WidgetsLedgerPickerResults<T, C extends Object> extends StatelessWidget {
                 ? loc.accountListLoadFailed
                 : filtered
                 ? loc.ledgerAccountSearchEmpty
-                : loc.ledgerAccountOverviewEmpty,
+                : emptyMessage ?? loc.ledgerAccountOverviewEmpty,
             textAlign: TextAlign.center,
           ),
           if (failed)
             TextButton(
               onPressed: enabled ? controller.retryFirst : null,
               child: Text(loc.retry),
-            ),
+            )
+          else if (!filtered && emptyAction != null)
+            emptyAction!,
         ],
       ),
     );
   }
 
-  Widget _results() => ListenableBuilder(
-    listenable: controller,
-    builder: (context, _) {
-      final loc = AppLocalizations.of(context)!;
-      final rows = controller.rows;
-      if (rows.isEmpty) {
-        return Column(
-          children: [
-            ?leading,
-            Expanded(
-              child: Center(
-                child: controller.loading
-                    ? const CircularProgressIndicator()
-                    : controller.firstError != null
-                    ? Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(loc.accountListLoadFailed),
-                          TextButton(
-                            onPressed: enabled ? controller.retryFirst : null,
-                            child: Text(loc.retry),
-                          ),
-                        ],
-                      )
-                    : Text(loc.accountListEmpty),
-              ),
-            ),
-          ],
-        );
-      }
-      final leadingCount = leading == null ? 0 : 1;
-      return ListView.builder(
-        controller: scrollController,
-        itemCount: rows.length + leadingCount + 1,
-        itemBuilder: (_, index) {
-          if (index == 0 && leading != null) return leading!;
-          final rowIndex = index - leadingCount;
-          if (rowIndex < rows.length) return buildRow(rows[rowIndex]);
-          return _footer(rows.length, loc: loc);
-        },
-      );
-    },
-  );
-
-  Widget _footer(
-    int count, {
-    required AppLocalizations loc,
-    bool explainError = false,
-  }) {
+  Widget _footer(int count, AppLocalizations loc) {
     final more = WidgetsLoadMore(
       owner: controller,
       scope: controller.revision,
@@ -188,7 +126,7 @@ class WidgetsLedgerPickerResults<T, C extends Object> extends StatelessWidget {
       enabled: enabled,
       onLoadMore: controller.loadMore,
     );
-    if (!explainError || controller.moreError == null) return more;
+    if (controller.moreError == null) return more;
     return Column(
       children: [
         Text(loc.accountListLoadFailed, textAlign: TextAlign.center),

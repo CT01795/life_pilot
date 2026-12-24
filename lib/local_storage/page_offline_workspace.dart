@@ -539,6 +539,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     final selector = DashboardAccountSelector(
       captureScope: () => _ledgerRouteScope(() => _atHome),
       icon: points ? Icons.stars : Icons.account_balance_wallet,
+      points: points,
       selectedAccountId: id,
       selectedAccountName: _homeAccountName(target?.name),
       accountPageLabel: points ? loc.pointsRecord : loc.accountRecords,
@@ -800,6 +801,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
           context,
           loadAccounts: _deviceAccountLoader(kind),
           scope: scope,
+          points: kind == OfflineRecordKind.points,
         );
         if (choice == null || !isCurrent()) return;
         id = choice.id;

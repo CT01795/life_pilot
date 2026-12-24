@@ -44,7 +44,6 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_card.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_dialog.dart';
 import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
-import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_account_selector.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_ledger_card.dart';
 import 'package:life_pilot/calendar/model_calendar_completion_status.dart';
 import 'package:life_pilot/pages/home/widgets/page_selector_dropdown.dart';
@@ -103,6 +102,9 @@ class _MemoryWorkbookExporter implements ServiceExportPlatform {
 class _HomeSummaryFailureStore extends LocalDataStore {
   _HomeSummaryFailureStore(super.database) : super.withDatabase();
 
+  bool failNewWallet = true;
+  int newWalletSummaryReads = 0;
+
   @override
   Future<({num total, List<Map<String, dynamic>> rows})> ledgerDaySummary({
     required String owner,
@@ -113,7 +115,10 @@ class _HomeSummaryFailureStore extends LocalDataStore {
     int previewLimit = 5,
   }) {
     if (accountId == 'new-wallet' && previewLimit == 0) {
-      return Future.error(StateError('New summary unavailable'));
+      newWalletSummaryReads++;
+      if (failNewWallet) {
+        return Future.error(StateError('New summary unavailable'));
+      }
     }
     return super.ledgerDaySummary(
       owner: owner,
@@ -815,19 +820,45 @@ void main() {
         .widgetList<DashboardLedgerCard>(find.byType(DashboardLedgerCard))
         .firstWhere((card) => !card.points);
     expect(card().state.accountId, 'old-wallet');
-    await tester.runAsync(
-      () => (card().selector as DashboardAccountSelector).onChanged(
-        const DashboardAccountOption(
-          id: 'new-wallet',
-          name: 'New wallet',
-          category: 'personal',
-        ),
-      ),
+    card().onExpansionChanged(true);
+    await settle();
+    final loc = lookupAppLocalizations(const Locale('en'));
+    await tester.tap(find.widgetWithText(ActionChip, 'Old wallet'));
+    await settle();
+    final old = find.byKey(
+      const ValueKey('dashboard-account-option:own:old-wallet'),
     );
+    final next = find.byKey(
+      const ValueKey('dashboard-account-option:own:new-wallet'),
+    );
+    expect(
+      find.descendant(of: old, matching: find.text(loc.dashboardAccountInUse)),
+      findsOneWidget,
+    );
+    await tester.tap(next);
     await settle();
     expect(card().state.accountId, 'new-wallet');
     expect(card().state.summary.failed, isTrue);
     expect(card().state.today, isNull);
+    await tester.tap(find.widgetWithText(ActionChip, 'New wallet'));
+    await settle();
+    expect(
+      find.descendant(of: next, matching: find.text(loc.dashboardAccountInUse)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: old, matching: find.text(loc.dashboardAccountInUse)),
+      findsNothing,
+    );
+    await tester.binding.handlePopRoute();
+    await settle();
+    final reads = failingStore.newWalletSummaryReads;
+    failingStore.failNewWallet = false;
+    await tester.runAsync(() => card().onRetrySummary());
+    await settle();
+    expect(failingStore.newWalletSummaryReads, reads + 1);
+    expect(card().state.accountId, 'new-wallet');
+    expect(card().state.summary.failed, isFalse);
     await tester.runAsync(() async => card().onOpen!());
     await settle();
     expect(find.byType(WidgetsLedgerDetailAppBar), findsOneWidget);

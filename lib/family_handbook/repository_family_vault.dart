@@ -8,6 +8,8 @@ import 'package:uuid/uuid.dart';
 
 import 'model_family_handbook.dart';
 import 'model_family_recovery.dart';
+import 'family_password_derivation_native.dart'
+    if (dart.library.js_interop) 'family_password_derivation_web.dart';
 
 typedef FamilyJson = Map<String, dynamic>;
 typedef FamilyGuard = void Function();
@@ -22,6 +24,7 @@ enum FamilyVaultError {
   unavailable,
   empty,
   cleanup,
+  secureBrowserRequired,
 }
 
 typedef FamilyMove = ({
@@ -66,6 +69,11 @@ abstract interface class FamilyVaultStore {
 
 abstract interface class FamilyVaultPreferences {
   Future<FamilyStoragePreference> read();
+
+  /// Record only the selected location if this device still has no handbook
+  /// and no outstanding move. The check and write must be atomic.
+  Future<bool> selectCloudWhenDeviceEmpty(FamilyGuard guard);
+
   Future<void> write(
     FamilyStorage storage,
     FamilyGuard guard, {
@@ -190,6 +198,26 @@ final class RepositoryFamilyVault {
 
   Future<bool> exists(FamilyStorage location) async =>
       await _store(location).header() != null;
+
+  /// Adopt an existing cloud handbook without using any snapshot write,
+  /// migration, or cleanup operation.
+  Future<List<FamilyRecordIndex>> openExistingCloud(
+    String password,
+    FamilyGuard guard,
+  ) async {
+    try {
+      final rows = await list(FamilyStorage.cloud, password, guard);
+      guard();
+      if (!await preferences.selectCloudWhenDeviceEmpty(guard)) {
+        throw const FamilyVaultException(FamilyVaultError.conflict);
+      }
+      guard();
+      return rows;
+    } catch (_) {
+      clearSessionKey();
+      rethrow;
+    }
+  }
 
   Future<void> create(
     FamilyStorage location,
@@ -1074,20 +1102,13 @@ Uint8List _randomBytes(int count) {
 
 void _wipe(Uint8List data) => data.fillRange(0, data.length, 0);
 
-Future<Uint8List> _derive(String password, Uint8List salt) {
+Future<Uint8List> _derive(String password, Uint8List salt) async {
   if (password.isEmpty || password.runes.length > 256) {
     throw const FamilyVaultException(FamilyVaultError.password);
   }
-  return compute(_deriveKey, (password, salt));
-}
-
-Uint8List _deriveKey((String, Uint8List) input) {
-  final passphrase = Uint8List.fromList(utf8.encode(input.$1));
   try {
-    return (PBKDF2KeyDerivator(
-      HMac(SHA256Digest(), 64),
-    )..init(Pbkdf2Parameters(input.$2, 600000, 32))).process(passphrase);
-  } finally {
-    _wipe(passphrase);
+    return await deriveFamilyPasswordKey(password, salt);
+  } on UnsupportedError {
+    throw const FamilyVaultException(FamilyVaultError.secureBrowserRequired);
   }
 }

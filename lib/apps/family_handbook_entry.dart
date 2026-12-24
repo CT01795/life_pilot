@@ -218,6 +218,7 @@ class _FamilyHandbookHostState extends State<_FamilyHandbookHost> {
       isAuthorized: widget.valid,
       onLockAccount: widget.onLockAccount,
       title: widget.isDeviceCopy ? 'Mina手冊（新手冊）' : familyHandbookTitle,
+      deviceCopy: widget.isDeviceCopy,
       onOpenDeviceCopy: widget.isDeviceCopy ? null : _openDeviceCopy,
       onOpenRecovery: recovery ? _openRecovery : null,
       onOpenCopyRecovery: recovery && !widget.isDeviceCopy

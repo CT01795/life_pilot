@@ -1,11 +1,15 @@
 import 'dart:async';
 
 import 'package:life_pilot/accounting/controller_ledger_picker_paging.dart';
+import 'package:life_pilot/accounting/model_ledger_account_category.dart';
 import 'package:life_pilot/accounting/widgets_ledger_picker_results.dart';
+import 'package:life_pilot/accounting/widgets_ledger_picker_account_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/accounting/service_ledger_sharing.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/utils/enum.dart';
+import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 
 class DashboardAccountOption {
   const DashboardAccountOption({
@@ -32,12 +36,23 @@ class DashboardAccountOptionPage {
 }
 
 class _DashboardAccountSelection {
-  const _DashboardAccountSelection.account(this.account) : shouldClear = false;
+  const _DashboardAccountSelection.account(this.account)
+    : shouldClear = false,
+      shouldOpenAccounts = false;
 
-  const _DashboardAccountSelection.clear() : account = null, shouldClear = true;
+  const _DashboardAccountSelection.clear()
+    : account = null,
+      shouldClear = true,
+      shouldOpenAccounts = false;
+
+  const _DashboardAccountSelection.openAccounts()
+    : account = null,
+      shouldClear = false,
+      shouldOpenAccounts = true;
 
   final DashboardAccountOption? account;
   final bool shouldClear;
+  final bool shouldOpenAccounts;
 }
 
 typedef DashboardAccountLoader =
@@ -63,11 +78,15 @@ class DashboardAccountSelector extends StatefulWidget {
     required this.accountPageLabel,
     this.onSharedChanged,
     this.captureScope,
+    this.selectedSharedKind,
+    this.points = false,
   });
 
   final IconData icon;
   final String? selectedAccountId;
   final String? selectedAccountName;
+  final LedgerKind? selectedSharedKind;
+  final bool points;
   final DashboardAccountLoader loadAccounts;
   final Future<void> Function(DashboardAccountOption? account) onChanged;
   final VoidCallback onOpenAccountPage;
@@ -156,11 +175,6 @@ class _DashboardAccountSelectorState extends State<DashboardAccountSelector> {
       if (!current()) return;
       setState(() => _isLoading = false);
 
-      if (firstPage?.rows.isEmpty == true) {
-        await _showEmptyAccountDialog(loc, action, scope, current);
-        return;
-      }
-
       final selection = await _showDashboardAccountDialog(
         context,
         loc,
@@ -177,11 +191,19 @@ class _DashboardAccountSelectorState extends State<DashboardAccountSelector> {
           return current() ? result : empty;
         },
         selectedId: action.selectedAccountId,
+        selectedSharedKind: action.selectedSharedKind,
+        points: action.points,
+        accountPageLabel: action.accountPageLabel,
         scope: scope,
       );
       if (!current() || selection == null) return;
+      if (selection.shouldOpenAccounts) {
+        action.onOpenAccountPage();
+        return;
+      }
 
       final option = selection.account;
+      setState(() => _isLoading = true);
       final kind = option?.sharedKind;
       if (option != null && kind != null) {
         try {
@@ -210,32 +232,6 @@ class _DashboardAccountSelectorState extends State<DashboardAccountSelector> {
     }
   }
 
-  Future<void> _showEmptyAccountDialog(
-    AppLocalizations loc,
-    DashboardAccountSelector action,
-    RouteViewScope? scope,
-    bool Function() current,
-  ) => showProtectedDialog<void>(
-    context: context,
-    scope: scope,
-    builder: (dialogContext) => AlertDialog(
-      content: Text(loc.accountListEmpty),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialogContext),
-          child: Text(loc.cancel),
-        ),
-        TextButton(
-          onPressed: () {
-            Navigator.pop(dialogContext);
-            if (current()) action.onOpenAccountPage();
-          },
-          child: Text(action.accountPageLabel),
-        ),
-      ],
-    ),
-  );
-
   void _showMessage(String message) {
     ScaffoldMessenger.of(
       context,
@@ -248,6 +244,7 @@ Future<DashboardAccountOption?> pickDashboardAccountForEntry(
   BuildContext context, {
   required DashboardAccountLoader loadAccounts,
   required RouteViewScope scope,
+  bool points = false,
 }) async {
   bool isCurrent() => context.mounted && scope.isCurrent();
   if (!isCurrent()) return null;
@@ -266,6 +263,8 @@ Future<DashboardAccountOption?> pickDashboardAccountForEntry(
       loc,
       initial: first,
       initialError: firstError,
+      points: points,
+      temporary: true,
       loadAccounts: ({required search, cursor, selectedId}) async {
         if (!isCurrent()) {
           return const DashboardAccountOptionPage(rows: [], nextCursor: null);
@@ -297,10 +296,16 @@ Future<_DashboardAccountSelection?> _showDashboardAccountDialog(
   DashboardAccountOptionPage? initial,
   Object? initialError,
   String? selectedId,
+  LedgerKind? selectedSharedKind,
+  String? accountPageLabel,
+  required bool points,
+  bool temporary = false,
   RouteViewScope? scope,
 }) async {
   final searchController = TextEditingController();
   final scroll = ScrollController();
+  var search = '';
+  bool current() => context.mounted && scope?.isCurrent() != false;
   LedgerPickerReader<DashboardAccountOption, Map<String, dynamic>> query(
     String search,
   ) => (cursor) async {
@@ -316,7 +321,7 @@ Future<_DashboardAccountSelection?> _showDashboardAccountDialog(
         DashboardAccountOption,
         Map<String, dynamic>
       >(
-        isCurrent: () => context.mounted && scope?.isCurrent() != false,
+        isCurrent: current,
         keyOf: (row) => (row.id, row.sharedKind),
         read: query(''),
         initial: initial == null
@@ -327,48 +332,144 @@ Future<_DashboardAccountSelection?> _showDashboardAccountDialog(
   final route = protectedDialogRoute<_DashboardAccountSelection>(
     context: context,
     scope: scope,
-    builder: (dialogContext) => AlertDialog(
-      title: Text(loc.selectAccount),
-      contentPadding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-      content: SizedBox(
-        width: MediaQuery.sizeOf(dialogContext).width.clamp(0, 420).toDouble(),
-        height: MediaQuery.sizeOf(dialogContext).height * 0.6,
-        child: WidgetsLedgerPickerResults(
-          controller: pager,
-          searchController: searchController,
-          onSearchChanged: (value) {
-            if (scroll.hasClients) scroll.jumpTo(0);
-            pager.changeQuery(
-              query(value.trim()),
-              debounce: const Duration(milliseconds: 300),
-            );
-          },
-          scrollController: scroll,
-          leading: selectedId == null
-              ? null
-              : ListTile(
-                  leading: const Icon(Icons.clear),
-                  title: Text(loc.clear),
-                  onTap: () => Navigator.pop(
-                    dialogContext,
-                    const _DashboardAccountSelection.clear(),
+    builder: (dialogContext) {
+      final theme = Theme.of(dialogContext);
+      final tone = points
+          ? DashboardNotebookTone.honey
+          : DashboardNotebookTone.clay;
+      final accent = tone.accent(dialogContext);
+      void choose(_DashboardAccountSelection choice) {
+        if (current()) Navigator.pop(dialogContext, choice);
+      }
+
+      return Dialog(
+        key: const ValueKey('dashboard-account-picker'),
+        backgroundColor: notebookPaper(dialogContext),
+        constraints: const BoxConstraints(maxWidth: 480),
+        insetPadding: const EdgeInsets.all(12),
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        child: SizedBox(
+          width: 480,
+          height: MediaQuery.sizeOf(dialogContext).height * .72,
+          child: Column(
+            children: [
+              Expanded(
+                child: WidgetsLedgerPickerResults(
+                  controller: pager,
+                  searchController: searchController,
+                  onSearchChanged: (value) {
+                    final keyword = value.trim();
+                    if (!current() || keyword == search) return;
+                    search = keyword;
+                    if (scroll.hasClients) scroll.jumpTo(0);
+                    pager.changeQuery(
+                      query(keyword),
+                      debounce: const Duration(milliseconds: 300),
+                    );
+                  },
+                  scrollController: scroll,
+                  searching: () => search.isNotEmpty,
+                  emptyMessage: loc.accountListEmpty,
+                  emptyAction: accountPageLabel == null
+                      ? null
+                      : TextButton(
+                          onPressed: () => choose(
+                            const _DashboardAccountSelection.openAccounts(),
+                          ),
+                          child: Text(accountPageLabel),
+                        ),
+                  notebookHeader: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              points
+                                  ? Icons.stars_outlined
+                                  : Icons.account_balance_wallet_outlined,
+                              color: accent,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Semantics(
+                                header: true,
+                                child: Text(
+                                  loc.selectAccount,
+                                  style: theme.textTheme.titleLarge,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: loc.cancel,
+                              onPressed: () => Navigator.pop(dialogContext),
+                              icon: const Icon(Icons.close),
+                            ),
+                          ],
+                        ),
+                        if (temporary)
+                          Text(
+                            loc.dashboardAccountOneEntry,
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: accent,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  buildRow: (account) => WidgetsLedgerPickerAccountTile(
+                    key: ValueKey(
+                      'dashboard-account-option:${account.sharedKind?.name ?? 'own'}:${account.id}',
+                    ),
+                    name: account.name,
+                    tags: [
+                      if (account.sharedKind == null ||
+                          account.category.trim().isNotEmpty)
+                        _categoryLabel(loc, account.category, points: points),
+                      if (account.sharedKind != null) loc.ledgerSharedAccount,
+                    ],
+                    accent: accent,
+                    currentLabel:
+                        !temporary &&
+                            account.id == selectedId &&
+                            account.sharedKind == selectedSharedKind
+                        ? loc.dashboardAccountInUse
+                        : null,
+                    onTap: () {
+                      if (pager.rows.contains(account)) {
+                        choose(_DashboardAccountSelection.account(account));
+                      }
+                    },
                   ),
                 ),
-          buildRow: (account) => ListTile(
-            title: Text(account.name),
-            subtitle: Text(
-              account.sharedKind == null
-                  ? _categoryLabel(loc, account.category)
-                  : loc.ledgerSharedAccount,
-            ),
-            onTap: () => Navigator.pop(
-              dialogContext,
-              _DashboardAccountSelection.account(account),
-            ),
+              ),
+              if (!temporary && selectedId != null) ...[
+                const Divider(height: 1),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      TextButton(
+                        onPressed: () =>
+                            choose(const _DashboardAccountSelection.clear()),
+                        child: Text(loc.dashboardAccountClearSelection),
+                      ),
+                      Text(
+                        loc.dashboardAccountClearHint,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
-      ),
-    ),
+      );
+    },
   );
   final result = await Navigator.of(context, rootNavigator: true).push(route);
   await route.completed;
@@ -378,9 +479,12 @@ Future<_DashboardAccountSelection?> _showDashboardAccountDialog(
   return result;
 }
 
-String _categoryLabel(AppLocalizations loc, String category) =>
-    switch (category) {
-      'project' => loc.accountProject,
-      'master' => loc.accountMaster,
-      _ => loc.accountPersonal,
-    };
+String _categoryLabel(
+  AppLocalizations loc,
+  String category, {
+  required bool points,
+}) => switch (ModelLedgerAccountCategory.normalize(category)) {
+  AccountCategory.project => points ? loc.pointGroup : loc.accountProject,
+  AccountCategory.master => loc.accountMaster,
+  AccountCategory.personal => loc.accountPersonal,
+};

@@ -124,6 +124,8 @@ void main() {
         accountId: 'new',
         accountName: 'New wallet',
       );
+      expect(model.ledgerCard(points: false).accountId, isNull);
+      expect(repository.reads, 0);
       repository.saves.single.done.complete();
       await change;
       expect(model.ledgerCard(points: false).accountId, 'new');

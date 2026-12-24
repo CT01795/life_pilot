@@ -42,7 +42,9 @@ class PointSelectorButton extends StatelessWidget {
         ),
       ),
       icon: Icons.stars,
+      points: true,
       selectedAccountId: shared?.id ?? accountId,
+      selectedSharedKind: shared == null ? null : LedgerKind.points,
       selectedAccountName: shared == null
           ? accountName
           : '${shared.name} · ${loc.ledgerSharedAccount}',

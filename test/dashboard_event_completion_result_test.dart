@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/calendar/model_calendar_completion_status.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/pages/home/controller_dashboard_event_completion.dart';
+import 'package:life_pilot/pages/home/model/event/model_event_completion_choice.dart';
 import 'package:life_pilot/pages/home/model/event/model_event_completion_result.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/event_completion_feedback.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/event_completion_sheet.dart';
@@ -43,7 +44,7 @@ void main() {
     );
     await tester.tap(find.text('Complete first'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(loc.retry));
+    await tester.tap(find.text(loc.eventCompletionRetryReminder));
     await tester.pumpAndSettle();
     messenger.currentState!
       ..hideCurrentSnackBar()
@@ -169,6 +170,122 @@ void main() {
     expect(find.text(loc.recordDate), findsOneWidget);
     expect(find.text(loc.recordTime), findsNothing);
   });
+
+  testWidgets('completion alone is available without any accounts', (
+    tester,
+  ) async {
+    final loc = lookupAppLocalizations(const Locale('en'));
+    EventCompletionChoice? choice;
+    await tester.pumpWidget(
+      _completionApp((context) async {
+        choice = await showEventCompletionSheet(
+          context,
+          eventName: 'A walk',
+          accountingCurrency: 'TWD',
+        );
+      }),
+    );
+    await tester.tap(find.text('Open completion'));
+    await tester.pumpAndSettle();
+    expect(find.text(loc.eventCompletionOnly), findsOneWidget);
+    expect(find.text(loc.eventCompletionNoAccount), findsNWidgets(2));
+    expect(find.byType(TextField), findsNothing);
+    for (final item in tester.widgetList<CheckboxListTile>(
+      find.byType(CheckboxListTile),
+    )) {
+      expect(item.value, isFalse);
+      if ((item.title as Text).data != loc.memoryAdd) {
+        expect(item.onChanged, isNull);
+      }
+    }
+    await tester.tap(find.widgetWithText(FilledButton, loc.confirm));
+    await tester.pumpAndSettle();
+    expect(choice?.addToMemory, isFalse);
+    expect(choice?.incomeValue, isNull);
+    expect(choice?.expenseValue, isNull);
+    expect(choice?.pointValue, isNull);
+  });
+
+  testWidgets(
+    'narrow sheet keeps the live review and confirmation outside the form scroll',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 650);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetViewInsets);
+      final loc = lookupAppLocalizations(const Locale('en'));
+      EventCompletionChoice? choice;
+      await tester.pumpWidget(
+        _completionApp((context) async {
+          choice = await showEventCompletionSheet(
+            context,
+            eventName: 'A walk',
+            accountingAccountName: 'Trip wallet',
+            accountingCurrency: 'TWD',
+            pointAccountName: 'Family jar',
+            initialPointsArePositive: false,
+          );
+        }, textScale: 1.4),
+      );
+      await tester.tap(find.text('Open completion'));
+      await tester.pumpAndSettle();
+      final form = find.byKey(const ValueKey('event-completion-form'));
+      final footer = find.byKey(const ValueKey('event-completion-footer'));
+      final confirm = find.widgetWithText(FilledButton, loc.confirm);
+      expect(find.descendant(of: form, matching: confirm), findsNothing);
+      Future<void> toggle(String label) async {
+        final tile = find.widgetWithText(CheckboxListTile, label);
+        await tester.ensureVisible(tile);
+        await tester.pumpAndSettle();
+        await tester.tap(tile);
+        await tester.pumpAndSettle();
+      }
+
+      await toggle(loc.memoryAdd);
+      await toggle(loc.accountRecords);
+      expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 250);
+      await tester.pumpAndSettle();
+      final accounting = find.byType(TextField).first;
+      await tester.ensureVisible(accounting);
+      await tester.enterText(accounting, '145.125');
+      await tester.pumpAndSettle();
+      expect(tester.getBottomRight(confirm).dy, lessThanOrEqualTo(400));
+      expect(
+        find.descendant(
+          of: footer,
+          matching: find.textContaining('Trip wallet · −145.125 TWD'),
+        ),
+        findsOneWidget,
+      );
+      FocusManager.instance.primaryFocus?.unfocus();
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      await toggle(loc.pointsRecord);
+      final points = find.byType(TextField).last;
+      await tester.ensureVisible(points);
+      await tester.enterText(points, '7');
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: footer, matching: find.text(loc.memoryAdd)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: footer,
+          matching: find.textContaining('Family jar · −7'),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      expect(choice?.addToMemory, isTrue);
+      expect(choice?.expenseValue, 145.125);
+      expect(choice?.pointValue, -7);
+    },
+  );
   test(
     'partial writes are reported separately and are never retried',
     () async {
@@ -311,13 +428,13 @@ void main() {
     await tester.tap(find.text('Show completion'));
     await tester.pumpAndSettle();
     expect(find.textContaining(loc.eventMemory), findsOneWidget);
-    expect(find.widgetWithText(TextButton, loc.retry), findsOneWidget);
     expect(
-      find.textContaining(loc.calendarCompletionReminderNotUpdated),
+      find.widgetWithText(TextButton, loc.eventCompletionRetryReminder),
       findsOneWidget,
     );
+    expect(find.text(loc.calendarCompletionReminderNotUpdated), findsOneWidget);
     expect(
-      find.textContaining(
+      find.text(
         loc.eventCompletionUnconfirmed(
           '${loc.eventIncome} · ${loc.eventExpense}',
         ),
@@ -342,3 +459,26 @@ void main() {
     expect(reviewed, [EventCompletionItem.income]);
   });
 }
+
+Widget _completionApp(
+  Future<void> Function(BuildContext) open, {
+  double textScale = 1,
+}) => MaterialApp(
+  locale: const Locale('en'),
+  supportedLocales: AppLocalizations.supportedLocales,
+  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  builder: (context, child) => MediaQuery(
+    data: MediaQuery.of(
+      context,
+    ).copyWith(textScaler: TextScaler.linear(textScale)),
+    child: child!,
+  ),
+  home: Scaffold(
+    body: Builder(
+      builder: (context) => TextButton(
+        onPressed: () => open(context),
+        child: const Text('Open completion'),
+      ),
+    ),
+  ),
+);

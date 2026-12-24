@@ -10,6 +10,15 @@ import 'model_family_templates.dart';
 import 'repository_family_vault.dart';
 import 'service_family_export.dart';
 
+enum FamilyHandbookMoveAvailability {
+  ready,
+  unlockRequired,
+  cleanupPending,
+  signInRequired,
+  openCloudInstead,
+  unavailable,
+}
+
 final class ControllerFamilyHandbook extends ChangeNotifier {
   ControllerFamilyHandbook({
     required this._repository,
@@ -32,7 +41,33 @@ final class ControllerFamilyHandbook extends ChangeNotifier {
   FamilyHandbookStorageStatus storageStatus =
       FamilyHandbookStorageStatus.checking;
   bool get supportsCloud => _repository.supportsCloud;
+  FamilyStorage get moveTarget => location == FamilyStorage.device
+      ? FamilyStorage.cloud
+      : FamilyStorage.device;
+  FamilyHandbookMoveAvailability get moveAvailability {
+    if (!supportsCloud) return FamilyHandbookMoveAvailability.signInRequired;
+    if (cleanupPending) return FamilyHandbookMoveAvailability.cleanupPending;
+    if (hasExistingCloudHandbook) {
+      return FamilyHandbookMoveAvailability.openCloudInstead;
+    }
+    if (busy ||
+        storageStatus != FamilyHandbookStorageStatus.available ||
+        hasVault == null) {
+      return FamilyHandbookMoveAvailability.unavailable;
+    }
+    return hasVault == true && index == null
+        ? FamilyHandbookMoveAvailability.unlockRequired
+        : FamilyHandbookMoveAvailability.ready;
+  }
+
+  bool get canRetryCleanup => supportsCloud && cleanupPending && !busy;
   bool? hasVault;
+  bool _existingCloud = false;
+  bool get hasExistingCloudHandbook =>
+      _existingCloud &&
+      location == FamilyStorage.device &&
+      hasVault == false &&
+      !cleanupPending;
   bool cleanupPending = false;
   List<FamilyRecordIndex>? _index;
   List<FamilyRecordIndex>? get index => _index;
@@ -79,6 +114,7 @@ final class ControllerFamilyHandbook extends ChangeNotifier {
     _takeEarlyIndex()?.call();
     storageStatus = FamilyHandbookStorageStatus.checking;
     hasVault = null;
+    _existingCloud = false;
     final copy = _copyDestination;
     // A failure probing the independent copy must not hide the original.
     if (copy != null) {
@@ -124,6 +160,16 @@ final class ControllerFamilyHandbook extends ChangeNotifier {
       guard();
       hasVault = found;
       if (!found) _clearUnlockedData();
+      if (!found &&
+          location == FamilyStorage.device &&
+          supportsCloud &&
+          !cleanupPending) {
+        // Read only the header of this account's cloud handbook, and only
+        // after the local store has confirmed that it is empty.
+        final exists = await _repository.exists(FamilyStorage.cloud);
+        guard();
+        _existingCloud = exists;
+      }
       storageStatus = FamilyHandbookStorageStatus.available;
     } catch (_) {
       guard();
@@ -148,10 +194,27 @@ final class ControllerFamilyHandbook extends ChangeNotifier {
 
   Future<void> create(String password) => _run((guard) async {
     _requireCleanupChoice();
+    if (hasExistingCloudHandbook ||
+        storageStatus != FamilyHandbookStorageStatus.available) {
+      throw const FamilyVaultException(FamilyVaultError.unavailable);
+    }
     await _repository.create(location, password, guard);
     guard();
     hasVault = true;
     _index = const [];
+  });
+
+  Future<void> openExistingCloud(String password) => _run((guard) async {
+    if (!hasExistingCloudHandbook ||
+        storageStatus != FamilyHandbookStorageStatus.available) {
+      throw const FamilyVaultException(FamilyVaultError.unavailable);
+    }
+    final rows = await _repository.openExistingCloud(password, guard);
+    guard();
+    _existingCloud = false;
+    location = FamilyStorage.cloud;
+    hasVault = true;
+    _index = UnmodifiableListView(rows);
   });
 
   Future<void> unlockIndex(String password) => _run((guard) async {

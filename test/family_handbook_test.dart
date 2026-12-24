@@ -142,6 +142,23 @@ final class _PendingCleanupStore
 void main() {
   const password = 'independent document passphrase';
 
+  test('a stalled cloud handbook header read times out', () async {
+    final response = Completer<http.Response>();
+    final client = SupabaseClient(
+      'https://example.supabase.co',
+      'test-key',
+      httpClient: MockClient((_) => response.future),
+    );
+    addTearDown(() => client.dispose());
+    final cloud = RepositoryFamilyCloud(
+      client,
+      'account',
+      readTimeout: const Duration(milliseconds: 20),
+    );
+    await expectLater(cloud.header(), throwsA(isA<TimeoutException>()));
+    response.complete(http.Response('[]', 200));
+  });
+
   for (final (capped, grows) in [(false, false), (true, false), (true, true)]) {
     test(
       'cloud index avoids an empty probe (capped: $capped, grows: $grows)',
@@ -380,6 +397,10 @@ void main() {
       );
       expect(cloudOnly.headerReads, 0);
       expect(offline.index, isNull);
+      expect(
+        offline.moveAvailability,
+        FamilyHandbookMoveAvailability.signInRequired,
+      );
       await device.load();
       expect(device.storageStatus, FamilyHandbookStorageStatus.readFailed);
       expect(device.index, isNull);
@@ -387,6 +408,153 @@ void main() {
       await device.load();
       expect(device.storageStatus, FamilyHandbookStorageStatus.available);
       expect(device.hasVault, isTrue);
+    },
+  );
+
+  for (final source in FamilyStorage.values) {
+    testWidgets('handbook has its own confirmed move action from $source', (
+      tester,
+    ) async {
+      final store = _PendingCleanupStore(exists: false, storage: source);
+      final access = ValueNotifier(true);
+      final controller = ControllerFamilyHandbook(
+        repository: RepositoryFamilyVault('owner', store, store, cloud: store),
+        authorized: () => access.value,
+        exportFile: (_, _) async => null,
+      );
+      addTearDown(access.dispose);
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PageFamilyHandbook(
+            controller: controller,
+            accessChanges: access,
+            isAuthorized: () => access.value,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final target = source == FamilyStorage.device ? '雲端' : '此裝置';
+      expect(
+        find.text(source == FamilyStorage.device ? '此裝置（加密）' : '雲端（加密）'),
+        findsOneWidget,
+      );
+      expect(find.text('與行事曆、記帳等其他資料的儲存設定分開。'), findsOneWidget);
+      final switchButton = find.widgetWithText(OutlinedButton, '手冊切換至$target');
+      await tester.tap(switchButton);
+      await tester.pumpAndSettle();
+      expect(find.text('手冊切換至$target？'), findsOneWidget);
+      expect(find.textContaining('不會搬移其他模組的資料'), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(controller.location, source);
+      expect(switchButton, findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  for (final (localExists, cloudFails) in [
+    (false, false),
+    (true, false),
+    (false, true),
+  ]) {
+    testWidgets(
+      'cloud open prompt only appears after scoped discovery ($localExists, $cloudFails)',
+      (tester) async {
+        final device = _PendingCleanupStore(
+          exists: localExists,
+          cleanupPending: false,
+        );
+        final cloud = _PendingCleanupStore(cleanupPending: false)
+          ..failHeader = cloudFails;
+        final access = ValueNotifier(true);
+        final controller = ControllerFamilyHandbook(
+          repository: RepositoryFamilyVault(
+            'owner',
+            device,
+            device,
+            cloud: cloud,
+          ),
+          authorized: () => access.value,
+          exportFile: (_, _) async => null,
+        );
+        addTearDown(access.dispose);
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: PageFamilyHandbook(
+              controller: controller,
+              accessChanges: access,
+              isAuthorized: () => access.value,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final open = find.widgetWithText(FilledButton, '開啟雲端手冊');
+        expect(find.text('建立手冊'), findsNothing);
+        expect(cloud.headerReads, localExists ? 0 : 1);
+        if (localExists || cloudFails) {
+          expect(open, findsNothing);
+          final target = localExists ? '解鎖手冊' : '重新讀取';
+          expect(
+            find.widgetWithText(
+              localExists ? FilledButton : OutlinedButton,
+              target,
+            ),
+            findsOneWidget,
+          );
+        } else {
+          expect(open, findsOneWidget);
+          expect(find.text('已有雲端手冊'), findsOneWidget);
+          expect(find.text('請用文件密碼開啟，不會搬移資料。'), findsOneWidget);
+          expect(find.text('此裝置沒有手冊'), findsNothing);
+          expect(find.text('手冊切換至雲端'), findsNothing);
+          await tester.tap(open);
+          await tester.pumpAndSettle();
+          expect(find.text('請輸入雲端手冊的文件密碼'), findsOneWidget);
+          expect(find.byType(EditableText), findsOneWidget);
+          expect(
+            tester.widget<EditableText>(find.byType(EditableText)).obscureText,
+            isTrue,
+          );
+          await tester.tap(find.text('取消'));
+          await tester.pumpAndSettle();
+          expect(controller.index, isNull);
+          expect(controller.location, FamilyStorage.device);
+          expect(open, findsOneWidget);
+        }
+        controller.lock();
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
+
+  test(
+    'remembering an opened cloud handbook cannot bypass local data or pending cleanup',
+    () async {
+      final db = await newDatabaseFactoryMemory().openDatabase(
+        'adopt-cloud-guard',
+      );
+      addTearDown(db.close);
+      final local = RepositoryFamilyDevice(Future.value(db), 'owner');
+      void guard() {}
+      const pending = (
+        vault: 'moved',
+        sourceVersion: 'old',
+        destinationVersion: 'new',
+      );
+      await local.write(FamilyStorage.device, guard, pending: pending);
+      expect(await local.selectCloudWhenDeviceEmpty(guard), isFalse);
+      expect((await local.read()).pending, pending);
+      await local.write(FamilyStorage.device, guard);
+      final snapshot = {
+        'header': {'vault': 'local', 'version': 'local-version'},
+        'entries': <FamilyJson>[],
+      };
+      expect(await local.replace(null, snapshot, guard), isTrue);
+      expect(await local.selectCloudWhenDeviceEmpty(guard), isFalse);
+      expect((await local.read()).storage, FamilyStorage.device);
+      expect(await local.snapshot(), snapshot);
     },
   );
 
@@ -1096,6 +1264,38 @@ void main() {
     () async {
       final db = await newDatabaseFactoryMemory().openDatabase('family-tests');
       addTearDown(db.close);
+      final otherDataDb = await newDatabaseFactoryMemory().openDatabase(
+        'ordinary-data',
+      );
+      addTearDown(otherDataDb.close);
+      final otherData = LocalDataStore.withDatabase(otherDataDb);
+      const ordinaryOwner = 'person@example.test';
+      const ordinaryResource = 'calendar_events';
+      await otherData.setPreferredLocation(
+        ordinaryOwner,
+        DataStorageLocation.cloud,
+      );
+      await otherData.put(
+        owner: ordinaryOwner,
+        resource: ordinaryResource,
+        id: 'regular-event',
+        data: {'id': 'regular-event', 'name': 'Ordinary event'},
+      );
+      Future<void> expectOrdinaryData(
+        DataStorageLocation expectedLocation,
+      ) async {
+        expect(
+          await otherData.preferredLocation(ordinaryOwner),
+          expectedLocation,
+        );
+        final row = await otherData.readOnlyRow(
+          owner: ordinaryOwner,
+          resource: ordinaryResource,
+          id: 'regular-event',
+        );
+        expect(row?['name'], 'Ordinary event');
+      }
+
       final device = RepositoryFamilyDevice(Future.value(db), 'first-device');
       final trackedDevice = _FaultyTransferStore(device);
       final cloud = RepositoryFamilyDevice(Future.value(db), 'first-cloud');
@@ -1122,6 +1322,9 @@ void main() {
       addTearDown(controller.dispose);
       await controller.load();
       await controller.create(password);
+      expect(controller.location, FamilyStorage.device);
+      expect(controller.moveAvailability, FamilyHandbookMoveAvailability.ready);
+      await expectOrdinaryData(DataStorageLocation.cloud);
       expect(repo.keyDerivations, 1);
       final template = familyTemplatesById['grandparents']!;
       final day = DateTime(2026, 11, 1);
@@ -1265,7 +1468,14 @@ void main() {
       expect(await device.index(stillAuthorized), hasLength(2));
       expect((await device.read()).storage, FamilyStorage.device);
       transfer.omitCopiedEntries = false;
+      await otherData.setPreferredLocation(
+        ordinaryOwner,
+        DataStorageLocation.local,
+      );
+      expect((await device.read()).storage, FamilyStorage.device);
       await controller.switchStorage(FamilyStorage.cloud, password);
+      await expectOrdinaryData(DataStorageLocation.local);
+      expect(controller.location, FamilyStorage.cloud);
       expect(await device.snapshot(), isNull);
       expect(await device.index(stillAuthorized), isEmpty);
       expect(await cloud.index(stillAuthorized), hasLength(2));
@@ -1273,20 +1483,78 @@ void main() {
       await controller.refreshIndex();
       await controller.delete(controller.index!.last);
       expect(await cloud.index(stillAuthorized), hasLength(1));
+      final newDevice = RepositoryFamilyDevice(
+        Future.value(db),
+        'other-device',
+      );
+      final newRepo = RepositoryFamilyVault(
+        'first-account',
+        newDevice,
+        newDevice,
+        cloud: transfer,
+      );
+      final fresh = ControllerFamilyHandbook(
+        repository: newRepo,
+        authorized: () => allowed,
+        exportFile: (_, _) async => null,
+      );
+      addTearDown(fresh.dispose);
+      await fresh.load();
+      expect(fresh.hasExistingCloudHandbook, isTrue);
+      expect(fresh.index, isNull);
+      expect((await newDevice.read()).storage, FamilyStorage.device);
+      final cloudBeforeOpening = await cloud.snapshot();
+      await expectLater(
+        fresh.openExistingCloud('wrong document password'),
+        throwsA(
+          isA<FamilyVaultException>().having(
+            (e) => e.reason,
+            'reason',
+            FamilyVaultError.password,
+          ),
+        ),
+      );
+      expect(fresh.index, isNull);
+      expect((await newDevice.read()).storage, FamilyStorage.device);
+      await fresh.openExistingCloud(password);
+      expect(fresh.index!.single.id, controller.index!.single.id);
+      expect(fresh.location, FamilyStorage.cloud);
+      expect(fresh.moveTarget, FamilyStorage.device);
+      expect(fresh.moveAvailability, FamilyHandbookMoveAvailability.ready);
+      expect(await newDevice.snapshot(), isNull);
+      expect(await cloud.snapshot(), cloudBeforeOpening);
+      expect((await newDevice.read()).pending, isNull);
+      final recordBeforeMove = await fresh.read(fresh.index!.single);
+
       transfer.failCleanup = true;
-      await controller.switchStorage(FamilyStorage.device, password);
-      expect(await device.index(stillAuthorized), hasLength(1));
-      expect((await device.read()).storage, FamilyStorage.device);
-      expect((await device.read()).pending, isNotNull);
+      await otherData.setPreferredLocation(
+        ordinaryOwner,
+        DataStorageLocation.cloud,
+      );
+      expect((await device.read()).storage, FamilyStorage.cloud);
+      await fresh.switchStorage(FamilyStorage.device);
+      await expectOrdinaryData(DataStorageLocation.cloud);
+      expect(await newDevice.index(stillAuthorized), hasLength(1));
+      expect((await newDevice.read()).storage, FamilyStorage.device);
+      expect((await newDevice.read()).pending, isNotNull);
       expect(await cloud.index(stillAuthorized), hasLength(1));
-      await controller.load();
-      expect(controller.cleanupPending, isTrue);
+      await fresh.load();
+      expect(fresh.cleanupPending, isTrue);
+      expect(
+        fresh.moveAvailability,
+        FamilyHandbookMoveAvailability.cleanupPending,
+      );
+      expect(fresh.canRetryCleanup, isTrue);
       transfer.failCleanup = false;
-      await controller.retryCleanup();
-      expect(controller.cleanupPending, isFalse);
+      await fresh.retryCleanup();
+      expect(fresh.cleanupPending, isFalse);
       expect(await cloud.snapshot(), isNull);
       expect(await cloud.index(stillAuthorized), isEmpty);
-      expect(await device.index(stillAuthorized), hasLength(1));
+      expect(await newDevice.index(stillAuthorized), hasLength(1));
+      final recordOnNewDevice = await fresh.read(fresh.index!.single);
+      expect(recordOnNewDevice.toJson(), recordBeforeMove.toJson());
+      await expectOrdinaryData(DataStorageLocation.cloud);
+      expect(await device.index(stillAuthorized), isEmpty);
       allowed = false;
       await expectLater(
         controller.unlockIndex(password),
