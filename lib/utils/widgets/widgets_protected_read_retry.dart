@@ -7,6 +7,7 @@ Future<T?> readWithProtectedRetry<T>(
   BuildContext context, {
   required RouteViewScope scope,
   required Future<T?> Function() read,
+  String Function(AppLocalizations)? errorTitle,
   String Function(AppLocalizations)? errorMessage,
 }) async {
   bool current() => context.mounted && scope.isCurrent();
@@ -21,6 +22,7 @@ Future<T?> readWithProtectedRetry<T>(
         context: context,
         scope: (changes: scope.changes, isCurrent: current),
         builder: (dialog) => AlertDialog(
+          title: errorTitle == null ? null : Text(errorTitle(loc)),
           content: Text(errorMessage?.call(loc) ?? loc.dashboardLoadFailed),
           actions: [
             TextButton(

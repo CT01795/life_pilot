@@ -172,6 +172,10 @@ class _WidgetsMemoryCardBody extends StatelessWidget {
     final lilac = DashboardNotebookTone.lilac.accent(context);
     final paper = notebookPaper(context);
     final event = eventViewModel.event;
+    final showDateStamp =
+        compact &&
+        (eventViewModel.startDate != null || eventViewModel.endDate != null) &&
+        eventViewModel.dateRange.trim().isNotEmpty;
     final hasPhoto =
         eventViewModel.masterGraphUrl?.trim().isNotEmpty == true ||
         (offline &&
@@ -267,20 +271,46 @@ class _WidgetsMemoryCardBody extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (!hasPhoto)
-            ExcludeSemantics(
+          if (showDateStamp || !hasPhoto)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: clay.withValues(alpha: .10),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.all(7),
-                  child: Icon(Icons.notes_rounded, size: 19, color: clay),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        showDateStamp
+                            ? Icons.calendar_month_rounded
+                            : Icons.notes_rounded,
+                        size: 16,
+                        color: clay,
+                      ),
+                      if (showDateStamp) ...[
+                        Gaps.w8,
+                        Flexible(
+                          child: Text(
+                            eventViewModel.dateRange,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: clay,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ),
             ),
-          if (eventViewModel.dateRange.isNotEmpty)
+          if (!compact && eventViewModel.dateRange.isNotEmpty)
             infoRow(Icons.calendar_month_rounded, eventViewModel.dateRange),
           buildHeader(),
           if (eventViewModel.hasLocation)
@@ -402,11 +432,11 @@ class _WidgetsMemoryCardBody extends StatelessWidget {
                     ),
                   ),
                 content,
+                if (compact && actions.isNotEmpty)
+                  _MemoryCardActions(actions: actions),
               ],
             ),
           ),
-          if (compact && actions.isNotEmpty)
-            _MemoryCardActions(actions: actions),
         ],
       ),
     );
@@ -433,10 +463,14 @@ class _MemoryCardActionsState extends State<_MemoryCardActions> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          IconButton(
-            tooltip: _expanded ? loc.collapseSection : loc.moreActions,
-            icon: Icon(_expanded ? Icons.expand_less : Icons.more_horiz),
-            onPressed: () => setState(() => _expanded = !_expanded),
+          Tooltip(
+            message: _expanded ? loc.collapseSection : loc.moreActions,
+            excludeFromSemantics: true,
+            child: TextButton.icon(
+              icon: Icon(_expanded ? Icons.expand_less : Icons.more_horiz),
+              label: Text(_expanded ? loc.collapseSection : loc.moreActions),
+              onPressed: () => setState(() => _expanded = !_expanded),
+            ),
           ),
           if (_expanded)
             Wrap(

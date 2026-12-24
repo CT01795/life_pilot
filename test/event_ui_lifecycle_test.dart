@@ -77,6 +77,8 @@ void main() {
                 onPressed: () => runEventDeletionWithResult(
                   context,
                   name: event.name,
+                  date: DateTime(2025, 4, 12),
+                  endDate: DateTime(2025, 4, 13),
                   scope: (changes: active, isCurrent: () => active.value),
                   remove: () async {
                     deletes++;
@@ -92,6 +94,11 @@ void main() {
       );
       await tester.tap(find.text('Remove calendar event'));
       await tester.pumpAndSettle();
+      expect(find.text(event.name), findsOneWidget);
+      expect(
+        find.textContaining('Apr 12, 2025 – Apr 13, 2025'),
+        findsOneWidget,
+      );
       await tester.tap(find.widgetWithText(FilledButton, loc.delete));
       await tester.pumpAndSettle();
       expect(find.textContaining(loc.deleteOk), findsOneWidget);

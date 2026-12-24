@@ -6,6 +6,49 @@ import 'package:life_pilot/memory_trace/model_memory_search_panel.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_search_panel.dart';
 
 void main() {
+  testWidgets('collapsed search still shows applied keywords and dates', (
+    tester,
+  ) async {
+    final text = TextEditingController(text: 'museum');
+    final changes = ValueNotifier(true);
+    addTearDown(text.dispose);
+    addTearDown(changes.dispose);
+    var opens = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: WidgetsMemorySearchPanel(
+            onToggle: () => opens++,
+            state: MemorySearchPanel(
+              visible: false,
+              filter: SearchFilter(
+                keywords: 'museum',
+                startDate: DateTime(2025, 4, 12),
+                endDate: DateTime(2025, 4, 18),
+              ),
+              text: text,
+              captureDateScope: () => (changes: changes, isCurrent: () => true),
+              changeKeywords: (_) {},
+              submitKeywords: (_) {},
+              removeTag: (_) {},
+              updateStart: (_) {},
+              updateEnd: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(TextField), findsNothing);
+    expect(find.textContaining('museum'), findsOneWidget);
+    expect(find.textContaining('Apr 12, 2025'), findsOneWidget);
+    expect(find.textContaining('Apr 18, 2025'), findsOneWidget);
+    await tester.tap(find.byType(ListTile));
+    expect(opens, 1);
+  });
+
   for (final leavePage in [false, true]) {
     testWidgets('date picker closes when scope is invalid: page=$leavePage', (
       tester,

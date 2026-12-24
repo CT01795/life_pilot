@@ -12,6 +12,7 @@ import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/subscription/service_subscription.dart';
 import 'package:life_pilot/utils/app_navigator.dart';
 import 'package:life_pilot/utils/const.dart';
+import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:provider/provider.dart';
 
@@ -49,7 +50,8 @@ class _DateCleanupPreviewDialog extends StatefulWidget {
   });
 
   final PersonalDateCleanupAttempt attempt;
-  final String dateLabel, moduleLabels, storageLabel;
+  final String dateLabel, storageLabel;
+  final List<String> moduleLabels;
   final bool changed;
 
   @override
@@ -76,6 +78,8 @@ class _DateCleanupPreviewDialogState extends State<_DateCleanupPreviewDialog> {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
+    final colors = Theme.of(context).colorScheme;
+    final format = MaterialLocalizations.of(context).formatDecimal;
     return FutureBuilder<_CleanupPreviewRead>(
       future: _preview,
       builder: (context, snapshot) {
@@ -83,16 +87,48 @@ class _DateCleanupPreviewDialogState extends State<_DateCleanupPreviewDialog> {
         final preview = ready ? snapshot.data?.preview : null;
         final error = ready ? snapshot.data?.error : null;
         return AlertDialog(
+          backgroundColor: notebookPaper(context),
           title: Text(loc.dataCleanupByDate),
           scrollable: true,
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(widget.moduleLabels),
+              _CleanupNotebookCard(
+                tone: DashboardNotebookTone.sage,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _CleanupFact(loc.dataStorageTitle, widget.storageLabel),
+                    const SizedBox(height: 8),
+                    _CleanupFact(loc.dataCleanupBeforeDate, widget.dateLabel),
+                    Text(loc.dataCleanupCutoffExcluded),
+                    const SizedBox(height: 12),
+                    Text(
+                      loc.dataCleanupChooseModules,
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        for (final label in widget.moduleLabels)
+                          Chip(
+                            visualDensity: VisualDensity.compact,
+                            label: Text(label),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
               const SizedBox(height: 12),
               if (widget.changed) ...[
-                Text(loc.dataCleanupDateChanged),
+                _CleanupNotebookCard(
+                  tone: DashboardNotebookTone.honey,
+                  child: Text(loc.dataCleanupDateChanged),
+                ),
                 const SizedBox(height: 12),
               ],
               if (!ready)
@@ -101,23 +137,40 @@ class _DateCleanupPreviewDialogState extends State<_DateCleanupPreviewDialog> {
                 Text(
                   error.toString().contains('PGRST202')
                       ? loc.dataCleanupDateUnavailable
-                      : loc.dataCleanupFailed,
+                      : loc.dataCleanupPreviewFailed,
                 )
-              else if (preview != null && preview.hasChanges)
-                Text(
-                  loc.dataCleanupDatePreview(
-                        widget.dateLabel,
-                        preview.reclaimed,
-                        preview.monthly,
-                        widget.storageLabel,
-                      ) +
-                      (widget.attempt.modules.contains(
-                            PersonalCleanupModule.games,
-                          )
-                          ? '\n\n${loc.dataCleanupGameProgressWarning}'
-                          : ''),
-                )
-              else
+              else if (preview != null && preview.hasChanges) ...[
+                _CleanupNotebookCard(
+                  tone: DashboardNotebookTone.clay,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _CleanupFact(
+                        loc.dataCleanupRecordsRemoved,
+                        format(preview.reclaimed),
+                      ),
+                      const SizedBox(height: 8),
+                      _CleanupFact(
+                        loc.dataCleanupMonthlyRollups,
+                        format(preview.monthly),
+                      ),
+                      if (preview.monthly > 0) ...[
+                        const SizedBox(height: 4),
+                        Text(loc.dataCleanupMonthlyRollupHint),
+                      ],
+                      const SizedBox(height: 8),
+                      Text(
+                        loc.dataCleanupIrreversible,
+                        style: TextStyle(color: colors.error),
+                      ),
+                      if (widget.attempt.modules.contains(
+                        PersonalCleanupModule.games,
+                      ))
+                        Text(loc.dataCleanupGameProgressWarning),
+                    ],
+                  ),
+                ),
+              ] else
                 Text(loc.dataCleanupDateNothing),
             ],
           ),
@@ -139,11 +192,50 @@ class _DateCleanupPreviewDialogState extends State<_DateCleanupPreviewDialog> {
             else if (preview != null && preview.hasChanges)
               FilledButton(
                 onPressed: () => Navigator.pop(context, preview),
-                child: Text(loc.confirm),
+                style: FilledButton.styleFrom(
+                  backgroundColor: colors.error,
+                  foregroundColor: colors.onError,
+                ),
+                child: Text(loc.dataCleanupConfirmTitle),
               ),
           ],
         );
       },
+    );
+  }
+}
+
+class _CleanupFact extends StatelessWidget {
+  const _CleanupFact(this.label, this.value);
+  final String label, value;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(label, style: Theme.of(context).textTheme.labelLarge),
+      Text(value, style: Theme.of(context).textTheme.titleMedium),
+    ],
+  );
+}
+
+class _CleanupNotebookCard extends StatelessWidget {
+  const _CleanupNotebookCard({required this.tone, required this.child});
+  final DashboardNotebookTone tone;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = tone.accent(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: ink.withValues(alpha: .08),
+        border: Border.all(color: ink.withValues(alpha: .24)),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: child,
     );
   }
 }
@@ -173,7 +265,7 @@ class _SubscriptionDataCleanupState extends State<SubscriptionDataCleanup> {
     final labels = PersonalCleanupModule.values
         .where(attempt.modules.contains)
         .map((module) => _moduleLabel(loc, module))
-        .join(' · ');
+        .toList(growable: false);
     final storage = controller.storage == DataStorageLocation.local
         ? loc.dataStorageLocal
         : loc.dataStorageCloud;
@@ -327,13 +419,16 @@ class _SubscriptionDataCleanupState extends State<SubscriptionDataCleanup> {
         final done = loc.dataCleanupDateDone(result.reclaimed, result.monthly);
         messenger.showSnackBar(
           SnackBar(
-            content: Text(
-              [
-                done,
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(done),
                 if (followUp.hasReminderFailures)
-                  loc.dataCleanupRemindersFailed,
-                if (followUp.hasRefreshFailures) loc.dataCleanupRefreshFailed,
-              ].join('\n'),
+                  Text(loc.dataCleanupRemindersFailed),
+                if (followUp.hasRefreshFailures)
+                  Text(loc.dataCleanupRefreshFailed),
+              ],
             ),
             action: followUp.hasReminderFailures || followUp.hasRefreshFailures
                 ? SnackBarAction(label: loc.retry, onPressed: finishCleanup)

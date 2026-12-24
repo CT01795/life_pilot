@@ -48,6 +48,7 @@ class _DateRepository extends RepositoryPersonalDateCleanup {
       <(DataStorageLocation, DateTime, Set<PersonalCleanupModule>, String?)>[];
   bool failFirstPreview = false;
   bool staleFirstApply = false;
+  bool empty = false;
   int previews = 0, applies = 0;
 
   @override
@@ -70,7 +71,7 @@ class _DateRepository extends RepositoryPersonalDateCleanup {
     }
     return PersonalDateCleanupPreview(
       staleFirstApply && previews > 2 ? 'new-token' : 'token',
-      1,
+      empty ? 0 : 1,
       0,
       changedModules: modules,
     );
@@ -172,13 +173,15 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.widgetWithText(FilledButton, loc.continueLabel));
         await tester.pumpAndSettle();
-        expect(find.text(loc.dataCleanupFailed), findsOneWidget);
+        expect(find.text(loc.dataCleanupPreviewFailed), findsOneWidget);
         expect(find.byType(DatePickerDialog), findsNothing);
         expect(repository.applies, 0);
         await tester.tap(find.widgetWithText(FilledButton, loc.retry));
         await tester.pumpAndSettle();
         expect(repository.applies, 0);
-        await tester.tap(find.widgetWithText(FilledButton, loc.confirm));
+        await tester.tap(
+          find.widgetWithText(FilledButton, loc.dataCleanupConfirmTitle),
+        );
         await tester.pumpAndSettle();
         expect(repository.calls.map((call) => call.$4), [
           null,
@@ -188,7 +191,9 @@ void main() {
         ]);
         expect(find.text(loc.dataCleanupDateChanged), findsOneWidget);
         expect(auth.refreshed, 0);
-        await tester.tap(find.widgetWithText(FilledButton, loc.confirm));
+        await tester.tap(
+          find.widgetWithText(FilledButton, loc.dataCleanupConfirmTitle),
+        );
         await tester.pumpAndSettle();
         expect(repository.calls.map((call) => call.$4), [
           null,
@@ -250,11 +255,26 @@ void main() {
         });
         expect(previewToken, isNull);
         expect(find.textContaining(loc.memoryTrace), findsOneWidget);
+        expect(find.text(loc.dataStorageTitle), findsOneWidget);
+        expect(
+          find.text(
+            storage == DataStorageLocation.local
+                ? loc.dataStorageLocal
+                : loc.dataStorageCloud,
+          ),
+          findsOneWidget,
+        );
+        expect(find.text(material.formatFullDate(cutoff)), findsOneWidget);
+        expect(find.text(loc.dataCleanupCutoffExcluded), findsOneWidget);
+        expect(find.text(loc.dataCleanupRecordsRemoved), findsOneWidget);
+        expect(find.text(loc.dataCleanupMonthlyRollups), findsOneWidget);
         expect(
           find.textContaining(loc.dataCleanupGameProgressWarning),
           findsNothing,
         );
-        await tester.tap(find.widgetWithText(FilledButton, loc.confirm));
+        await tester.tap(
+          find.widgetWithText(FilledButton, loc.dataCleanupConfirmTitle),
+        );
         await tester.pumpAndSettle();
         expect(repository.calls, hasLength(2));
         final (applySource, applyCutoff, applyModules, token) =
@@ -278,6 +298,26 @@ void main() {
       },
     );
   }
+
+  testWidgets('empty date preview never offers deletion', (tester) async {
+    final repository = _DateRepository()..empty = true;
+    final loc = await mount(tester, dateRepository: repository);
+    await tester.tap(find.text(loc.dataCleanupByDate));
+    await tester.pumpAndSettle();
+    final picker = tester.element(find.byType(DatePickerDialog));
+    await tester.tap(find.text(MaterialLocalizations.of(picker).okButtonLabel));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(CheckboxListTile, loc.memoryTrace));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, loc.continueLabel));
+    await tester.pumpAndSettle();
+    expect(find.text(loc.dataCleanupDateNothing), findsOneWidget);
+    expect(
+      find.widgetWithText(FilledButton, loc.dataCleanupConfirmTitle),
+      findsNothing,
+    );
+    expect(repository.applies, 0);
+  });
 
   testWidgets('confirmed same-scope cleanup executes once and refreshes', (
     tester,

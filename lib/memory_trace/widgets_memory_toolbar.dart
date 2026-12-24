@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/service/export/controller_file_export.dart';
 import 'package:life_pilot/utils/widgets/widgets_appbar.dart';
+import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 
 class WidgetsMemoryToolbar extends StatelessWidget
     implements PreferredSizeWidget {
@@ -43,15 +44,9 @@ class WidgetsMemoryToolbar extends StatelessWidget
       builder: (context, _) => AppBar(
         primary: !nested,
         automaticallyImplyLeading: !nested,
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
+        backgroundColor: notebookPaper(context),
+        foregroundColor: Theme.of(context).colorScheme.onSurface,
         elevation: 0,
-        title: Text(
-          loc.memoryTrace,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
         actions: buildEventToolbarActions(
           loc: loc,
           onAdd: onAdd,

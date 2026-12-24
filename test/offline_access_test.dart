@@ -747,9 +747,38 @@ void main() {
     await tester.tap(byDate);
     await settleRoute();
     expect(find.byType(DatePickerDialog), findsOneWidget);
+    final datePicker = tester.element(find.byType(DatePickerDialog));
+    await tester.tap(
+      find.text(MaterialLocalizations.of(datePicker).okButtonLabel),
+    );
+    await settleRoute();
+    await tester.tap(find.widgetWithText(CheckboxListTile, loc.memoryTrace));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, loc.continueLabel));
+    for (var i = 0; i < 20; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await settleRoute();
+      if (find.text(loc.dataCleanupDateNothing).evaluate().isNotEmpty) break;
+    }
+    final review = find.widgetWithText(AlertDialog, loc.dataCleanupByDate);
+    expect(
+      find.descendant(of: review, matching: find.text(loc.dataStorageLocal)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: review, matching: find.text(loc.dataStorageCloud)),
+      findsNothing,
+    );
+    expect(find.text(loc.dataCleanupDateNothing), findsOneWidget);
+    expect(
+      find.widgetWithText(FilledButton, loc.dataCleanupConfirmTitle),
+      findsNothing,
+    );
     access.lock();
     await settleRoute();
-    expect(find.byType(DatePickerDialog, skipOffstage: false), findsNothing);
+    expect(find.byType(AlertDialog, skipOffstage: false), findsNothing);
     expect(
       find.byType(SubscriptionDataCleanup, skipOffstage: false),
       findsNothing,

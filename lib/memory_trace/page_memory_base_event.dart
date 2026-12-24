@@ -136,6 +136,7 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
   Widget _buildSearchPanel() {
     final controller = _controller;
     return WidgetsMemorySearchPanel(
+      onToggle: _appBarHandler.toggleSearchPanel,
       state: controller.memorySearchPanel(() {
         final scope = capturePersonalDataRouteScope(widget.auth);
         return (
@@ -279,6 +280,9 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
                           city != null || _controller.hasActiveSearchFilters
                           ? _controller.clearSearchFilters
                           : null,
+                      onAdd: loadState.$1
+                          ? null
+                          : () => _openNewMemory(context),
                       list: WidgetsMemoryList(
                         filteredEvents: events,
                         auth: widget.auth,

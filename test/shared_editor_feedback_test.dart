@@ -7,6 +7,7 @@ import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/game/translation/service_offline_translation_speech.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/record_statistics/model_ledger_record_tile.dart';
 import 'package:life_pilot/utils/controller_speech_input.dart';
 import 'package:life_pilot/utils/widgets/widgets_speech_input_field.dart';
 
@@ -19,6 +20,15 @@ Widget _app(WidgetBuilder body) => MaterialApp(
 
 void main() {
   final loc = lookupAppLocalizations(const Locale('en'));
+  final expense = LedgerRecordTileData(
+    id: 'expense',
+    description: 'Train ticket',
+    date: DateTime(2025, 4, 12),
+    primaryCategory: 'transportation',
+    value: -12.3456,
+    points: false,
+    currency: 'USD',
+  );
   testWidgets(
     'offline editor reads full text only with a local voice and cannot dictate',
     (tester) async {
@@ -190,6 +200,8 @@ void main() {
                     await runLedgerRecordDeletion(
                       context,
                       scope: scope,
+                      record: expense,
+                      accountName: 'Travel wallet',
                       remove: () async {
                         writes++;
                         return true;
@@ -236,6 +248,8 @@ void main() {
             await runLedgerRecordDeletion(
               context,
               scope: (changes: active, isCurrent: () => active.value),
+              record: expense,
+              accountName: 'Travel wallet',
               remove: () async {
                 writes++;
                 return true;
@@ -250,6 +264,10 @@ void main() {
       await tester.tap(find.text('Open confirm'));
       await tester.pumpAndSettle();
       expect(find.text(loc.subscriptionDeleteRecordHint), findsOneWidget);
+      expect(find.text('Train ticket'), findsOneWidget);
+      expect(find.textContaining('Apr 12, 2025'), findsOneWidget);
+      expect(find.textContaining('Travel wallet'), findsOneWidget);
+      expect(find.text('-12.3456 USD'), findsOneWidget);
       await tester.tap(find.text(button));
       await tester.pumpAndSettle();
     }

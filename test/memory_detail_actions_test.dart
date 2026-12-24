@@ -188,6 +188,18 @@ void main() {
                 context: context,
                 opening: opening,
                 scope: (changes: session, isCurrent: () => session.value),
+                preview: EventViewModel.buildEventViewModel(
+                  event: EventItem(
+                    id: 'preview',
+                    name: 'Preview heading',
+                    city: 'Tainan',
+                    startDate: DateTime(2025, 4, 12),
+                  ),
+                  parentLocation: '',
+                  canDelete: false,
+                  loc: loc,
+                  tableName: TableNames.memoryTrace,
+                ),
                 read: () {
                   final request = Completer<EventItem>();
                   requests.add(request);
@@ -215,7 +227,13 @@ void main() {
     requests.single.completeError(StateError('unavailable'));
     await tester.pumpAndSettle();
     expect(find.text(loc.dashboardLoadFailed), findsOneWidget);
-    await tester.tap(find.text(loc.retry));
+    expect(find.text('Preview heading'), findsOneWidget);
+    expect(find.text('Tainan'), findsOneWidget);
+    final retry = tester
+        .widget<TextButton>(find.widgetWithText(TextButton, loc.retry))
+        .onPressed!;
+    retry();
+    retry();
     await tester.pump();
     expect(requests, hasLength(2));
     expect(find.text(loc.retry), findsNothing);
@@ -232,6 +250,71 @@ void main() {
     requests.last.complete(EventItem(id: 'next', name: 'Next memory'));
     await tester.pumpAndSettle();
     expect(find.text('Next memory'), findsOneWidget);
+  });
+
+  testWidgets('offline story shows the full text before references', (
+    tester,
+  ) async {
+    final loc = lookupAppLocalizations(const Locale('en'));
+    for (final externalPhoto in [false, true]) {
+      final event = EventItem(
+        id: 'story',
+        name: 'Afternoon walk',
+        city: 'Tainan',
+        location: '12 Garden Lane',
+        description: 'We stayed until the last light.',
+        startDate: DateTime(2025, 4, 12),
+        masterGraphUrl: externalPhoto ? 'https://example.test/photo.png' : null,
+        masterUrl: 'https://example.test/story',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: WidgetsMemoryDialog(
+              offline: true,
+              eventViewModel: EventViewModel.buildEventViewModel(
+                event: event,
+                parentLocation: '',
+                canDelete: false,
+                loc: loc,
+                tableName: TableNames.memoryTrace,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final photoStatus = find.text(
+        externalPhoto ? loc.offlineImageUnavailable : loc.memoryNoPhoto,
+      );
+      final description = find.byType(SelectableText);
+      expect(
+        tester.widget<SelectableText>(description).data,
+        event.description,
+      );
+      expect(
+        tester.getTopLeft(find.text(event.name)).dy,
+        lessThan(tester.getTopLeft(find.text(event.city)).dy),
+      );
+      expect(
+        tester.getTopLeft(find.text(event.city)).dy,
+        lessThan(tester.getTopLeft(photoStatus).dy),
+      );
+      expect(
+        tester.getTopLeft(photoStatus).dy,
+        lessThan(tester.getTopLeft(description).dy),
+      );
+      expect(
+        tester.getTopLeft(description).dy,
+        lessThan(tester.getTopLeft(find.text(event.location)).dy),
+      );
+      expect(find.text(loc.offlineCopyLink), findsOneWidget);
+      expect(find.byType(Image), findsNothing);
+      expect(find.byTooltip(loc.moreActions), findsNothing);
+    }
   });
 
   for (final editable in [true, false]) {
@@ -268,14 +351,21 @@ void main() {
           ),
         );
         final loc = lookupAppLocalizations(const Locale('en'));
-        if (editable) {
-          await tester.tap(find.byTooltip(loc.edit));
-          await tester.tap(find.byTooltip(loc.delete));
-        } else {
-          expect(find.byTooltip(loc.edit), findsNothing);
-          expect(find.byTooltip(loc.delete), findsNothing);
+        expect(find.text(loc.copyContent), findsNothing);
+        for (final label in [
+          if (editable) ...[loc.edit, loc.delete],
+          loc.copyContent,
+        ]) {
+          await tester.tap(find.byTooltip(loc.moreActions));
+          await tester.pumpAndSettle();
+          expect(find.text(loc.edit), editable ? findsOneWidget : findsNothing);
+          expect(
+            find.text(loc.delete),
+            editable ? findsOneWidget : findsNothing,
+          );
+          await tester.tap(find.text(label));
+          await tester.pumpAndSettle();
         }
-        await tester.tap(find.byTooltip(loc.copyContent));
         expect(actions, [
           if (editable) ...['edit', 'delete'],
           'copy',

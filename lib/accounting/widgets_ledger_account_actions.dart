@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:intl/intl.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/record_statistics/model_ledger_record_tile.dart';
 import 'package:life_pilot/utils/const.dart';
+import 'package:life_pilot/utils/record_categories.dart';
 import 'package:life_pilot/accounting/model_ledger_account_category.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_account_form.dart';
+import 'package:life_pilot/utils/widgets/widgets_record_deletion_confirmation.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/utils/enum.dart';
 
@@ -78,47 +82,45 @@ Future<void> showLedgerAccountIdentityEditor(
   }
 }
 
-Future<bool> _confirmLedgerRecordDeletion(
-  BuildContext context, {
-  required RouteViewScope scope,
-}) async {
-  final loc = AppLocalizations.of(context)!;
-  return await showProtectedDialog<bool>(
-        context: context,
-        scope: scope,
-        builder: (dialog) => AlertDialog(
-          title: Text(loc.confirmDelete),
-          content: Text(loc.subscriptionDeleteRecordHint),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog, false),
-              child: Text(loc.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialog, true),
-              child: Text(loc.delete),
-            ),
-          ],
-        ),
-      ) ==
-      true;
-}
-
 /// The removal callback reports only the write outcome. Any refresh failure
 /// belongs to the list's retry state and must not invite a second deletion.
 Future<bool> runLedgerRecordDeletion(
   BuildContext context, {
   required RouteViewScope scope,
+  required LedgerRecordTileData record,
+  required String accountName,
   required Future<bool> Function() remove,
   String Function(Object)? errorMessage,
 }) async {
   bool active() => context.mounted && scope.isCurrent();
-  if (!active() ||
-      !await _confirmLedgerRecordDeletion(context, scope: scope) ||
+  if (!active()) return false;
+  final loc = AppLocalizations.of(context)!;
+  final value = record.value;
+  final unit = record.points ? loc.pointsUnit : record.currency?.trim();
+  final formatter = NumberFormat(
+    record.points ? '#,##0' : '#,##0.####',
+    loc.localeName,
+  );
+  final amount = value == null
+      ? '—'
+      : [
+          '${value > 0 ? '+' : ''}${formatter.format(value)}',
+          if (unit != null && unit.isNotEmpty) unit,
+        ].join(' ');
+  if (!await confirmRecordDeletion(
+        context,
+        scope: scope,
+        title: record.description.trim().isEmpty
+            ? RecordCategories.label(loc, record.primaryCategory)
+            : record.description,
+        date: record.date,
+        account: accountName,
+        amount: amount,
+        hint: loc.subscriptionDeleteRecordHint,
+      ) ||
       !active()) {
     return false;
   }
-  final loc = AppLocalizations.of(context)!;
   try {
     if (!await remove() || !active()) return false;
   } catch (error) {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
@@ -15,6 +16,7 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/memory_trace/page_memory_add.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/service/service_weather.dart';
+import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:provider/provider.dart';
 export 'package:life_pilot/event/model_event_copy.dart'
@@ -34,16 +36,24 @@ extension on EventCopyDestination {
     EventCopyDestination.recommendedEvent => loc.recommendEvent,
     EventCopyDestination.recommendedAttraction => loc.recommendPlaces,
   };
+
+  String? hint(AppLocalizations loc) => switch (this) {
+    EventCopyDestination.calendar => loc.copyCalendarDestinationHint,
+    EventCopyDestination.memory => loc.copyMemoryDestinationHint,
+    _ => null,
+  };
 }
 
 Future<EventCopyDestination?> _showEventCopyDestinationSheet(
   BuildContext context,
+  EventItem preview,
   Iterable<EventCopyDestination> destinations,
   RouteViewScope scope,
 ) {
   final loc = AppLocalizations.of(context)!;
   return showModalBottomSheet<EventCopyDestination>(
     context: context,
+    backgroundColor: notebookPaper(context),
     showDragHandle: true,
     isScrollControlled: true,
     builder: (sheetContext) => WidgetsRouteScope(
@@ -52,24 +62,42 @@ Future<EventCopyDestination?> _showEventCopyDestinationSheet(
       child: SafeArea(
         child: SingleChildScrollView(
           child: Padding(
-            padding: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ListTile(
-                  title: Text(
-                    loc.copyToPage,
-                    style: Theme.of(sheetContext).textTheme.titleLarge,
-                  ),
-                  subtitle: Text(loc.copyContentHint),
+                Text(
+                  loc.copyToPage,
+                  style: Theme.of(sheetContext).textTheme.titleLarge,
                 ),
+                const SizedBox(height: 10),
+                _EventCopySourceNote(preview: preview),
+                const SizedBox(height: 8),
                 for (final item in destinations)
-                  ListTile(
-                    leading: Icon(item.icon),
-                    title: Text(item.label(loc)),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.pop(sheetContext, item),
+                  Card(
+                    color: DashboardNotebookTone.sage
+                        .accent(sheetContext)
+                        .withValues(alpha: .09),
+                    elevation: 0,
+                    clipBehavior: Clip.antiAlias,
+                    child: ListTile(
+                      leading: Icon(
+                        item.icon,
+                        color: DashboardNotebookTone.sage.accent(sheetContext),
+                      ),
+                      title: Text(item.label(loc)),
+                      subtitle: switch (item.hint(loc)) {
+                        final hint? => Text(hint),
+                        null => null,
+                      },
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () {
+                        if (scope.isCurrent()) {
+                          Navigator.pop(sheetContext, item);
+                        }
+                      },
+                    ),
                   ),
               ],
             ),
@@ -78,6 +106,50 @@ Future<EventCopyDestination?> _showEventCopyDestinationSheet(
       ),
     ),
   );
+}
+
+class _EventCopySourceNote extends StatelessWidget {
+  const _EventCopySourceNote({required this.preview});
+
+  final EventItem preview;
+
+  @override
+  Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final ink = DashboardNotebookTone.clay.accent(context);
+    final format = DateFormat.yMMMd(loc.localeName);
+    final start = preview.startDate ?? preview.endDate;
+    final end = preview.endDate;
+    final date = start == null
+        ? loc.ledgerUndated
+        : end == null || DateUtils.isSameDay(start, end)
+        ? format.format(start)
+        : '${format.format(start)} – ${format.format(end)}';
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: ink.withValues(alpha: .09),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: ink.withValues(alpha: .22)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (preview.name.trim().isNotEmpty)
+              Text(preview.name, style: theme.textTheme.titleMedium),
+            Text(
+              '${loc.recordDate} · $date',
+              style: theme.textTheme.labelLarge?.copyWith(color: ink),
+            ),
+            const SizedBox(height: 6),
+            Text(loc.copyContentHint),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 typedef EventCopyResult = ({EventCopyDestination destination, EventItem event});
@@ -94,10 +166,11 @@ Future<void> showEventCopyRefreshResult(
     if (!refresh.canRetry || messenger?.mounted != true) return;
     messenger!.showSnackBar(
       SnackBar(
-        content: Text('${loc.eventSaved} · ${loc.dashboardLoadFailed}'),
+        content: Text('${loc.editorSaved} · ${loc.copyRefreshPending}'),
         action: SnackBarAction(
           label: loc.retry,
           onPressed: () async {
+            if (!refresh.canRetry) return;
             await refresh.run();
             showFailure();
           },
@@ -126,7 +199,8 @@ Future<void> copyFromEventDetails<T>(
 Future<EventCopyResult?> runEventCopyFlow({
   required BuildContext context,
   required String account,
-  Iterable<EventCopyDestination> destinations = EventCopyDestination.values,
+  required EventItem preview,
+  required Iterable<EventCopyDestination> destinations,
   required RouteViewScope scope,
   required Future<EventItem> Function() loadSource,
   required ({WidgetBuilder builder, VoidCallback? dispose}) Function(
@@ -141,6 +215,7 @@ Future<EventCopyResult?> runEventCopyFlow({
   final protectedScope = (changes: scope.changes, isCurrent: current);
   final destination = await _showEventCopyDestinationSheet(
     context,
+    preview,
     options,
     protectedScope,
   );
@@ -149,6 +224,7 @@ Future<EventCopyResult?> runEventCopyFlow({
     context,
     scope: protectedScope,
     read: loadSource,
+    errorTitle: (loc) => '${loc.copyToPage} · ${destination.label(loc)}',
   );
   if (source == null || !current()) return null;
 
@@ -187,15 +263,18 @@ Future<EventItem?> copyEventToAnotherPage({
 
   final session = capturePersonalDataRouteScope(auth);
   final inherited = WidgetsRouteScope.maybeOf(context);
+  final wasVendor = auth.isVendor;
   bool isCurrent() =>
       context.mounted &&
       session.isCurrent() &&
+      auth.isVendor == wasVendor &&
       sourceScope.isCurrent() &&
       inherited?.isCurrent() != false;
   final controller = ControllerEventCopy(auth);
   final result = await runEventCopyFlow(
     context: context,
     account: currentAccount,
+    preview: event,
     destinations: controller.destinations,
     scope: (
       changes: Listenable.merge([

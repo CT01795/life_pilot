@@ -30,7 +30,7 @@ final class EventCopyRefresh {
   final bool Function() _isCurrent;
   final List<Future<void> Function()> _pending;
   bool _running = false;
-  bool get canRetry => _isCurrent() && _pending.isNotEmpty;
+  bool get canRetry => !_running && _isCurrent() && _pending.isNotEmpty;
 
   Future<void> run() async {
     if (_running) return;

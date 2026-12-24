@@ -11,9 +11,20 @@ class ControllerEventCopy {
   final ControllerAuth _auth;
   final bool _deviceOnly;
 
-  List<EventCopyDestination> get destinations => _deviceOnly
-      ? localEventCopyDestinations((_) => true)
-      : EventCopyDestination.values;
+  List<EventCopyDestination> get destinations {
+    if (_auth.isVendor) {
+      // Vendor navigation has no personal calendar or memories.
+      return _deviceOnly
+          ? const []
+          : const [
+              EventCopyDestination.recommendedEvent,
+              EventCopyDestination.recommendedAttraction,
+            ];
+    }
+    return _deviceOnly
+        ? localEventCopyDestinations((_) => true)
+        : EventCopyDestination.values;
+  }
 
   EventCopyRefresh afterSave(
     EventCopyDestination destination, {
