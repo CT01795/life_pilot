@@ -199,11 +199,42 @@ void main() {
     expect(find.byTooltip(loc.retry), findsNothing);
     await tester.tap(find.byType(InkWell));
     await tester.pumpAndSettle();
+    expect(find.text(loc.accountImageReadFailed), findsOneWidget);
+    expect(find.text(loc.accountImageMissing), findsNothing);
     await tester.tap(find.text(loc.retry));
     await tester.pumpAndSettle();
     expect(originals, 2);
     expect(thumbnails, 1);
     expect(find.byType(Image), findsOneWidget);
+  });
+
+  testWidgets('a missing cover is not a read error', (tester) async {
+    final loc = lookupAppLocalizations(const Locale('en'));
+    var reads = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: AccountImageTile(
+            name: 'Wallet',
+            loadThumbnail: () async => null,
+            loadImage: () async {
+              reads++;
+              return null;
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(reads, 0);
+    await tester.tap(find.byTooltip(loc.previewAccountImage));
+    await tester.pumpAndSettle();
+    expect(reads, 1);
+    expect(find.text('Wallet'), findsOneWidget);
+    expect(find.text(loc.accountImageMissing), findsOneWidget);
+    expect(find.text(loc.retry), findsNothing);
   });
 
   testWidgets('preview keeps the original browse scope until filters change', (

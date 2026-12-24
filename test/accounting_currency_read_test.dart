@@ -109,7 +109,7 @@ void main() {
     service.pending.first.complete([]);
     await Future<void>.delayed(Duration.zero);
     service.pending.last.complete([_account('TWD')]);
-    await creation;
+    await (await creation).feedback.issues;
     expect(service.createdCurrency, 'TWD');
     expect(service.listCalls, 2); // Initial list plus post-create refresh.
   });

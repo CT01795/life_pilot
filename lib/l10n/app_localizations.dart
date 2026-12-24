@@ -381,6 +381,24 @@ abstract class AppLocalizations {
   /// **'Preview account image'**
   String get previewAccountImage;
 
+  /// Shown when an account has no cover image
+  ///
+  /// In en, this message translates to:
+  /// **'No cover image yet.'**
+  String get accountImageMissing;
+
+  /// Shown when a cover image cannot be read or displayed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load this cover image.'**
+  String get accountImageReadFailed;
+
+  /// Shown when changing an account cover image fails
+  ///
+  /// In en, this message translates to:
+  /// **'Could not change the cover. The previous image was kept.'**
+  String get accountImageChangeFailed;
+
   /// Label for ledgerSharedAccount
   ///
   /// In en, this message translates to:
@@ -723,6 +741,24 @@ abstract class AppLocalizations {
   /// **'Reminder settings were saved, but notifications could not be updated on this device.'**
   String get alarmSettingsSavedDeviceNotUpdated;
 
+  /// Title of the calendar reminder settings dialog
+  ///
+  /// In en, this message translates to:
+  /// **'Event reminders'**
+  String get alarmDialogTitle;
+
+  /// Explicit option for an event with no reminders
+  ///
+  /// In en, this message translates to:
+  /// **'No reminder'**
+  String get alarmNoReminder;
+
+  /// Retry updating device notifications without saving settings again
+  ///
+  /// In en, this message translates to:
+  /// **'Retry notifications'**
+  String get alarmRetryDeviceUpdate;
+
   /// Label for allCities
   ///
   /// In en, this message translates to:
@@ -992,6 +1028,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Account saved, but the list could not be refreshed. Please retry loading it.'**
   String get ledgerIdentityRefreshFailed;
+
+  /// Explains that the overview currency setting does not convert existing entries
+  ///
+  /// In en, this message translates to:
+  /// **'Changing the main currency does not convert existing entries.'**
+  String get ledgerAccountCurrencyHistory;
 
   /// Label for dataCleanupRefreshFailed
   ///
@@ -5613,6 +5655,18 @@ abstract class AppLocalizations {
   /// **'No memories match these filters.'**
   String get memoryNoFilterResults;
 
+  /// Heading of the memory city list next to the map
+  ///
+  /// In en, this message translates to:
+  /// **'Memories by city'**
+  String get memoryMapCities;
+
+  /// Guidance when the memory map has no cities for the current filters
+  ///
+  /// In en, this message translates to:
+  /// **'No cities match these filters. Try adjusting your search or dates.'**
+  String get memoryMapNoCities;
+
   /// Shown when the next page of memories cannot be loaded
   ///
   /// In en, this message translates to:
@@ -5712,14 +5766,32 @@ abstract class AppLocalizations {
   /// Exports all memories available to this account in the cloud, with a date limit of 29 days ago through two years from today
   ///
   /// In en, this message translates to:
-  /// **'Exports cloud memories dated from 29 days ago through two years from today. Excel is not a complete backup.'**
+  /// **'Exports cloud memories dated from 29 days ago through two years from today.'**
   String get memoryExportCloudScope;
 
-  /// Exports all memories available to this account on this device, with no date limit. Excel is not a complete backup.
+  /// Exports all memories available to this account on this device, with no date limit
   ///
   /// In en, this message translates to:
-  /// **'Exports all memories available to this account on this device, with no date limit. Excel is not a complete backup.'**
+  /// **'Exports all memories available to this account on this device, with no date limit.'**
   String get memoryExportDeviceScope;
+
+  /// Explains that filters on the memory list do not affect Excel export
+  ///
+  /// In en, this message translates to:
+  /// **'Current search, city and date filters do not apply.'**
+  String get memoryExportFiltersIgnored;
+
+  /// Warns that a memory Excel export is not a complete backup
+  ///
+  /// In en, this message translates to:
+  /// **'This Excel file is not a complete backup.'**
+  String get memoryExportNotBackup;
+
+  /// Shown when there are no memories in the export scope
+  ///
+  /// In en, this message translates to:
+  /// **'No memories to export.'**
+  String get memoryExportEmpty;
 
   /// Label for accountMaster
   ///

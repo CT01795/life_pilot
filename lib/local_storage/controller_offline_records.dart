@@ -631,23 +631,80 @@ final class ControllerOfflineRecords {
     );
   }
 
-  /// Reconcile the committed account against the active overview, without
-  /// replacing its search, category or scroll scope.
-  Future<bool> refreshAfterLedgerIdentityChange(
+  Future<EditorSaveResult> saveLedgerOverviewAccount(
+    OfflineRecordKind kind, {
+    String? id,
+    required String name,
+    required AccountCategory category,
+    String? currency,
+    required AccountCategory Function() visibleCategory,
+    required String Function() keyword,
+    required bool Function() isCurrent,
+    required ControllerLedgerPagination<OfflineLedgerPageRow> pages,
+  }) async {
+    if (!isCurrent()) throw StateError('Account scope changed');
+    if (id == null) {
+      await createLedgerAccount(
+        kind,
+        name: name,
+        category: category,
+        currency: currency,
+      );
+    } else {
+      await editLedgerIdentity(kind, id, name: name, category: category);
+    }
+    if (!isCurrent()) return const EditorSaveResult();
+    final viewport = pages.viewportRevision;
+    final selected = visibleCategory();
+    final search = keyword();
+    final matches = ModelLedgerAccountCategory.matchesIdentityFilter(
+      name: name,
+      category: category,
+      visibleCategory: selected,
+      search: search,
+    );
+    bool sameViewport() =>
+        isCurrent() &&
+        identical(viewport, pages.viewportRevision) &&
+        selected == visibleCategory() &&
+        search == keyword();
+    var first = true;
+    return EditorSaveResult(
+      outsideFilter: !matches,
+      issues: () async {
+        final issue = await editorSaveReadIssue(
+          isCurrent: sameViewport,
+          read: () async {
+            if (!first) {
+              await pages.retry();
+              return pages.error == null;
+            }
+            first = false;
+            return id == null
+                ? pages.refreshAfterWrite((row) => row)
+                : _refreshAfterLedgerIdentityChange(
+                    id,
+                    name: name,
+                    category: category,
+                    matches: matches,
+                    pages: pages,
+                  );
+          },
+        );
+        return [?issue];
+      }(),
+    );
+  }
+
+  /// Publish the committed identity without clearing the active viewport.
+  Future<bool> _refreshAfterLedgerIdentityChange(
     String id, {
     required String name,
     required AccountCategory category,
-    required AccountCategory visibleCategory,
-    required String keyword,
+    required bool matches,
     required ControllerLedgerPagination<OfflineLedgerPageRow> pages,
   }) {
     final savedName = name.trim();
-    final matches = ModelLedgerAccountCategory.matchesIdentityFilter(
-      name: savedName,
-      category: category,
-      visibleCategory: visibleCategory,
-      search: keyword,
-    );
     return pages.refreshAfterWrite((row) {
       if (row.source['id'] != id) return row;
       if (!matches) return null;

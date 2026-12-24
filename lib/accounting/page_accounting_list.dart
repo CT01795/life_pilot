@@ -3,6 +3,7 @@ import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_overview.dart';
 import 'package:life_pilot/accounting/widgets_account_image_tile.dart';
+import 'package:life_pilot/accounting/widgets_account_image_dialog.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_card.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_category_bar.dart';
 import 'package:life_pilot/accounting/model_ledger_account_category.dart';
@@ -114,6 +115,7 @@ class _PageAccountingListState extends State<PageAccountingList> {
             return _AccountCard(
               key: ValueKey(account.id),
               accountId: account.id,
+              overviewContext: this.context,
             );
           },
         );
@@ -123,7 +125,7 @@ class _PageAccountingListState extends State<PageAccountingList> {
 
   Future<void> _showAddDialog(BuildContext context) async {
     final controller = context.read<ControllerAccountingList>();
-    final canLocate = controller.captureAccountBrowse();
+    final browseCurrent = controller.captureAccountBrowse();
     final routeScope = capturePersonalDataRouteScope(
       context.read<ControllerAuth>(),
     );
@@ -133,21 +135,25 @@ class _PageAccountingListState extends State<PageAccountingList> {
       points: false,
       category: ModelLedgerAccountCategory.normalize(controller.category),
       currency: controller.newAccountCurrency,
-      onSave: (draft) => controller.createAccount(
+      onSave: (draft) async => (await controller.createAccount(
         name: draft.name,
         accountCategory: draft.category,
         requestedCurrency: draft.currency,
-        canLocate: () => mounted && routeScope.isCurrent() && canLocate(),
-        onSearchCleared: _accountSearchController.clear,
-      ),
+        canRefresh: () => mounted && routeScope.isCurrent() && browseCurrent(),
+      )).feedback,
     );
   }
 }
 
 class _AccountCard extends StatelessWidget {
   final String accountId;
+  final BuildContext overviewContext;
 
-  const _AccountCard({super.key, required this.accountId});
+  const _AccountCard({
+    super.key,
+    required this.accountId,
+    required this.overviewContext,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -186,15 +192,17 @@ class _AccountCard extends StatelessWidget {
           unit: account.currency,
           onChangeImage: () async {
             final target = controller.captureAccountImageTarget(account.id);
-            final route = ModalRoute.of(context);
-            bool current() =>
-                context.mounted &&
-                route?.isCurrent != false &&
-                imageScope.isCurrent() &&
-                target();
             await runLedgerAccountImageChange(
-              isCurrent: current,
-              save: (picked) => images.save(picked, current),
+              context,
+              name: account.accountName,
+              scope: (
+                changes: Listenable.merge([
+                  imageScope.changes,
+                  controller.accountImageChanges,
+                ]),
+                isCurrent: () => canViewImage() && target(),
+              ),
+              save: images.save,
             );
           },
           onOpen: () async {
@@ -254,9 +262,10 @@ class _AccountCard extends StatelessWidget {
                 );
                 final controller = context.read<ControllerAccountingList>();
                 showLedgerAccountIdentityEditor(
-                  context,
+                  overviewContext,
                   name: account.accountName,
                   category: account.category,
+                  currency: account.currency,
                   points: false,
                   scope: routeScope,
                   onSave: (draft) {

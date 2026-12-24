@@ -2435,6 +2435,69 @@ void main() {
   );
 
   for (final kind in [OfflineRecordKind.accounting, OfflineRecordKind.points]) {
+    test('$kind overview edit retries only its original window', () async {
+      await enroll(a, aPin);
+      expect(await access.unlock(a, aPin), isTrue);
+      final profile = access.active!;
+      final records = ControllerOfflineRecords(access, profile, store: store);
+      addTearDown(records.dispose);
+      bool current() => identical(access.active, profile);
+      final pages = ControllerLedgerPagination<OfflineLedgerPageRow>(
+        canRead: current,
+        accessChanges: access,
+      );
+      addTearDown(pages.dispose);
+      await records.save(kind, {
+        'account': 'Travel wallet',
+        'category': 'personal',
+        if (kind.needsCurrency) 'main_currency': 'USD',
+      });
+      const category = AccountCategory.personal;
+      const search = 'travel';
+      var reads = 0;
+      var failNext = false;
+      await pages.start((offset) async {
+        reads++;
+        if (failNext) {
+          failNext = false;
+          throw StateError('Overview unavailable');
+        }
+        return records.readWorkspaceLedgerPage(
+          kind,
+          offset: offset,
+          accountCategory: category,
+          filter: const LedgerExplorerFilter(keyword: search),
+        );
+      }, scope: (category, search));
+      final original = pages.page!.rows.single.source;
+      final viewport = pages.viewportRevision;
+      failNext = true;
+      final saved = await records.saveLedgerOverviewAccount(
+        kind,
+        id: original['id'] as String,
+        name: 'Travel team',
+        category: AccountCategory.project,
+        visibleCategory: () => category,
+        keyword: () => search,
+        isCurrent: current,
+        pages: pages,
+      );
+      final issues = (await saved.issues)!;
+      expect(saved.outsideFilter, isTrue);
+      expect(pages.page!.rows, isEmpty);
+      expect(identical(viewport, pages.viewportRevision), isTrue);
+      expect(await issues.single.retry!(), isTrue);
+      expect(reads, 3);
+      expect(pages.page!.rows, isEmpty);
+      final project = await _readWorkspaceRows(
+        records,
+        kind,
+        accountCategory: AccountCategory.project,
+      );
+      expect(project.single['account'], 'Travel team');
+      if (kind.needsCurrency) expect(project.single['main_currency'], 'USD');
+    });
+
     test('$kind rejects racing offline and signed-in local creates', () async {
       await enroll(a, aPin);
       expect(await access.unlock(a, aPin), isTrue);

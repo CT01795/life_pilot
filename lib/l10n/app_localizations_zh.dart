@@ -150,6 +150,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get previewAccountImage => '預覽帳戶圖片';
 
   @override
+  String get accountImageMissing => '尚未設定封面。';
+
+  @override
+  String get accountImageReadFailed => '無法讀取這張封面。';
+
+  @override
+  String get accountImageChangeFailed => '無法更換封面，仍保留原圖。';
+
+  @override
   String get ledgerSharedAccount => '共享帳戶';
 
   @override
@@ -328,6 +337,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get alarmSettingsSavedDeviceNotUpdated => '提醒設定已儲存，但未能更新此裝置的通知。';
 
   @override
+  String get alarmDialogTitle => '行程提醒設定';
+
+  @override
+  String get alarmNoReminder => '不提醒';
+
+  @override
+  String get alarmRetryDeviceUpdate => '重試裝置通知';
+
+  @override
   String get allCities => '全部城市';
 
   @override
@@ -465,6 +483,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get ledgerIdentityRefreshFailed => '帳戶已儲存，但清單未能更新。請重試讀取。';
+
+  @override
+  String get ledgerAccountCurrencyHistory => '變更主幣別不會換算舊明細的金額或幣別。';
 
   @override
   String get dataCleanupRefreshFailed => '資料已清理，但相關畫面未能更新。';
@@ -2972,6 +2993,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get memoryNoFilterResults => '沒有符合目前篩選條件的回憶。';
 
   @override
+  String get memoryMapCities => '城市回憶';
+
+  @override
+  String get memoryMapNoCities => '沒有符合條件的城市，試著調整搜尋或日期。';
+
+  @override
   String get memoryNextPageFailed => '無法載入下一頁。';
 
   @override
@@ -3022,10 +3049,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ledgerQuickAccountMissing => '找不到這個帳戶，請重新選擇。';
 
   @override
-  String get memoryExportCloudScope => '將匯出從今天往前 29 天到兩年後的雲端回憶。Excel 不是完整備份。';
+  String get memoryExportCloudScope => '匯出從今天往前 29 天到兩年後的雲端回憶。';
 
   @override
-  String get memoryExportDeviceScope => '將匯出此裝置上目前帳戶可存取的回憶，不限日期。Excel 不是完整備份。';
+  String get memoryExportDeviceScope => '匯出目前帳戶在此裝置可存取的所有回憶，不限日期。';
+
+  @override
+  String get memoryExportFiltersIgnored => '不套用目前畫面的搜尋、城市或日期篩選。';
+
+  @override
+  String get memoryExportNotBackup => '此 Excel 檔不是完整備份。';
+
+  @override
+  String get memoryExportEmpty => '沒有可匯出的回憶。';
 
   @override
   String get accountMaster => '總帳戶';

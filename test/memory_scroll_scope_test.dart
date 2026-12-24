@@ -1,10 +1,79 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/memory_trace/widgets_memory_city_map.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_paging.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_results.dart';
 
 void main() {
+  testWidgets('memory map lists existing cities even with an empty timeline', (
+    tester,
+  ) async {
+    final loc = lookupAppLocalizations(const Locale('en'));
+    final selections = <String?>[];
+    var clears = 0;
+    Future<void> show(Map<String, int> counts) => tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: WidgetsMemoryResults(
+            counts: counts,
+            total: 7,
+            selectedCity: '台南',
+            onSelectedCity: selections.add,
+            scrollScope: 'unchanged search and dates',
+            hasSnapshot: true,
+            loading: false,
+            failed: false,
+            onRetry: () => fail('The map does not fetch more data'),
+            empty: true,
+            showMap: true,
+            onClear: () => clears++,
+            list: const Text('Memory timeline'),
+          ),
+        ),
+      ),
+    );
+    for (final size in [const Size(900, 650), const Size(320, 680)]) {
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await show(const {'台北': 5, 'Singapore': 2, '台南': 0});
+      await tester.pumpAndSettle();
+      expect(find.byType(WidgetsMemoryCityMap), findsOneWidget);
+      final map = tester.widget<Image>(find.byType(Image));
+      expect((map.image as AssetImage).assetName, 'assets/maps/taiwan.png');
+      final taipei = find.widgetWithText(ListTile, '台北');
+      final singapore = find.widgetWithText(ListTile, 'Singapore');
+      expect(
+        find.descendant(
+          of: taipei,
+          matching: find.text(loc.memoryCountForDay(5)),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: singapore,
+          matching: find.text(loc.memoryCountForDay(2)),
+        ),
+        findsOneWidget,
+      );
+      expect(find.widgetWithText(ListTile, '台南'), findsNothing);
+      await tester.tap(find.byTooltip('台北 · ${loc.memoryCountForDay(5)}'));
+      await tester.ensureVisible(singapore);
+      await tester.tap(singapore);
+      expect(tester.takeException(), isNull);
+    }
+    expect(selections, ['台北', 'Singapore', '台北', 'Singapore']);
+    await show(const {});
+    await tester.pumpAndSettle();
+    expect(find.text(loc.memoryMapNoCities), findsOneWidget);
+    await tester.ensureVisible(find.text(loc.clear));
+    await tester.tap(find.text(loc.clear));
+    expect(clears, 1);
+  });
+
   testWidgets('empty results offer add or clear, not both', (tester) async {
     final loc = lookupAppLocalizations(const Locale('en'));
     var adds = 0;

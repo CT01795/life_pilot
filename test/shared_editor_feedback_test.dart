@@ -9,6 +9,8 @@ import 'package:life_pilot/game/translation/service_offline_translation_speech.d
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/record_statistics/model_ledger_record_tile.dart';
 import 'package:life_pilot/utils/controller_speech_input.dart';
+import 'package:life_pilot/utils/enum.dart';
+import 'package:life_pilot/utils/model_editor_save_result.dart';
 import 'package:life_pilot/utils/widgets/widgets_speech_input_field.dart';
 
 Widget _app(WidgetBuilder body) => MaterialApp(
@@ -121,6 +123,148 @@ void main() {
     );
   }
 
+  testWidgets('reminder draft shows the event and cancels without saving', (
+    tester,
+  ) async {
+    final event = EventItem(
+      id: 'trip',
+      name: 'Museum trip',
+      startDate: DateTime(2025, 4, 12),
+      endDate: DateTime(2025, 4, 12),
+      startTime: const TimeOfDay(hour: 10, minute: 30),
+      endTime: const TimeOfDay(hour: 12, minute: 15),
+      reminderOptions: [CalendarReminderOption.oneHour],
+    );
+    final writes = <CalendarReminderSettings>[];
+    await tester.pumpWidget(
+      _app(
+        (context) => TextButton(
+          onPressed: () => editCalendarReminderSettings(
+            context: context,
+            event: event,
+            scope: (
+              changes: const AlwaysStoppedAnimation(true),
+              isCurrent: () => true,
+            ),
+            save: (settings) async {
+              writes.add(settings);
+              return const CalendarReminderSaveResult(
+                settingsSaved: true,
+                deviceUpdated: true,
+              );
+            },
+          ),
+          child: const Text('Open reminders'),
+        ),
+      ),
+    );
+    Future<void> open() async {
+      await tester.tap(find.text('Open reminders'));
+      await tester.pumpAndSettle();
+    }
+
+    await open();
+    expect(find.text(event.name), findsOneWidget);
+    expect(find.textContaining('Apr 12, 2025'), findsOneWidget);
+    expect(find.textContaining('10:30'), findsOneWidget);
+    expect(find.textContaining('12:15'), findsOneWidget);
+    final oneHour = find.widgetWithText(
+      CheckboxListTile,
+      loc.reminderOptionsOneHourBefore,
+    );
+    expect(tester.widget<CheckboxListTile>(oneHour).value, isTrue);
+    final none = find.widgetWithText(ListTile, loc.alarmNoReminder);
+    await tester.tap(none);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ListTile>(none).selected, isTrue);
+    expect(tester.widget<CheckboxListTile>(oneHour).value, isFalse);
+    await tester.tap(find.text(loc.cancel));
+    await tester.pumpAndSettle();
+    expect(writes, isEmpty);
+    expect(event.reminderOptions, [CalendarReminderOption.oneHour]);
+    await open();
+    expect(tester.widget<CheckboxListTile>(oneHour).value, isTrue);
+    await tester.tap(none);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(loc.confirm));
+    await tester.pumpAndSettle();
+    expect(writes.single.reminders, isEmpty);
+    expect(writes.single.repeat, event.repeatOptions);
+  });
+
+  for (final lock in [false, true]) {
+    testWidgets('notification retry never resends settings (lock=$lock)', (
+      tester,
+    ) async {
+      final active = ValueNotifier(true);
+      addTearDown(active.dispose);
+      var writes = 0;
+      var deviceRetries = 0;
+      await tester.pumpWidget(
+        _app(
+          (context) => TextButton(
+            onPressed: () => editCalendarReminderSettings(
+              context: context,
+              event: EventItem(id: 'trip', name: 'Trip'),
+              scope: (changes: active, isCurrent: () => active.value),
+              save: (_) async {
+                writes++;
+                return CalendarReminderSaveResult(
+                  settingsSaved: true,
+                  retryDeviceUpdate: () async {
+                    deviceRetries++;
+                    return true;
+                  },
+                );
+              },
+            ),
+            child: const Text('Open reminders'),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open reminders'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(loc.confirm));
+      await tester.pumpAndSettle();
+      expect(find.text(loc.alarmSettingsSavedDeviceNotUpdated), findsOneWidget);
+      if (lock) active.value = false;
+      await tester.tap(find.text(loc.alarmRetryDeviceUpdate));
+      await tester.pumpAndSettle();
+      expect(writes, 1);
+      expect(deviceRetries, lock ? 0 : 1);
+    });
+  }
+
+  testWidgets('locking closes the reminder form and its repeat menu', (
+    tester,
+  ) async {
+    final active = ValueNotifier(true);
+    addTearDown(active.dispose);
+    await tester.pumpWidget(
+      _app(
+        (context) => TextButton(
+          onPressed: () => editCalendarReminderSettings(
+            context: context,
+            event: EventItem(id: 'trip', name: 'Trip'),
+            scope: (changes: active, isCurrent: () => active.value),
+            save: (_) async => fail('Locking must not save a reminder'),
+          ),
+          child: const Text('Open reminders'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open reminders'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(loc.repeatOptions));
+    await tester.pumpAndSettle();
+    expect(find.text(loc.repeatOptionsEveryWeek), findsOneWidget);
+    active.value = false;
+    await tester.pumpAndSettle();
+    expect(find.text(loc.alarmDialogTitle), findsNothing);
+    expect(find.text(loc.repeatOptionsEveryWeek), findsNothing);
+    expect(find.text('Open reminders'), findsOneWidget);
+  });
+
   testWidgets('the account delete dialog reports rejected writes only', (
     tester,
   ) async {
@@ -184,7 +328,7 @@ void main() {
                       scope: scope,
                       onSave: (_) async {
                         writes++;
-                        return (refresh: null);
+                        return const EditorSaveResult();
                       },
                     );
                   case 'delete account':

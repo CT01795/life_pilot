@@ -93,7 +93,10 @@ class _LinkedLedgerPickerState<T> extends State<_LinkedLedgerPicker<T>> {
         category: category,
         points: widget.points,
         currency: widget.currency,
-        onSave: (draft) async => created = await widget.create(draft),
+        onSave: (draft) async {
+          created = await widget.create(draft);
+          return null;
+        },
       );
       if (saved && created != null && _current(generation)) {
         Navigator.pop(context, created);

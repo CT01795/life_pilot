@@ -108,8 +108,10 @@ void main() {
     await tester.tap(menu);
     await tester.pumpAndSettle();
     await tester.tap(find.text(loc.exportExcel));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(export.running, isTrue);
+    expect(find.byTooltip(loc.exportInProgress), findsOneWidget);
     await tester.tap(menu);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));

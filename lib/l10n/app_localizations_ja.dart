@@ -150,6 +150,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get previewAccountImage => 'アカウント画像をプレビュー';
 
   @override
+  String get accountImageMissing => 'カバー画像は未設定です。';
+
+  @override
+  String get accountImageReadFailed => 'このカバー画像を読み込めませんでした。';
+
+  @override
+  String get accountImageChangeFailed => 'カバーを変更できませんでした。元の画像はそのままです。';
+
+  @override
   String get ledgerSharedAccount => '共有アカウント';
 
   @override
@@ -328,6 +337,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get alarmSettingsSavedDeviceNotUpdated => 'リマインダー設定は保存されましたが、この端末の通知を更新できませんでした。';
 
   @override
+  String get alarmDialogTitle => '予定のリマインダー設定';
+
+  @override
+  String get alarmNoReminder => '通知しない';
+
+  @override
+  String get alarmRetryDeviceUpdate => '通知を再試行';
+
+  @override
   String get allCities => 'すべての都市';
 
   @override
@@ -465,6 +483,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get ledgerIdentityRefreshFailed => '口座は保存されましたが、一覧を更新できませんでした。再読み込みしてください。';
+
+  @override
+  String get ledgerAccountCurrencyHistory => 'メイン通貨を変更しても、既存の明細の金額や通貨は変わりません。';
 
   @override
   String get dataCleanupRefreshFailed => 'データは削除されましたが、関連画面を更新できませんでした。';
@@ -2972,6 +2993,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get memoryNoFilterResults => '条件に一致する思い出がありません。';
 
   @override
+  String get memoryMapCities => '都市ごとの思い出';
+
+  @override
+  String get memoryMapNoCities => '条件に一致する都市がありません。検索条件や日付を変更してください。';
+
+  @override
   String get memoryNextPageFailed => '次のページを読み込めませんでした。';
 
   @override
@@ -3022,10 +3049,19 @@ class AppLocalizationsJa extends AppLocalizations {
   String get ledgerQuickAccountMissing => 'このアカウントが見つかりません。選び直してください。';
 
   @override
-  String get memoryExportCloudScope => '今日の29日前から2年後までのクラウド上の思い出を出力します。Excelは完全なバックアップではありません。';
+  String get memoryExportCloudScope => '今日の29日前から2年後までのクラウド上の思い出を出力します。';
 
   @override
-  String get memoryExportDeviceScope => 'この端末で現在のアカウントが利用できるすべての思い出を出力します。日付の制限はありません。Excelは完全なバックアップではありません。';
+  String get memoryExportDeviceScope => 'この端末で現在のアカウントが利用できるすべての思い出を出力します。日付の制限はありません。';
+
+  @override
+  String get memoryExportFiltersIgnored => '現在の検索条件、都市、日付の絞り込みは適用されません。';
+
+  @override
+  String get memoryExportNotBackup => 'このExcelファイルは完全なバックアップではありません。';
+
+  @override
+  String get memoryExportEmpty => '出力できる思い出がありません。';
 
   @override
   String get accountMaster => 'グループ';
