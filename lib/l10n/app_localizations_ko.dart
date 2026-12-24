@@ -2344,6 +2344,27 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String get calendarConflictTitle => '일정 시간 겹침';
+
+  @override
+  String get calendarConflictDraft => '이번 일정';
+
+  @override
+  String get calendarConflictExisting => '기존 일정';
+
+  @override
+  String get calendarConflictOverlap => '겹치는 시간';
+
+  @override
+  String get calendarConflictBackToEdit => '편집으로 돌아가기';
+
+  @override
+  String get calendarConflictSaveAnyway => '그래도 저장';
+
+  @override
+  String get calendarConflictReadFailed => '일정이 겹치는지 확인하지 못했습니다. 저장되지 않았습니다.';
+
+  @override
   String scheduleConflictCount(int count) {
     return '오늘과 내일 일정 시간이 $count건 겹칩니다';
   }
@@ -2964,6 +2985,27 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get memoryAddError => '추억을 다시 추가하시겠습니까';
+
+  @override
+  String get calendarMemoryOverwriteTitle => '기존 추억을 덮어쓸까요?';
+
+  @override
+  String get calendarMemoryCreateAction => '추억 추가';
+
+  @override
+  String get calendarMemoryOverwriteAction => '추억 덮어쓰기';
+
+  @override
+  String get calendarMemorySourceUnchanged => '원래 일정을 변경하거나 완료로 표시하지 않아요.';
+
+  @override
+  String get calendarMemoryOverwriteDetails => '일정의 이름, 날짜와 시간, 장소, 설명, 태그, 사진, 링크와 선택한 날짜의 하위 일정으로 기존 추억의 해당 내용을 바꿉니다. 이 항목을 추억에서 편집한 내용은 덮어써요.';
+
+  @override
+  String get calendarMemoryLookupFailed => '이 일정이 이미 추억에 추가되었는지 확인하지 못했어요. 저장하지 않았습니다.';
+
+  @override
+  String get calendarMemoryUpdated => '추억을 업데이트했어요.';
 
   @override
   String get memoryAddOk => '✅ 추억이 추가되었습니다';

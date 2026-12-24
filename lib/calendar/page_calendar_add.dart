@@ -6,6 +6,7 @@ import 'package:life_pilot/event/widgets_event_date_alert.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/controller_page_calendar_add.dart';
+import 'package:life_pilot/calendar/widgets_calendar_conflict_dialog.dart';
 import 'package:life_pilot/event/event_save_exception.dart';
 import 'package:life_pilot/event/widgets_event_country_dropdown.dart';
 import 'package:life_pilot/utils/model_editor_save_result.dart';
@@ -141,7 +142,7 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
       final readDay =
           widget.loadOfflineEventsOfDay ??
           widget.controllerCalendar!.readEventsForConflict;
-      final conflicts = await controllerAdd.checkDraftConflicts(
+      final report = await controllerAdd.checkDraftConflicts(
         event,
         sharedOwner == null
             ? readDay
@@ -150,19 +151,25 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
                   .toList(growable: false),
         isCurrent: () => isCurrent() && route?.isCurrent != false,
       );
-      if (conflicts == null || !isCurrent()) return;
-      if (conflicts.isNotEmpty) {
-        final details = conflicts
-            .take(3)
-            .map((conflict) => _conflictLabel(conflict))
-            .join('\n');
-        final shouldContinue = await showConfirmationDialog(
-          context: context,
-          content: loc.scheduleConflictBeforeSave(conflicts.length, details),
-          confirmText: loc.continueLabel,
-          cancelText: loc.cancel,
+      if (report == null || !isCurrent() || route?.isCurrent == false) return;
+      bool maySave() =>
+          isCurrent() &&
+          widget.controllerCalendar?.canSaveCalendarDraft(original) != false;
+      if (report.conflicts.isNotEmpty) {
+        final shouldContinue = await confirmCalendarConflict(
+          context,
+          report: report,
+          scope: (
+            changes: Listenable.merge([
+              routeScope?.changes,
+              widget.controllerCalendar,
+              widget.controllerCalendar?.auth,
+            ]),
+            isCurrent: isCurrent,
+          ),
+          maySave: maySave,
         );
-        if (!shouldContinue || !isCurrent()) return;
+        if (!shouldContinue || !maySave() || route?.isCurrent == false) return;
       }
       final saveOffline = widget.saveOffline;
       final EditorSaveResult feedback;
@@ -247,14 +254,6 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
-  }
-
-  String _conflictLabel(EventItem event) {
-    final startTime = event.startTime;
-    final time = startTime == null
-        ? ''
-        : MaterialLocalizations.of(context).formatTimeOfDay(startTime);
-    return time.isEmpty ? '• ${event.name}' : '• $time  ${event.name}';
   }
 
   @override
@@ -459,7 +458,7 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 8,
                 children: [
-                  Text(loc.dashboardLoadFailed),
+                  Text(loc.calendarConflictReadFailed),
                   TextButton(
                     onPressed: _isSaving
                         ? null

@@ -2344,6 +2344,27 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get calendarConflictTitle => '行程時段重疊';
+
+  @override
+  String get calendarConflictDraft => '本次行程';
+
+  @override
+  String get calendarConflictExisting => '既有行程';
+
+  @override
+  String get calendarConflictOverlap => '重疊時段';
+
+  @override
+  String get calendarConflictBackToEdit => '返回修改';
+
+  @override
+  String get calendarConflictSaveAnyway => '仍要儲存';
+
+  @override
+  String get calendarConflictReadFailed => '無法檢查行程衝突，尚未儲存。';
+
+  @override
   String scheduleConflictCount(int count) {
     return '今明日有 $count 組行程時間重疊';
   }
@@ -2964,6 +2985,27 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get memoryAddError => '要重複新增回憶嗎';
+
+  @override
+  String get calendarMemoryOverwriteTitle => '要覆蓋既有回憶嗎？';
+
+  @override
+  String get calendarMemoryCreateAction => '新增回憶';
+
+  @override
+  String get calendarMemoryOverwriteAction => '覆蓋回憶';
+
+  @override
+  String get calendarMemorySourceUnchanged => '不會改動原行程，也不會將它標為完成。';
+
+  @override
+  String get calendarMemoryOverwriteDetails => '會以行程的名稱、日期時間、地點、說明、標籤、照片、連結及所選日期的子行程，取代既有回憶中的對應內容。這些欄位在回憶中的修改會被覆蓋。';
+
+  @override
+  String get calendarMemoryLookupFailed => '無法確認這筆行程是否已加入回憶，尚未儲存。';
+
+  @override
+  String get calendarMemoryUpdated => '已更新回憶。';
 
   @override
   String get memoryAddOk => '✅ 已新增回憶';

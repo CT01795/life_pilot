@@ -857,12 +857,12 @@ class ControllerCalendar extends SafeChangeNotifier {
     final current = captureCalendarMemoryScope();
     if (!current()) throw StateError('Calendar scope changed');
     if (!isNew && oldEvent == null) throw ArgumentError.notNull('oldEvent');
+    if (!isNew && !canSaveCalendarDraft(oldEvent)) {
+      throw StateError('Calendar editor access denied');
+    }
     if (!isNew &&
         oldEvent!.account?.isNotEmpty == true &&
         !isOwnEvent(oldEvent)) {
-      if (!canEditSharedEvent(oldEvent)) {
-        throw StateError('Calendar editor access denied');
-      }
       normalizeSavedEventDates(newEvent);
       final saved = await _sharing.mutateEditorEvent(
         oldEvent,
@@ -1390,6 +1390,12 @@ class ControllerCalendar extends SafeChangeNotifier {
 
   bool isOwnEvent(EventItem event) =>
       auth?.currentAccount?.toLowerCase() == event.account?.toLowerCase();
+
+  bool canSaveCalendarDraft(EventItem? original) =>
+      original == null ||
+      original.account?.isNotEmpty != true ||
+      isOwnEvent(original) ||
+      canEditSharedEvent(original);
 
   bool canEditSharedEvent(EventItem event) =>
       !notifierDisposed &&

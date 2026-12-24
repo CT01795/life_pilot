@@ -114,7 +114,7 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
               !event.isHoliday && controllerCalendar.auth?.isAnonymous == false
               ? () => runCalendarMemorySave(
                   context,
-                  eventName: event.name,
+                  event: event,
                   scope: _routeScope,
                   readExisting: () async =>
                       (await controllerCalendar.calendarMemoryIds({

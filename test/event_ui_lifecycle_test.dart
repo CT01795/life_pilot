@@ -140,7 +140,7 @@ void main() {
           );
           transfer = (context) => runCalendarMemorySave(
             context,
-            eventName: event.name,
+            event: event,
             scope: scope,
             readExisting: () async => (await controller.calendarMemoryIds({
               event.id,
@@ -273,7 +273,7 @@ void main() {
           final operation = transfer(source);
           actions.duplicate.complete(true);
           await tester.pumpAndSettle();
-          expect(find.text(loc.memoryAddError), findsOneWidget);
+          expect(find.text(loc.calendarMemoryOverwriteTitle), findsOneWidget);
           Navigator.of(source).push(
             MaterialPageRoute<void>(
               builder: (_) => const Scaffold(body: Text('Sign in')),
@@ -294,7 +294,7 @@ void main() {
           var writes = 0;
           final operation = runCalendarMemorySave(
             source,
-            eventName: event.name,
+            event: event,
             scope: (changes: active, isCurrent: () => active.value),
             readExisting: () async => true,
             save: (_) async {
