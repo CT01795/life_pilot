@@ -1345,6 +1345,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dashboardSettingSaveFailed => 'Could not save the setting. Please try again later';
 
   @override
+  String get dashboardAccountInUse => 'In use';
+
+  @override
+  String get dashboardAccountClearSelection => 'Clear default account';
+
+  @override
+  String get dashboardAccountClearHint => 'This only clears the home selection. No accounts or records are deleted.';
+
+  @override
+  String get dashboardAccountOneEntry => 'For this entry only';
+
+  @override
   String get home => 'Home';
 
   @override
@@ -2345,6 +2357,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get completeEventTitle => 'Complete the schedule';
+
+  @override
+  String get eventCompletionOnly => 'Complete only the schedule';
+
+  @override
+  String get eventCompletionOptional => 'Optional records';
+
+  @override
+  String get eventCompletionReview => 'Records to add';
+
+  @override
+  String get eventCompletionNoAccount => 'No account selected. You can still complete the schedule.';
+
+  @override
+  String get eventCompletionEnterAmount => 'Enter a value greater than zero';
+
+  @override
+  String get eventCompletionRetryReminder => 'Retry reminder';
 
   @override
   String get eventAdd => 'Add';

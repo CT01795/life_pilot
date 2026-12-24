@@ -304,6 +304,7 @@ Future<void> _openHomePointQuickAdd(BuildContext context) async {
                 ),
                 LedgerKind.points,
               ),
+          points: true,
         )
       : null;
   if (!context.mounted || !scope.isCurrent) return;

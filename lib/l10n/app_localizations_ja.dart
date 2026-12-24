@@ -1345,6 +1345,18 @@ class AppLocalizationsJa extends AppLocalizations {
   String get dashboardSettingSaveFailed => '設定を保存できませんでした。しばらくしてからもう一度お試しください';
 
   @override
+  String get dashboardAccountInUse => '使用中';
+
+  @override
+  String get dashboardAccountClearSelection => '既定のアカウントを解除';
+
+  @override
+  String get dashboardAccountClearHint => 'ホームの選択だけを解除します。アカウントや明細は削除されません。';
+
+  @override
+  String get dashboardAccountOneEntry => '今回の記録にのみ使用';
+
+  @override
   String get home => 'ホーム';
 
   @override
@@ -2345,6 +2357,24 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get completeEventTitle => '旅程を完成させてください';
+
+  @override
+  String get eventCompletionOnly => '予定だけを完了';
+
+  @override
+  String get eventCompletionOptional => '任意の追加記録';
+
+  @override
+  String get eventCompletionReview => '追加する記録';
+
+  @override
+  String get eventCompletionNoAccount => 'アカウントが未選択でも予定は完了できます。';
+
+  @override
+  String get eventCompletionEnterAmount => '0 より大きい値を入力してください';
+
+  @override
+  String get eventCompletionRetryReminder => 'リマインダーを再試行';
 
   @override
   String get eventAdd => 'イベントを追加';

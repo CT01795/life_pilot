@@ -43,6 +43,7 @@ class AccountSelectorButton extends StatelessWidget {
       ),
       icon: Icons.account_balance_wallet,
       selectedAccountId: shared?.id ?? accountId,
+      selectedSharedKind: shared == null ? null : LedgerKind.accounting,
       selectedAccountName: shared == null
           ? accountName
           : '${shared.name} · ${loc.ledgerSharedAccount}',

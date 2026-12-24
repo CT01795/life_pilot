@@ -1345,6 +1345,18 @@ class AppLocalizationsKo extends AppLocalizations {
   String get dashboardSettingSaveFailed => '설정을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요';
 
   @override
+  String get dashboardAccountInUse => '사용 중';
+
+  @override
+  String get dashboardAccountClearSelection => '기본 계정 선택 해제';
+
+  @override
+  String get dashboardAccountClearHint => '홈의 선택만 해제됩니다. 계정이나 기록은 삭제되지 않습니다.';
+
+  @override
+  String get dashboardAccountOneEntry => '이 기록에만 사용';
+
+  @override
   String get home => '홈';
 
   @override
@@ -2345,6 +2357,24 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get completeEventTitle => '여행 일정을 완성하세요';
+
+  @override
+  String get eventCompletionOnly => '일정만 완료';
+
+  @override
+  String get eventCompletionOptional => '추가 기록 (선택)';
+
+  @override
+  String get eventCompletionReview => '추가할 기록';
+
+  @override
+  String get eventCompletionNoAccount => '계정을 선택하지 않아도 일정을 완료할 수 있습니다.';
+
+  @override
+  String get eventCompletionEnterAmount => '0보다 큰 값을 입력하세요';
+
+  @override
+  String get eventCompletionRetryReminder => '알림 다시 시도';
 
   @override
   String get eventAdd => '이벤트 추가';

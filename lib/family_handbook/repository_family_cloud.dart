@@ -3,9 +3,14 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'repository_family_vault.dart';
 
 final class RepositoryFamilyCloud implements FamilyVaultStore {
-  const RepositoryFamilyCloud(this.client, this.owner);
+  const RepositoryFamilyCloud(
+    this.client,
+    this.owner, {
+    this.readTimeout = const Duration(seconds: 20),
+  });
   final SupabaseClient client;
   final String owner;
+  final Duration readTimeout;
   static const _indexPageSize = 600;
 
   @override
@@ -14,7 +19,8 @@ final class RepositoryFamilyCloud implements FamilyVaultStore {
         .from('family_handbook_vaults')
         .select('envelope')
         .eq('owner_id', owner)
-        .maybeSingle();
+        .maybeSingle()
+        .timeout(readTimeout);
     return row == null
         ? null
         : Map<String, dynamic>.from(row['envelope'] as Map);
@@ -43,7 +49,9 @@ final class RepositoryFamilyCloud implements FamilyVaultStore {
       // scoped to the current cursor avoids a trailing empty request without
       // treating the old count as an authoritative limit after concurrent writes.
       if (after == null || remainingEstimate <= batchSize) {
-        final page = await request.count(CountOption.exact);
+        final page = await request
+            .count(CountOption.exact)
+            .timeout(readTimeout);
         guard();
         result.addAll(page.data);
         if (page.data.isEmpty || page.data.length >= page.count) return result;
@@ -52,7 +60,7 @@ final class RepositoryFamilyCloud implements FamilyVaultStore {
         after = page.data.last['id'] as String;
         continue;
       }
-      final page = await request;
+      final page = await request.timeout(readTimeout);
       guard();
       if (page.isEmpty) return result;
       result.addAll(page);

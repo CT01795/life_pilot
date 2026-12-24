@@ -14,6 +14,7 @@ import 'service_family_recovery.dart';
 import 'widgets_family_date_dialog.dart';
 import 'widgets_family_password_dialog.dart';
 import 'widgets_family_record_editor.dart';
+import 'widgets_family_storage_panel.dart';
 
 class PageFamilyHandbook extends StatefulWidget {
   const PageFamilyHandbook({
@@ -29,6 +30,7 @@ class PageFamilyHandbook extends StatefulWidget {
     this.onOpenCopyRecovery,
     this.prepareRecoveryBackup,
     this.title = familyHandbookTitle,
+    this.deviceCopy = false,
   });
 
   final ControllerFamilyHandbook controller;
@@ -42,6 +44,7 @@ class PageFamilyHandbook extends StatefulWidget {
   final VoidCallback? onOpenCopyRecovery;
   final Future<void> Function(Uint8List key)? prepareRecoveryBackup;
   final String title;
+  final bool deviceCopy;
 
   @override
   State<PageFamilyHandbook> createState() => _PageFamilyHandbookState();
@@ -135,6 +138,9 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
       '請至少填寫一項紀錄內容，或確認匯出範圍內有資料。',
     FamilyVaultException(reason: FamilyVaultError.cleanup) =>
       '請先處理舊位置的資料，再變更手冊。',
+    FamilyVaultException(reason: FamilyVaultError.secureBrowserRequired) =>
+      '請用支援的瀏覽器，從 HTTPS 網址開啟手冊。',
+    TimeoutException() => '連線逾時，請再試一次。',
     _ => '目前無法完成。若手冊在雲端，請先確認連線。',
   };
 
@@ -162,6 +168,12 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
       cancelPrefetch();
     }
   }
+
+  Future<void> _openExistingCloud() => _withPassword<void>(
+    '請輸入雲端手冊的文件密碼',
+    _controller.openExistingCloud,
+    offerPasswordHelp: true,
+  );
 
   Future<void> _copyAsNew() async {
     final epoch = _visibility.value;
@@ -485,36 +497,52 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
   }
 
   Future<void> _switchStorage() async {
-    final next = _controller.location == FamilyStorage.device
-        ? FamilyStorage.cloud
-        : FamilyStorage.device;
-    final target = next == FamilyStorage.cloud ? '雲端' : '此裝置';
-    if (!await _confirm(
-      '手冊切換至$target？',
-      '只搬移本手冊。完整驗證新位置的加密資料後，將刪除舊位置的手冊，只留新位置。若任何一邊有不同的修改，不會覆蓋或刪除。其他模組及已匯出的檔案不受影響。',
-    )) {
+    if (widget.deviceCopy ||
+        _controller.moveAvailability != FamilyHandbookMoveAvailability.ready) {
       return;
     }
+    final source = _controller.location;
+    final next = _controller.moveTarget;
+    final epoch = _visibility.value;
+    final hasSource = _controller.hasVault == true;
+    bool current() =>
+        _current(epoch) &&
+        _controller.location == source &&
+        _controller.hasVault == hasSource &&
+        _controller.moveAvailability == FamilyHandbookMoveAvailability.ready;
+    final target = next == FamilyStorage.cloud ? '雲端' : '此裝置';
+    if (!await _confirm(
+          '手冊切換至$target？',
+          hasSource
+              ? '只搬移本手冊。完整驗證新位置的加密資料後，將刪除舊位置的手冊，只留新位置。若任何一邊有不同的修改，不會覆蓋或刪除。其他模組及已匯出的檔案不受影響。'
+              : '目前位置沒有手冊。切換後會開啟目的地的手冊，或在目的地建立新手冊；不會搬移其他模組的資料。',
+        ) ||
+        !current()) {
+      return;
+    }
+    Future<void> move([String? password]) {
+      if (!current()) {
+        throw const FamilyVaultException(FamilyVaultError.unavailable);
+      }
+      return _controller.switchStorage(next, password);
+    }
+
     void moved(void _) {
       _notice(
         _controller.cleanupPending ? '已切換至$target；舊位置尚未確認刪除。' : '手冊已切換至$target',
       );
     }
 
-    if (_controller.hasVault == false) {
+    if (!hasSource) {
       await _withPassword<void>(
         '若目的地已有手冊，請輸入其文件密碼',
-        (password) => _controller.switchStorage(next, password),
+        move,
         progress: '正在搬移並核對手冊…',
         allowEmpty: true,
         onSuccess: moved,
       );
     } else {
-      await _perform<void>(
-        () => _controller.switchStorage(next),
-        progress: '正在搬移並核對手冊…',
-        onSuccess: moved,
-      );
+      await _perform<void>(move, progress: '正在搬移並核對手冊…', onSuccess: moved);
     }
   }
 
@@ -620,18 +648,6 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
             leading: home ? null : BackButton(onPressed: _closeSensitive),
             title: Text(widget.title),
             actions: [
-              if (home && _controller.supportsCloud)
-                IconButton(
-                  tooltip: '手冊儲存位置',
-                  onPressed:
-                      busy ||
-                          _controller.cleanupPending ||
-                          (_controller.index == null &&
-                              _controller.hasVault != false)
-                      ? null
-                      : _switchStorage,
-                  icon: const Icon(Icons.storage),
-                ),
               if (home &&
                   _controller.storageStatus !=
                       FamilyHandbookStorageStatus.cloudSignInRequired)
@@ -722,7 +738,6 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
 
   Widget _buildList(bool busy) {
     final list = _controller.index;
-    final cloud = _controller.location == FamilyStorage.cloud;
     final scope = (_section, _date);
     if (!identical(_filteredSource, list) || _filteredScope != scope) {
       _filteredSource = list;
@@ -747,7 +762,16 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
           const Text(familyHandbookPurpose),
           const SizedBox(height: 8),
         ],
-        Text('手冊目前儲存於：${cloud ? '雲端（加密）' : '此裝置（加密）'}。與其他模組的儲存設定分開。'),
+        WidgetsFamilyStoragePanel(
+          location: _controller.location,
+          target: _controller.moveTarget,
+          status: _controller.storageStatus,
+          availability: _controller.moveAvailability,
+          deviceCopy: widget.deviceCopy,
+          onMove: _switchStorage,
+          onOpenCloud: _openExistingCloud,
+          opening: busy,
+        ),
         if (widget.onOpenRecovery != null)
           TextButton(
             onPressed: busy ? null : widget.onOpenRecovery,
@@ -784,9 +808,7 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
           Wrap(
             children: [
               TextButton(
-                onPressed: busy || !_controller.supportsCloud
-                    ? null
-                    : _retryCleanup,
+                onPressed: _controller.canRetryCleanup ? _retryCleanup : null,
                 child: const Text('繼續清理舊資料'),
               ),
               TextButton(
@@ -806,7 +828,10 @@ class _PageFamilyHandbookState extends State<PageFamilyHandbook>
             onPressed: busy ? null : _load,
             child: const Text('重新讀取'),
           ),
-        ] else if (_controller.hasVault == false) ...[
+        ] else if (!_controller.hasExistingCloudHandbook &&
+            _controller.hasVault == false &&
+            _controller.storageStatus ==
+                FamilyHandbookStorageStatus.available) ...[
           const Text('先建立文件密碼（至少 12 字元）。未事先設定可信任裝置並保存副本，就無法復原忘記的密碼。'),
           FilledButton(
             onPressed: busy || _controller.cleanupPending

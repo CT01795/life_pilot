@@ -2697,6 +2697,30 @@ abstract class AppLocalizations {
   /// **'Could not save the setting. Please try again later'**
   String get dashboardSettingSaveFailed;
 
+  /// Label for dashboardAccountInUse
+  ///
+  /// In en, this message translates to:
+  /// **'In use'**
+  String get dashboardAccountInUse;
+
+  /// Label for dashboardAccountClearSelection
+  ///
+  /// In en, this message translates to:
+  /// **'Clear default account'**
+  String get dashboardAccountClearSelection;
+
+  /// Label for dashboardAccountClearHint
+  ///
+  /// In en, this message translates to:
+  /// **'This only clears the home selection. No accounts or records are deleted.'**
+  String get dashboardAccountClearHint;
+
+  /// Label for dashboardAccountOneEntry
+  ///
+  /// In en, this message translates to:
+  /// **'For this entry only'**
+  String get dashboardAccountOneEntry;
+
   /// Label for Home
   ///
   /// In en, this message translates to:
@@ -4436,6 +4460,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Complete the schedule'**
   String get completeEventTitle;
+
+  /// Label for eventCompletionOnly
+  ///
+  /// In en, this message translates to:
+  /// **'Complete only the schedule'**
+  String get eventCompletionOnly;
+
+  /// Label for eventCompletionOptional
+  ///
+  /// In en, this message translates to:
+  /// **'Optional records'**
+  String get eventCompletionOptional;
+
+  /// Label for eventCompletionReview
+  ///
+  /// In en, this message translates to:
+  /// **'Records to add'**
+  String get eventCompletionReview;
+
+  /// Label for eventCompletionNoAccount
+  ///
+  /// In en, this message translates to:
+  /// **'No account selected. You can still complete the schedule.'**
+  String get eventCompletionNoAccount;
+
+  /// Label for eventCompletionEnterAmount
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a value greater than zero'**
+  String get eventCompletionEnterAmount;
+
+  /// Label for eventCompletionRetryReminder
+  ///
+  /// In en, this message translates to:
+  /// **'Retry reminder'**
+  String get eventCompletionRetryReminder;
 
   /// Label for add event
   ///

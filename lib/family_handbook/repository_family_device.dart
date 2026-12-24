@@ -196,6 +196,23 @@ final class RepositoryFamilyDevice
   }
 
   @override
+  Future<bool> selectCloudWhenDeviceEmpty(FamilyGuard guard) async =>
+      (await database).transaction((tx) async {
+        guard();
+        final preference = _preferences.record(owner);
+        final current = await preference.get(tx);
+        if (current?['storage'] == FamilyStorage.cloud.name ||
+            current?['pending'] != null ||
+            await _header.get(tx) != null) {
+          return false;
+        }
+        guard();
+        await preference.put(tx, {'storage': FamilyStorage.cloud.name});
+        guard();
+        return true;
+      });
+
+  @override
   Future<void> write(
     FamilyStorage storage,
     FamilyGuard guard, {

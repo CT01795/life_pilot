@@ -1345,6 +1345,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get dashboardSettingSaveFailed => '設定儲存失敗，請稍後再試';
 
   @override
+  String get dashboardAccountInUse => '使用中';
+
+  @override
+  String get dashboardAccountClearSelection => '清除常用帳戶';
+
+  @override
+  String get dashboardAccountClearHint => '只清除首頁的選擇，不會刪除帳戶或明細。';
+
+  @override
+  String get dashboardAccountOneEntry => '僅用於這一筆';
+
+  @override
   String get home => '首頁';
 
   @override
@@ -2345,6 +2357,24 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get completeEventTitle => '完成行程';
+
+  @override
+  String get eventCompletionOnly => '只完成行程';
+
+  @override
+  String get eventCompletionOptional => '附加紀錄（選填）';
+
+  @override
+  String get eventCompletionReview => '這次會新增';
+
+  @override
+  String get eventCompletionNoAccount => '尚未選擇帳戶，仍可完成行程。';
+
+  @override
+  String get eventCompletionEnterAmount => '請輸入大於零的數值';
+
+  @override
+  String get eventCompletionRetryReminder => '重試提醒';
 
   @override
   String get eventAdd => '新增活動';

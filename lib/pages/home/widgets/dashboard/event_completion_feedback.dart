@@ -62,45 +62,54 @@ void showEventCompletionFeedback(
       content: StatefulBuilder(
         builder: (feedback, setState) {
           final reminderPending = retry != null && !reminderCancelled;
-          final message = [
-            completed,
+          final details = [
             if (result.memoryAlreadyExists) loc.eventCompletionMemoryKept,
-            if (reminderPending) loc.calendarCompletionReminderNotUpdated,
-            if (reminderCancelled) loc.cancelAlarm,
             if (result.linkedAccountChanged) loc.eventCompletionAccountsChanged,
             ?pendingLabel,
-          ].join('\n');
-          if (!reminderPending) return Text(message);
+            if (reminderPending) loc.calendarCompletionReminderNotUpdated,
+            if (reminderCancelled) loc.cancelAlarm,
+          ];
           return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(message),
-              TextButton(
-                style: TextButton.styleFrom(
-                  foregroundColor: Theme.of(
-                    feedback,
-                  ).colorScheme.inversePrimary,
-                ),
-                onPressed: retrying || !current()
-                    ? null
-                    : () async {
-                        if (!current() || retrying) return;
-                        setState(() => retrying = true);
-                        var cancelled = false;
-                        try {
-                          cancelled = await retry();
-                        } finally {
-                          if (feedback.mounted && current()) {
-                            setState(() {
-                              retrying = false;
-                              reminderCancelled = cancelled;
-                            });
-                          }
-                        }
-                      },
-                child: Text(loc.retry),
+              Text(
+                completed,
+                style: const TextStyle(fontWeight: FontWeight.w700),
               ),
+              for (final detail in details)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(detail),
+                ),
+              if (reminderPending)
+                TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: Theme.of(
+                      feedback,
+                    ).colorScheme.inversePrimary,
+                  ),
+                  onPressed: retrying || !current()
+                      ? null
+                      : () async {
+                          if (!current() || retrying) return;
+                          setState(() => retrying = true);
+                          var cancelled = false;
+                          try {
+                            cancelled = await retry();
+                          } catch (_) {
+                            // Leave the same reminder retry available.
+                          } finally {
+                            if (feedback.mounted && current()) {
+                              setState(() {
+                                retrying = false;
+                                reminderCancelled = cancelled;
+                              });
+                            }
+                          }
+                        },
+                  child: Text(loc.eventCompletionRetryReminder),
+                ),
             ],
           );
         },
