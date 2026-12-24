@@ -4467,6 +4467,48 @@ abstract class AppLocalizations {
   /// **'This time overlaps with {count} unfinished schedule items:\n{details}\nSave anyway?'**
   String scheduleConflictBeforeSave(int count, String details);
 
+  /// Title for the schedule conflict confirmation
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule conflict'**
+  String get calendarConflictTitle;
+
+  /// Label for the proposed event
+  ///
+  /// In en, this message translates to:
+  /// **'This event'**
+  String get calendarConflictDraft;
+
+  /// Label for an existing overlapping event
+  ///
+  /// In en, this message translates to:
+  /// **'Existing event'**
+  String get calendarConflictExisting;
+
+  /// Label for the overlapping interval
+  ///
+  /// In en, this message translates to:
+  /// **'Overlap'**
+  String get calendarConflictOverlap;
+
+  /// Return to the draft without saving
+  ///
+  /// In en, this message translates to:
+  /// **'Back to editing'**
+  String get calendarConflictBackToEdit;
+
+  /// Continue saving despite a conflict
+  ///
+  /// In en, this message translates to:
+  /// **'Save anyway'**
+  String get calendarConflictSaveAnyway;
+
+  /// Conflict lookup failure, distinct from a successful check
+  ///
+  /// In en, this message translates to:
+  /// **'Could not check for conflicts. Nothing was saved.'**
+  String get calendarConflictReadFailed;
+
   /// Label for scheduleConflictCount
   ///
   /// In en, this message translates to:
@@ -5612,6 +5654,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Do you want to add the memory again'**
   String get memoryAddError;
+
+  /// Title for replacing a memory copied from a calendar event
+  ///
+  /// In en, this message translates to:
+  /// **'Overwrite the existing memory?'**
+  String get calendarMemoryOverwriteTitle;
+
+  /// Confirm adding a new memory
+  ///
+  /// In en, this message translates to:
+  /// **'Add memory'**
+  String get calendarMemoryCreateAction;
+
+  /// Confirm replacing the existing memory
+  ///
+  /// In en, this message translates to:
+  /// **'Overwrite memory'**
+  String get calendarMemoryOverwriteAction;
+
+  /// Explains that copying to memories does not modify or complete the original event
+  ///
+  /// In en, this message translates to:
+  /// **'This won’t change the original calendar event or mark it complete.'**
+  String get calendarMemorySourceUnchanged;
+
+  /// Lists fields replaced when an existing memory is overwritten
+  ///
+  /// In en, this message translates to:
+  /// **'The event’s title, dates and times, location, notes, tags, photo, link and sub-events for the selected day will replace those in the existing memory. Edits to those fields in the memory will be lost.'**
+  String get calendarMemoryOverwriteDetails;
+
+  /// Shown when checking the existence of a single calendar memory fails
+  ///
+  /// In en, this message translates to:
+  /// **'Could not check whether this event is already in Memories. Nothing was saved.'**
+  String get calendarMemoryLookupFailed;
+
+  /// Shown after an existing calendar memory was overwritten
+  ///
+  /// In en, this message translates to:
+  /// **'Memory updated.'**
+  String get calendarMemoryUpdated;
 
   /// Label for memoryAdd ok
   ///

@@ -2344,6 +2344,27 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get calendarConflictTitle => 'Schedule conflict';
+
+  @override
+  String get calendarConflictDraft => 'This event';
+
+  @override
+  String get calendarConflictExisting => 'Existing event';
+
+  @override
+  String get calendarConflictOverlap => 'Overlap';
+
+  @override
+  String get calendarConflictBackToEdit => 'Back to editing';
+
+  @override
+  String get calendarConflictSaveAnyway => 'Save anyway';
+
+  @override
+  String get calendarConflictReadFailed => 'Could not check for conflicts. Nothing was saved.';
+
+  @override
   String scheduleConflictCount(int count) {
     return '$count schedule time conflicts today and tomorrow';
   }
@@ -2964,6 +2985,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get memoryAddError => 'Do you want to add the memory again';
+
+  @override
+  String get calendarMemoryOverwriteTitle => 'Overwrite the existing memory?';
+
+  @override
+  String get calendarMemoryCreateAction => 'Add memory';
+
+  @override
+  String get calendarMemoryOverwriteAction => 'Overwrite memory';
+
+  @override
+  String get calendarMemorySourceUnchanged => 'This won’t change the original calendar event or mark it complete.';
+
+  @override
+  String get calendarMemoryOverwriteDetails => 'The event’s title, dates and times, location, notes, tags, photo, link and sub-events for the selected day will replace those in the existing memory. Edits to those fields in the memory will be lost.';
+
+  @override
+  String get calendarMemoryLookupFailed => 'Could not check whether this event is already in Memories. Nothing was saved.';
+
+  @override
+  String get calendarMemoryUpdated => 'Memory updated.';
 
   @override
   String get memoryAddOk => '✅ Memory Added';

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/calendar/controller_page_calendar_add.dart';
+import 'package:life_pilot/calendar/model_calendar_schedule_conflict.dart';
 import 'package:life_pilot/calendar/page_calendar_add.dart';
 import 'package:life_pilot/calendar/widgets_calendar.dart';
 import 'package:life_pilot/calendar/widgets_calendar_editor_flow.dart';
+import 'package:life_pilot/calendar/widgets_calendar_conflict_dialog.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/app_navigator.dart' show scaffoldMessengerKey;
@@ -14,6 +16,43 @@ import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:provider/provider.dart';
 
 void main() {
+  test(
+    'conflict overlap uses the original effective end and excludes touching boundaries',
+    () {
+      final first = DateTime(2026, 12, 9);
+      final next = DateTime(2026, 12, 10);
+      final draft = EventItem(
+        id: 'draft',
+        name: 'Overnight',
+        startDate: first,
+        endDate: next,
+        startTime: const TimeOfDay(hour: 23, minute: 30),
+        endTime: const TimeOfDay(hour: 1, minute: 0),
+      );
+      final existing = EventItem(
+        id: 'existing',
+        name: 'Late train',
+        startDate: first,
+        startTime: const TimeOfDay(hour: 23, minute: 0),
+      );
+      final touching = EventItem(
+        id: 'touching',
+        startDate: next,
+        startTime: const TimeOfDay(hour: 1, minute: 0),
+      );
+      final report = describeCalendarScheduleConflicts(
+        draft,
+        calendarConflictInterval(draft),
+        [existing, touching, draft],
+      );
+      expect(report.conflicts.single.existingName, 'Late train');
+      expect(report.conflicts.single.overlap, (
+        start: DateTime(2026, 12, 9, 23, 30),
+        end: next,
+      ));
+    },
+  );
+
   testWidgets('notebook editor keeps the draft after a failed save', (
     tester,
   ) async {
@@ -252,6 +291,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text(loc.save));
     await tester.pumpAndSettle();
+    expect(find.text(loc.calendarConflictReadFailed), findsOneWidget);
+    expect(find.text(loc.calendarConflictTitle), findsNothing);
     await tester.tap(find.text(loc.retry));
     await tester.pumpAndSettle();
     expect(reads, [day, day]);
@@ -279,6 +320,172 @@ void main() {
     await tester.pumpAndSettle();
     expect(reads.last, nextDay);
     expect(writes.single.startDate, nextDay);
+  });
+
+  for (final lock in [false, true]) {
+    testWidgets(
+      'conflict cards use existing reads and protect saving (lock=$lock)',
+      (tester) async {
+        final loc = lookupAppLocalizations(const Locale('en'));
+        final active = ValueNotifier(true);
+        addTearDown(active.dispose);
+        final day = DateTime(2026, 12, 9);
+        final writes = <EventItem>[];
+        var reads = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            scaffoldMessengerKey: scaffoldMessengerKey,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => Navigator.of(context).push<EventItem>(
+                    MaterialPageRoute(
+                      builder: (_) => WidgetsRouteScope(
+                        changes: active,
+                        isCurrent: () => active.value,
+                        child: PageCalendarAdd.offline(
+                          offlineAccount: 'local@example.test',
+                          existingEvent: EventItem(
+                            id: 'draft',
+                            name: 'Appointment',
+                            startDate: day,
+                            endDate: day,
+                            startTime: const TimeOfDay(hour: 10, minute: 0),
+                            endTime: const TimeOfDay(hour: 11, minute: 15),
+                          ),
+                          loadOfflineEventsOfDay: (date) async {
+                            expect(date, day);
+                            reads++;
+                            return [
+                              EventItem(
+                                id: 'existing',
+                                name: 'Team meeting',
+                                startDate: day,
+                                startTime: const TimeOfDay(
+                                  hour: 10,
+                                  minute: 30,
+                                ),
+                                endTime: const TimeOfDay(hour: 12, minute: 0),
+                              ),
+                            ];
+                          },
+                          saveOffline: (event, {required isNew}) async {
+                            writes.add(event);
+                            return const EditorSaveResult();
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                  child: const Text('Edit appointment'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Edit appointment'));
+        await tester.pumpAndSettle();
+        final field = find.widgetWithText(TextFormField, 'Appointment');
+        await tester.enterText(field, 'Updated appointment');
+        await tester.tap(find.text(loc.save));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(find.text(loc.calendarConflictTitle), findsOneWidget);
+        expect(find.text(loc.calendarConflictDraft), findsOneWidget);
+        expect(find.text(loc.calendarConflictExisting), findsOneWidget);
+        expect(find.text('Team meeting'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.textContaining('Dec 9, 2026'),
+          ),
+          findsNWidgets(3),
+        );
+        final overlap = tester
+            .widget<Text>(find.textContaining(loc.calendarConflictOverlap))
+            .data!;
+        expect(overlap, contains('10:30'));
+        expect(overlap, contains('11:15'));
+        expect(reads, 1);
+        expect(writes, isEmpty);
+        if (lock) {
+          active.value = false;
+        } else {
+          await tester.tap(find.text(loc.calendarConflictBackToEdit));
+        }
+        await tester.pumpAndSettle();
+        expect(find.text(loc.calendarConflictTitle), findsNothing);
+        expect(writes, isEmpty);
+        if (lock) {
+          expect(
+            find.byType(PageCalendarAdd, skipOffstage: false),
+            findsNothing,
+          );
+        } else {
+          expect(
+            find.widgetWithText(TextFormField, 'Updated appointment'),
+            findsOneWidget,
+          );
+          await tester.tap(find.text(loc.save));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 350));
+          await tester.tap(find.text(loc.calendarConflictSaveAnyway));
+          await tester.pumpAndSettle();
+          expect(reads, 2);
+          expect(writes.single.name, 'Updated appointment');
+        }
+      },
+    );
+  }
+
+  testWidgets('a conflict without permission has no save action', (
+    tester,
+  ) async {
+    final loc = lookupAppLocalizations(const Locale('en'));
+    final draft = EventItem(
+      id: 'one',
+      name: 'Draft',
+      startDate: DateTime(2026, 12, 9),
+      startTime: const TimeOfDay(hour: 10, minute: 0),
+    );
+    final other = EventItem(
+      id: 'two',
+      name: 'Existing',
+      startDate: draft.startDate,
+      startTime: const TimeOfDay(hour: 10, minute: 30),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => confirmCalendarConflict(
+                context,
+                report: describeCalendarScheduleConflicts(
+                  draft,
+                  calendarConflictInterval(draft),
+                  [other],
+                ),
+                scope: (
+                  changes: const AlwaysStoppedAnimation(true),
+                  isCurrent: () => true,
+                ),
+                maySave: () => false,
+              ),
+              child: const Text('Conflict'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Conflict'));
+    await tester.pumpAndSettle();
+    expect(find.text(loc.calendarConflictBackToEdit), findsOneWidget);
+    expect(find.text(loc.calendarConflictSaveAnyway), findsNothing);
   });
 
   testWidgets('a saved offline event returns even if its reminder fails', (

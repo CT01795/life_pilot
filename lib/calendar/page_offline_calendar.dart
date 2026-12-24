@@ -165,7 +165,7 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
                 : () => unawaited(widget.onPoints!(event, dialog)),
             saveMemory: () => runCalendarMemorySave(
               dialog,
-              eventName: event.name,
+              event: event,
               scope: scope,
               readExisting: () async =>
                   (await controller.records.calendarMemoryIds({

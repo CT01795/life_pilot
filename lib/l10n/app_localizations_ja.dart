@@ -2344,6 +2344,27 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get calendarConflictTitle => '予定の重複';
+
+  @override
+  String get calendarConflictDraft => '今回の予定';
+
+  @override
+  String get calendarConflictExisting => '既存の予定';
+
+  @override
+  String get calendarConflictOverlap => '重複する時間';
+
+  @override
+  String get calendarConflictBackToEdit => '編集に戻る';
+
+  @override
+  String get calendarConflictSaveAnyway => 'それでも保存';
+
+  @override
+  String get calendarConflictReadFailed => '予定の重複を確認できませんでした。保存されていません。';
+
+  @override
   String scheduleConflictCount(int count) {
     return '今日・明日に$count件の予定時間が重複しています';
   }
@@ -2964,6 +2985,27 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get memoryAddError => 'もう一度思い出を追加しますか';
+
+  @override
+  String get calendarMemoryOverwriteTitle => '既存の思い出を上書きしますか？';
+
+  @override
+  String get calendarMemoryCreateAction => '思い出を追加';
+
+  @override
+  String get calendarMemoryOverwriteAction => '思い出を上書き';
+
+  @override
+  String get calendarMemorySourceUnchanged => '元の予定は変更されず、完了にもなりません。';
+
+  @override
+  String get calendarMemoryOverwriteDetails => '既存の思い出の名前、日時、場所、説明、タグ、写真、リンク、選択した日の子予定が置き換わります。これらの項目の編集内容は失われます。';
+
+  @override
+  String get calendarMemoryLookupFailed => 'この予定が思い出に追加済みか確認できませんでした。保存されていません。';
+
+  @override
+  String get calendarMemoryUpdated => '思い出を更新しました。';
 
   @override
   String get memoryAddOk => '✅ 思い出が追加されました';

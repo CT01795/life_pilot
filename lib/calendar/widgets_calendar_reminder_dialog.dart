@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:life_pilot/calendar/widgets_calendar_event_note.dart';
 import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
@@ -53,7 +53,7 @@ class _CalendarReminderDialogState extends State<_CalendarReminderDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            _ReminderEventNote(event: widget.event, color: clay),
+            WidgetsCalendarEventNote(event: widget.event, color: clay),
             const SizedBox(height: 10),
             MenuAnchor(
               builder: (_, menu, _) => ListTile(
@@ -139,65 +139,6 @@ class _CalendarReminderDialogState extends State<_CalendarReminderDialog> {
           child: Text(loc.confirm),
         ),
       ],
-    );
-  }
-}
-
-class _ReminderEventNote extends StatelessWidget {
-  const _ReminderEventNote({required this.event, required this.color});
-
-  final EventItem event;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final loc = AppLocalizations.of(context)!;
-    final dates = DateFormat.yMMMd(loc.localeName);
-    final start = event.startDate ?? event.endDate;
-    final end = event.endDate;
-    String? time(TimeOfDay? time) => time?.format(context);
-    String stamp(DateTime day, TimeOfDay? value) =>
-        [dates.format(day), ?time(value)].join(' ');
-    final dateLabel = switch (start) {
-      null => [
-        loc.ledgerUndated,
-        ?time(event.startTime),
-        ?time(event.endTime),
-      ].join(' · '),
-      final day when end != null && !DateUtils.isSameDay(day, end) =>
-        '${stamp(day, event.startTime)} – ${stamp(end, event.endTime)}',
-      final day => [
-        dates.format(day),
-        if (event.startTime != null || event.endTime != null)
-          [?time(event.startTime), ?time(event.endTime)].join(' – '),
-      ].join(' · '),
-    };
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: .09),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withValues(alpha: .22)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.event_outlined, color: color, size: 20),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  event.name,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                Text(dateLabel),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
