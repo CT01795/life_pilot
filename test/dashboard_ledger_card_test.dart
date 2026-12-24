@@ -45,6 +45,7 @@ void main() {
       expect(find.text(loc.accountRecords), findsOneWidget);
       expect(find.text('0'), findsNothing);
       expect(find.text('Account selector'), findsNothing);
+      expect(find.byTooltip(loc.addAccountingDetail), findsNothing);
       expect(find.text(loc.clickHereToSeeMore), findsNothing);
       expect(find.text(loc.selectAccount), findsNothing);
       await tester.tap(find.text(loc.retry));
@@ -53,6 +54,7 @@ void main() {
       await tester.pumpWidget(app(loaded: true));
       expect(find.text(loc.selectAccount), findsOneWidget);
       expect(find.text('Account selector'), findsOneWidget);
+      expect(find.byTooltip(loc.addAccountingDetail), findsOneWidget);
       expect(find.text(loc.retry), findsNothing);
     },
   );

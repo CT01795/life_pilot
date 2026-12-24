@@ -150,6 +150,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get previewAccountImage => 'Preview account image';
 
   @override
+  String get accountImageMissing => 'No cover image yet.';
+
+  @override
+  String get accountImageReadFailed => 'Could not load this cover image.';
+
+  @override
+  String get accountImageChangeFailed => 'Could not change the cover. The previous image was kept.';
+
+  @override
   String get ledgerSharedAccount => 'Shared account';
 
   @override
@@ -328,6 +337,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alarmSettingsSavedDeviceNotUpdated => 'Reminder settings were saved, but notifications could not be updated on this device.';
 
   @override
+  String get alarmDialogTitle => 'Event reminders';
+
+  @override
+  String get alarmNoReminder => 'No reminder';
+
+  @override
+  String get alarmRetryDeviceUpdate => 'Retry notifications';
+
+  @override
   String get allCities => 'All cities';
 
   @override
@@ -465,6 +483,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ledgerIdentityRefreshFailed => 'Account saved, but the list could not be refreshed. Please retry loading it.';
+
+  @override
+  String get ledgerAccountCurrencyHistory => 'Changing the main currency does not convert existing entries.';
 
   @override
   String get dataCleanupRefreshFailed => 'Data was deleted, but the affected views could not be refreshed.';
@@ -2972,6 +2993,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get memoryNoFilterResults => 'No memories match these filters.';
 
   @override
+  String get memoryMapCities => 'Memories by city';
+
+  @override
+  String get memoryMapNoCities => 'No cities match these filters. Try adjusting your search or dates.';
+
+  @override
   String get memoryNextPageFailed => 'Couldn’t load the next page.';
 
   @override
@@ -3022,10 +3049,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ledgerQuickAccountMissing => 'This account could not be found. Please select an account again.';
 
   @override
-  String get memoryExportCloudScope => 'Exports cloud memories dated from 29 days ago through two years from today. Excel is not a complete backup.';
+  String get memoryExportCloudScope => 'Exports cloud memories dated from 29 days ago through two years from today.';
 
   @override
-  String get memoryExportDeviceScope => 'Exports all memories available to this account on this device, with no date limit. Excel is not a complete backup.';
+  String get memoryExportDeviceScope => 'Exports all memories available to this account on this device, with no date limit.';
+
+  @override
+  String get memoryExportFiltersIgnored => 'Current search, city and date filters do not apply.';
+
+  @override
+  String get memoryExportNotBackup => 'This Excel file is not a complete backup.';
+
+  @override
+  String get memoryExportEmpty => 'No memories to export.';
 
   @override
   String get accountMaster => 'Master';

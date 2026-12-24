@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:life_pilot/accounting/widgets_account_image_dialog.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
-import 'package:life_pilot/utils/widgets/widgets_load_error.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 class AccountImageTile extends StatefulWidget {
@@ -254,35 +254,55 @@ class _AccountImagePreview extends StatefulWidget {
 }
 
 class _AccountImagePreviewState extends State<_AccountImagePreview> {
-  late Future<Uint8List?> _image = widget.loadImage();
+  late Future<Uint8List?> _image = Future.sync(widget.loadImage);
 
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
-    return AlertDialog(
-      title: Text(widget.name),
+    return AccountImageDialog(
+      name: widget.name,
+      title: loc.previewAccountImage,
       content: FutureBuilder<Uint8List?>(
         future: _image,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
             return const LinearProgressIndicator();
           }
-          if (snapshot.hasError) {
-            return WidgetsLoadError(
-              onRetry: () {
-                final next = widget.loadImage();
-                setState(() {
-                  _image = next;
-                });
-              },
+          final displayedRead = _image;
+          Widget failed() => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(loc.accountImageReadFailed),
+              TextButton.icon(
+                onPressed: () {
+                  if (_image != displayedRead ||
+                      WidgetsRouteScope.maybeOf(context)?.isCurrent() ==
+                          false) {
+                    return;
+                  }
+                  final next = Future.sync(widget.loadImage);
+                  setState(() {
+                    _image = next;
+                  });
+                },
+                icon: const Icon(Icons.refresh_rounded),
+                label: Text(loc.retry),
+              ),
+            ],
+          );
+          if (snapshot.hasError) return failed();
+          final bytes = snapshot.data;
+          if (bytes == null) {
+            return ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.photo_outlined),
+              title: Text(loc.accountImageMissing),
             );
           }
-          final bytes = snapshot.data;
-          if (bytes == null) return Text(loc.noData);
-          return Image.memory(
-            bytes,
-            fit: BoxFit.contain,
-            errorBuilder: (_, _, _) => Text(loc.noData),
+          return AccountImagePhoto(
+            bytes: bytes,
+            errorBuilder: (_, _, _) => failed(),
           );
         },
       ),

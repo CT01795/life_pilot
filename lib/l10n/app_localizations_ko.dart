@@ -150,6 +150,15 @@ class AppLocalizationsKo extends AppLocalizations {
   String get previewAccountImage => '계정 이미지 미리보기';
 
   @override
+  String get accountImageMissing => '아직 표지 사진이 없어요.';
+
+  @override
+  String get accountImageReadFailed => '이 표지 사진을 불러오지 못했어요.';
+
+  @override
+  String get accountImageChangeFailed => '표지를 변경하지 못했어요. 이전 사진은 그대로예요.';
+
+  @override
   String get ledgerSharedAccount => '공유 계정';
 
   @override
@@ -328,6 +337,15 @@ class AppLocalizationsKo extends AppLocalizations {
   String get alarmSettingsSavedDeviceNotUpdated => '알림 설정은 저장했지만 이 기기의 알림을 업데이트하지 못했습니다.';
 
   @override
+  String get alarmDialogTitle => '일정 알림 설정';
+
+  @override
+  String get alarmNoReminder => '알림 없음';
+
+  @override
+  String get alarmRetryDeviceUpdate => '기기 알림 다시 시도';
+
+  @override
   String get allCities => '모든 도시';
 
   @override
@@ -465,6 +483,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get ledgerIdentityRefreshFailed => '계좌는 저장됐지만 목록을 새로 고치지 못했습니다. 다시 불러와 주세요.';
+
+  @override
+  String get ledgerAccountCurrencyHistory => '기본 통화를 변경해도 기존 내역의 금액과 통화는 그대로예요.';
 
   @override
   String get dataCleanupRefreshFailed => '데이터를 삭제했지만 관련 화면을 새로 고치지 못했습니다.';
@@ -2972,6 +2993,12 @@ class AppLocalizationsKo extends AppLocalizations {
   String get memoryNoFilterResults => '조건에 맞는 추억이 없어요.';
 
   @override
+  String get memoryMapCities => '도시별 추억';
+
+  @override
+  String get memoryMapNoCities => '조건에 맞는 도시가 없어요. 검색어나 날짜를 바꿔 보세요.';
+
+  @override
   String get memoryNextPageFailed => '다음 페이지를 불러오지 못했어요.';
 
   @override
@@ -3022,10 +3049,19 @@ class AppLocalizationsKo extends AppLocalizations {
   String get ledgerQuickAccountMissing => '이 계정을 찾을 수 없습니다. 계정을 다시 선택해 주세요.';
 
   @override
-  String get memoryExportCloudScope => '오늘 기준 29일 전부터 2년 후까지의 클라우드 추억을 내보냅니다. Excel은 전체 백업이 아닙니다.';
+  String get memoryExportCloudScope => '오늘 기준 29일 전부터 2년 후까지의 클라우드 추억을 내보냅니다.';
 
   @override
-  String get memoryExportDeviceScope => '현재 계정이 이 기기에서 접근할 수 있는 모든 추억을 날짜 제한 없이 내보냅니다. Excel은 전체 백업이 아닙니다.';
+  String get memoryExportDeviceScope => '현재 계정이 이 기기에서 접근할 수 있는 모든 추억을 날짜 제한 없이 내보냅니다.';
+
+  @override
+  String get memoryExportFiltersIgnored => '현재 검색어, 도시, 날짜 필터는 적용되지 않습니다.';
+
+  @override
+  String get memoryExportNotBackup => '이 Excel 파일은 전체 백업이 아닙니다.';
+
+  @override
+  String get memoryExportEmpty => '내보낼 추억이 없습니다.';
 
   @override
   String get accountMaster => '그룹';

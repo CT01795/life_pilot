@@ -44,6 +44,7 @@ class DashboardLedgerCard extends StatelessWidget {
     final today = state.today;
     final showActions =
         state.accountId != null || today != null || sharedPreview != null;
+    final showHeaderActions = isExpanded && showActions;
     final formatter = _formatters.putIfAbsent((
       loc.localeName,
       points,
@@ -69,11 +70,11 @@ class DashboardLedgerCard extends StatelessWidget {
                   : Icons.account_balance_wallet_outlined,
               accent: tone.accent(context),
               title: title,
-              trailingWidth: isExpanded ? 284 : null,
+              trailingWidth: showHeaderActions ? 284 : null,
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (isExpanded) ...[
+                  if (showHeaderActions) ...[
                     IconButton(
                       tooltip: points
                           ? loc.addPointDetail

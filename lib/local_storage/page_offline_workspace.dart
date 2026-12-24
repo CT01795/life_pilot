@@ -16,6 +16,7 @@ import 'package:life_pilot/accounting/widgets_linked_ledger_picker.dart';
 import 'package:life_pilot/accounting/model_linked_ledger_picker_account.dart';
 import 'package:life_pilot/accounting/widgets_linked_ledger_navigation.dart';
 import 'package:life_pilot/accounting/widgets_account_image_tile.dart';
+import 'package:life_pilot/accounting/widgets_account_image_dialog.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_card.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_category_bar.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_overview.dart';
@@ -866,7 +867,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       context,
       storage: DataStorageLocation.local,
       scope: (
-        changes: Listenable.merge([scope.changes, _ledgerPages]),
+        changes: Listenable.merge([scope.changes, _ledgerBrowse, _ledgerPages]),
         isCurrent: scope.isCurrent,
       ),
       export: () => _deviceExport.export(
@@ -1039,62 +1040,45 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       context,
       name: parseStringValue(row['account']),
       category: parseStringValue(row['category']),
+      currency: kind.needsCurrency
+          ? parseOptionalStringValue(row['main_currency']) ??
+                _controller.newLedgerCurrency(kind)
+          : null,
       points: kind == OfflineRecordKind.points,
       scope: scope,
-      onSave: (draft) async {
-        await _controller.editLedgerIdentity(
-          kind,
-          id,
-          name: draft.name,
-          category: draft.category,
-        );
-        return (
-          refresh: scope.isCurrent()
-              ? _controller.refreshAfterLedgerIdentityChange(
-                  id,
-                  name: draft.name,
-                  category: draft.category,
-                  visibleCategory: _ledgerCategory(kind),
-                  keyword: _filters.keyword,
-                  pages: _ledgerPages,
-                )
-              : null,
-        );
-      },
+      onSave: (draft) => _controller.saveLedgerOverviewAccount(
+        kind,
+        id: id,
+        name: draft.name,
+        category: draft.category,
+        visibleCategory: () => _ledgerCategory(kind),
+        keyword: () => _filters.keyword,
+        isCurrent: scope.isCurrent,
+        pages: _ledgerPages,
+      ),
     );
   }
 
   Future<void> _addLedgerAccount() async {
     final kind = _kind;
     final scope = _ledgerRouteScope(() => !_atHome && _kind == kind);
-    final canLocate = _ledgerBrowse.capture();
-    AccountCategory? createdCategory;
-    final saved = await showLedgerAccountCreator(
+    await showLedgerAccountCreator(
       context,
       scope: scope,
       category: _ledgerCategory(kind),
       points: kind == OfflineRecordKind.points,
       currency: _controller.newLedgerCurrency(kind),
-      onSave: (draft) async {
-        await _controller.createLedgerAccount(
-          kind,
-          name: draft.name,
-          category: draft.category,
-          currency: draft.currency,
-        );
-        createdCategory = draft.category;
-      },
+      onSave: (draft) => _controller.saveLedgerOverviewAccount(
+        kind,
+        name: draft.name,
+        category: draft.category,
+        currency: draft.currency,
+        visibleCategory: () => _ledgerCategory(kind),
+        keyword: () => _filters.keyword,
+        isCurrent: scope.isCurrent,
+        pages: _ledgerPages,
+      ),
     );
-    if (saved == true && scope.isCurrent()) {
-      if (createdCategory case final category?) {
-        if (!canLocate()) return;
-        _ledgerBrowse.changed();
-        _ledgerCategories[kind] = category;
-        _ledgerSearch.clear();
-        _filters.applyKeyword('');
-      }
-      unawaited(_loadLedger());
-    }
   }
 
   void _chooseLedgerCategory(AccountCategory category) {
@@ -1822,7 +1806,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       unit: kind.needsCurrency
           ? parseOptionalStringValue(row['main_currency']) ?? currencyList.first
           : loc.pointsUnit,
-      onChangeImage: () => _changeLedgerImage(kind, id),
+      onChangeImage: () => _changeLedgerImage(kind, id, name),
       onOpen: () => _controller.overviewOpening.run(
         isCurrent: () =>
             scope.isCurrent() &&
@@ -1834,7 +1818,11 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         size: 64,
         capturePreviewTarget: _ledgerBrowse.capture,
         previewScope: (
-          changes: Listenable.merge([scope.changes, _ledgerPages]),
+          changes: Listenable.merge([
+            scope.changes,
+            _ledgerBrowse,
+            _ledgerPages,
+          ]),
           isCurrent: () =>
               scope.isCurrent() &&
               _ledgerPages.page?.rows.any((row) => row.source['id'] == id) ==
@@ -1879,19 +1867,25 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     );
   }
 
-  Future<void> _changeLedgerImage(OfflineRecordKind kind, String id) async {
+  Future<void> _changeLedgerImage(
+    OfflineRecordKind kind,
+    String id,
+    String name,
+  ) async {
     final scope = _ledgerRouteScope(() => !_atHome && _kind == kind);
     final browseCurrent = _ledgerBrowse.capture();
-    final route = ModalRoute.of(context);
     bool current() =>
         scope.isCurrent() &&
-        route?.isCurrent != false &&
         browseCurrent() &&
         _ledgerPages.page?.rows.any((row) => row.source['id'] == id) == true;
     final changed = await runLedgerAccountImageChange(
-      isCurrent: current,
-      save: (picked) =>
-          _controller.accountImages(kind, id).save(picked, current),
+      context,
+      name: name,
+      scope: (
+        changes: Listenable.merge([scope.changes, _ledgerBrowse, _ledgerPages]),
+        isCurrent: current,
+      ),
+      save: _controller.accountImages(kind, id).save,
     );
     if (changed && current()) setState(() {});
   }

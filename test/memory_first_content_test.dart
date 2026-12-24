@@ -74,6 +74,9 @@ class _Service extends ServiceEvent {
         ({
           String owner,
           String? city,
+          String keywords,
+          DateTime? from,
+          DateTime? to,
           int offset,
           int limit,
           Completer<MemoryBrowserPage> result,
@@ -96,6 +99,9 @@ class _Service extends ServiceEvent {
     browserReads.add((
       owner: owner,
       city: city,
+      keywords: keywords,
+      from: from,
+      to: to,
       offset: offset,
       limit: limit,
       result: result,
@@ -235,6 +241,62 @@ void main() {
     service.browserReads.last.result.complete(page(['Museum result']));
     await tester.pumpAndSettle();
     expect(find.text('Museum result'), findsOneWidget);
+  });
+
+  testWidgets('selecting a city on the map keeps search and dates', (
+    tester,
+  ) async {
+    final loc = lookupAppLocalizations(const Locale('en'));
+    final from = DateTime(2025, 4, 12);
+    final to = DateTime(2025, 4, 18);
+    controller.restoreMemoryBrowse((
+      keywords: 'museum',
+      startDate: from,
+      endDate: to,
+      city: null,
+      showSearch: false,
+    ));
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<ControllerAuth>.value(value: auth),
+          ChangeNotifierProvider<ControllerEvent>.value(value: controller),
+          Provider<ServiceExportPlatform>.value(value: _Export()),
+          Provider<ServiceExportExcel>.value(value: ServiceExportExcel()),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: MemoryGenericEventPage(controllerEvent: controller, auth: auth),
+        ),
+      ),
+    );
+    await tester.pump();
+    service.browserReads.single.result.complete((
+      events: [EventItem(id: 'first', name: 'First memory')],
+      cities: {'Singapore': 1},
+      total: 1,
+      hasMore: false,
+    ));
+    await tester.pumpAndSettle();
+      await tester.tap(find.byType(PopupMenuButton<VoidCallback>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(loc.switchToMap));
+    await tester.pumpAndSettle();
+    expect(service.browserReads, hasLength(1));
+    await tester.tap(find.widgetWithText(ListTile, 'Singapore'));
+    await tester.pump();
+    expect(service.browserReads, hasLength(2));
+    final request = service.browserReads.last;
+    expect(
+      (request.city, request.keywords, request.from, request.to),
+      ('Singapore', 'museum', from, to),
+    );
+    request.result.complete(page(['Singapore memory']));
+    await tester.pumpAndSettle();
+    expect(find.text('Singapore memory'), findsOneWidget);
+    expect(find.text(loc.memoryMapCities), findsNothing);
   });
 
   testWidgets(

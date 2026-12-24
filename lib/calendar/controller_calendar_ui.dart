@@ -7,11 +7,10 @@ import 'package:life_pilot/calendar/page_calendar_add.dart';
 import 'package:life_pilot/calendar/widgets_calendar_events_dialog.dart';
 import 'package:life_pilot/calendar/widgets_calendar_day_read_feedback.dart';
 import 'package:life_pilot/calendar/widgets_calendar_editor_flow.dart';
+import 'package:life_pilot/calendar/widgets_calendar_reminder_dialog.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
-import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/date_time.dart';
-import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/extension.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
@@ -67,7 +66,11 @@ Future<void> editCalendarReminderSettings({
   required RouteViewScope scope,
 }) async {
   if (!context.mounted || !scope.isCurrent()) return;
-  final settings = await _showAlarmSettingsDialog(context, event, scope);
+  final settings = await showCalendarReminderDialog(
+    context,
+    event: event,
+    scope: scope,
+  );
   bool isCurrent() =>
       context.mounted &&
       scope.isCurrent() &&
@@ -76,9 +79,10 @@ Future<void> editCalendarReminderSettings({
   final result = await save(settings);
   if (!context.mounted || !isCurrent()) return;
   final loc = AppLocalizations.of(context)!;
-  final success = settings.reminders.isEmpty
-      ? loc.cancelAlarm
-      : '${loc.setAlarm} ${settings.reminders.map((r) => r.label(loc)).join(", ")}';
+  final selected = settings.reminders.isEmpty
+      ? loc.alarmNoReminder
+      : settings.reminders.map((r) => r.label(loc)).join(', ');
+  final success = '${loc.editorSaved} · $selected';
   final retry = result.retryDeviceUpdate;
   void show(bool updated) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -90,9 +94,9 @@ Future<void> editCalendarReminderSettings({
               ? success
               : loc.alarmSettingsSavedDeviceNotUpdated,
         ),
-        action: !updated && retry != null
+        action: result.settingsSaved && !updated && retry != null
             ? SnackBarAction(
-                label: loc.retry,
+                label: loc.alarmRetryDeviceUpdate,
                 onPressed: () async {
                   if (!isCurrent()) return;
                   final retried = await retry();
@@ -105,119 +109,6 @@ Future<void> editCalendarReminderSettings({
   }
 
   show(result.deviceUpdated);
-}
-
-Future<CalendarReminderSettings?> _showAlarmSettingsDialog(
-  BuildContext context,
-  EventItem event,
-  RouteViewScope scope,
-) {
-  final repeatOptions = CalendarRepeatRule.values;
-  final reminderOptions = CalendarReminderOption.values;
-
-  CalendarRepeatRule selectedRepeat = event.repeatOptions;
-  Set<CalendarReminderOption> selectedReminders = {...event.reminderOptions};
-
-  return showProtectedDialog<CalendarReminderSettings>(
-    context: context,
-    scope: scope,
-    builder: (dialog) {
-      final loc = AppLocalizations.of(dialog)!;
-      return AlertDialog(
-        content: StatefulBuilder(
-          builder: (context, setState) {
-            return SizedBox(
-              width: MediaQuery.sizeOf(context).width.clamp(0, 420).toDouble(),
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start, // ⬅️ 靠左對齊
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      // 重複頻率單選
-                      children: [
-                        Text(
-                          loc.repeatOptions,
-                          style: TextStyle(color: Colors.black54),
-                        ), // 你可以加翻譯關鍵字
-                        Gaps.w16,
-                        Expanded(
-                          child: DropdownButtonFormField<CalendarRepeatRule>(
-                            initialValue: selectedRepeat,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              border: OutlineInputBorder(),
-                              isDense: true,
-                            ),
-                            onChanged: (value) {
-                              if (value != null) {
-                                setState(() {
-                                  selectedRepeat = value;
-                                });
-                              }
-                            },
-                            items: repeatOptions
-                                .map(
-                                  (r) => DropdownMenuItem(
-                                    value: r,
-                                    child: Text(r.label(loc)),
-                                  ),
-                                )
-                                .toList(),
-                          ),
-                        ),
-                      ],
-                    ),
-                    Gaps.h4,
-                    // 提醒時間多選
-                    Text(
-                      loc.reminderOptions,
-                      style: TextStyle(color: Colors.black54),
-                    ), // 你可以加翻譯關鍵字
-                    ...reminderOptions.map((option) {
-                      final checked = selectedReminders.contains(option);
-                      return Row(
-                        children: [
-                          Checkbox(
-                            value: checked,
-                            onChanged: (checked) {
-                              setState(() {
-                                if (checked == true) {
-                                  selectedReminders.add(option);
-                                } else {
-                                  selectedReminders.remove(option);
-                                }
-                              });
-                            },
-                          ),
-                          Expanded(child: Text(option.label(loc))), // ⬅️ 保證文字不擠
-                        ],
-                      );
-                    }),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: Text(loc.cancel),
-          ),
-          FilledButton(
-            onPressed: () {
-              Navigator.pop(dialog, (
-                repeat: selectedRepeat,
-                reminders: selectedReminders.toList(growable: false),
-              ));
-            },
-            child: Text(loc.confirm),
-          ),
-        ],
-      );
-    },
-  );
 }
 
 Future<void> runCalendarDayOpen({

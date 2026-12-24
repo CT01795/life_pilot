@@ -47,19 +47,38 @@ class WidgetsMemoryToolbar extends StatelessWidget
         backgroundColor: notebookPaper(context),
         foregroundColor: Theme.of(context).colorScheme.onSurface,
         elevation: 0,
-        actions: buildEventToolbarActions(
-          loc: loc,
-          onAdd: onAdd,
-          addEnabled: canAdd,
-          onSearch: onSearch,
-          onRefresh: onRefresh,
-          isRefreshing: isRefreshing,
-          showMap: showMap,
-          onToggleMap: onToggleMap,
-          onExport: onExport,
-          isExporting: exportState.running,
-          onUpload: onUpload,
-        ),
+        actions: [
+          if (exportState.running)
+            Tooltip(
+              message: loc.exportInProgress,
+              excludeFromSemantics: true,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Center(
+                  child: SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      semanticsLabel: loc.exportInProgress,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ...buildEventToolbarActions(
+            loc: loc,
+            onAdd: onAdd,
+            addEnabled: canAdd,
+            onSearch: onSearch,
+            onRefresh: onRefresh,
+            isRefreshing: isRefreshing,
+            showMap: showMap,
+            onToggleMap: onToggleMap,
+            onExport: onExport,
+            isExporting: exportState.running,
+            onUpload: onUpload,
+          ),
+        ],
       ),
     );
   }

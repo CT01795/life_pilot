@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:life_pilot/utils/model_editor_save_result.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:life_pilot/accounting/accounting_account_navigation.dart';
@@ -333,7 +334,7 @@ class _Harness {
   final Future<void> Function({String? inputCategory, bool force}) load;
   final Future<void> Function() loadMore;
   final Future<void> Function(String) delete;
-  final Future<({Future<bool>? refresh})> Function({
+  final Future<EditorSaveResult> Function({
     required String accountId,
     required String name,
     required AccountCategory category,
@@ -621,14 +622,16 @@ void main() {
             name: 'account-999',
             category: AccountCategory.personal,
           );
-          expect(await renamed.refresh, true);
+          expect(await renamed.issues, isEmpty);
+          expect(renamed.outsideFilter, isFalse);
           expect(h.ids(), requests.allRows!.take(40));
           final moved = await h.edit(
             accountId: 'account-110',
             name: 'account-110',
             category: AccountCategory.project,
           );
-          expect(await moved.refresh, true);
+          expect(await moved.issues, isEmpty);
+          expect(moved.outsideFilter, isTrue);
           expect(h.ids(), requests.allRows!.take(40));
           expect(requests.searches.last, 'account');
           await h.loadMore();
@@ -654,13 +657,15 @@ void main() {
             category: AccountCategory.project,
           );
           expect(h.ids(), isNot(contains('account-110')));
-          expect(await result.refresh, false);
+          final issues = (await result.issues)!;
+          expect(issues.single.kind, EditorSaveIssueKind.refresh);
+          expect(result.outsideFilter, isTrue);
           response.complete(['account-110']);
           await stale;
           expect(h.ids(), hasLength(39));
           expect(h.ids(), isNot(contains('account-110')));
           requests.onFetch = null;
-          await h.load(force: true);
+          expect(await issues.single.retry!(), isTrue);
           expect(h.ids(), rows.take(40));
           expect(requests.searches.last, 'account');
         },
@@ -1043,7 +1048,7 @@ void main() {
           await tester.tap(
             find.descendant(
               of: form,
-              matching: find.byType(DropdownButton<AccountCategory>),
+              matching: find.widgetWithText(ListTile, loc.categoryLabel),
             ),
           );
           await tester.pumpAndSettle();
@@ -1116,7 +1121,7 @@ void main() {
   );
 
   test(
-    'overview creation loads the chosen category and uses the draft',
+    'overview creation uses the draft and retains the original category and search',
     () async {
       final auth = _Auth();
       addTearDown(auth.dispose);
@@ -1133,20 +1138,28 @@ void main() {
       addTearDown(accounting.dispose);
       addTearDown(points.dispose);
 
-      await accounting.createAccount(
+      await accounting.applySearchQuery('wallet');
+      await points.applySearchQuery('wallet');
+      final savedAccounting = await accounting.createAccount(
         name: 'Travel',
         accountCategory: AccountCategory.project,
         requestedCurrency: 'USD',
       );
-      await points.createAccount(
+      final savedPoints = await points.createAccount(
         name: 'Team',
         accountCategory: AccountCategory.project,
       );
 
       expect(accountingRequests.createdDrafts, [('Travel', 'project', 'USD')]);
       expect(pointsRequests.createdDrafts, [('Team', 'project', null)]);
-      expect(accountingRequests.categories, ['project']);
-      expect(pointsRequests.categories, ['project']);
+      expect(await savedAccounting.feedback.issues, isEmpty);
+      expect(await savedPoints.feedback.issues, isEmpty);
+      expect(savedAccounting.feedback.outsideFilter, isTrue);
+      expect(savedPoints.feedback.outsideFilter, isTrue);
+      expect(accountingRequests.categories.last, 'personal');
+      expect(pointsRequests.categories.last, 'personal');
+      expect(accountingRequests.searches.last, 'wallet');
+      expect(pointsRequests.searches.last, 'wallet');
     },
   );
 
@@ -1176,21 +1189,19 @@ void main() {
         name: 'Travel',
         accountCategory: AccountCategory.project,
         requestedCurrency: 'USD',
-        canLocate: browse,
-        onSearchCleared: () => fail('must not clear a newer search'),
+        canRefresh: browse,
       );
-      expect(account.id, 'new');
+      expect(account.account.id, 'new');
       expect(accounting.searchQuery, 'latest');
       expect(accounting.category, AccountCategory.personal.name);
 
       final saving = points.createAccount(
         name: 'Team',
         accountCategory: AccountCategory.project,
-        onSearchCleared: () => fail('must not clear a pending search'),
       );
       points.updateSearchQueryDebounced('queued');
       pointsRequests.createGate!.complete();
-      expect((await saving).id, 'new');
+      expect((await saving).account.id, 'new');
       expect(points.category, AccountCategory.personal.name);
       expect(pointsRequests.categories, isEmpty);
     },
@@ -1290,6 +1301,7 @@ void main() {
                   name = draft.name;
                   currency = draft.currency;
                   category = draft.category;
+                  return null;
                 },
               );
             },

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:life_pilot/event/widgets_event_map.dart' show WidgetsEventMap;
 import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/memory_trace/widgets_memory_city_map.dart';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/utils/const.dart';
@@ -39,12 +39,13 @@ class WidgetsMemoryResults extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      _MemoryCityFilters(
-        counts: counts,
-        total: total,
-        selected: selectedCity,
-        onSelected: onSelectedCity,
-      ),
+      if (!showMap)
+        _MemoryCityFilters(
+          counts: counts,
+          total: total,
+          selected: selectedCity,
+          onSelected: onSelectedCity,
+        ),
       if (hasSnapshot)
         _MemoryRefreshFeedback(
           loading: loading,
@@ -58,29 +59,21 @@ class WidgetsMemoryResults extends StatelessWidget {
             loading: !hasSnapshot && loading,
             failed: !hasSnapshot && failed,
             onRetry: onRetry,
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 180),
-              switchInCurve: Curves.easeOut,
-              switchOutCurve: Curves.easeOut,
-              child: empty
-                  ? KeyedSubtree(
-                      key: const ValueKey('empty'),
-                      child: _MemoryEmptyState(
-                        isFiltered: onClear != null,
-                        onClear: onClear,
-                        onAdd: onAdd,
-                      ),
-                    )
-                  : showMap
-                  ? KeyedSubtree(
-                      key: const ValueKey('map'),
-                      child: WidgetsEventMap(
-                        counts: counts,
-                        onCitySelected: onSelectedCity,
-                      ),
-                    )
-                  : KeyedSubtree(key: const ValueKey('list'), child: list),
-            ),
+            child: showMap
+                ? WidgetsMemoryCityMap(
+                    counts: counts,
+                    total: total,
+                    selectedCity: selectedCity,
+                    onSelectedCity: onSelectedCity,
+                    onClear: onClear,
+                  )
+                : empty
+                ? _MemoryEmptyState(
+                    isFiltered: onClear != null,
+                    onClear: onClear,
+                    onAdd: onAdd,
+                  )
+                : list,
           ),
         ),
       ),

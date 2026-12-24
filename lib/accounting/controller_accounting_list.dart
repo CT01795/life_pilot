@@ -10,6 +10,7 @@ import 'package:life_pilot/record_statistics/model_ledger_account_footer.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/const.dart' show currencyList, TableNames;
 import 'package:life_pilot/accounting/controller_ledger_account_images.dart';
+import 'package:life_pilot/utils/model_editor_save_result.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/utils/refresh_request_coordinator.dart';
 import 'package:life_pilot/accounting/model_accounting_account.dart';
@@ -480,12 +481,12 @@ class ControllerAccountingList extends SafeChangeNotifier {
   }
 
   /*建立新的記帳帳戶*/
-  Future<ModelAccountingAccount> createAccount({
+  Future<({ModelAccountingAccount account, EditorSaveResult feedback})>
+  createAccount({
     required String name,
     AccountCategory? accountCategory,
     String? requestedCurrency,
-    bool Function()? canLocate,
-    void Function()? onSearchCleared,
+    bool Function()? canRefresh,
   }) async {
     if (notifierDisposed) throw StateError('Controller disposed');
     final generation = _accountGeneration;
@@ -508,25 +509,19 @@ class ControllerAccountingList extends SafeChangeNotifier {
       currency: currency,
       category: destination,
     );
-    if (browseCurrent() && canLocate?.call() != false) {
-      if (accountCategory != null) {
-        _searchDebounce?.cancel();
-        _searchDebounce = null;
-        if (searchQuery.isNotEmpty) _browse.changed();
-        searchQuery = '';
-        onSearchCleared?.call();
-      }
-      if (destination != selectedCategory) {
-        await setCategory(destination);
-      } else {
-        await loadAccounts(force: true);
-      }
-    }
-    return modelAccountingAccount;
+    bool refreshCurrent() => browseCurrent() && canRefresh?.call() != false;
+    return (
+      account: modelAccountingAccount,
+      feedback: _accountSaveFeedback(
+        name: name,
+        destination: ModelLedgerAccountCategory.normalize(destination),
+        isCurrent: refreshCurrent,
+      ),
+    );
   }
 
   /*編輯記帳帳戶*/
-  Future<({Future<bool>? refresh})> editAccount({
+  Future<EditorSaveResult> editAccount({
     required String accountId,
     required String name,
     required AccountCategory category,
@@ -551,10 +546,44 @@ class ControllerAccountingList extends SafeChangeNotifier {
       category: category,
       assertCurrent: assertCurrent,
     );
-    return (
-      refresh: _isCurrent(generation)
-          ? _refreshAfterIdentityEdit(accountId, name, category)
-          : null,
+    final refreshCurrent = captureAccountBrowse();
+    return _accountSaveFeedback(
+      name: name,
+      destination: category,
+      isCurrent: () => _isCurrent(generation) && refreshCurrent(),
+      initialRead: () => _refreshAfterIdentityEdit(accountId, name, category),
+    );
+  }
+
+  EditorSaveResult _accountSaveFeedback({
+    required String name,
+    required AccountCategory destination,
+    required bool Function() isCurrent,
+    Future<bool> Function()? initialRead,
+  }) {
+    final outside = !ModelLedgerAccountCategory.matchesIdentityFilter(
+      name: name,
+      category: destination,
+      visibleCategory: ModelLedgerAccountCategory.normalize(category),
+      search: searchQuery,
+      cloud: _scopeKey(auth).storage?.name == 'cloud',
+    );
+    var firstRead = initialRead;
+    return EditorSaveResult(
+      outsideFilter: outside,
+      issues: () async {
+        final issue = await editorSaveReadIssue(
+          isCurrent: isCurrent,
+          read: () async {
+            final read = firstRead;
+            firstRead = null;
+            if (read != null) return read();
+            await loadAccounts(force: true, preserveWindow: true);
+            return loadError == null;
+          },
+        );
+        return [?issue];
+      }(),
     );
   }
 

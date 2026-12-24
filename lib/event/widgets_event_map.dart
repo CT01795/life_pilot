@@ -30,27 +30,9 @@ class WidgetsEventMap extends StatelessWidget {
                 ),
                 child: AspectRatio(
                   aspectRatio: 1,
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      return Stack(
-                        fit: StackFit.expand,
-                        clipBehavior: Clip.hardEdge,
-                        children: [
-                          Image.asset(
-                            'assets/maps/taiwan.png',
-                            fit: BoxFit.contain,
-                          ),
-                          ...mapCounts.entries.map((entry) {
-                            final position = eventRegionPositions[entry.key]!;
-                            return Positioned(
-                              left: constraints.maxWidth * position.dx - 22,
-                              top: constraints.maxHeight * position.dy - 22,
-                              child: _countButton(entry),
-                            );
-                          }),
-                        ],
-                      );
-                    },
+                  child: WidgetsTaiwanRegionMap(
+                    counts: mapCounts,
+                    markerBuilder: _countButton,
                   ),
                 ),
               ),
@@ -117,4 +99,38 @@ class WidgetsEventMap extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The bundled map and region placement; callers choose how pins look and act.
+class WidgetsTaiwanRegionMap extends StatelessWidget {
+  const WidgetsTaiwanRegionMap({
+    super.key,
+    required this.counts,
+    required this.markerBuilder,
+    this.markerSize = 44,
+  });
+
+  final Map<String, int> counts;
+  final Widget Function(MapEntry<String, int>) markerBuilder;
+  final double markerSize;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => Stack(
+      fit: StackFit.expand,
+      clipBehavior: Clip.none,
+      children: [
+        Image.asset('assets/maps/taiwan.png', fit: BoxFit.contain),
+        for (final entry in counts.entries)
+          if (eventRegionPositions[entry.key] case final position?)
+            Positioned(
+              left: constraints.maxWidth * position.dx - markerSize / 2,
+              top: constraints.maxHeight * position.dy - markerSize / 2,
+              width: markerSize,
+              height: markerSize,
+              child: markerBuilder(entry),
+            ),
+      ],
+    ),
+  );
 }

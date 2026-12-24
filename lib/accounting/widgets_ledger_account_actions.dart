@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/record_statistics/model_ledger_record_tile.dart';
@@ -10,6 +9,8 @@ import 'package:life_pilot/utils/widgets/widgets_ledger_account_form.dart';
 import 'package:life_pilot/utils/widgets/widgets_record_deletion_confirmation.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/utils/enum.dart';
+import 'package:life_pilot/utils/model_editor_save_result.dart';
+import 'package:life_pilot/utils/widgets/widgets_editor_save_feedback.dart';
 
 Future<bool> showLedgerAccountCreator(
   BuildContext context, {
@@ -17,8 +18,9 @@ Future<bool> showLedgerAccountCreator(
   required AccountCategory category,
   String? currency,
   required RouteViewScope scope,
-  required Future<void> Function(LedgerAccountDraft) onSave,
+  required Future<EditorSaveResult?> Function(LedgerAccountDraft) onSave,
 }) async {
+  EditorSaveResult? feedback;
   final saved = await showProtectedDialog<bool>(
     context: context,
     scope: scope,
@@ -31,14 +33,24 @@ Future<bool> showLedgerAccountCreator(
         if (!context.mounted || !scope.isCurrent()) {
           throw StateError('Account scope changed');
         }
-        await onSave(draft);
+        feedback = await onSave(draft);
       },
     ),
   );
   if (saved != true || !context.mounted || !scope.isCurrent()) return false;
-  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-    SnackBar(content: Text(AppLocalizations.of(context)!.ledgerAccountCreated)),
-  );
+  if (feedback case final result?) {
+    await showEditorSaveFeedback(
+      context,
+      result,
+      isCurrent: () => context.mounted && scope.isCurrent(),
+    );
+  } else {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(AppLocalizations.of(context)!.ledgerAccountCreated),
+      ),
+    );
+  }
   return true;
 }
 
@@ -46,12 +58,12 @@ Future<void> showLedgerAccountIdentityEditor(
   BuildContext context, {
   required String name,
   required String category,
+  String? currency,
   required bool points,
-  required Future<({Future<bool>? refresh})> Function(LedgerAccountDraft)
-  onSave,
+  required Future<EditorSaveResult> Function(LedgerAccountDraft) onSave,
   required RouteViewScope scope,
 }) async {
-  Future<bool>? refresh;
+  EditorSaveResult? feedback;
   final saved = await showProtectedDialog<bool>(
     context: context,
     scope: scope,
@@ -59,25 +71,24 @@ Future<void> showLedgerAccountIdentityEditor(
       initialName: name,
       category: ModelLedgerAccountCategory.normalize(category),
       isPoints: points,
+      currency: currency,
       editing: true,
       onSave: (draft) async {
         if (!context.mounted || !scope.isCurrent()) {
           throw StateError('Account scope changed');
         }
-        refresh = (await onSave(draft)).refresh;
+        feedback = await onSave(draft);
       },
     ),
   );
   if (saved == true &&
-      await refresh == false &&
       context.mounted &&
-      scope.isCurrent()) {
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(
-        content: Text(
-          AppLocalizations.of(context)!.ledgerIdentityRefreshFailed,
-        ),
-      ),
+      scope.isCurrent() &&
+      feedback != null) {
+    await showEditorSaveFeedback(
+      context,
+      feedback!,
+      isCurrent: () => context.mounted && scope.isCurrent(),
     );
   }
 }
@@ -138,25 +149,6 @@ Future<bool> runLedgerRecordDeletion(
   return true;
 }
 
-Future<bool> runLedgerAccountImageChange({
-  required bool Function() isCurrent,
-  required Future<void> Function(XFile) save,
-  Future<XFile?> Function()? pick,
-}) async {
-  if (!isCurrent()) return false;
-  final image = await (pick ?? _pickLedgerAccountImage)();
-  if (image == null || !isCurrent()) return false;
-  await save(image);
-  return isCurrent();
-}
-
-Future<XFile?> _pickLedgerAccountImage() => ImagePicker().pickImage(
-  source: ImageSource.gallery,
-  maxWidth: 512,
-  maxHeight: 512,
-  imageQuality: 75,
-);
-
 Future<String?> _chooseLedgerAccountCurrency(
   BuildContext context,
   RouteViewScope scope,
@@ -168,6 +160,10 @@ Future<String?> _chooseLedgerAccountCurrency(
     builder: (dialog) => SimpleDialog(
       title: Text(loc.accountSwitchCurrency),
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 4, 24, 10),
+          child: Text(loc.ledgerAccountCurrencyHistory),
+        ),
         for (final currency in currencyList)
           SimpleDialogOption(
             onPressed: () => Navigator.pop(dialog, currency),
