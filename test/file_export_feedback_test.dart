@@ -96,6 +96,9 @@ void main() {
         ),
       ),
     );
+    expect(find.text(loc.memoryTrace), findsNothing);
+    expect(find.byTooltip(loc.search), findsOneWidget);
+    expect(find.byTooltip(loc.eventAdd), findsOneWidget);
     final menu = find.byTooltip(loc.moreActions);
     await tester.tap(menu);
     await tester.pumpAndSettle();

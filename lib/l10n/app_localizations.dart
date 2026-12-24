@@ -1023,11 +1023,47 @@ abstract class AppLocalizations {
   /// **'No data matches this date.'**
   String get dataCleanupDateNothing;
 
-  /// No description provided for @dataCleanupDatePreview.
+  /// Date cleanup review: dataCleanupBeforeDate
   ///
   /// In en, this message translates to:
-  /// **'On {storage}, clean only the selected modules and only records dated before {date}, excluding that day. Records reduced: {reclaimed}; monthly ledger totals created or updated: {monthly}. If ledgers are selected, only monthly net totals by account and currency are retained. This cannot be undone.'**
-  String dataCleanupDatePreview(String date, int reclaimed, int monthly, String storage);
+  /// **'Before (cutoff date)'**
+  String get dataCleanupBeforeDate;
+
+  /// Read failure before date cleanup was confirmed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the preview. No data was deleted.'**
+  String get dataCleanupPreviewFailed;
+
+  /// Date cleanup review: dataCleanupRecordsRemoved
+  ///
+  /// In en, this message translates to:
+  /// **'Records to remove'**
+  String get dataCleanupRecordsRemoved;
+
+  /// Date cleanup review: dataCleanupMonthlyRollups
+  ///
+  /// In en, this message translates to:
+  /// **'Monthly totals to create or update'**
+  String get dataCleanupMonthlyRollups;
+
+  /// Date cleanup review: dataCleanupMonthlyRollupHint
+  ///
+  /// In en, this message translates to:
+  /// **'For cleaned ledgers, only the monthly net per account and currency is kept.'**
+  String get dataCleanupMonthlyRollupHint;
+
+  /// Date cleanup review: dataCleanupCutoffExcluded
+  ///
+  /// In en, this message translates to:
+  /// **'The cutoff day is not included.'**
+  String get dataCleanupCutoffExcluded;
+
+  /// Date cleanup review: dataCleanupIrreversible
+  ///
+  /// In en, this message translates to:
+  /// **'Deletion cannot be undone.'**
+  String get dataCleanupIrreversible;
 
   /// No description provided for @dataCleanupDateDone.
   ///
@@ -4059,6 +4095,24 @@ abstract class AppLocalizations {
   /// **'Copy to'**
   String get copyToPage;
 
+  /// Action description for copying to the calendar
+  ///
+  /// In en, this message translates to:
+  /// **'Add a new event to your calendar.'**
+  String get copyCalendarDestinationHint;
+
+  /// Action description for copying to memories
+  ///
+  /// In en, this message translates to:
+  /// **'Save a new memory.'**
+  String get copyMemoryDestinationHint;
+
+  /// Shown when a saved copy could not be followed by a refresh
+  ///
+  /// In en, this message translates to:
+  /// **'The view could not be refreshed.'**
+  String get copyRefreshPending;
+
   /// Label for addSchedule
   ///
   /// In en, this message translates to:
@@ -5552,6 +5606,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Go add some memories!'**
   String get memoryTraceZero;
+
+  /// Shown when there are no memories matching the current filter
+  ///
+  /// In en, this message translates to:
+  /// **'No memories match these filters.'**
+  String get memoryNoFilterResults;
+
+  /// Shown when the next page of memories cannot be loaded
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t load the next page.'**
+  String get memoryNextPageFailed;
+
+  /// Shown when a memory entry has no associated photo
+  ///
+  /// In en, this message translates to:
+  /// **'No photo attached'**
+  String get memoryNoPhoto;
 
   /// Label for accountAlreadyExists
   ///

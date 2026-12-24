@@ -482,9 +482,25 @@ class AppLocalizationsJa extends AppLocalizations {
   String get dataCleanupDateNothing => '指定した日付に一致するデータはありません。';
 
   @override
-  String dataCleanupDatePreview(String date, int reclaimed, int monthly, String storage) {
-    return '$storage で選択したモジュールのうち、$date より前のデータのみを整理します。当日は含みません。削減 $reclaimed 件、月間合計の作成・更新 $monthly 件。帳簿を整理する場合、口座・通貨ごとの月間純額のみを保存します。元には戻せません。';
-  }
+  String get dataCleanupBeforeDate => '基準日（当日を除く）';
+
+  @override
+  String get dataCleanupPreviewFailed => 'プレビューを読み込めませんでした。データは削除されていません。';
+
+  @override
+  String get dataCleanupRecordsRemoved => '削減する件数';
+
+  @override
+  String get dataCleanupMonthlyRollups => '作成・更新する月次合計';
+
+  @override
+  String get dataCleanupMonthlyRollupHint => '帳簿を整理すると、口座と通貨ごとの月別純増減のみが残ります。';
+
+  @override
+  String get dataCleanupCutoffExcluded => 'この日より前のデータが対象です。';
+
+  @override
+  String get dataCleanupIrreversible => '削除は取り消せません。';
 
   @override
   String dataCleanupDateDone(int reclaimed, int monthly) {
@@ -2136,6 +2152,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get copyToPage => 'コピー先';
 
   @override
+  String get copyCalendarDestinationHint => 'カレンダーに新しい予定を作成します。';
+
+  @override
+  String get copyMemoryDestinationHint => '新しい思い出として保存します。';
+
+  @override
+  String get copyRefreshPending => '画面を更新できませんでした。';
+
+  @override
   String get addSchedule => '予定を追加';
 
   @override
@@ -2942,6 +2967,15 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get memoryTraceZero => 'さあ、思い出を追加しよう！';
+
+  @override
+  String get memoryNoFilterResults => '条件に一致する思い出がありません。';
+
+  @override
+  String get memoryNextPageFailed => '次のページを読み込めませんでした。';
+
+  @override
+  String get memoryNoPhoto => '写真はありません';
 
   @override
   String get accountAlreadyExists => 'アカウントはすでに存在します';

@@ -23,6 +23,7 @@ class WidgetsMemoryResults extends StatelessWidget {
     required this.showMap,
     required this.list,
     this.onClear,
+    this.onAdd,
   });
 
   final Map<String, int> counts;
@@ -32,7 +33,7 @@ class WidgetsMemoryResults extends StatelessWidget {
   final Object scrollScope;
   final bool hasSnapshot, loading, failed, empty, showMap;
   final VoidCallback onRetry;
-  final VoidCallback? onClear;
+  final VoidCallback? onClear, onAdd;
   final Widget list;
 
   @override
@@ -65,8 +66,9 @@ class WidgetsMemoryResults extends StatelessWidget {
                   ? KeyedSubtree(
                       key: const ValueKey('empty'),
                       child: _MemoryEmptyState(
-                        text: AppLocalizations.of(context)!.memoryTraceZero,
+                        isFiltered: onClear != null,
                         onClear: onClear,
+                        onAdd: onAdd,
                       ),
                     )
                   : showMap
@@ -197,6 +199,7 @@ class _MemoryCityFiltersState extends State<_MemoryCityFilters> {
       return const SizedBox.shrink();
     }
     final loc = AppLocalizations.of(context)!;
+    final ink = DashboardNotebookTone.lilac.accent(context);
     final number = NumberFormat.decimalPattern(loc.localeName);
     final cities = {...widget.counts.keys, ?selected}.toList()
       ..sort((a, b) {
@@ -226,16 +229,14 @@ class _MemoryCityFiltersState extends State<_MemoryCityFilters> {
                 '${city ?? loc.allCities} (${number.format(city == null ? widget.total : widget.counts[city] ?? 0)})',
               ),
               showCheckmark: false,
-              selectedColor: const Color(0xFFF0DFF4),
+              selectedColor: ink.withValues(alpha: .16),
               side: BorderSide(
-                color: city == widget.selected
-                    ? const Color(0xFF8A5597)
-                    : const Color(0xFFE2D9E5),
+                color: ink.withValues(alpha: city == selected ? .50 : .22),
               ),
               labelStyle: TextStyle(
-                color: city == widget.selected
-                    ? const Color(0xFF70417B)
-                    : const Color(0xFF625768),
+                color: city == selected
+                    ? ink
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
                 fontWeight: city == widget.selected
                     ? FontWeight.w700
                     : FontWeight.w500,
@@ -259,53 +260,67 @@ class _MemoryCityFiltersState extends State<_MemoryCityFilters> {
 }
 
 class _MemoryEmptyState extends StatelessWidget {
-  const _MemoryEmptyState({required this.text, this.onClear});
-  final String text;
-  final VoidCallback? onClear;
+  const _MemoryEmptyState({required this.isFiltered, this.onClear, this.onAdd});
+  final bool isFiltered;
+  final VoidCallback? onClear, onAdd;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Card(
-        color: notebookPaper(context),
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          side: BorderSide(
-            color: DashboardNotebookTone.lilac
-                .accent(context)
-                .withValues(alpha: .24),
+  Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context)!;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Card(
+          color: notebookPaper(context),
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            side: BorderSide(
+              color: DashboardNotebookTone.lilac
+                  .accent(context)
+                  .withValues(alpha: .24),
+            ),
+            borderRadius: BorderRadius.circular(20),
           ),
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                onClear == null
-                    ? Icons.photo_album_outlined
-                    : Icons.search_off_rounded,
-                size: 48,
-                color: DashboardNotebookTone.lilac.accent(context),
-              ),
-              Gaps.h12,
-              Text(text, textAlign: TextAlign.center),
-              if (onClear != null) ...[
-                Gaps.h16,
-                OutlinedButton.icon(
-                  onPressed: onClear,
-                  icon: const Icon(Icons.filter_alt_off_rounded),
-                  label: Text(AppLocalizations.of(context)!.clear),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  isFiltered
+                      ? Icons.search_off_rounded
+                      : Icons.photo_album_outlined,
+                  size: 48,
+                  color: DashboardNotebookTone.lilac.accent(context),
                 ),
+                Gaps.h12,
+                Text(
+                  isFiltered ? loc.memoryNoFilterResults : loc.memoryTraceZero,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                if (isFiltered && onClear != null) ...[
+                  Gaps.h16,
+                  OutlinedButton.icon(
+                    onPressed: onClear,
+                    icon: const Icon(Icons.filter_alt_off_rounded),
+                    label: Text(loc.clear),
+                  ),
+                ] else if (!isFiltered && onAdd != null) ...[
+                  Gaps.h16,
+                  FilledButton.tonalIcon(
+                    onPressed: onAdd,
+                    icon: const Icon(Icons.add_rounded),
+                    label: Text(loc.eventAdd),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _MemoryLoadError extends StatelessWidget {

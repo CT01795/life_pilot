@@ -19,6 +19,9 @@ class _DeviceAuth extends ControllerAuth {
   @override
   bool get accountVerificationBlocked => false;
 
+  @override
+  bool get isVendor => false;
+
   final resources = <String>[];
 
   @override
@@ -34,7 +37,24 @@ class _DeviceAuth extends ControllerAuth {
   }
 }
 
+class _VendorAuth extends _DeviceAuth {
+  @override
+  bool get isVendor => true;
+
+  @override
+  DataStorageLocation get preferredStorage => DataStorageLocation.cloud;
+}
+
 void main() {
+  test('vendor copy offers only the existing recommendation sections', () {
+    final auth = _VendorAuth();
+    addTearDown(auth.dispose);
+    expect(ControllerEventCopy(auth).destinations, [
+      EventCopyDestination.recommendedEvent,
+      EventCopyDestination.recommendedAttraction,
+    ]);
+  });
+
   testWidgets(
     'signed-in device copy offers only local destinations and follows the source',
     (tester) async {
@@ -56,7 +76,11 @@ void main() {
                 builder: (context) => TextButton(
                   onPressed: () => copyEventToAnotherPage(
                     context: context,
-                    event: EventItem(id: 'event'),
+                    event: EventItem(
+                      id: 'event',
+                      name: 'Train trip',
+                      startDate: DateTime(2025, 4, 12),
+                    ),
                     sourceScope: (
                       changes: source,
                       isCurrent: () => source.value,
@@ -79,6 +103,9 @@ void main() {
       expect(find.text(loc.memoryTrace), findsOneWidget);
       expect(find.text(loc.recommendEvent), findsNothing);
       expect(find.text(loc.recommendPlaces), findsNothing);
+      expect(find.text('Train trip'), findsOneWidget);
+      expect(find.textContaining('Apr 12, 2025'), findsOneWidget);
+      expect(find.text(loc.copyContentHint), findsOneWidget);
       source.value = false;
       await tester.pumpAndSettle();
       expect(find.text(loc.copyToPage), findsNothing);
@@ -92,7 +119,9 @@ void main() {
     },
   );
 
-  testWidgets('the default copy menu offers every destination', (tester) async {
+  testWidgets('the copy menu offers every supplied destination', (
+    tester,
+  ) async {
     final loc = lookupAppLocalizations(const Locale('en'));
     final access = ValueNotifier(true);
     addTearDown(access.dispose);
@@ -107,6 +136,8 @@ void main() {
               onPressed: () => runEventCopyFlow(
                 context: context,
                 account: 'owner',
+                preview: EventItem(id: 'event', name: 'Trip'),
+                destinations: EventCopyDestination.values,
                 scope: (changes: access, isCurrent: () => access.value),
                 loadSource: () async => throw StateError('No copy selected'),
                 editorFor: (_, _) => throw StateError('No copy selected'),
@@ -188,6 +219,7 @@ void main() {
                 await runEventCopyFlow(
                   context: context,
                   account: 'local',
+                  preview: EventItem(id: 'source', name: 'Trip'),
                   destinations: const [
                     EventCopyDestination.calendar,
                     EventCopyDestination.memory,
@@ -240,6 +272,10 @@ void main() {
       if (label == loc.personalEvent) {
         expect(find.text(loc.dashboardLoadFailed), findsOneWidget);
         expect(find.text(loc.personalEvent), findsNothing);
+        expect(
+          find.text('${loc.copyToPage} · ${loc.personalEvent}'),
+          findsOneWidget,
+        );
         expect(find.text('Save copy'), findsNothing);
         await tester.tap(find.text(loc.retry));
         await tester.pumpAndSettle();
@@ -285,6 +321,7 @@ void main() {
                         () => runEventCopyFlow(
                           context: dialog,
                           account: 'local',
+                          preview: EventItem(id: 'source', name: 'Trip'),
                           destinations: const [EventCopyDestination.memory],
                           scope: (
                             changes: access,
@@ -358,6 +395,7 @@ void main() {
                   await runEventCopyFlow(
                     context: context,
                     account: 'local',
+                    preview: EventItem(id: 'source', name: 'Trip'),
                     destinations: const [EventCopyDestination.memory],
                     scope: (changes: access, isCurrent: () => access.value),
                     loadSource: () async {

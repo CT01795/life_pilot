@@ -23,11 +23,22 @@ class WidgetsMemoryPaging extends StatelessWidget {
                 dimension: 20,
                 child: CircularProgressIndicator(strokeWidth: 2),
               )
-            : !state.failed && !state.hasMore
+            : state.failed
+            ? Column(
+                children: [
+                  Text(loc.memoryNextPageFailed, textAlign: TextAlign.center),
+                  OutlinedButton.icon(
+                    onPressed: state.enabled ? onLoadMore : null,
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: Text(loc.retry),
+                  ),
+                ],
+              )
+            : !state.hasMore
             ? Text(loc.noMoreData, textAlign: TextAlign.center)
             : TextButton(
                 onPressed: state.enabled ? onLoadMore : null,
-                child: Text(state.failed ? loc.retry : loc.clickHereToSeeMore),
+                child: Text(loc.clickHereToSeeMore),
               ),
       ),
     );

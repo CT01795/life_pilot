@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:life_pilot/event/model_event_deletion_result.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/logger.dart';
+import 'package:life_pilot/utils/widgets/widgets_record_deletion_confirmation.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 /// Shared confirmation and feedback. The supplied controller owns the write.
 Future<bool> runEventDeletionWithResult(
   BuildContext context, {
   required String name,
+  DateTime? date,
+  DateTime? endDate,
   required Future<EventDeletionResult?> Function() remove,
   required RouteViewScope scope,
   String? Function(Object)? explainError,
@@ -15,24 +18,14 @@ Future<bool> runEventDeletionWithResult(
   bool canShow() => context.mounted && scope.isCurrent();
   if (!canShow()) return false;
   final loc = AppLocalizations.of(context)!;
-  final confirmed = await showProtectedDialog<bool>(
-    context: context,
-    scope: (changes: scope.changes, isCurrent: canShow),
-    builder: (dialog) => AlertDialog(
-      content: Text('${loc.eventDelete}「$name」？'),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialog, false),
-          child: Text(loc.cancel),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(dialog, true),
-          child: Text(loc.delete),
-        ),
-      ],
-    ),
+  final confirmed = await confirmRecordDeletion(
+    context,
+    scope: scope,
+    title: name,
+    date: date,
+    endDate: endDate,
   );
-  if (confirmed != true || !canShow()) return false;
+  if (!confirmed || !canShow()) return false;
 
   void notify(String message, {bool failed = false, VoidCallback? onRetry}) {
     if (!canShow()) return;
@@ -68,7 +61,15 @@ Future<bool> runEventDeletionWithResult(
       if (running || updated || !canShow()) return;
       running = true;
       try {
-        updated = await retryReminder();
+        try {
+          updated = await retryReminder();
+        } catch (error, stackTrace) {
+          logger.e(
+            'Cancel reminder after deletion failed',
+            error: error,
+            stackTrace: stackTrace,
+          );
+        }
         if (updated) {
           notify(loc.deleteOk);
         } else {

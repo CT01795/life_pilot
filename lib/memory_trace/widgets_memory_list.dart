@@ -227,6 +227,7 @@ class WidgetsMemoryList extends StatelessWidget {
       context: context,
       opening: controllerEvent.memoryDetailOpening,
       scope: (changes: auth, isCurrent: current),
+      preview: eventViewModel,
       read: () => controllerEvent.readMemoryDetail(eventViewModel.id),
       builder: (dialog, event) => Selector<ControllerPageMain?, bool>(
         selector: (_, controller) => canLinkPointRecord(controller),

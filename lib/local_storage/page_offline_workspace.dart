@@ -75,6 +75,7 @@ import 'package:life_pilot/record_statistics/controller_ledger_pagination.dart';
 import 'package:life_pilot/record_statistics/widgets_ledger_record_sliver.dart';
 import 'package:life_pilot/record_statistics/widgets_ledger_detail_header.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
+import 'package:life_pilot/record_statistics/model_ledger_record_tile.dart';
 import 'package:life_pilot/record_statistics/model_ledger_entry_date.dart';
 import 'package:life_pilot/record_statistics/controller_ledger_entry_opening.dart';
 import 'package:life_pilot/record_statistics/model_linked_entry_draft.dart';
@@ -1350,7 +1351,8 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     }
   }
 
-  Future<void> _deleteLedgerEntry(String id) async {
+  Future<void> _deleteLedgerEntry(LedgerRecordTileData record) async {
+    final id = record.id;
     final kind = _kind;
     final parent = _parent;
     final scope = _ledgerRouteScope(
@@ -1360,6 +1362,8 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     final deleted = await runLedgerRecordDeletion(
       context,
       scope: scope,
+      record: record,
+      accountName: parseStringValue(parent?['account']),
       remove: () async {
         await _controller.delete(kind, id);
         return true;
@@ -1374,40 +1378,42 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
 
   Future<bool> _deleteMemory(
     BuildContext source,
-    String id,
-    String name,
+    EventItem event,
     RouteViewScope scope,
   ) async {
     final deleted = await runEventDeletionWithResult(
       source,
-      name: name,
+      name: event.name,
+      date: event.startDate,
+      endDate: event.endDate,
       scope: scope,
-      remove: () => _memory.deleteMemory(id),
+      remove: () => _memory.deleteMemory(event.id),
     );
     return deleted && scope.isCurrent();
   }
 
   Widget _memoryCard(AppLocalizations loc, EventItem event) {
     final scope = _captureMemoryRouteScope();
+    final preview = EventViewModel.buildEventViewModel(
+      event: event,
+      parentLocation: '',
+      canDelete: true,
+      showSubEvents: false,
+      loc: loc,
+      tableName: TableNames.memoryTrace,
+    );
     return WidgetsMemoryCard.summary(
       isCurrent: scope.isCurrent,
-      eventViewModel: EventViewModel.buildEventViewModel(
-        event: event,
-        parentLocation: '',
-        canDelete: true,
-        showSubEvents: false,
-        loc: loc,
-        tableName: TableNames.memoryTrace,
-      ),
+      eventViewModel: preview,
       offline: true,
       onOpenMap: null,
       onOpenLink: null,
-      onTap: () => _openMemory(event.id),
+      onTap: () => _openMemory(preview),
       onCopy: () {
         unawaited(
           _copyLocalEvent(
             OfflineRecordKind.memories,
-            event.id,
+            event,
             sourceScope: scope,
           ),
         );
@@ -1437,14 +1443,14 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
             }
           : null,
       onEdit: () => _editMemory(event.id),
-      onDelete: () => _deleteMemory(context, event.id, event.name, scope),
+      onDelete: () => _deleteMemory(context, event, scope),
     );
   }
 
   Future<EventCopyResult?> _copyLocalEvent(
     OfflineRecordKind sourceKind,
-    String eventId, {
-    EventItem? source,
+    EventItem preview, {
+    bool hasFullSource = false,
     required RouteViewScope sourceScope,
   }) async {
     final loc = AppLocalizations.of(context)!;
@@ -1455,10 +1461,12 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       final result = await runEventCopyFlow(
         context: context,
         account: widget.profile.account,
+        preview: preview,
         destinations: _controller.copyDestinations,
         scope: sourceScope,
-        loadSource: () async =>
-            source ?? await _controller.readEventDetail(sourceKind, eventId),
+        loadSource: () async => hasFullSource
+            ? preview
+            : await _controller.readEventDetail(sourceKind, preview.id),
         editorFor: (destination, template) {
           if (destination == EventCopyDestination.memory) {
             return (
@@ -1633,12 +1641,14 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     );
   }
 
-  Future<void> _openMemory(String id) {
+  Future<void> _openMemory(EventViewModel preview) {
+    final id = preview.id;
     final scope = _captureMemoryRouteScope();
     return showMemoryDetails(
       context: context,
       opening: _memory.detailOpening,
       scope: scope,
+      preview: preview,
       read: () => _controller.readEventDetail(OfflineRecordKind.memories, id),
       builder: (dialog, event) {
         final loc = AppLocalizations.of(dialog)!;
@@ -1674,8 +1684,8 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
             dialog,
             () => _copyLocalEvent(
               OfflineRecordKind.memories,
-              id,
-              source: event,
+              event,
+              hasFullSource: true,
               sourceScope: scope,
             ),
           ),
@@ -1692,7 +1702,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
           onDelete: editable
               ? () async {
                   final route = ModalRoute.of(dialog);
-                  if (await _deleteMemory(dialog, id, event.name, scope) &&
+                  if (await _deleteMemory(dialog, event, scope) &&
                       dialog.mounted &&
                       route?.isCurrent == true) {
                     route?.navigator?.pop();
@@ -1710,7 +1720,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       key: ValueKey(display.id),
       data: display,
       onEdit: () => _openLedgerEntryEditor(row.source),
-      onDelete: () => _deleteLedgerEntry(display.id),
+      onDelete: () => _deleteLedgerEntry(display),
     );
   }
 
@@ -1737,7 +1747,10 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       final filter = search.filter;
       return Column(
         children: [
-          WidgetsMemorySearchPanel(state: search),
+          WidgetsMemorySearchPanel(
+            state: search,
+            onToggle: _memory.toggleSearch,
+          ),
           Expanded(
             child: WidgetsMemoryResults(
               key: ValueKey(widget.profile),
@@ -1761,6 +1774,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               empty: _memory.events.isEmpty && !_memory.paging.hasMore,
               showMap: _memoryBrowse.showMap,
               onClear: _memory.hasFilters ? _memory.clear : null,
+              onAdd: _memory.loading ? null : () => _editMemory(null),
               list: WidgetsMemoryTimelineList(
                 key: const PageStorageKey('offline-memory-timeline'),
                 events: _memory.events,
@@ -1977,7 +1991,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                   onCopy: (event, sourceScope) async {
                     await _copyLocalEvent(
                       OfflineRecordKind.calendar,
-                      event.id,
+                      event,
                       sourceScope: sourceScope,
                     );
                   },

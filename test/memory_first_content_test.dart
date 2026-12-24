@@ -15,7 +15,6 @@ import 'package:life_pilot/event/service_event.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_dialog.dart';
-import 'package:life_pilot/memory_trace/widgets_memory_card.dart';
 import 'package:life_pilot/memory_trace/page_memory_base_event.dart';
 import 'package:life_pilot/memory_trace/page_memory_add.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_list.dart';
@@ -290,24 +289,21 @@ void main() {
       expect(find.byType(WidgetsMemoryDialog), findsOneWidget);
       final detailCard = find.descendant(
         of: find.byType(WidgetsMemoryDialog),
-        matching: find.byType(WidgetsMemoryCard),
+        matching: find.byTooltip(loc.moreActions),
       );
-      final openPoints = tester.widget<WidgetsMemoryCard>(detailCard).onPoints!;
+      final detail = find.byType(WidgetsMemoryDialog);
+      final openPoints = tester.widget<WidgetsMemoryDialog>(detail).onPoints!;
       grants.pointsAllowed = false;
       await modules.refreshModules();
       // A callback captured before the rebuild must recheck current grants.
       openPoints();
       await tester.pump(const Duration(milliseconds: 100));
-      expect(tester.widget<WidgetsMemoryCard>(detailCard).onPoints, isNull);
+      expect(tester.widget<WidgetsMemoryDialog>(detail).onPoints, isNull);
       expect(find.byTooltip(loc.pointsRecord), findsNothing);
       expect(tester.takeException(), isNull);
-      final edit = find.descendant(
-        of: find.byType(WidgetsMemoryDialog),
-        matching: find.byTooltip(
-          lookupAppLocalizations(const Locale('en')).edit,
-        ),
-      );
-      await tester.tap(edit);
+      await tester.tap(detailCard);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(loc.edit));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.byType(PageMemoryAdd), findsOneWidget);
@@ -316,6 +312,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.byType(WidgetsMemoryDialog), findsOneWidget);
+      await tester.tap(detailCard);
+      await tester.pumpAndSettle();
+      expect(find.text(loc.edit), findsOneWidget);
       auth.owner = 'two@example.com';
       auth.notifyListeners();
       service.browserReads.last.result.complete(page(['Old response']));
@@ -323,6 +322,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.byType(WidgetsMemoryDialog), findsNothing);
+      expect(find.text(loc.edit), findsNothing);
       expect(controller.memoryBrowserEvents, isEmpty);
     },
   );

@@ -482,9 +482,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dataCleanupDateNothing => 'No data matches this date.';
 
   @override
-  String dataCleanupDatePreview(String date, int reclaimed, int monthly, String storage) {
-    return 'On $storage, clean only the selected modules and only records dated before $date, excluding that day. Records reduced: $reclaimed; monthly ledger totals created or updated: $monthly. If ledgers are selected, only monthly net totals by account and currency are retained. This cannot be undone.';
-  }
+  String get dataCleanupBeforeDate => 'Before (cutoff date)';
+
+  @override
+  String get dataCleanupPreviewFailed => 'Could not load the preview. No data was deleted.';
+
+  @override
+  String get dataCleanupRecordsRemoved => 'Records to remove';
+
+  @override
+  String get dataCleanupMonthlyRollups => 'Monthly totals to create or update';
+
+  @override
+  String get dataCleanupMonthlyRollupHint => 'For cleaned ledgers, only the monthly net per account and currency is kept.';
+
+  @override
+  String get dataCleanupCutoffExcluded => 'The cutoff day is not included.';
+
+  @override
+  String get dataCleanupIrreversible => 'Deletion cannot be undone.';
 
   @override
   String dataCleanupDateDone(int reclaimed, int monthly) {
@@ -2136,6 +2152,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get copyToPage => 'Copy to';
 
   @override
+  String get copyCalendarDestinationHint => 'Add a new event to your calendar.';
+
+  @override
+  String get copyMemoryDestinationHint => 'Save a new memory.';
+
+  @override
+  String get copyRefreshPending => 'The view could not be refreshed.';
+
+  @override
   String get addSchedule => 'Add schedule';
 
   @override
@@ -2942,6 +2967,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get memoryTraceZero => 'Go add some memories!';
+
+  @override
+  String get memoryNoFilterResults => 'No memories match these filters.';
+
+  @override
+  String get memoryNextPageFailed => 'Couldn’t load the next page.';
+
+  @override
+  String get memoryNoPhoto => 'No photo attached';
 
   @override
   String get accountAlreadyExists => 'Account already exists';

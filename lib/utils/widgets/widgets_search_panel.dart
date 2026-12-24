@@ -12,6 +12,7 @@ Widget buildEventSearchPanel({
   required SearchFilter filter,
   required TextEditingController textController,
   required bool showDate,
+  bool compactDates = false,
   required ValueChanged<String> onChanged,
   required ValueChanged<String?> onSubmitted,
   required ValueChanged<String> onRemoveTag,
@@ -72,14 +73,16 @@ Widget buildEventSearchPanel({
                 label: loc.startDate,
                 onDateChanged: onStart,
                 captureScope: captureDateScope,
+                showDateLabel: compactDates,
               );
               final endDate = _SearchDateButton(
                 date: filter.endDate,
                 label: loc.endDate,
                 onDateChanged: onEnd,
                 captureScope: captureDateScope,
+                showDateLabel: compactDates,
               );
-              if (constraints.maxWidth < 520) {
+              if (constraints.maxWidth < (compactDates ? 400 : 520)) {
                 return Column(children: [startDate, Gaps.h8, endDate]);
               }
               return Row(
@@ -103,12 +106,14 @@ class _SearchDateButton extends StatelessWidget {
     required this.label,
     required this.onDateChanged,
     required this.captureScope,
+    required this.showDateLabel,
   });
 
   final DateTime? date;
   final String label;
   final ValueChanged<DateTime?> onDateChanged;
   final RouteViewScope Function() captureScope;
+  final bool showDateLabel;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -117,7 +122,12 @@ class _SearchDateButton extends StatelessWidget {
         child: ElevatedButton.icon(
           icon: const Icon(Icons.date_range),
           label: AdaptiveButtonLabel(
-            date?.formatDateString(passYear: true, formatShow: true) ?? label,
+            date == null
+                ? label
+                : [
+                    if (showDateLabel) label,
+                    date!.formatDateString(passYear: true, formatShow: true),
+                  ].join(' · '),
           ),
           onPressed: () async {
             final scope = captureScope();

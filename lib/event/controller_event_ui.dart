@@ -60,6 +60,8 @@ Future<void> onDeletePressed({
   final deleted = await runEventDeletionWithResult(
     context,
     name: event.name,
+    date: event.startDate,
+    endDate: event.endDate,
     scope: scope,
     remove: () => controller.deleteEvent(event),
     explainError: (error) => error is! EventDeleteException

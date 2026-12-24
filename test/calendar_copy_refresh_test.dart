@@ -36,6 +36,9 @@ class _Auth extends ControllerAuth {
   bool get accountVerificationBlocked => false;
 
   @override
+  bool get isVendor => false;
+
+  @override
   Future<void> refreshSubscriptionUsage({bool notify = true}) async {}
 }
 

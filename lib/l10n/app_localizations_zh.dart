@@ -482,9 +482,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get dataCleanupDateNothing => '沒有符合這個日期的資料。';
 
   @override
-  String dataCleanupDatePreview(String date, int reclaimed, int monthly, String storage) {
-    return '只清理「$storage」中已勾選的模組，並且只處理早於 $date 的資料；當天不刪。預計減少 $reclaimed 筆，建立或更新 $monthly 筆帳務月合計。若有清理帳務，僅保留各帳戶及幣別的每月淨額。刪除後無法復原。';
-  }
+  String get dataCleanupBeforeDate => '截止日期（不含當天）';
+
+  @override
+  String get dataCleanupPreviewFailed => '無法讀取預覽。尚未刪除任何資料。';
+
+  @override
+  String get dataCleanupRecordsRemoved => '預計減少筆數';
+
+  @override
+  String get dataCleanupMonthlyRollups => '建立或更新的月合計';
+
+  @override
+  String get dataCleanupMonthlyRollupHint => '清理帳務時，只保留各帳戶及幣別的每月淨額。';
+
+  @override
+  String get dataCleanupCutoffExcluded => '只處理早於這一天的資料。';
+
+  @override
+  String get dataCleanupIrreversible => '刪除後無法復原。';
 
   @override
   String dataCleanupDateDone(int reclaimed, int monthly) {
@@ -2136,6 +2152,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get copyToPage => '複製到';
 
   @override
+  String get copyCalendarDestinationHint => '在行事曆建立一筆新行程。';
+
+  @override
+  String get copyMemoryDestinationHint => '在回憶走廊儲存一筆新回憶。';
+
+  @override
+  String get copyRefreshPending => '畫面未能更新。';
+
+  @override
   String get addSchedule => '新增行程';
 
   @override
@@ -2942,6 +2967,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get memoryTraceZero => '去創造更多回憶吧！';
+
+  @override
+  String get memoryNoFilterResults => '沒有符合目前篩選條件的回憶。';
+
+  @override
+  String get memoryNextPageFailed => '無法載入下一頁。';
+
+  @override
+  String get memoryNoPhoto => '沒有附照片';
 
   @override
   String get accountAlreadyExists => '帳戶已存在';

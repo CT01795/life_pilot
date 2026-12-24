@@ -113,6 +113,8 @@ class _CalendarDayViewState extends State<CalendarDayView> {
                   : () => runEventDeletionWithResult(
                       context,
                       name: event.name,
+                      date: event.startDate,
+                      endDate: event.endDate,
                       scope: widget.scope,
                       remove: delete,
                     ),

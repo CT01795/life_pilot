@@ -1,9 +1,88 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/memory_trace/widgets_memory_paging.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_results.dart';
 
 void main() {
+  testWidgets('empty results offer add or clear, not both', (tester) async {
+    final loc = lookupAppLocalizations(const Locale('en'));
+    var adds = 0;
+    var clears = 0;
+    for (final filtered in [false, true]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: WidgetsMemoryResults(
+              counts: const {},
+              total: 0,
+              selectedCity: filtered ? 'Tainan' : null,
+              onSelectedCity: (_) {},
+              scrollScope: filtered,
+              hasSnapshot: true,
+              loading: false,
+              failed: false,
+              onRetry: () => fail('Empty results are not an error'),
+              empty: true,
+              showMap: false,
+              onClear: filtered ? () => clears++ : null,
+              onAdd: () => adds++,
+              list: const SizedBox.shrink(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(loc.memoryTraceZero),
+        filtered ? findsNothing : findsOneWidget,
+      );
+      expect(
+        find.text(loc.memoryNoFilterResults),
+        filtered ? findsOneWidget : findsNothing,
+      );
+      expect(find.text(loc.eventAdd), filtered ? findsNothing : findsOneWidget);
+      expect(find.text(loc.clear), filtered ? findsOneWidget : findsNothing);
+      await tester.tap(find.text(filtered ? loc.clear : loc.eventAdd));
+    }
+    expect(adds, 1);
+    expect(clears, 1);
+  });
+
+  testWidgets('next-page error retries only the footer action', (tester) async {
+    final loc = lookupAppLocalizations(const Locale('en'));
+    var retries = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Column(
+            children: [
+              const Text('Already-loaded memory'),
+              WidgetsMemoryPaging(
+                state: (
+                  hasMore: true,
+                  loading: false,
+                  enabled: true,
+                  failed: true,
+                ),
+                onLoadMore: () => retries++,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(find.text(loc.memoryNextPageFailed), findsOneWidget);
+    expect(find.text('Already-loaded memory'), findsOneWidget);
+    await tester.tap(find.text(loc.retry));
+    expect(retries, 1);
+    expect(find.text('Already-loaded memory'), findsOneWidget);
+  });
+
   testWidgets('shared results keep city controls visible on first-page error', (
     tester,
   ) async {
@@ -50,6 +129,7 @@ void main() {
       Future<void> show(
         String city, {
         bool showMap = false,
+        bool failed = false,
         int revision = 0,
       }) async {
         await tester.pumpWidget(
@@ -65,7 +145,7 @@ void main() {
                 scrollScope: city,
                 hasSnapshot: true,
                 loading: false,
-                failed: false,
+                failed: failed,
                 onRetry: () {},
                 empty: false,
                 showMap: showMap,
@@ -88,6 +168,10 @@ void main() {
       await tester.pump();
       await show('Taipei', revision: 1);
       expect(scroll.offset, 720);
+      await show('Taipei', revision: 1, failed: true);
+      expect(scroll.offset, 720);
+      expect(find.text('Taipei (4)'), findsOneWidget);
+      expect(find.text('1: 13'), findsOneWidget);
       await show('Taipei', showMap: true);
       await show('Taipei', revision: 2);
       expect(scroll.offset, 720);

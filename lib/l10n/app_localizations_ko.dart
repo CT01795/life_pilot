@@ -482,9 +482,25 @@ class AppLocalizationsKo extends AppLocalizations {
   String get dataCleanupDateNothing => '선택한 날짜에 해당하는 데이터가 없습니다.';
 
   @override
-  String dataCleanupDatePreview(String date, int reclaimed, int monthly, String storage) {
-    return '$storage에서 선택한 모듈의 $date 이전 데이터만 정리합니다. 선택한 날짜는 포함되지 않습니다. 감소 $reclaimed건, 월간 합계 생성 또는 갱신 $monthly건. 거래 내역을 정리할 경우 계정 및 통화별 월간 순액만 유지됩니다. 되돌릴 수 없습니다.';
-  }
+  String get dataCleanupBeforeDate => '기준일(당일 제외)';
+
+  @override
+  String get dataCleanupPreviewFailed => '미리보기를 불러오지 못했습니다. 삭제된 데이터는 없습니다.';
+
+  @override
+  String get dataCleanupRecordsRemoved => '줄어드는 기록 수';
+
+  @override
+  String get dataCleanupMonthlyRollups => '생성 또는 갱신할 월별 합계';
+
+  @override
+  String get dataCleanupMonthlyRollupHint => '장부 정리 시 계정 및 통화별 월간 순액만 보존됩니다.';
+
+  @override
+  String get dataCleanupCutoffExcluded => '기준일 이전의 데이터만 처리합니다.';
+
+  @override
+  String get dataCleanupIrreversible => '삭제한 데이터는 복구할 수 없습니다.';
 
   @override
   String dataCleanupDateDone(int reclaimed, int monthly) {
@@ -2136,6 +2152,15 @@ class AppLocalizationsKo extends AppLocalizations {
   String get copyToPage => '복사 위치';
 
   @override
+  String get copyCalendarDestinationHint => '캘린더에 새 일정을 추가해요.';
+
+  @override
+  String get copyMemoryDestinationHint => '새 추억으로 저장해요.';
+
+  @override
+  String get copyRefreshPending => '화면을 새로고침하지 못했어요.';
+
+  @override
   String get addSchedule => '일정 추가';
 
   @override
@@ -2942,6 +2967,15 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get memoryTraceZero => '어서 추억을 추가해봐요!';
+
+  @override
+  String get memoryNoFilterResults => '조건에 맞는 추억이 없어요.';
+
+  @override
+  String get memoryNextPageFailed => '다음 페이지를 불러오지 못했어요.';
+
+  @override
+  String get memoryNoPhoto => '첨부된 사진이 없어요';
 
   @override
   String get accountAlreadyExists => '계정이 이미 존재합니다';

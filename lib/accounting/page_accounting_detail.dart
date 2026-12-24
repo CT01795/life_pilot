@@ -318,18 +318,19 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
       onLoadMore: controller.loadMore,
       recordBuilder: (context, index) {
         final record = visibleRecords[index];
+        final display = LedgerRecordTileData(
+          id: record.id,
+          description: record.description,
+          date: record.date,
+          primaryCategory: record.primaryCategory,
+          value: record.value,
+          points: false,
+          currency: record.currency,
+        );
         return WidgetsLedgerRecordTile.fromData(
           key: ValueKey(record.id),
-          data: LedgerRecordTileData(
-            id: record.id,
-            description: record.description,
-            date: record.date,
-            primaryCategory: record.primaryCategory,
-            value: record.value,
-            points: false,
-            currency: record.currency,
-          ),
-          onDelete: () => _deleteRecord(controller, record.id),
+          data: display,
+          onDelete: () => _deleteRecord(controller, display),
           onEdit: () async {
             final isCurrent = controller.captureWriteScope();
             await _showEditDetailDialog(
@@ -361,7 +362,7 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
 
   Future<void> _deleteRecord(
     ControllerAccountingDetail controller,
-    String detailId,
+    LedgerRecordTileData record,
   ) async {
     final loc = AppLocalizations.of(context)!;
     final scope = inheritRouteViewScope(
@@ -371,11 +372,13 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
     final current = controller.captureWriteScope();
     await runLedgerRecordDeletion(
       context,
+      record: record,
+      accountName: widget.account.accountName,
       scope: (
         changes: Listenable.merge([scope.changes, controller]),
         isCurrent: () => scope.isCurrent() && current(),
       ),
-      remove: () => controller.deleteAccountingDetail(detailId),
+      remove: () => controller.deleteAccountingDetail(record.id),
       errorMessage: (error) => subscriptionErrorMessage(loc, error),
     );
   }
