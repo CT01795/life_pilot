@@ -10,5 +10,9 @@ PRODUCT_NAME = life_pilot
 // The application's bundle identifier
 PRODUCT_BUNDLE_IDENTIFIER = com.minavi.life_pilot
 
+// Use the same development identity for Runner and the embedded frameworks.
+DEVELOPMENT_TEAM = MXGHKNM3H4
+CODE_SIGN_IDENTITY = Apple Development
+
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2025 Minavi. All rights reserved.
