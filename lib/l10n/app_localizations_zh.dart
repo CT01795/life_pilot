@@ -382,6 +382,33 @@ class AppLocalizationsZh extends AppLocalizations {
   String get blocklyEditor => 'Blockly 編輯器';
 
   @override
+  String get scratchToolbox => '積木工具箱';
+
+  @override
+  String get scratchDraft => '指令草稿';
+
+  @override
+  String get scratchTryRun => '試跑';
+
+  @override
+  String get scratchBackToBoard => '回棋盤';
+
+  @override
+  String get scratchClearDraft => '清空草稿';
+
+  @override
+  String get scratchClearConfirmation => '要清空已排好的指令嗎？棋盤和分數不會改變。';
+
+  @override
+  String get scratchPreparing => '正在準備指令…';
+
+  @override
+  String get scratchRunning => '執行中…';
+
+  @override
+  String get scratchRunFailed => '無法執行指令，草稿仍保留。';
+
+  @override
   String get cancel => '取消';
 
   @override
@@ -456,6 +483,17 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get correctAnswer => '正確答案';
+
+  @override
+  String get gameAnswerCorrect => '答對了！';
+
+  @override
+  String get gameAnswerIncorrect => '再看看這題';
+
+  @override
+  String gameAnswerSelected(String answer) {
+    return '你的答案：$answer';
+  }
 
   @override
   String get coverPhotoOptional => '封面照片（選填）';
@@ -947,40 +985,91 @@ class AppLocalizationsZh extends AppLocalizations {
   String get gameInstructionsGeneral => '依畫面提示完成題目。喇叭可播放語音；麥克風點一下開始說話，再點一下完成；可拖曳的方塊請拖到目標位置，答題後再按檢查或送出。';
 
   @override
-  String get gameInstructionsGrammar => '聆聽或閱讀題目，選出正確的文法答案。';
+  String get gameInstructionsGrammar => '選出正確的文法答案，完成句子。';
 
   @override
-  String get gameInstructionsSentence => '播放題目語音，將文字方塊拖曳成正確順序，再按檢查。';
+  String get gameInstructionsSentence => '把詞塊排成正確的順序。';
 
   @override
-  String get gameInstructionsSpeaking => '先播放題目，點一下麥克風開始說話，再點一下完成並送出答案。';
+  String get gameInstructionsSpeaking => '說出畫面提示的句子。';
 
   @override
-  String get gameInstructionsTranslation => '播放題目與選項語音，勾選正確翻譯。';
+  String get gameInstructionsTranslation => '選出符合題意的翻譯。';
 
   @override
-  String get gameInstructionsSocial => '聆聽情境與選項，勾選最適合的回應。按下文字只會播放語音。';
+  String get gameInstructionsSocial => '選出最適合這個情境的回應。';
 
   @override
-  String get gameInstructionsWordSearch => '聆聽或閱讀題目，在字母格中依序選出答案，再按送出。';
+  String get gameInstructionsWordSearch => '依序找出答案的字母。';
 
   @override
-  String get gameInstructionsPuzzleMap => '選擇難易度，依提示完成地圖拼圖，確認後送出答案。';
+  String get gameInstructionsPuzzleMap => '把地圖拼回完整的圖案。';
 
   @override
-  String get gameInstructionsMonomino => '將上方箭頭拖曳到格子，安排角色走到終點的路線，再按檢查路徑。';
+  String get gameInstructionsMonomino => '用箭頭引導角色抵達終點。';
 
   @override
-  String get gameInstructionsPolyomino => '將左側積木拖到格子；點一下積木可旋轉。完成連接後按送出。';
+  String get gameInstructionsPolyomino => '把積木拼成一條連通的路。';
 
   @override
-  String get gameInstructionsScratch => '在編輯區排列 Blockly 指令並按開始，讓角色避開障礙並取得寶藏。';
+  String get gameInstructionsScratch => '避開障礙，找到寶藏。';
 
   @override
-  String get gameInstructionsScratchMaze => '在編輯區排列 Blockly 指令並按開始，引導角色通過迷宮抵達終點。每個方向積木只移動一格；需要多走幾格時，請接上更多積木或使用重複積木。';
+  String get gameInstructionsScratchMaze => '穿過迷宮，帶角色找到寶藏。';
 
   @override
-  String get gameInstructionsMarioTranslation => '使用左右、跳躍與發射按鈕。按下題目或文字可播放語音，收集正確文字完成翻譯。';
+  String get gameInstructionsMarioTranslation => '收集能完成翻譯的正確詞語。';
+
+  @override
+  String get gameHelpGoal => '本關目標';
+
+  @override
+  String get gameHelpControls => '操作方式';
+
+  @override
+  String get gameHelpTips => '小提示';
+
+  @override
+  String get gameHelpChoose => '點選答案';
+
+  @override
+  String get gameHelpArrange => '拖曳詞塊調整順序';
+
+  @override
+  String get gameHelpLetters => '按順序點選字母';
+
+  @override
+  String get gameHelpDifficulty => '選擇難度';
+
+  @override
+  String get gameHelpDrag => '拖曳物件到對應位置';
+
+  @override
+  String get gameHelpRotate => '點一下積木即可旋轉';
+
+  @override
+  String get gameHelpBlocks => '在編輯器串接指令積木';
+
+  @override
+  String get gameHelpRead => '點喇叭或可朗讀的文字來聽內容。';
+
+  @override
+  String get gameHelpReadOnDevice => '使用可用的朗讀按鈕在此裝置播放。';
+
+  @override
+  String get gameHelpNoDeviceVoice => '此裝置目前沒有適用語音，不會切換成線上朗讀。';
+
+  @override
+  String get gameHelpResetBoard => '使用遊戲畫面的重玩按鈕重置棋盤。';
+
+  @override
+  String get gameHelpRerunBlocks => '再按一次試跑，就會從頭執行指令。';
+
+  @override
+  String get gameHelpMazeStep => '每個方向積木只移動一格；串接多個積木或用重複積木，就能走得更遠。';
+
+  @override
+  String get gameHelpReplayAfterRound => '在結算畫面選擇重玩本關。';
 
   @override
   String get checkOption => '勾選';
@@ -3331,7 +3420,67 @@ class AppLocalizationsZh extends AppLocalizations {
   String get gameLevel => '關卡';
 
   @override
+  String get gameRoundTryAgain => '再試一次';
+
+  @override
+  String get gameRoundBackToLevels => '返回選關';
+
+  @override
+  String get gameRoundBonus => '加碼挑戰';
+
+  @override
+  String get gameRoundPracticeOnly => '離線練習・不計入正式進度';
+
+  @override
+  String get gameLevelPickerTitle => '選擇關卡';
+
+  @override
+  String get gameLevelBuiltIn => '內建關卡';
+
+  @override
+  String get gameLevelCurrent => '目前選擇';
+
+  @override
+  String get gameLevelLastPlayed => '上次遊玩';
+
+  @override
+  String get gameLevelLocked => '未解鎖';
+
+  @override
+  String get gameLevelPassed => '已通關';
+
+  @override
+  String get gameLevelCheckOnStart => '開局時確認題目';
+
+  @override
+  String get gameLevelPlayable => '可玩';
+
+  @override
   String get gameNoRecords => '尚無遊戲紀錄';
+
+  @override
+  String get gameUnlockedLevels => '已解鎖關卡';
+
+  @override
+  String get gameHistoryAttempts => '遊玩次數';
+
+  @override
+  String get gameHistoryPasses => '通關次數';
+
+  @override
+  String get gameHistoryBest => '最高分';
+
+  @override
+  String get gameHistoryScope => '次數與分數只統計下方已載入的紀錄，不含離線練習。';
+
+  @override
+  String get gameHistoryTitle => '遊玩紀錄';
+
+  @override
+  String get gameHistoryUnknownDate => '未記錄日期';
+
+  @override
+  String get gameHistoryAppendFailed => '讀取較早的紀錄失敗。';
 
   @override
   String get gamePassed => '過關！';
@@ -3390,6 +3539,26 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get leaveGameConfirmation => '確定要離開遊戲並返回上一頁嗎？';
+
+  @override
+  String get gameExitTitle => '離開這一局？';
+
+  @override
+  String get gameExitKeepPlaying => '繼續玩';
+
+  @override
+  String get gameExitLeave => '離開本局';
+
+  @override
+  String get gameExitRestartNotice => '本局無法從中途接續。下次遊玩會從本關開頭開始。';
+
+  @override
+  String gameExitRoundScore(num score) {
+    return '本局分數：$score';
+  }
+
+  @override
+  String get gameExitScoreUnavailable => '本局分數：—';
 
   @override
   String get localQuestionBankOnly => '本機模式只使用此裝置的個人題庫，無法讀取管理者題庫。';
@@ -3468,6 +3637,40 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get questionStatus => '題目狀態';
+
+  @override
+  String get questionNotebookAnswers => '展開或收合答案';
+
+  @override
+  String questionNotebookLevel(int level) {
+    return '從第 $level 關進入・清單包含所有關卡';
+  }
+
+  @override
+  String get questionDraftPreview => '草稿預覽';
+
+  @override
+  String get questionDraftPreviewEmpty => '輸入題目或答案後，就會在這裡看到預覽。';
+
+  @override
+  String get questionEditorExamples => '編題提示與範例';
+
+  @override
+  String get questionEditorOptionalFeedback => '選填回饋';
+
+  @override
+  String questionEditorEntryLevel(int level) {
+    return '從第 $level 關進入';
+  }
+
+  @override
+  String get questionNotebookAllGroups => '全部分類';
+
+  @override
+  String get questionNotebookNoMatches => '沒有符合篩選的題目';
+
+  @override
+  String get questionNotebookAppendFailed => '下一頁讀取失敗。';
 
   @override
   String get questionStatusUpdateFailed => '題目狀態更新失敗，請稍後再試。';

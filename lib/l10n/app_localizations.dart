@@ -831,6 +831,60 @@ abstract class AppLocalizations {
   /// **'Blockly Editor'**
   String get blocklyEditor;
 
+  /// No description provided for @scratchToolbox.
+  ///
+  /// In en, this message translates to:
+  /// **'Block toolbox'**
+  String get scratchToolbox;
+
+  /// No description provided for @scratchDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Command draft'**
+  String get scratchDraft;
+
+  /// No description provided for @scratchTryRun.
+  ///
+  /// In en, this message translates to:
+  /// **'Try run'**
+  String get scratchTryRun;
+
+  /// No description provided for @scratchBackToBoard.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to board'**
+  String get scratchBackToBoard;
+
+  /// No description provided for @scratchClearDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear draft'**
+  String get scratchClearDraft;
+
+  /// No description provided for @scratchClearConfirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear the commands you’ve arranged? The board and score won’t change.'**
+  String get scratchClearConfirmation;
+
+  /// No description provided for @scratchPreparing.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing commands…'**
+  String get scratchPreparing;
+
+  /// No description provided for @scratchRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Running…'**
+  String get scratchRunning;
+
+  /// No description provided for @scratchRunFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t run the commands. Your draft is still here.'**
+  String get scratchRunFailed;
+
   /// Label for cancel
   ///
   /// In en, this message translates to:
@@ -974,6 +1028,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Correct answer'**
   String get correctAnswer;
+
+  /// Label for correct answer
+  ///
+  /// In en, this message translates to:
+  /// **'Correct!'**
+  String get gameAnswerCorrect;
+
+  /// Label for incorrect answer
+  ///
+  /// In en, this message translates to:
+  /// **'Take another look'**
+  String get gameAnswerIncorrect;
+
+  /// Answer selected this round
+  ///
+  /// In en, this message translates to:
+  /// **'Your answer: {answer}'**
+  String gameAnswerSelected(String answer);
 
   /// Label for coverPhotoOptional
   ///
@@ -1932,74 +2004,176 @@ abstract class AppLocalizations {
   /// Label for gameInstructionsGrammar
   ///
   /// In en, this message translates to:
-  /// **'Listen to or read the question, choose the correct grammar answer.'**
+  /// **'Complete the sentence with the correct grammar.'**
   String get gameInstructionsGrammar;
 
   /// Label for gameInstructionsSentence
   ///
   /// In en, this message translates to:
-  /// **'Play the prompt, drag the word blocks into the correct order, then press Check.'**
+  /// **'Put the words in the correct order.'**
   String get gameInstructionsSentence;
 
   /// Label for gameInstructionsSpeaking
   ///
   /// In en, this message translates to:
-  /// **'Play the prompt, tap the microphone to start speaking, then tap again to finish and submit.'**
+  /// **'Say the phrase shown on the screen.'**
   String get gameInstructionsSpeaking;
 
   /// Label for gameInstructionsTranslation
   ///
   /// In en, this message translates to:
-  /// **'Play the prompt and options, then check the correct translation.'**
+  /// **'Choose the translation that matches the prompt.'**
   String get gameInstructionsTranslation;
 
   /// Label for gameInstructionsSocial
   ///
   /// In en, this message translates to:
-  /// **'Listen to the situation and options, then check the best response. Pressing text only plays its audio.'**
+  /// **'Choose the best response for the situation.'**
   String get gameInstructionsSocial;
 
   /// Label for gameInstructionsWordSearch
   ///
   /// In en, this message translates to:
-  /// **'Listen to or read the prompt, select the answer letters in order, then submit.'**
+  /// **'Find the letters of the answer in order.'**
   String get gameInstructionsWordSearch;
 
   /// Label for gameInstructionsPuzzleMap
   ///
   /// In en, this message translates to:
-  /// **'Choose a difficulty, complete the map puzzle using the hints, then submit your answer.'**
+  /// **'Reassemble the map.'**
   String get gameInstructionsPuzzleMap;
 
   /// Label for gameInstructionsMonomino
   ///
   /// In en, this message translates to:
-  /// **'Drag the arrows from the top onto the grid to guide the character to the goal, then check the path.'**
+  /// **'Guide the character to the goal with arrows.'**
   String get gameInstructionsMonomino;
 
   /// Label for gameInstructionsPolyomino
   ///
   /// In en, this message translates to:
-  /// **'Drag blocks from the left onto the grid. Tap a block to rotate it, then submit after connecting the path.'**
+  /// **'Connect the path with the blocks.'**
   String get gameInstructionsPolyomino;
 
   /// Label for gameInstructionsScratch
   ///
   /// In en, this message translates to:
-  /// **'Arrange Blockly commands in the editor and press Start to avoid obstacles and reach the treasure.'**
+  /// **'Reach the treasure without hitting obstacles.'**
   String get gameInstructionsScratch;
 
   /// Label for gameInstructionsScratchMaze
   ///
   /// In en, this message translates to:
-  /// **'Arrange Blockly commands in the editor and press Start to guide the character through the maze. Each direction block moves exactly one cell. Connect more blocks or use a repeat block to move farther.'**
+  /// **'Guide the character through the maze to the treasure.'**
   String get gameInstructionsScratchMaze;
 
   /// Label for gameInstructionsMarioTranslation
   ///
   /// In en, this message translates to:
-  /// **'Use the left, right, jump, and shoot controls. Press the question or words to play audio and collect the correct words to complete the translation.'**
+  /// **'Collect the words that complete the translation.'**
   String get gameInstructionsMarioTranslation;
+
+  /// Label for gameHelpGoal
+  ///
+  /// In en, this message translates to:
+  /// **'Level goal'**
+  String get gameHelpGoal;
+
+  /// Label for gameHelpControls
+  ///
+  /// In en, this message translates to:
+  /// **'Controls'**
+  String get gameHelpControls;
+
+  /// Label for gameHelpTips
+  ///
+  /// In en, this message translates to:
+  /// **'Tips'**
+  String get gameHelpTips;
+
+  /// Label for gameHelpChoose
+  ///
+  /// In en, this message translates to:
+  /// **'Select an answer'**
+  String get gameHelpChoose;
+
+  /// Label for gameHelpArrange
+  ///
+  /// In en, this message translates to:
+  /// **'Drag the word tiles into order'**
+  String get gameHelpArrange;
+
+  /// Label for gameHelpLetters
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the letters in order'**
+  String get gameHelpLetters;
+
+  /// Label for gameHelpDifficulty
+  ///
+  /// In en, this message translates to:
+  /// **'Select a difficulty'**
+  String get gameHelpDifficulty;
+
+  /// Label for gameHelpDrag
+  ///
+  /// In en, this message translates to:
+  /// **'Drag pieces into place'**
+  String get gameHelpDrag;
+
+  /// Label for gameHelpRotate
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a block to rotate it'**
+  String get gameHelpRotate;
+
+  /// Label for gameHelpBlocks
+  ///
+  /// In en, this message translates to:
+  /// **'Connect command blocks in the editor'**
+  String get gameHelpBlocks;
+
+  /// Label for gameHelpRead
+  ///
+  /// In en, this message translates to:
+  /// **'Use the speaker or a text control to listen.'**
+  String get gameHelpRead;
+
+  /// Label for gameHelpReadOnDevice
+  ///
+  /// In en, this message translates to:
+  /// **'Use the available audio controls to listen on this device.'**
+  String get gameHelpReadOnDevice;
+
+  /// Label for gameHelpNoDeviceVoice
+  ///
+  /// In en, this message translates to:
+  /// **'No suitable voice is currently available on this device. There is no fallback to online audio.'**
+  String get gameHelpNoDeviceVoice;
+
+  /// Label for gameHelpResetBoard
+  ///
+  /// In en, this message translates to:
+  /// **'Use the replay button on the game screen to reset the board.'**
+  String get gameHelpResetBoard;
+
+  /// Label for gameHelpRerunBlocks
+  ///
+  /// In en, this message translates to:
+  /// **'Choose Try run again to run the commands from the beginning.'**
+  String get gameHelpRerunBlocks;
+
+  /// Label for gameHelpMazeStep
+  ///
+  /// In en, this message translates to:
+  /// **'Each direction block moves one cell. Connect blocks or use a repeat block to go farther.'**
+  String get gameHelpMazeStep;
+
+  /// Label for gameHelpReplayAfterRound
+  ///
+  /// In en, this message translates to:
+  /// **'Use Replay this level on the results screen.'**
+  String get gameHelpReplayAfterRound;
 
   /// Label for checkOption
   ///
@@ -6327,11 +6501,131 @@ abstract class AppLocalizations {
   /// **'Level'**
   String get gameLevel;
 
+  /// Label for gameRoundTryAgain
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get gameRoundTryAgain;
+
+  /// Label for gameRoundBackToLevels
+  ///
+  /// In en, this message translates to:
+  /// **'Return to level selection'**
+  String get gameRoundBackToLevels;
+
+  /// Label for gameRoundBonus
+  ///
+  /// In en, this message translates to:
+  /// **'Bonus challenge'**
+  String get gameRoundBonus;
+
+  /// Label for gameRoundPracticeOnly
+  ///
+  /// In en, this message translates to:
+  /// **'Offline practice · Not counted toward progress'**
+  String get gameRoundPracticeOnly;
+
+  /// Label for gameLevelPickerTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a level'**
+  String get gameLevelPickerTitle;
+
+  /// Label for gameLevelBuiltIn
+  ///
+  /// In en, this message translates to:
+  /// **'Built-in levels'**
+  String get gameLevelBuiltIn;
+
+  /// Label for gameLevelCurrent
+  ///
+  /// In en, this message translates to:
+  /// **'Current selection'**
+  String get gameLevelCurrent;
+
+  /// Label for gameLevelLastPlayed
+  ///
+  /// In en, this message translates to:
+  /// **'Last played'**
+  String get gameLevelLastPlayed;
+
+  /// Label for gameLevelLocked
+  ///
+  /// In en, this message translates to:
+  /// **'Locked'**
+  String get gameLevelLocked;
+
+  /// Label for gameLevelPassed
+  ///
+  /// In en, this message translates to:
+  /// **'Passed'**
+  String get gameLevelPassed;
+
+  /// Label for gameLevelCheckOnStart
+  ///
+  /// In en, this message translates to:
+  /// **'Questions checked when you start'**
+  String get gameLevelCheckOnStart;
+
+  /// Label for gameLevelPlayable
+  ///
+  /// In en, this message translates to:
+  /// **'Playable'**
+  String get gameLevelPlayable;
+
   /// Empty game progress message
   ///
   /// In en, this message translates to:
   /// **'No game records'**
   String get gameNoRecords;
+
+  /// Label for gameUnlockedLevels
+  ///
+  /// In en, this message translates to:
+  /// **'Unlocked levels'**
+  String get gameUnlockedLevels;
+
+  /// Label for gameHistoryAttempts
+  ///
+  /// In en, this message translates to:
+  /// **'Attempts'**
+  String get gameHistoryAttempts;
+
+  /// Label for gameHistoryPasses
+  ///
+  /// In en, this message translates to:
+  /// **'Passes'**
+  String get gameHistoryPasses;
+
+  /// Label for gameHistoryBest
+  ///
+  /// In en, this message translates to:
+  /// **'Best score'**
+  String get gameHistoryBest;
+
+  /// Label for gameHistoryScope
+  ///
+  /// In en, this message translates to:
+  /// **'Summary covers only the records loaded below. Offline practice is not included.'**
+  String get gameHistoryScope;
+
+  /// Label for gameHistoryTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Play history'**
+  String get gameHistoryTitle;
+
+  /// Label for gameHistoryUnknownDate
+  ///
+  /// In en, this message translates to:
+  /// **'Date not recorded'**
+  String get gameHistoryUnknownDate;
+
+  /// Label for gameHistoryAppendFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load older records.'**
+  String get gameHistoryAppendFailed;
 
   /// Label for game passed
   ///
@@ -6428,6 +6722,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Leave this game and return to the previous page?'**
   String get leaveGameConfirmation;
+
+  /// No description provided for @gameExitTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave this round?'**
+  String get gameExitTitle;
+
+  /// No description provided for @gameExitKeepPlaying.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep playing'**
+  String get gameExitKeepPlaying;
+
+  /// No description provided for @gameExitLeave.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave round'**
+  String get gameExitLeave;
+
+  /// No description provided for @gameExitRestartNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'This round can’t be resumed. Next time, you’ll start the level from the beginning.'**
+  String get gameExitRestartNotice;
+
+  /// Current score in the exit dialog
+  ///
+  /// In en, this message translates to:
+  /// **'Round score: {score}'**
+  String gameExitRoundScore(num score);
+
+  /// No description provided for @gameExitScoreUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Round score: —'**
+  String get gameExitScoreUnavailable;
 
   /// Local question bank restriction
   ///
@@ -6584,6 +6914,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Question status'**
   String get questionStatus;
+
+  /// Label for questionNotebookAnswers
+  ///
+  /// In en, this message translates to:
+  /// **'Show or hide answers'**
+  String get questionNotebookAnswers;
+
+  /// Entry level is context, not a filter
+  ///
+  /// In en, this message translates to:
+  /// **'Opened from level {level} · All levels are listed'**
+  String questionNotebookLevel(int level);
+
+  /// Label for questionDraftPreview
+  ///
+  /// In en, this message translates to:
+  /// **'Draft preview'**
+  String get questionDraftPreview;
+
+  /// Label for questionDraftPreviewEmpty
+  ///
+  /// In en, this message translates to:
+  /// **'Start entering the question or answer to see a preview.'**
+  String get questionDraftPreviewEmpty;
+
+  /// Label for questionEditorExamples
+  ///
+  /// In en, this message translates to:
+  /// **'Writing tips and examples'**
+  String get questionEditorExamples;
+
+  /// Label for questionEditorOptionalFeedback
+  ///
+  /// In en, this message translates to:
+  /// **'Optional feedback'**
+  String get questionEditorOptionalFeedback;
+
+  /// The level used to open the editor
+  ///
+  /// In en, this message translates to:
+  /// **'Opened from level {level}'**
+  String questionEditorEntryLevel(int level);
+
+  /// Label for questionNotebookAllGroups
+  ///
+  /// In en, this message translates to:
+  /// **'All groups'**
+  String get questionNotebookAllGroups;
+
+  /// Label for questionNotebookNoMatches
+  ///
+  /// In en, this message translates to:
+  /// **'No questions match these filters'**
+  String get questionNotebookNoMatches;
+
+  /// Label for questionNotebookAppendFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the next page.'**
+  String get questionNotebookAppendFailed;
 
   /// Label for questionStatusUpdateFailed
   ///

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/game/widgets_game_round_settlement.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart'
     show DataStorageLocation;
 import 'package:life_pilot/auth/controller_auth.dart';
@@ -9,6 +10,8 @@ import 'package:life_pilot/game/word_search/model_game_word_search.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/service_offline_game.dart';
 import 'package:life_pilot/game/widgets_game_help_button.dart';
+import 'package:life_pilot/game/model_game_help.dart';
+import 'package:life_pilot/game/game_exit_guard.dart';
 import 'package:life_pilot/game/game_text_sizing.dart';
 import 'package:provider/provider.dart';
 
@@ -34,7 +37,6 @@ class PageGameWordSearch extends StatefulWidget {
 
 class _PageGameWordSearchState extends State<PageGameWordSearch> {
   late final ControllerGameWordSearch controller;
-  bool _hasPopped = false; // 旗標，避免重複 pop
 
   @override
   void initState() {
@@ -69,19 +71,28 @@ class _PageGameWordSearchState extends State<PageGameWordSearch> {
       controller.audioEnabled ? GameSpeechTooltip(child: child) : child;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => GameExitDetails(
+    readScore: () => controller.score,
+    child: _buildGame(context),
+  );
+
+  Widget _buildGame(BuildContext context) {
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) {
         final loc = AppLocalizations.of(context)!;
         final isCompact = MediaQuery.sizeOf(context).width < 600;
         // ✅ 判斷遊戲是否完成
-        if (controller.isFinished && !_hasPopped) {
-          _hasPopped = true;
-          Future.microtask(() {
-            if (mounted) Navigator.pop(context, true);
-          });
-          return const SizedBox.shrink(); // 回上一頁前先返回空 widget
+        if (controller.isFinished) {
+          return GameRoundSettlement(
+            result: controller.roundResult,
+            fallback: (
+              gameName: loc.wordSearchTitle,
+              gameId: widget.gameId,
+              level: widget.gameLevel,
+              bank: widget.questionBank,
+            ),
+          );
         }
 
         if (controller.loadError != null) {
@@ -128,7 +139,13 @@ class _PageGameWordSearchState extends State<PageGameWordSearch> {
               loc.gameTitleScore(loc.wordSearchTitle, controller.score),
             ),
             actions: [
-              GameHelpButton(description: loc.gameInstructionsWordSearch),
+              GameHelpButton(
+                kind: GameHelpKind.wordSearch,
+                speech: GameHelpSpeech.fromAvailability(
+                  available: controller.audioEnabled,
+                  deviceOnly: controller.offlineSpeech != null,
+                ),
+              ),
             ],
           ),
           body: Column(

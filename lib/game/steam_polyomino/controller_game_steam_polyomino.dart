@@ -14,7 +14,9 @@ class ControllerGameSteamPolyomino extends SafeChangeNotifier {
   final ModelPolyominoBoard _board;
   List<List<ModelGamePolyominoTile>> get grid => _board.grid;
   int get boardRevision => _board.revision;
+  int get completionScore => levelData.availableBlocks.length * 10;
   bool _scoreSaved = false;
+  int get roundScore => _scoreSaved ? completionScore : 0;
   Timer? _hintTimer;
   int _hintGeneration = 0;
 
@@ -50,7 +52,7 @@ class ControllerGameSteamPolyomino extends SafeChangeNotifier {
     try {
       await service.saveUserGameScore(
         newUserName: userName,
-        newScore: levelData.availableBlocks.length * 10,
+        newScore: completionScore.toDouble(),
         newGameId: gameId,
         newIsPass: true,
       );

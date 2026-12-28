@@ -1597,6 +1597,10 @@ class ServiceGame implements TranslationGameSource {
             scores: shuffled
                 .map((choice) => tryParseIntValue(choice['score']) ?? 0)
                 .toList(),
+            optionExplanations: [
+              for (final choice in shuffled)
+                parseOptionalStringValue(choice['feedback']),
+            ],
           );
         }
       }

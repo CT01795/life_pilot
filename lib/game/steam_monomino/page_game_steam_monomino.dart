@@ -10,6 +10,8 @@ import 'package:life_pilot/game/steam_monomino/model_game_steam_monomino.dart';
 import 'package:life_pilot/game/widgets_puzzle_completion.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/widgets_game_help_button.dart';
+import 'package:life_pilot/game/model_game_help.dart';
+import 'package:life_pilot/game/game_exit_guard.dart';
 import 'package:life_pilot/game/steam_monomino/widgets_game_steam_monomino.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
@@ -84,34 +86,14 @@ class _PageGameSteamMonominoState extends State<PageGameSteamMonomino> {
     final revision = controller.boardRevision;
     final ok = await controller.checkPath();
     if (!mounted || revision != controller.boardRevision) return;
-    setState(() {}); // 更新分數
-
-    // 顯示結果
-    await showDialog<void>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: Text(
-          ok
-              ? '${AppLocalizations.of(context)!.gamePassed} 🎉'
-              : '${AppLocalizations.of(context)!.gameFailed} 😢',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () async {
-              Navigator.pop(context);
-              if (ok) {
-                await finishPuzzleRound(
-                  context,
-                  gameId: widget.gameId,
-                  level: widget.gameLevel,
-                  offline: widget.offline,
-                );
-              }
-            },
-            child: Text(AppLocalizations.of(context)!.confirm),
-          ),
-        ],
-      ),
+    await finishPuzzleRound(
+      context,
+      gameId: widget.gameId,
+      level: widget.gameLevel,
+      offline: widget.offline,
+      gameName: AppLocalizations.of(context)!.monominoGameTitle,
+      result: (score: ok ? controller.score : 0, passed: ok),
+      tryAgain: _restartLevel,
     );
   }
 
@@ -135,7 +117,12 @@ class _PageGameSteamMonominoState extends State<PageGameSteamMonomino> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => GameExitDetails(
+    readScore: () => controller.score,
+    child: _buildGame(context),
+  );
+
+  Widget _buildGame(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
     return Scaffold(
       appBar: AppBar(
@@ -147,7 +134,7 @@ class _PageGameSteamMonominoState extends State<PageGameSteamMonomino> {
           },
         ),
         title: Text(loc.monominoGameTitle),
-        actions: [GameHelpButton(description: loc.gameInstructionsMonomino)],
+        actions: [GameHelpButton(kind: GameHelpKind.monomino)],
       ),
       body: Column(
         children: [

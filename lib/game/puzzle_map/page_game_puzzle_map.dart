@@ -11,6 +11,8 @@ import 'package:life_pilot/game/puzzle_map/model_game_puzzle_map.dart';
 import 'package:life_pilot/game/widgets_puzzle_completion.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/widgets_game_help_button.dart';
+import 'package:life_pilot/game/model_game_help.dart';
+import 'package:life_pilot/game/game_exit_guard.dart';
 import 'package:provider/provider.dart';
 
 class PageGamePuzzleMap extends StatefulWidget {
@@ -134,7 +136,12 @@ class _PageGamePuzzleMapState extends State<PageGamePuzzleMap> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => GameExitDetails(
+    readScore: () => controller?.score,
+    child: _buildGame(context),
+  );
+
+  Widget _buildGame(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
     if (controller == null || puzzleImage == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
@@ -153,7 +160,7 @@ class _PageGamePuzzleMapState extends State<PageGamePuzzleMap> {
         ),
         title: Text(loc.puzzleMapTitle),
         actions: [
-          GameHelpButton(description: loc.gameInstructionsPuzzleMap),
+          GameHelpButton(kind: GameHelpKind.puzzleMap),
           IconButton(
             icon: Icon(Icons.lightbulb_outline, color: Colors.white),
             tooltip: loc.hint,
@@ -449,32 +456,13 @@ class _PageGamePuzzleMapState extends State<PageGamePuzzleMap> {
     final revision = ctrl.boardRevision;
     final ok = await ctrl.checkResult();
     if (!mounted || revision != ctrl.boardRevision) return;
-    // 顯示結果
-    await showDialog<void>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: Text(
-          ok
-              ? '${AppLocalizations.of(context)!.gamePassed} 🎉'
-              : '${AppLocalizations.of(context)!.gameFailed} 😢',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () async {
-              Navigator.pop(context);
-              if (ok) {
-                await finishPuzzleRound(
-                  context,
-                  gameId: widget.gameId,
-                  level: widget.gameLevel,
-                  offline: widget.offline,
-                );
-              }
-            },
-            child: Text(AppLocalizations.of(context)!.confirm),
-          ),
-        ],
-      ),
+    await finishPuzzleRound(
+      context,
+      gameId: widget.gameId,
+      level: widget.gameLevel,
+      offline: widget.offline,
+      gameName: AppLocalizations.of(context)!.puzzleMapTitle,
+      result: (score: ok ? ctrl.score : 0, passed: ok),
     );
   }
 }

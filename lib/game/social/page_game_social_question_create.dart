@@ -6,7 +6,11 @@ import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 import 'package:life_pilot/subscription/widgets_quota_guidance.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
-import 'package:life_pilot/game/controller_game_question_usage.dart';
+import 'package:life_pilot/game/controller_game_question_editor.dart';
+import 'package:life_pilot/game/model_game_question_draft.dart';
+import 'package:life_pilot/game/widgets_game_question_editor.dart';
+import 'package:life_pilot/game/widgets_question_management_navigation.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/game/widgets_game_question_usage.dart';
 import 'package:provider/provider.dart';
 
@@ -43,6 +47,9 @@ class _PageGameSocialQuestionCreateState
   final _optionControllers = List.generate(3, (_) => TextEditingController());
   final _feedbackControllers = List.generate(3, (_) => TextEditingController());
   late final _service = widget.service ?? ServiceGame();
+  late final _editor = ControllerGameQuestionEditor(_service);
+  final _titleField = GlobalKey();
+  bool _duplicate = false;
 
   String _category = _categories.first;
   bool _useCustomCategory = false;
@@ -131,7 +138,7 @@ class _PageGameSocialQuestionCreateState
   }
 
   Future<void> _handlePop(bool didPop, Object? result) async {
-    if (didPop || _isConfirmingExit) return;
+    if (didPop || _isConfirmingExit || _isSaving) return;
     if (result == true || !_hasUnsavedChanges) {
       _allowPop(result);
       return;
@@ -139,8 +146,9 @@ class _PageGameSocialQuestionCreateState
     _isConfirmingExit = true;
     final loc = AppLocalizations.of(context)!;
     final discard =
-        await showDialog<bool>(
+        await showProtectedDialog<bool>(
           context: context,
+          scope: questionManagementScope(context, _service),
           builder: (dialogContext) => AlertDialog(
             content: Text(loc.unsavedChangesPrompt),
             actions: [
@@ -164,7 +172,9 @@ class _PageGameSocialQuestionCreateState
     if (!mounted) return;
     setState(() => _canPop = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) Navigator.pop(context, result);
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.pop(context, result);
+      }
     });
   }
 
@@ -189,45 +199,41 @@ class _PageGameSocialQuestionCreateState
     return null;
   }
 
+  SocialQuestionDraft get _draft => (
+    title: _titleController.text,
+    scene: _sceneController.text,
+    category: _resolvedCategory,
+    entryLevel: widget.initialLevel,
+    choices: [
+      for (var index = 0; index < _optionControllers.length; index++)
+        MySocialChoice(
+          text: _optionControllers[index].text,
+          score: _optionScores[index],
+          feedback: _feedbackControllers[index].text,
+          isBest: index == _bestIndex,
+        ),
+    ],
+  );
+
   Future<void> _save() async {
-    if (_isSaving || !_formKey.currentState!.validate()) return;
+    if (_isSaving || !validateQuestionEditor(_formKey)) return;
+    final scope = questionManagementScope(context, _service);
+    bool current() => mounted && scope?.isCurrent() != false;
+    if (!current()) return;
+    FocusScope.of(context).unfocus();
     final loc = AppLocalizations.of(context)!;
-    final category = _resolvedCategory;
-    setState(() => _isSaving = true);
+    final auth = context.read<ControllerAuth?>();
+    setState(() {
+      _duplicate = false;
+      _isSaving = true;
+    });
     try {
-      final choices = List.generate(3, (index) {
-        return {
-          'option_text': _optionControllers[index].text.trim(),
-          'score': index == _bestIndex ? 10 : _optionScores[index],
-          'feedback': _feedbackControllers[index].text.trim(),
-          'is_best': index == _bestIndex,
-        };
-      });
+      await _editor.saveSocial(_draft, id: widget.existingQuestion?.id);
+      if (!current()) return;
       if (widget.existingQuestion == null) {
-        await _service.addSocialQuestion(
-          title: _titleController.text,
-          scene: _sceneController.text,
-          category: category,
-          level: widget.initialLevel,
-          choices: choices,
-        );
-      } else {
-        await _service.updateSocialQuestion(
-          id: widget.existingQuestion!.id,
-          title: _titleController.text,
-          scene: _sceneController.text,
-          category: category,
-          choices: choices,
-        );
+        await _editor.refreshUsageAfterCreate(auth);
       }
-      if (!mounted) return;
-      if (widget.existingQuestion == null &&
-          _service.isOfflineQuestionManagement != true) {
-        await ControllerGameQuestionUsage.refresh(
-          context.read<ControllerAuth?>(),
-          _service,
-        );
-      }
+      if (!current()) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -239,13 +245,14 @@ class _PageGameSocialQuestionCreateState
       );
       _allowPop(true);
     } on DuplicateGameQuestionException {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(loc.duplicateQuestion)));
+      if (current()) {
+        setState(() => _duplicate = true);
+        if (_titleField.currentContext case final field?) {
+          revealQuestionEditorField(field);
+        }
       }
     } catch (error) {
-      if (mounted) {
+      if (current()) {
         final message = subscriptionErrorMessage(loc, error);
         if (await showCloudQuotaGuidance(
           context,
@@ -254,7 +261,7 @@ class _PageGameSocialQuestionCreateState
         )) {
           return;
         }
-        if (!mounted) return;
+        if (!current()) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(message.isEmpty ? loc.unknownError : message)),
         );
@@ -264,137 +271,149 @@ class _PageGameSocialQuestionCreateState
     }
   }
 
+  void _clearDuplicate(String _) {
+    if (_duplicate) setState(() => _duplicate = false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
+    final local =
+        _service.isOfflineQuestionManagement ||
+        context.watch<ControllerAuth?>()?.storesNewDataLocally == true;
     return PopScope<Object?>(
       canPop: _canPop,
       onPopInvokedWithResult: _handlePop,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(
-            widget.existingQuestion == null
-                ? '${loc.socialTitle} · ${loc.addQuestion}'
-                : '${loc.socialTitle} · ${loc.editQuestion}',
+      child: GameQuestionEditor(
+        title: widget.existingQuestion == null
+            ? loc.addQuestion
+            : loc.editQuestion,
+        gameName: loc.socialTitle,
+        levelLabel: widget.existingQuestion == null
+            ? '${loc.gameLevel} ${widget.initialLevel}'
+            : loc.questionEditorEntryLevel(widget.initialLevel),
+        adminBank: !local && _isAdmin,
+        formKey: _formKey,
+        saving: _isSaving,
+        onSave: _save,
+        fields: [
+          TextFormField(
+            key: _titleField,
+            controller: _titleController,
+            onChanged: _clearDuplicate,
+            minLines: 1,
+            maxLines: 3,
+            keyboardType: TextInputType.multiline,
+            textCapitalization: TextCapitalization.sentences,
+            scrollPadding: const EdgeInsets.only(bottom: 160),
+            decoration: InputDecoration(
+              labelText: loc.question,
+              errorText: _duplicate ? loc.duplicateQuestion : null,
+              errorMaxLines: 3,
+              border: const OutlineInputBorder(),
+            ),
+            validator: _required,
           ),
-        ),
-        body: SafeArea(
-          child: Form(
-            key: _formKey,
-            child: ListView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.all(16),
-              children: [
-                if (widget.existingQuestion == null)
-                  WidgetsGameQuestionUsage(service: _service),
-                Card(
-                  color: Theme.of(context).colorScheme.secondaryContainer,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(Icons.lightbulb_outline),
-                        Gaps.w12,
-                        Expanded(
-                          child: Text(
-                            '${loc.question} → ${loc.description} → '
-                            '${loc.answerOptions}\n${loc.gameScore}: +10',
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+          Gaps.h16,
+          TextFormField(
+            controller: _sceneController,
+            onChanged: _clearDuplicate,
+            minLines: 3,
+            maxLines: 10,
+            keyboardType: TextInputType.multiline,
+            textCapitalization: TextCapitalization.sentences,
+            scrollPadding: const EdgeInsets.only(bottom: 160),
+            decoration: InputDecoration(
+              labelText: loc.description,
+              border: const OutlineInputBorder(),
+            ),
+            validator: _required,
+          ),
+          Gaps.h16,
+          DropdownButtonFormField<String>(
+            initialValue: _useCustomCategory ? '__custom__' : _category,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: loc.questionGroup,
+              border: const OutlineInputBorder(),
+            ),
+            items: [
+              ..._categories.map(
+                (category) => DropdownMenuItem(
+                  value: category,
+                  child: Text(category, overflow: TextOverflow.ellipsis),
                 ),
-                Gaps.h16,
-                TextFormField(
-                  controller: _titleController,
-                  minLines: 1,
-                  maxLines: 3,
-                  keyboardType: TextInputType.multiline,
-                  textCapitalization: TextCapitalization.sentences,
-                  scrollPadding: const EdgeInsets.only(bottom: 160),
-                  decoration: InputDecoration(
-                    labelText: loc.question,
-                    border: const OutlineInputBorder(),
-                  ),
-                  validator: _required,
+              ),
+              if (_isAdmin)
+                DropdownMenuItem(
+                  value: '__custom__',
+                  child: Text(loc.customQuestionGroup),
                 ),
-                Gaps.h16,
-                TextFormField(
-                  controller: _sceneController,
-                  minLines: 3,
-                  maxLines: 10,
-                  keyboardType: TextInputType.multiline,
-                  textCapitalization: TextCapitalization.sentences,
-                  scrollPadding: const EdgeInsets.only(bottom: 160),
-                  decoration: InputDecoration(
-                    labelText: loc.description,
-                    border: const OutlineInputBorder(),
-                  ),
-                  validator: _required,
-                ),
-                Gaps.h16,
-                DropdownButtonFormField<String>(
-                  initialValue: _useCustomCategory ? '__custom__' : _category,
-                  isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: loc.questionGroup,
-                    border: const OutlineInputBorder(),
-                  ),
-                  items: [
-                    ..._categories.map(
-                      (category) => DropdownMenuItem(
-                        value: category,
-                        child: Text(category, overflow: TextOverflow.ellipsis),
-                      ),
-                    ),
-                    if (_isAdmin)
-                      DropdownMenuItem(
-                        value: '__custom__',
-                        child: Text(loc.customQuestionGroup),
-                      ),
-                  ],
-                  onChanged: (value) {
-                    if (value == null) return;
-                    setState(() {
-                      _useCustomCategory = value == '__custom__';
-                      if (!_useCustomCategory) _category = value;
-                    });
-                  },
-                ),
-                if (_useCustomCategory) ...[
-                  Gaps.h8,
-                  TextFormField(
-                    controller: _customCategoryController,
-                    decoration: InputDecoration(
-                      labelText: loc.questionGroup,
-                      border: const OutlineInputBorder(),
-                    ),
-                    validator: _required,
-                  ),
-                ],
-                Gaps.h16,
-                Text(
-                  loc.answerOptions,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                Gaps.h8,
-                ...List.generate(3, _buildChoiceCard),
-                FilledButton.icon(
-                  onPressed: _isSaving ? null : _save,
-                  icon: _isSaving
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.save),
-                  label: Text(loc.save),
-                ),
-              ],
+            ],
+            onChanged: (value) {
+              if (value == null) return;
+              setState(() {
+                _duplicate = false;
+                _useCustomCategory = value == '__custom__';
+                if (!_useCustomCategory) _category = value;
+              });
+            },
+          ),
+          if (_useCustomCategory) ...[
+            Gaps.h8,
+            TextFormField(
+              controller: _customCategoryController,
+              onChanged: _clearDuplicate,
+              decoration: InputDecoration(
+                labelText: loc.questionGroup,
+                border: const OutlineInputBorder(),
+              ),
+              validator: _required,
+            ),
+          ],
+          Gaps.h16,
+          Text(
+            loc.answerOptions,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          Gaps.h8,
+          ...List.generate(3, _buildChoiceCard),
+
+          ListenableBuilder(
+            listenable: Listenable.merge([
+              _titleController,
+              _sceneController,
+              ..._optionControllers,
+            ]),
+            builder: (_, _) => GameQuestionDraftPreview(
+              preview: socialQuestionPreview(_draft),
             ),
           ),
-        ),
+          ExpansionTile(
+            leading: const Icon(Icons.notes_outlined),
+            title: Text(loc.questionEditorOptionalFeedback),
+            childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            children: [
+              for (final (index, controller) in _feedbackControllers.indexed)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: TextFormField(
+                    controller: controller,
+                    minLines: 2,
+                    maxLines: 6,
+                    keyboardType: TextInputType.multiline,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: InputDecoration(
+                      labelText: '${loc.feedback} ${index + 1}',
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          if (widget.existingQuestion == null)
+            WidgetsGameQuestionUsage(service: _service),
+        ],
       ),
     );
   }
@@ -425,6 +444,7 @@ class _PageGameSocialQuestionCreateState
             ),
             TextFormField(
               controller: _optionControllers[index],
+              onChanged: _clearDuplicate,
               minLines: 2,
               maxLines: 6,
               keyboardType: TextInputType.multiline,
@@ -460,19 +480,6 @@ class _PageGameSocialQuestionCreateState
                         setState(() => _optionScores[index] = value);
                       }
                     },
-            ),
-            Gaps.h8,
-            TextFormField(
-              controller: _feedbackControllers[index],
-              minLines: 2,
-              maxLines: 6,
-              keyboardType: TextInputType.multiline,
-              textCapitalization: TextCapitalization.sentences,
-              scrollPadding: const EdgeInsets.only(bottom: 160),
-              decoration: InputDecoration(
-                labelText: loc.feedback,
-                border: const OutlineInputBorder(),
-              ),
             ),
           ],
         ),

@@ -382,6 +382,33 @@ class AppLocalizationsEn extends AppLocalizations {
   String get blocklyEditor => 'Blockly Editor';
 
   @override
+  String get scratchToolbox => 'Block toolbox';
+
+  @override
+  String get scratchDraft => 'Command draft';
+
+  @override
+  String get scratchTryRun => 'Try run';
+
+  @override
+  String get scratchBackToBoard => 'Back to board';
+
+  @override
+  String get scratchClearDraft => 'Clear draft';
+
+  @override
+  String get scratchClearConfirmation => 'Clear the commands you’ve arranged? The board and score won’t change.';
+
+  @override
+  String get scratchPreparing => 'Preparing commands…';
+
+  @override
+  String get scratchRunning => 'Running…';
+
+  @override
+  String get scratchRunFailed => 'Couldn’t run the commands. Your draft is still here.';
+
+  @override
   String get cancel => 'Cancel';
 
   @override
@@ -456,6 +483,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get correctAnswer => 'Correct answer';
+
+  @override
+  String get gameAnswerCorrect => 'Correct!';
+
+  @override
+  String get gameAnswerIncorrect => 'Take another look';
+
+  @override
+  String gameAnswerSelected(String answer) {
+    return 'Your answer: $answer';
+  }
 
   @override
   String get coverPhotoOptional => 'Cover photo (optional)';
@@ -947,40 +985,91 @@ class AppLocalizationsEn extends AppLocalizations {
   String get gameInstructionsGeneral => 'Follow the prompts to complete the question. Use the speaker to play audio. Tap the microphone to start speaking and tap again to finish. Drag movable blocks to their targets, then check or submit after answering.';
 
   @override
-  String get gameInstructionsGrammar => 'Listen to or read the question, choose the correct grammar answer.';
+  String get gameInstructionsGrammar => 'Complete the sentence with the correct grammar.';
 
   @override
-  String get gameInstructionsSentence => 'Play the prompt, drag the word blocks into the correct order, then press Check.';
+  String get gameInstructionsSentence => 'Put the words in the correct order.';
 
   @override
-  String get gameInstructionsSpeaking => 'Play the prompt, tap the microphone to start speaking, then tap again to finish and submit.';
+  String get gameInstructionsSpeaking => 'Say the phrase shown on the screen.';
 
   @override
-  String get gameInstructionsTranslation => 'Play the prompt and options, then check the correct translation.';
+  String get gameInstructionsTranslation => 'Choose the translation that matches the prompt.';
 
   @override
-  String get gameInstructionsSocial => 'Listen to the situation and options, then check the best response. Pressing text only plays its audio.';
+  String get gameInstructionsSocial => 'Choose the best response for the situation.';
 
   @override
-  String get gameInstructionsWordSearch => 'Listen to or read the prompt, select the answer letters in order, then submit.';
+  String get gameInstructionsWordSearch => 'Find the letters of the answer in order.';
 
   @override
-  String get gameInstructionsPuzzleMap => 'Choose a difficulty, complete the map puzzle using the hints, then submit your answer.';
+  String get gameInstructionsPuzzleMap => 'Reassemble the map.';
 
   @override
-  String get gameInstructionsMonomino => 'Drag the arrows from the top onto the grid to guide the character to the goal, then check the path.';
+  String get gameInstructionsMonomino => 'Guide the character to the goal with arrows.';
 
   @override
-  String get gameInstructionsPolyomino => 'Drag blocks from the left onto the grid. Tap a block to rotate it, then submit after connecting the path.';
+  String get gameInstructionsPolyomino => 'Connect the path with the blocks.';
 
   @override
-  String get gameInstructionsScratch => 'Arrange Blockly commands in the editor and press Start to avoid obstacles and reach the treasure.';
+  String get gameInstructionsScratch => 'Reach the treasure without hitting obstacles.';
 
   @override
-  String get gameInstructionsScratchMaze => 'Arrange Blockly commands in the editor and press Start to guide the character through the maze. Each direction block moves exactly one cell. Connect more blocks or use a repeat block to move farther.';
+  String get gameInstructionsScratchMaze => 'Guide the character through the maze to the treasure.';
 
   @override
-  String get gameInstructionsMarioTranslation => 'Use the left, right, jump, and shoot controls. Press the question or words to play audio and collect the correct words to complete the translation.';
+  String get gameInstructionsMarioTranslation => 'Collect the words that complete the translation.';
+
+  @override
+  String get gameHelpGoal => 'Level goal';
+
+  @override
+  String get gameHelpControls => 'Controls';
+
+  @override
+  String get gameHelpTips => 'Tips';
+
+  @override
+  String get gameHelpChoose => 'Select an answer';
+
+  @override
+  String get gameHelpArrange => 'Drag the word tiles into order';
+
+  @override
+  String get gameHelpLetters => 'Tap the letters in order';
+
+  @override
+  String get gameHelpDifficulty => 'Select a difficulty';
+
+  @override
+  String get gameHelpDrag => 'Drag pieces into place';
+
+  @override
+  String get gameHelpRotate => 'Tap a block to rotate it';
+
+  @override
+  String get gameHelpBlocks => 'Connect command blocks in the editor';
+
+  @override
+  String get gameHelpRead => 'Use the speaker or a text control to listen.';
+
+  @override
+  String get gameHelpReadOnDevice => 'Use the available audio controls to listen on this device.';
+
+  @override
+  String get gameHelpNoDeviceVoice => 'No suitable voice is currently available on this device. There is no fallback to online audio.';
+
+  @override
+  String get gameHelpResetBoard => 'Use the replay button on the game screen to reset the board.';
+
+  @override
+  String get gameHelpRerunBlocks => 'Choose Try run again to run the commands from the beginning.';
+
+  @override
+  String get gameHelpMazeStep => 'Each direction block moves one cell. Connect blocks or use a repeat block to go farther.';
+
+  @override
+  String get gameHelpReplayAfterRound => 'Use Replay this level on the results screen.';
 
   @override
   String get checkOption => 'Check';
@@ -3331,7 +3420,67 @@ class AppLocalizationsEn extends AppLocalizations {
   String get gameLevel => 'Level';
 
   @override
+  String get gameRoundTryAgain => 'Try again';
+
+  @override
+  String get gameRoundBackToLevels => 'Return to level selection';
+
+  @override
+  String get gameRoundBonus => 'Bonus challenge';
+
+  @override
+  String get gameRoundPracticeOnly => 'Offline practice · Not counted toward progress';
+
+  @override
+  String get gameLevelPickerTitle => 'Choose a level';
+
+  @override
+  String get gameLevelBuiltIn => 'Built-in levels';
+
+  @override
+  String get gameLevelCurrent => 'Current selection';
+
+  @override
+  String get gameLevelLastPlayed => 'Last played';
+
+  @override
+  String get gameLevelLocked => 'Locked';
+
+  @override
+  String get gameLevelPassed => 'Passed';
+
+  @override
+  String get gameLevelCheckOnStart => 'Questions checked when you start';
+
+  @override
+  String get gameLevelPlayable => 'Playable';
+
+  @override
   String get gameNoRecords => 'No game records';
+
+  @override
+  String get gameUnlockedLevels => 'Unlocked levels';
+
+  @override
+  String get gameHistoryAttempts => 'Attempts';
+
+  @override
+  String get gameHistoryPasses => 'Passes';
+
+  @override
+  String get gameHistoryBest => 'Best score';
+
+  @override
+  String get gameHistoryScope => 'Summary covers only the records loaded below. Offline practice is not included.';
+
+  @override
+  String get gameHistoryTitle => 'Play history';
+
+  @override
+  String get gameHistoryUnknownDate => 'Date not recorded';
+
+  @override
+  String get gameHistoryAppendFailed => 'Could not load older records.';
 
   @override
   String get gamePassed => 'Pass!';
@@ -3390,6 +3539,26 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get leaveGameConfirmation => 'Leave this game and return to the previous page?';
+
+  @override
+  String get gameExitTitle => 'Leave this round?';
+
+  @override
+  String get gameExitKeepPlaying => 'Keep playing';
+
+  @override
+  String get gameExitLeave => 'Leave round';
+
+  @override
+  String get gameExitRestartNotice => 'This round can’t be resumed. Next time, you’ll start the level from the beginning.';
+
+  @override
+  String gameExitRoundScore(num score) {
+    return 'Round score: $score';
+  }
+
+  @override
+  String get gameExitScoreUnavailable => 'Round score: —';
 
   @override
   String get localQuestionBankOnly => 'Local mode only uses your question bank on this device. The admin question bank is unavailable.';
@@ -3468,6 +3637,40 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get questionStatus => 'Question status';
+
+  @override
+  String get questionNotebookAnswers => 'Show or hide answers';
+
+  @override
+  String questionNotebookLevel(int level) {
+    return 'Opened from level $level · All levels are listed';
+  }
+
+  @override
+  String get questionDraftPreview => 'Draft preview';
+
+  @override
+  String get questionDraftPreviewEmpty => 'Start entering the question or answer to see a preview.';
+
+  @override
+  String get questionEditorExamples => 'Writing tips and examples';
+
+  @override
+  String get questionEditorOptionalFeedback => 'Optional feedback';
+
+  @override
+  String questionEditorEntryLevel(int level) {
+    return 'Opened from level $level';
+  }
+
+  @override
+  String get questionNotebookAllGroups => 'All groups';
+
+  @override
+  String get questionNotebookNoMatches => 'No questions match these filters';
+
+  @override
+  String get questionNotebookAppendFailed => 'Could not load the next page.';
 
   @override
   String get questionStatusUpdateFailed => 'Question status could not be updated. Please try again.';

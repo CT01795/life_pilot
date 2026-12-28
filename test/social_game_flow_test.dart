@@ -14,6 +14,7 @@ ModelGameSocial _question() => ModelGameSocial(
   options: ['good', 'neutral', 'bad'],
   scores: [10, 0, -5],
   correctAnswer: 'good',
+  optionExplanations: [null, null, 'Give them space.'],
 );
 
 class _Speech extends ServiceGameSpeech {
@@ -137,12 +138,15 @@ void main() {
       await controller.loadNextQuestion();
       expect(speech.texts, ['A scene']);
       expect(controller.feedbackFor('good'), SocialOptionFeedback.neutral);
+      expect(controller.answerFeedback, isNull);
       await controller.answer('neutral');
       await controller.answer('good');
       expect(controller.score, 0);
       expect(controller.answeredCount, 1);
       expect(service.submissions, [('question', 'neutral', true)]);
       expect(controller.feedbackFor('neutral'), SocialOptionFeedback.correct);
+      expect(controller.answerFeedback?.correct, isTrue);
+      expect(controller.answerFeedback?.explanation, isNull);
       expect(controller.feedbackFor('good'), SocialOptionFeedback.neutral);
     },
   );
@@ -159,6 +163,12 @@ void main() {
       expect(controller.feedbackFor('good'), SocialOptionFeedback.correct);
       expect(controller.feedbackFor('neutral'), SocialOptionFeedback.correct);
       expect(service.submissions.single, ('question', 'bad', false));
+      expect(controller.answerFeedback, (
+        correct: false,
+        selectedAnswer: 'bad',
+        referenceAnswer: 'good',
+        explanation: 'Give them space.',
+      ));
     },
   );
 

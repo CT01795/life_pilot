@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 
 import 'dart:async';
+import 'package:life_pilot/game/model_game_round_result.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:life_pilot/game/google_tts_audio.dart';
@@ -27,6 +28,8 @@ class ControllerGameMarioTranslation extends SafeChangeNotifier {
   int score = 0; // +1 / -1
   int scoreMinus = 0; // +1 / -1
   bool isFinished = false;
+  GameRoundResult get roundResult =>
+      (score: score + scoreMinus, passed: score >= 100);
   bool isLoading = false;
   String? lastAnswer; // 使用者選的答案
   bool showCorrectAnswer = false; // 是否要顯示正確答案

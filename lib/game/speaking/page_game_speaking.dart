@@ -3,6 +3,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:life_pilot/game/widgets_game_round_settlement.dart';
 import 'package:life_pilot/game/game_text_sizing.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/game/speaking/controller_game_speaking.dart';
@@ -13,6 +14,8 @@ import 'package:life_pilot/utils/logger.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/service_game_speech.dart';
 import 'package:life_pilot/game/widgets_game_help_button.dart';
+import 'package:life_pilot/game/model_game_help.dart';
+import 'package:life_pilot/game/game_exit_guard.dart';
 import 'package:provider/provider.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 
@@ -38,7 +41,6 @@ class PageGameSpeaking extends StatefulWidget {
 
 class _PageGameSpeakingState extends State<PageGameSpeaking> {
   late final ControllerGameSpeaking controller;
-  bool _hasPopped = false; // 旗標，避免重複 pop
   double size = 32.0;
   int _answerRevision = 0;
   ModelGameSpeaking? _displayedQuestion;
@@ -195,19 +197,24 @@ class _PageGameSpeakingState extends State<PageGameSpeaking> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => GameExitDetails(
+    readScore: () => controller.score,
+    child: _buildGame(context),
+  );
+
+  Widget _buildGame(BuildContext context) {
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) {
         final loc = AppLocalizations.of(context)!;
-        if (controller.isFinished && !_hasPopped) {
-          _hasPopped = true;
-          Future.microtask(() {
-            if (mounted) Navigator.pop(context, true);
-          });
-          return Scaffold(
-            body: Center(
-              child: Text(loc.congratulationsScore(controller.score)),
+        if (controller.isFinished) {
+          return GameRoundSettlement(
+            result: controller.roundResult,
+            fallback: (
+              gameName: loc.speakingTitle,
+              gameId: widget.gameId,
+              level: widget.gameLevel,
+              bank: widget.questionBank,
             ),
           );
         }
@@ -262,7 +269,13 @@ class _PageGameSpeakingState extends State<PageGameSpeaking> {
                     loc.gameTitleScore(loc.speakingTitle, controller.score),
                   ),
                   actions: [
-                    GameHelpButton(description: loc.gameInstructionsSpeaking),
+                    GameHelpButton(
+                      kind: GameHelpKind.speaking,
+                      speech: GameHelpSpeech.fromAvailability(
+                        available: !isRecording,
+                        deviceOnly: false,
+                      ),
+                    ),
                   ],
                 ),
                 body: Column(

@@ -1,6 +1,8 @@
 // ignore_for_file: deprecated_member_use
 
 import 'dart:async';
+import 'package:life_pilot/game/model_game_answer_feedback.dart';
+import 'package:life_pilot/game/model_game_round_result.dart';
 
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/game/service_game.dart';
@@ -24,10 +26,25 @@ class ControllerGameSocial extends SafeChangeNotifier {
   int score = 0; // +1 / -1
   int scoreMinus = 0; // +1 / -1
   bool isFinished = false;
+  GameRoundResult get roundResult =>
+      (score: score + scoreMinus, passed: score >= 100);
   bool isLoading = false;
   Object? loadError;
   String? lastAnswer; // 使用者選的答案
   bool showCorrectAnswer = false; // 是否要顯示正確答案
+
+  GameAnswerFeedback? get answerFeedback {
+    final selected = lastAnswer;
+    final question = currentQuestion;
+    if (selected == null || question == null) return null;
+    return (
+      correct: !showCorrectAnswer,
+      selectedAnswer: selected,
+      referenceAnswer: showCorrectAnswer ? question.correctAnswer : null,
+      explanation: question.explanationFor(selected),
+    );
+  }
+
   Timer? _nextQuestionTimer; // Timer 控制自動下一題
   int answeredCount = 0;
   int maxQuestions = 10;

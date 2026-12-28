@@ -1,5 +1,4 @@
-import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
-import 'package:life_pilot/utils/widgets/widgets_load_error.dart';
+import 'package:life_pilot/game/widgets_question_notebook.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/game/widgets_my_game_question_card.dart';
 import 'package:life_pilot/game/controller_game_my_questions.dart';
@@ -9,7 +8,6 @@ import 'package:life_pilot/game/widgets_question_management_navigation.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/game/page_game_question_create.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
-import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/logger.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/game/controller_game_question_usage.dart';
@@ -22,11 +20,15 @@ class PageGameMyQuestions extends StatefulWidget {
     required this.gameName,
     required this.initialLevel,
     this.service,
+    this.adminBank = false,
+    this.displayGameName,
   });
 
   final String gameName;
   final int initialLevel;
   final ServiceGame? service;
+  final bool adminBank;
+  final String? displayGameName;
 
   @override
   State<PageGameMyQuestions> createState() => _PageGameMyQuestionsState();
@@ -70,18 +72,11 @@ class _PageGameMyQuestionsState extends State<PageGameMyQuestions> {
   }
 
   Future<void> _load({bool append = false, bool refreshGroups = true}) async {
-    final succeeded = await _controller.load(
-      append: append,
-      refreshGroups: refreshGroups,
-    );
-    if (succeeded == false && mounted && !append && _hasLoaded) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppLocalizations.of(context)!.unknownError)),
-      );
-    }
+    await _controller.load(append: append, refreshGroups: refreshGroups);
   }
 
   Future<void> _delete(MyGameQuestion question) async {
+    if (!mounted) return;
     final loc = AppLocalizations.of(context)!;
     final scope = questionManagementScope(context, widget.service);
     bool current() => mounted && scope?.isCurrent() != false;
@@ -140,17 +135,19 @@ class _PageGameMyQuestionsState extends State<PageGameMyQuestions> {
       scope: questionManagementScope(context, widget.service),
       child: PageGameQuestionCreate(
         gameName: widget.gameName,
+        displayGameName: widget.displayGameName,
         initialLevel: question.level,
         existingQuestion: question,
         service: widget.service,
       ),
     );
-    if (updated == true && mounted) await _load();
+    if (updated == true && mounted) await _controller.refreshAfterEditor();
   }
 
   Future<void> _add() async {
     final createPage = PageGameQuestionCreate(
       gameName: widget.gameName,
+      displayGameName: widget.displayGameName,
       initialLevel: widget.initialLevel,
       initialQuestion: _appliedKeyword,
       service: widget.service,
@@ -161,16 +158,15 @@ class _PageGameMyQuestionsState extends State<PageGameMyQuestions> {
       scope: questionManagementScope(context, widget.service),
       child: createPage,
     );
-    if (added == true && mounted) await _load();
-  }
-
-  void _applySearch() {
-    FocusScope.of(context).unfocus();
-    _controller.applySearch(_searchController.text);
-    _load(refreshGroups: false);
+    if (added == true && mounted) await _controller.refreshAfterEditor();
   }
 
   Future<void> _setActive(MyGameQuestion question, bool isActive) async {
+    if (!mounted ||
+        questionManagementScope(context, widget.service)?.isCurrent() ==
+            false) {
+      return;
+    }
     final loc = AppLocalizations.of(context)!;
     try {
       if (!await _controller.setQuestionActive(question.id, isActive)) return;
@@ -196,259 +192,76 @@ class _PageGameMyQuestionsState extends State<PageGameMyQuestions> {
     }
   }
 
-  Widget _buildFilters(AppLocalizations loc) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      WidgetsGameQuestionUsage(service: widget.service, refresh: _usageRefresh),
-      if (_isLoading) ...[const LinearProgressIndicator(), Gaps.h16],
-      TextField(
-        controller: _searchController,
-        decoration: InputDecoration(
-          labelText: loc.search,
-          helperText: loc.questionSearchGuidance,
-          helperMaxLines: 2,
-          suffixIcon: ValueListenableBuilder<TextEditingValue>(
-            valueListenable: _searchController,
-            builder: (context, value, _) => Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (value.text.isNotEmpty)
-                  IconButton(
-                    tooltip: loc.clear,
-                    onPressed: _isLoading
-                        ? null
-                        : () {
-                            _searchController.clear();
-                            _controller.applySearch('');
-                            _load(refreshGroups: false);
-                          },
-                    icon: const Icon(Icons.clear),
-                  ),
-                IconButton(
-                  tooltip: loc.search,
-                  onPressed: _isLoading ? null : _applySearch,
-                  icon: const Icon(Icons.search),
-                ),
-              ],
-            ),
-          ),
-          border: const OutlineInputBorder(),
-        ),
-        textInputAction: TextInputAction.search,
-        onSubmitted: (_) {
-          if (!_isLoading) _applySearch();
-        },
-      ),
-      Gaps.h16,
-      Row(
-        children: [
-          Expanded(
-            child: DropdownButtonFormField<String>(
-              key: ValueKey(_selectedGroup),
-              initialValue: _selectedGroup,
-              isExpanded: true,
-              decoration: InputDecoration(
-                labelText: loc.questionGroup,
-                border: const OutlineInputBorder(),
-              ),
-              items: _groups
-                  .map(
-                    (group) => DropdownMenuItem(
-                      value: group,
-                      child: Tooltip(
-                        message: group,
-                        child: Text(
-                          group,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                  )
-                  .toList(),
-              onChanged: _isLoading
-                  ? null
-                  : (value) {
-                      _controller.selectGroup(value);
-                      _load(refreshGroups: false);
-                    },
-            ),
-          ),
-          if (_selectedGroup != null) ...[
-            Gaps.w8,
-            IconButton(
-              tooltip: loc.clear,
-              onPressed: _isLoading
-                  ? null
-                  : () {
-                      _controller.selectGroup(null);
-                      _load(refreshGroups: false);
-                    },
-              icon: const Icon(Icons.filter_alt_off),
-            ),
-          ],
-        ],
-      ),
-      Gaps.h16,
-      DropdownButtonFormField<QuestionStatusFilter>(
-        initialValue: _statusFilter,
-        isExpanded: true,
-        decoration: InputDecoration(
-          labelText: loc.questionStatus,
-          border: const OutlineInputBorder(),
-        ),
-        items: [
-          DropdownMenuItem(
-            value: QuestionStatusFilter.all,
-            child: Text(loc.allQuestionStatuses),
-          ),
-          DropdownMenuItem(
-            value: QuestionStatusFilter.active,
-            child: Text(loc.activeQuestion),
-          ),
-          DropdownMenuItem(
-            value: QuestionStatusFilter.inactive,
-            child: Text(loc.inactiveQuestion),
-          ),
-        ],
-        onChanged: _isLoading
-            ? null
-            : (value) {
-                if (value != null) {
-                  _controller.selectStatus(value);
-                  _load(refreshGroups: false);
-                }
-              },
-      ),
-      Gaps.h16,
-      if (_questions.isEmpty)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 32),
-          child: Column(
-            children: [
-              Text(loc.noMyQuestions),
-              if (_appliedKeyword.isNotEmpty) ...[
-                Gaps.h16,
-                FilledButton.icon(
-                  onPressed: _isLoading ? null : _add,
-                  icon: const Icon(Icons.add),
-                  label: Text(loc.addQuestion),
-                ),
-              ],
-            ],
-          ),
-        ),
-    ],
-  );
-
-  Widget _buildQuestionCard(MyGameQuestion question, AppLocalizations loc) {
-    final isBusy = _controller.isBusy(question.id);
-    return WidgetsMyGameQuestionCard(
-      key: ValueKey(question.id),
-      title: question.question,
-      details: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '${loc.correctAnswer}: ${question.answer}',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          Text(
-            '${loc.questionGroup}: ${question.group}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          Text('${loc.gameLevel}: ${question.level}'),
-          Text(
-            '${loc.questionStatus}: '
-            '${question.isActive ? loc.activeQuestion : loc.inactiveQuestion}',
-          ),
-          if (question.options?.isNotEmpty == true)
-            Text(
-              '${loc.answerOptions}: ${question.options}',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-        ],
-      ),
-      trailing: isBusy
-          ? const SizedBox.square(
-              dimension: 24,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          : PopupMenuButton<String>(
-              enabled: !_isLoading,
-              onSelected: (action) {
-                if (action == 'edit') {
-                  _edit(question);
-                } else if (action == 'toggle') {
-                  _setActive(question, !question.isActive);
-                } else if (action == 'delete') {
-                  _delete(question);
-                }
-              },
-              itemBuilder: (_) => [
-                PopupMenuItem(value: 'edit', child: Text(loc.edit)),
-                PopupMenuItem(
-                  value: 'toggle',
-                  child: Text(
-                    question.isActive
-                        ? loc.deactivateQuestion
-                        : loc.reactivateQuestion,
-                  ),
-                ),
-                PopupMenuItem(value: 'delete', child: Text(loc.delete)),
-              ],
-            ),
-    );
-  }
-
-  Widget _buildLoadMore() => WidgetsLoadMore(
-    hasMore: _controller.paging.hasMore,
-    loading: _controller.paging.loading,
-    count: _questions.length,
-    error: _controller.paging.failed ? true : null,
-    scope: (_appliedKeyword, _selectedGroup, _statusFilter),
-    onLoadMore: () => _load(append: true),
-  );
-
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
-    final questions = _questions;
-    return Scaffold(
-      appBar: AppBar(title: Text(loc.myQuestions)),
-      body: _isLoading && !_hasLoaded
-          ? const Center(child: CircularProgressIndicator())
-          : _hasError && !_hasLoaded
-          ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(loc.unknownError),
-                  Gaps.h8,
-                  ElevatedButton(onPressed: _load, child: Text(loc.retry)),
-                ],
-              ),
-            )
-          : RefreshIndicator(
-              onRefresh: _load,
-              child: ListView.builder(
-                padding: const EdgeInsets.all(16),
-                itemCount: questions.length + 2,
-                itemBuilder: (context, index) {
-                  if (index == 0) return _buildFilters(loc);
-                  if (index > questions.length) {
-                    if (_controller.refreshFailed) {
-                      return WidgetsLoadError(onRetry: _load);
-                    }
-                    return _buildLoadMore();
-                  }
-                  return _buildQuestionCard(questions[index - 1], loc);
-                },
-              ),
-            ),
+    final questions = _controller.hasCurrentResults
+        ? _questions
+        : const <MyGameQuestion>[];
+    return GameQuestionNotebook(
+      gameName: widget.displayGameName ?? widget.gameName,
+      bankGameName: widget.gameName,
+      initialLevel: widget.initialLevel,
+      adminBank: widget.adminBank,
+      search: _searchController,
+      groups: _groups,
+      group: _selectedGroup,
+      status: _statusFilter,
+      filtered:
+          _appliedKeyword.isNotEmpty ||
+          _selectedGroup != null ||
+          _statusFilter != QuestionStatusFilter.all,
+      loading: _isLoading,
+      loaded: _hasLoaded,
+      failed: _hasError,
+      refreshFailed: _controller.refreshFailed,
+      paging: _controller.paging,
+      count: questions.length,
+      itemBuilder: (_, index) => _card(questions[index], loc),
+      onSearch: (value) {
+        _controller.applySearch(value);
+        _load(refreshGroups: false);
+      },
+      onGroup: (value) {
+        _controller.selectGroup(value);
+        _load(refreshGroups: false);
+      },
+      onStatus: (value) {
+        _controller.selectStatus(value);
+        _load(refreshGroups: false);
+      },
+      onAdd: _add,
+      onRefresh: _load,
+      onRetry: () => _load(refreshGroups: false),
+      onNextPage: () => _load(append: true),
+      usage: WidgetsGameQuestionUsage(
+        service: widget.service,
+        refresh: _usageRefresh,
+      ),
+    );
+  }
+
+  Widget _card(MyGameQuestion question, AppLocalizations loc) {
+    return WidgetsMyGameQuestionCard(
+      key: ValueKey(question.id),
+      id: question.id,
+      title: question.question,
+      group: question.group,
+      level: question.level,
+      active: question.isActive,
+      enabled: !_isLoading,
+      busy: _controller.isBusy(question.id),
+      details: (_) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('${loc.correctAnswer}: ${question.answer}'),
+          if (question.options?.isNotEmpty == true)
+            Text('${loc.answerOptions}: ${question.options}'),
+        ],
+      ),
+      edit: () => _edit(question),
+      toggle: () => _setActive(question, !question.isActive),
+      delete: () => _delete(question),
     );
   }
 }

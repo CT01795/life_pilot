@@ -246,10 +246,13 @@ void main() {
     await controller.startBattle(1);
     await controller.answer('am');
     await tester.pump(const Duration(milliseconds: 999));
+    expect(controller.answerFeedback?.selectedAnswer, 'am');
+    expect(controller.answerFeedback?.correct, isTrue);
     expect(service.loads, 1);
     await tester.pump(const Duration(milliseconds: 1));
     expect(service.loads, 2);
     expect(controller.isRightAnswer, null);
+    expect(controller.answerFeedback, isNull);
   });
   testWidgets('wrong answer waits two seconds and disposal cancels timer', (
     tester,
@@ -257,6 +260,8 @@ void main() {
     await controller.startBattle(1);
     await controller.answer('is');
     await tester.pump(const Duration(seconds: 1));
+    expect(controller.answerFeedback?.selectedAnswer, 'is');
+    expect(controller.answerFeedback?.referenceAnswer, 'am');
     expect(service.loads, 1);
     controller.dispose();
     await tester.pump(const Duration(seconds: 2));

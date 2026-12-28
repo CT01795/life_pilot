@@ -382,6 +382,33 @@ class AppLocalizationsKo extends AppLocalizations {
   String get blocklyEditor => 'Blockly 편집기';
 
   @override
+  String get scratchToolbox => '블록 도구상자';
+
+  @override
+  String get scratchDraft => '명령 초안';
+
+  @override
+  String get scratchTryRun => '시험 실행';
+
+  @override
+  String get scratchBackToBoard => '보드로 돌아가기';
+
+  @override
+  String get scratchClearDraft => '초안 비우기';
+
+  @override
+  String get scratchClearConfirmation => '배치한 명령을 지울까요? 보드와 점수는 그대로 유지됩니다.';
+
+  @override
+  String get scratchPreparing => '명령 준비 중…';
+
+  @override
+  String get scratchRunning => '실행 중…';
+
+  @override
+  String get scratchRunFailed => '명령을 실행할 수 없어요. 초안은 그대로입니다.';
+
+  @override
   String get cancel => '취소';
 
   @override
@@ -456,6 +483,17 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get correctAnswer => '정답';
+
+  @override
+  String get gameAnswerCorrect => '정답이에요!';
+
+  @override
+  String get gameAnswerIncorrect => '다시 살펴봐요';
+
+  @override
+  String gameAnswerSelected(String answer) {
+    return '내 답: $answer';
+  }
 
   @override
   String get coverPhotoOptional => '표지 사진(선택)';
@@ -947,40 +985,91 @@ class AppLocalizationsKo extends AppLocalizations {
   String get gameInstructionsGeneral => '화면 안내에 따라 문제를 완료하세요. 스피커로 음성을 재생할 수 있습니다. 마이크를 눌러 말하기를 시작하고 다시 눌러 완료하세요. 이동 가능한 블록은 목표 위치로 드래그한 뒤 답변 후 확인 또는 제출하세요.';
 
   @override
-  String get gameInstructionsGrammar => '문제를 듣거나 읽고 올바른 문법 답을 선택하세요.';
+  String get gameInstructionsGrammar => '올바른 문법을 골라 문장을 완성하세요.';
 
   @override
-  String get gameInstructionsSentence => '문제 음성을 재생하고 단어 블록을 올바른 순서로 드래그한 뒤 확인을 누르세요.';
+  String get gameInstructionsSentence => '단어를 올바른 순서로 배열하세요.';
 
   @override
-  String get gameInstructionsSpeaking => '문제를 재생하고 마이크를 눌러 말하기를 시작한 뒤 다시 눌러 완료하고 제출하세요.';
+  String get gameInstructionsSpeaking => '화면에 표시된 문구를 말해 보세요.';
 
   @override
-  String get gameInstructionsTranslation => '문제와 선택지 음성을 재생하고 올바른 번역을 체크하세요.';
+  String get gameInstructionsTranslation => '문제에 맞는 번역을 고르세요.';
 
   @override
-  String get gameInstructionsSocial => '상황과 선택지를 듣고 가장 알맞은 응답을 체크하세요. 글자를 누르면 음성만 재생됩니다.';
+  String get gameInstructionsSocial => '상황에 가장 알맞은 응답을 고르세요.';
 
   @override
-  String get gameInstructionsWordSearch => '문제를 듣거나 읽고 글자판에서 답을 순서대로 선택한 뒤 제출하세요.';
+  String get gameInstructionsWordSearch => '정답 글자를 순서대로 찾으세요.';
 
   @override
-  String get gameInstructionsPuzzleMap => '난이도를 선택하고 힌트를 이용해 지도 퍼즐을 완성한 뒤 답을 제출하세요.';
+  String get gameInstructionsPuzzleMap => '조각을 맞춰 지도를 완성하세요.';
 
   @override
-  String get gameInstructionsMonomino => '위의 화살표를 격자로 드래그해 캐릭터가 목표에 도착하도록 경로를 만든 뒤 확인하세요.';
+  String get gameInstructionsMonomino => '화살표로 캐릭터를 목표 지점까지 안내하세요.';
 
   @override
-  String get gameInstructionsPolyomino => '왼쪽 블록을 격자로 드래그하세요. 블록을 누르면 회전하며, 경로를 연결한 뒤 제출하세요.';
+  String get gameInstructionsPolyomino => '블록을 이어 길을 완성하세요.';
 
   @override
-  String get gameInstructionsScratch => '편집기에서 Blockly 명령을 배치하고 시작을 눌러 장애물을 피하고 보물을 얻으세요.';
+  String get gameInstructionsScratch => '장애물을 피해 보물에 도착하세요.';
 
   @override
-  String get gameInstructionsScratchMaze => '편집기에서 Blockly 명령을 배치하고 시작을 눌러 미로를 통과해 목표에 도착하세요. 방향 블록 하나당 한 칸만 이동합니다. 더 멀리 이동하려면 블록을 추가하거나 반복 블록을 사용하세요.';
+  String get gameInstructionsScratchMaze => '미로를 지나 보물에 도착하세요.';
 
   @override
-  String get gameInstructionsMarioTranslation => '왼쪽, 오른쪽, 점프, 발사 버튼을 사용하세요. 문제나 단어를 누르면 음성이 재생됩니다. 올바른 단어를 모아 번역을 완성하세요.';
+  String get gameInstructionsMarioTranslation => '번역을 완성하는 단어를 모으세요.';
+
+  @override
+  String get gameHelpGoal => '레벨 목표';
+
+  @override
+  String get gameHelpControls => '조작 방법';
+
+  @override
+  String get gameHelpTips => '도움말';
+
+  @override
+  String get gameHelpChoose => '정답 선택';
+
+  @override
+  String get gameHelpArrange => '단어 타일을 끌어 순서 바꾸기';
+
+  @override
+  String get gameHelpLetters => '글자를 순서대로 누르기';
+
+  @override
+  String get gameHelpDifficulty => '난이도 선택';
+
+  @override
+  String get gameHelpDrag => '조각을 제자리로 끌기';
+
+  @override
+  String get gameHelpRotate => '블록을 눌러 회전';
+
+  @override
+  String get gameHelpBlocks => '명령 블록 연결';
+
+  @override
+  String get gameHelpRead => '스피커 또는 읽을 수 있는 텍스트를 누르세요.';
+
+  @override
+  String get gameHelpReadOnDevice => '읽기 버튼으로 이 기기에서 재생할 수 있습니다.';
+
+  @override
+  String get gameHelpNoDeviceVoice => '이 기기에는 적합한 음성이 없습니다. 온라인 읽기로 바뀌지 않습니다.';
+
+  @override
+  String get gameHelpResetBoard => '다시 플레이 버튼으로 보드를 초기화할 수 있습니다.';
+
+  @override
+  String get gameHelpRerunBlocks => '시험 실행을 다시 누르면 명령을 처음부터 실행합니다.';
+
+  @override
+  String get gameHelpMazeStep => '방향 블록 하나는 한 칸 이동합니다. 더 멀리 가려면 블록을 연결하거나 반복 블록을 쓰세요.';
+
+  @override
+  String get gameHelpReplayAfterRound => '결과 화면에서 같은 레벨을 다시 플레이할 수 있습니다.';
 
   @override
   String get checkOption => '체크';
@@ -3331,7 +3420,67 @@ class AppLocalizationsKo extends AppLocalizations {
   String get gameLevel => '레벨';
 
   @override
+  String get gameRoundTryAgain => '다시 도전';
+
+  @override
+  String get gameRoundBackToLevels => '레벨 선택으로 돌아가기';
+
+  @override
+  String get gameRoundBonus => '보너스 도전';
+
+  @override
+  String get gameRoundPracticeOnly => '오프라인 연습 · 정식 진행도에 반영되지 않음';
+
+  @override
+  String get gameLevelPickerTitle => '레벨 선택';
+
+  @override
+  String get gameLevelBuiltIn => '기본 레벨';
+
+  @override
+  String get gameLevelCurrent => '현재 선택';
+
+  @override
+  String get gameLevelLastPlayed => '마지막 플레이';
+
+  @override
+  String get gameLevelLocked => '잠김';
+
+  @override
+  String get gameLevelPassed => '클리어';
+
+  @override
+  String get gameLevelCheckOnStart => '시작할 때 문제 확인';
+
+  @override
+  String get gameLevelPlayable => '플레이 가능';
+
+  @override
   String get gameNoRecords => '게임 기록이 없습니다';
+
+  @override
+  String get gameUnlockedLevels => '잠금 해제된 레벨';
+
+  @override
+  String get gameHistoryAttempts => '플레이 횟수';
+
+  @override
+  String get gameHistoryPasses => '클리어 횟수';
+
+  @override
+  String get gameHistoryBest => '최고 점수';
+
+  @override
+  String get gameHistoryScope => '아래에 불러온 기록만 집계하며 오프라인 연습은 포함하지 않습니다.';
+
+  @override
+  String get gameHistoryTitle => '플레이 기록';
+
+  @override
+  String get gameHistoryUnknownDate => '날짜 기록 없음';
+
+  @override
+  String get gameHistoryAppendFailed => '이전 기록을 불러오지 못했습니다.';
 
   @override
   String get gamePassed => '통과!';
@@ -3390,6 +3539,26 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get leaveGameConfirmation => '게임을 종료하고 이전 페이지로 돌아가시겠습니까?';
+
+  @override
+  String get gameExitTitle => '이번 판을 나갈까요?';
+
+  @override
+  String get gameExitKeepPlaying => '계속하기';
+
+  @override
+  String get gameExitLeave => '이번 판 나가기';
+
+  @override
+  String get gameExitRestartNotice => '이 판은 이어서 할 수 없어요. 다음에는 레벨 처음부터 시작합니다.';
+
+  @override
+  String gameExitRoundScore(num score) {
+    return '이번 판 점수: $score';
+  }
+
+  @override
+  String get gameExitScoreUnavailable => '이번 판 점수: —';
 
   @override
   String get localQuestionBankOnly => '기기 모드에서는 이 기기의 개인 문제 은행만 사용할 수 있으며 관리자 문제 은행은 사용할 수 없습니다.';
@@ -3468,6 +3637,40 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get questionStatus => '문제 상태';
+
+  @override
+  String get questionNotebookAnswers => '정답 펼치기 또는 접기';
+
+  @override
+  String questionNotebookLevel(int level) {
+    return '레벨 $level에서 열었어요 · 모든 레벨을 표시합니다';
+  }
+
+  @override
+  String get questionDraftPreview => '초안 미리보기';
+
+  @override
+  String get questionDraftPreviewEmpty => '문제나 답을 입력하면 미리보기가 표시됩니다.';
+
+  @override
+  String get questionEditorExamples => '작성 도움말과 예시';
+
+  @override
+  String get questionEditorOptionalFeedback => '선택 입력: 피드백';
+
+  @override
+  String questionEditorEntryLevel(int level) {
+    return '레벨 $level에서 열었어요';
+  }
+
+  @override
+  String get questionNotebookAllGroups => '모든 분류';
+
+  @override
+  String get questionNotebookNoMatches => '조건에 맞는 문제가 없습니다';
+
+  @override
+  String get questionNotebookAppendFailed => '다음 페이지를 불러오지 못했습니다.';
 
   @override
   String get questionStatusUpdateFailed => '문제 상태를 업데이트하지 못했습니다. 다시 시도하세요.';

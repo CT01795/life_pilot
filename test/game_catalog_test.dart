@@ -7,8 +7,11 @@ import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/game/controller_game_list.dart';
 import 'package:life_pilot/game/model_game_catalog.dart';
 import 'package:life_pilot/game/model_game_item.dart';
+import 'package:life_pilot/game/model_game_level_picker.dart';
+import 'package:life_pilot/game/model_game_resume.dart';
 import 'package:life_pilot/game/model_game_user.dart';
 import 'package:life_pilot/game/page_game_list.dart';
+import 'package:life_pilot/game/question_bank_availability.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
@@ -33,6 +36,21 @@ ModelGameItem _game(String type, String name, int level, [String? id]) =>
 
 class _Service extends ServiceGame {
   int cloudLevelWrites = 0;
+  int bankReads = 0;
+
+  @override
+  Future<QuestionBankAvailability> getQuestionBankAvailability({
+    required String gameName,
+    required int level,
+    required String questionBank,
+  }) async {
+    bankReads++;
+    return QuestionBankAvailability.forGame(
+      gameName: gameName,
+      questionCount: 0,
+      hasLocalBank: questionBank == 'my' ? true : null,
+    );
+  }
 
   @override
   Future<void> createGameLevel({
@@ -112,6 +130,44 @@ Widget _app(_Service service, _Auth auth) =>
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  test(
+    'picker uses existing progress and bank checks without reading again',
+    () async {
+      final service = _Service();
+      final controller = ControllerGameList(serviceGame: service);
+      addTearDown(controller.dispose);
+      final games = [
+        _game('Language', 'Translation', 1),
+        _game('Language', 'Translation', 2),
+        _game('Language', 'Translation', 3),
+      ];
+      GameLevelPickerData picker(String bank) => controller.levelPickerData(
+        games: games,
+        bank: bank,
+        deviceOnly: bank == 'my',
+        selected: 2,
+        unlockedMaxLevel: 2,
+        passedLevels: const {},
+        progressLoading: false,
+        resume: gameResumeFor(games.first, bank == 'my' ? 'my' : 'admin'),
+      );
+      expect(picker('my').levels[1].bankState, GameLevelBankState.unchecked);
+      expect(service.bankReads, 0);
+      expect(
+        await controller.checkBank(gameResumeFor(games[1], 'my')),
+        GameBankIssue.empty,
+      );
+      final local = picker('my');
+      expect(local.levels[0].passed, isTrue);
+      expect(local.levels[1].bankState, GameLevelBankState.empty);
+      expect(local.levels[2].unlocked, isFalse);
+      final personal = picker('mine');
+      expect(personal.levels[1].bankState, GameLevelBankState.unchecked);
+      expect(personal.bank, GameLevelBank.personal);
+      expect(personal.lastPlayed, (level: 1, bank: GameLevelBank.admin));
+      expect(service.bankReads, 1);
+    },
+  );
   test(
     'cloud level creation rechecks storage and the original scope',
     () async {
@@ -469,7 +525,13 @@ void main() {
       service.games = [_game('Language', 'Grammar', 1), ...service.games];
       await tester.tap(find.text(loc.retry));
       await tester.pumpAndSettle();
-      expect(find.text('Translation'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(DropdownButtonFormField<String>).at(1),
+          matching: find.text('Translation'),
+        ),
+        findsOneWidget,
+      );
       expect(level, findsOneWidget);
     },
   );

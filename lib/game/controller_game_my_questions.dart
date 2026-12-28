@@ -39,6 +39,7 @@ class ControllerGameMyQuestions extends SafeChangeNotifier {
   bool _appendFailed = false;
   bool _refreshFailed = false;
   int? _keepRows;
+  bool _editorRefresh = false;
   int _filterRevision = 0;
   bool _hasGroupCache = false;
   bool _groupsDirty = false;
@@ -58,6 +59,7 @@ class ControllerGameMyQuestions extends SafeChangeNotifier {
   List<String> get groups => _groups;
   bool get isLoading => _isLoading;
   bool get hasLoaded => _hasLoaded;
+  bool get hasCurrentResults => _loadedQuery == _query;
   bool get hasError => _hasError;
   bool get _hasMore => _pageHasMore ?? _questions.length < _totalCount;
   bool get refreshFailed => _refreshFailed;
@@ -108,6 +110,17 @@ class ControllerGameMyQuestions extends SafeChangeNotifier {
     _appendFailed = false;
     _refreshFailed = false;
     _keepRows = null;
+    _editorRefresh = false;
+  }
+
+  /// Refresh the loaded range in the existing management request.
+  Future<bool?> refreshAfterEditor() {
+    if (notifierDisposed) return Future.value(null);
+    _editorRefresh = true;
+    _keepRows = hasCurrentResults ? _questions.length : 0;
+    _groupsDirty = true;
+    _groupRevision++;
+    return load(refreshGroups: true);
   }
 
   /// Null means the request was superseded or the controller was disposed.
@@ -133,6 +146,8 @@ class ControllerGameMyQuestions extends SafeChangeNotifier {
     final filterRevision = _filterRevision;
     final generation = ++_loadGeneration;
     final offset = append ? _questions.length : 0;
+    final editorRefresh = !append && _editorRefresh;
+    final limit = editorRefresh ? (_keepRows ?? 0).clamp(20, 100) : 20;
     _appendFailed = false;
     if (append) {
       _isLoadingMore = true;
@@ -155,6 +170,7 @@ class ControllerGameMyQuestions extends SafeChangeNotifier {
       final result = await _readPage(
         query: query,
         offset: offset,
+        limit: limit,
         append: append,
         fetchGroups: fetchGroups,
         isCurrent: isCurrent,
@@ -168,7 +184,10 @@ class ControllerGameMyQuestions extends SafeChangeNotifier {
       );
       final keepRows = _keepRows ?? 0;
       final window =
-          !append && effectiveQuery == query && keepRows > page.questions.length
+          !append &&
+              !editorRefresh &&
+              effectiveQuery == query &&
+              keepRows > page.questions.length
           ? await readQuestionWindow(
               first: first,
               keepRows: keepRows,
@@ -197,7 +216,10 @@ class ControllerGameMyQuestions extends SafeChangeNotifier {
       );
       _totalCount = window.totalCount;
       _pageHasMore = window.hasMore;
-      if (!append) _keepRows = null;
+      if (!append) {
+        _keepRows = null;
+        _editorRefresh = false;
+      }
       if (!identical(groups, _groups)) _groups = List.unmodifiable(groups);
       if (fetchGroups) {
         _hasGroupCache = true;
@@ -217,9 +239,9 @@ class ControllerGameMyQuestions extends SafeChangeNotifier {
       );
       if (append) {
         _appendFailed = true;
-      } else if (!_hasLoaded) {
+      } else if (!hasCurrentResults) {
         _hasError = true;
-      } else if (_keepRows != null) {
+      } else {
         _refreshFailed = true;
       }
       return false;
@@ -239,6 +261,7 @@ class ControllerGameMyQuestions extends SafeChangeNotifier {
   Future<_QuestionRead?> _readPage({
     required _QuestionQuery query,
     required int offset,
+    required int limit,
     required bool append,
     required bool fetchGroups,
     required bool Function() isCurrent,
@@ -252,6 +275,7 @@ class ControllerGameMyQuestions extends SafeChangeNotifier {
         group: query.group,
         status: query.status.name,
         offset: offset,
+        limit: limit,
       );
       page = result.page;
       groups = result.groups;
@@ -262,6 +286,7 @@ class ControllerGameMyQuestions extends SafeChangeNotifier {
         group: query.group,
         status: query.status.name,
         offset: offset,
+        limit: limit,
       );
       groups = _groups;
     }
@@ -338,6 +363,7 @@ class ControllerGameMyQuestions extends SafeChangeNotifier {
   }
 
   void _reconcileQuestionChange(String id, {bool? active}) {
+    _editorRefresh = false;
     final loaded = _loadedQuery;
     _keepRows ??= 0;
     if (loaded != null) {

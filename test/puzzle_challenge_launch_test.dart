@@ -64,7 +64,7 @@ void main() {
       expect(await prepare(PuzzleChallenge.translation), isNull);
       service.count = 3;
       service.failRead = true;
-      expect(await prepare(PuzzleChallenge.translation), isNull);
+      await expectLater(prepare(PuzzleChallenge.translation), throwsStateError);
       service.failRead = false;
       service.beforeResponse = () => current = false;
       expect(await prepare(PuzzleChallenge.translation), isNull);

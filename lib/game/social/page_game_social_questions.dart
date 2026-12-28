@@ -1,5 +1,4 @@
-import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
-import 'package:life_pilot/utils/widgets/widgets_load_error.dart';
+import 'package:life_pilot/game/widgets_question_notebook.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/game/widgets_my_game_question_card.dart';
 import 'package:life_pilot/game/social/controller_game_social_questions.dart';
@@ -9,7 +8,6 @@ import 'package:life_pilot/game/widgets_question_management_navigation.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/game/social/page_game_social_question_create.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
-import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/logger.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/game/controller_game_question_usage.dart';
@@ -20,10 +18,12 @@ class PageGameSocialQuestions extends StatefulWidget {
   const PageGameSocialQuestions({
     super.key,
     this.service,
+    this.adminBank = false,
     this.initialLevel = 1,
   });
 
   final ServiceGame? service;
+  final bool adminBank;
   final int initialLevel;
 
   @override
@@ -37,7 +37,6 @@ class _PageState extends State<PageGameSocialQuestions> {
   String get _appliedKeyword => _controller.appliedKeyword;
   List<MySocialQuestion> get _questions => _controller.questions;
   List<String> get _categories => _controller.categories;
-  int get _totalCount => _controller.totalCount;
   bool get _loading => _controller.isLoading;
   bool get _loaded => _controller.hasLoaded;
   bool get _loadError => _controller.hasError;
@@ -70,15 +69,10 @@ class _PageState extends State<PageGameSocialQuestions> {
     bool append = false,
     bool refreshCategories = false,
   }) async {
-    final result = await _controller.load(
+    await _controller.load(
       append: append,
       refreshCategories: refreshCategories,
     );
-    if (result == false && mounted && !append && _loaded) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppLocalizations.of(context)!.unknownError)),
-      );
-    }
   }
 
   Future<void> _edit(MySocialQuestion question) async {
@@ -87,12 +81,12 @@ class _PageState extends State<PageGameSocialQuestions> {
       scope: questionManagementScope(context, widget.service),
       child: PageGameSocialQuestionCreate(
         existingQuestion: question,
+        initialLevel: widget.initialLevel,
         service: widget.service,
       ),
     );
     if (mounted && changed == true) {
-      _controller.invalidateCategories();
-      await _load();
+      await _controller.refreshAfterEditor();
     }
   }
 
@@ -109,18 +103,16 @@ class _PageState extends State<PageGameSocialQuestions> {
       child: createPage,
     );
     if (added == true && mounted) {
-      _controller.invalidateCategories();
-      await _load();
+      await _controller.refreshAfterEditor();
     }
   }
 
-  void _applySearch() {
-    FocusScope.of(context).unfocus();
-    _controller.applySearch(_searchController.text);
-    _load();
-  }
-
   Future<void> _toggle(MySocialQuestion question) async {
+    if (!mounted ||
+        questionManagementScope(context, widget.service)?.isCurrent() ==
+            false) {
+      return;
+    }
     final loc = AppLocalizations.of(context)!;
     final nextValue = !question.isActive;
     try {
@@ -148,6 +140,7 @@ class _PageState extends State<PageGameSocialQuestions> {
   }
 
   Future<void> _delete(MySocialQuestion question) async {
+    if (!mounted) return;
     final loc = AppLocalizations.of(context)!;
     final scope = questionManagementScope(context, widget.service);
     bool current() => mounted && scope?.isCurrent() != false;
@@ -202,244 +195,83 @@ class _PageState extends State<PageGameSocialQuestions> {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
-    return Scaffold(
-      appBar: AppBar(title: Text(loc.myQuestions)),
-      body: _loading && !_loaded
-          ? const Center(child: CircularProgressIndicator())
-          : _loadError && !_loaded
-          ? Center(
-              child: ElevatedButton(onPressed: _load, child: Text(loc.retry)),
-            )
-          : RefreshIndicator(
-              onRefresh: () => _load(refreshCategories: true),
-              child: CustomScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                slivers: [
-                  SliverPadding(
-                    padding: const EdgeInsets.all(16),
-                    sliver: SliverList.list(
-                      children: [
-                        WidgetsGameQuestionUsage(
-                          service: widget.service,
-                          refresh: _usageRefresh,
-                        ),
-                        if (_loading) ...[
-                          const LinearProgressIndicator(),
-                          Gaps.h16,
-                        ],
-                        TextField(
-                          controller: _searchController,
-                          decoration: InputDecoration(
-                            labelText: loc.searchKeywords,
-                            helperText: loc.questionSearchGuidance,
-                            helperMaxLines: 2,
-                            border: const OutlineInputBorder(),
-                            suffixIcon:
-                                ValueListenableBuilder<TextEditingValue>(
-                                  valueListenable: _searchController,
-                                  builder: (context, value, _) => Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (value.text.isNotEmpty)
-                                        IconButton(
-                                          tooltip: loc.clear,
-                                          onPressed: _loading
-                                              ? null
-                                              : () {
-                                                  _searchController.clear();
-                                                  _controller.applySearch('');
-                                                  _load();
-                                                },
-                                          icon: const Icon(Icons.clear),
-                                        ),
-                                      IconButton(
-                                        tooltip: loc.search,
-                                        onPressed: _loading
-                                            ? null
-                                            : _applySearch,
-                                        icon: const Icon(Icons.search),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                          ),
-                          textInputAction: TextInputAction.search,
-                          onSubmitted: (_) {
-                            if (!_loading) _applySearch();
-                          },
-                        ),
-                        Gaps.h16,
-                        Row(
-                          children: [
-                            Expanded(
-                              child: DropdownButtonFormField<String>(
-                                key: ValueKey(_selectedCategory),
-                                initialValue: _selectedCategory,
-                                isExpanded: true,
-                                decoration: InputDecoration(
-                                  labelText: loc.questionGroup,
-                                  border: const OutlineInputBorder(),
-                                ),
-                                items: _categories
-                                    .map(
-                                      (category) => DropdownMenuItem(
-                                        value: category,
-                                        child: Text(
-                                          category,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    )
-                                    .toList(),
-                                onChanged: _loading
-                                    ? null
-                                    : (value) {
-                                        _controller.selectCategory(value);
-                                        _load();
-                                      },
-                              ),
-                            ),
-                            if (_selectedCategory != null) ...[
-                              Gaps.w8,
-                              IconButton(
-                                tooltip: loc.clear,
-                                onPressed: _loading
-                                    ? null
-                                    : () {
-                                        _controller.selectCategory(null);
-                                        _load();
-                                      },
-                                icon: const Icon(Icons.filter_alt_off),
-                              ),
-                            ],
-                          ],
-                        ),
-                        Gaps.h16,
-                        DropdownButtonFormField<QuestionStatusFilter>(
-                          initialValue: _status,
-                          isExpanded: true,
-                          decoration: InputDecoration(
-                            labelText: loc.questionStatus,
-                            border: const OutlineInputBorder(),
-                          ),
-                          items: [
-                            DropdownMenuItem(
-                              value: QuestionStatusFilter.all,
-                              child: Text(loc.allQuestionStatuses),
-                            ),
-                            DropdownMenuItem(
-                              value: QuestionStatusFilter.active,
-                              child: Text(loc.activeQuestion),
-                            ),
-                            DropdownMenuItem(
-                              value: QuestionStatusFilter.inactive,
-                              child: Text(loc.inactiveQuestion),
-                            ),
-                          ],
-                          onChanged: _loading
-                              ? null
-                              : (value) {
-                                  if (value != null) {
-                                    _controller.selectStatus(value);
-                                    _load();
-                                  }
-                                },
-                        ),
-                        Gaps.h16,
-                        Text('${_questions.length} / $_totalCount'),
-                        Gaps.h8,
-                        if (_questions.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 32),
-                            child: Column(
-                              children: [
-                                Text(loc.noMyQuestions),
-                                if (_appliedKeyword.isNotEmpty) ...[
-                                  Gaps.h16,
-                                  FilledButton.icon(
-                                    onPressed: _loading ? null : _add,
-                                    icon: const Icon(Icons.add),
-                                    label: Text(loc.addQuestion),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  SliverPadding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    sliver: SliverList.builder(
-                      itemCount: _questions.length,
-                      addAutomaticKeepAlives: false,
-                      itemBuilder: (_, index) => _card(_questions[index], loc),
-                    ),
-                  ),
-                  SliverToBoxAdapter(
-                    child: _controller.refreshFailed
-                        ? WidgetsLoadError(onRetry: _load)
-                        : WidgetsLoadMore(
-                            hasMore: _controller.paging.hasMore,
-                            loading: _controller.paging.loading,
-                            count: _questions.length,
-                            error: _controller.paging.failed ? true : null,
-                            scope: (
-                              _appliedKeyword,
-                              _controller.selectedCategory,
-                              _controller.status,
-                            ),
-                            onLoadMore: () => _load(append: true),
-                          ),
-                  ),
-                ],
-              ),
-            ),
+    final questions = _controller.hasCurrentResults
+        ? _questions
+        : const <MySocialQuestion>[];
+    return GameQuestionNotebook(
+      gameName: loc.socialTitle,
+      initialLevel: widget.initialLevel,
+      adminBank: widget.adminBank,
+      search: _searchController,
+      groups: _categories,
+      group: _selectedCategory,
+      status: _status,
+      filtered:
+          _appliedKeyword.isNotEmpty ||
+          _selectedCategory != null ||
+          _status != QuestionStatusFilter.all,
+      loading: _loading,
+      loaded: _loaded,
+      failed: _loadError,
+      refreshFailed: _controller.refreshFailed,
+      paging: _controller.paging,
+      count: questions.length,
+      itemBuilder: (_, index) => _card(questions[index], loc),
+      onSearch: (value) {
+        _controller.applySearch(value);
+        _load();
+      },
+      onGroup: (value) {
+        _controller.selectCategory(value);
+        _load();
+      },
+      onStatus: (value) {
+        _controller.selectStatus(value);
+        _load();
+      },
+      onAdd: _add,
+      onRefresh: () => _load(refreshCategories: true),
+      onRetry: _load,
+      onNextPage: () => _load(append: true),
+      usage: WidgetsGameQuestionUsage(
+        service: widget.service,
+        refresh: _usageRefresh,
+      ),
     );
   }
 
   Widget _card(MySocialQuestion question, AppLocalizations loc) {
-    final busy = _controller.isBusy(question.id);
     return WidgetsMyGameQuestionCard(
       key: ValueKey(question.id),
+      id: question.id,
       title: question.title,
-      details: Text(
-        '${question.category}\n${question.scene}\n'
-        '${loc.questionStatus}: '
-        '${question.isActive ? loc.activeQuestion : loc.inactiveQuestion}',
-        maxLines: 4,
-        overflow: TextOverflow.ellipsis,
-      ),
-      trailing: busy
-          ? const SizedBox.square(
-              dimension: 24,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          : PopupMenuButton<String>(
-              enabled: !_loading,
-              onSelected: (action) {
-                if (action == 'edit') {
-                  _edit(question);
-                } else if (action == 'toggle') {
-                  _toggle(question);
-                } else if (action == 'delete') {
-                  _delete(question);
-                }
-              },
-              itemBuilder: (_) => [
-                PopupMenuItem(value: 'edit', child: Text(loc.edit)),
-                PopupMenuItem(
-                  value: 'toggle',
-                  child: Text(
-                    question.isActive
-                        ? loc.deactivateQuestion
-                        : loc.reactivateQuestion,
-                  ),
-                ),
-                PopupMenuItem(value: 'delete', child: Text(loc.delete)),
-              ],
+      group: question.category,
+      summary: question.scene,
+      active: question.isActive,
+      enabled: !_loading,
+      busy: _controller.isBusy(question.id),
+      details: (_) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(question.scene),
+          if (question.choices.isNotEmpty) Text(loc.answerOptions),
+          for (final choice in question.choices)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(choice.text),
+              subtitle: choice.feedback.isEmpty ? null : Text(choice.feedback),
+              trailing: choice.isBest
+                  ? Icon(
+                      Icons.check_circle_outline,
+                      semanticLabel: loc.correctAnswer,
+                    )
+                  : null,
             ),
+        ],
+      ),
+      edit: () => _edit(question),
+      toggle: () => _toggle(question),
+      delete: () => _delete(question),
     );
   }
 }

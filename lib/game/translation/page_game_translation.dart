@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/game/widgets_game_round_settlement.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/game/translation/controller_game_translation.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart'
@@ -11,6 +12,9 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/widgets_game_help_button.dart';
+import 'package:life_pilot/game/model_game_help.dart';
+import 'package:life_pilot/game/game_exit_guard.dart';
+import 'package:life_pilot/game/widgets_game_answer_feedback.dart';
 import 'package:provider/provider.dart';
 
 // ignore: must_be_immutable
@@ -48,7 +52,6 @@ class PageGameTranslation extends StatefulWidget {
 
 class _PageGameTranslationState extends State<PageGameTranslation> {
   late final ControllerGameTranslation controller;
-  bool _hasPopped = false; // 旗標，避免重複 pop
 
   @override
   void initState() {
@@ -87,19 +90,28 @@ class _PageGameTranslationState extends State<PageGameTranslation> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => GameExitDetails(
+    readScore: () => controller.score,
+    child: _buildGame(context),
+  );
+
+  Widget _buildGame(BuildContext context) {
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) {
         final loc = AppLocalizations.of(context)!;
         final isCompact = MediaQuery.sizeOf(context).width < 600;
         // ✅ 判斷遊戲是否完成
-        if (controller.isFinished && !_hasPopped) {
-          _hasPopped = true;
-          Future.microtask(() {
-            if (mounted) Navigator.pop(context, true);
-          });
-          return const SizedBox.shrink(); // 回上一頁前先返回空 widget
+        if (controller.isFinished) {
+          return GameRoundSettlement(
+            result: controller.roundResult,
+            fallback: (
+              gameName: widget.gameName,
+              gameId: widget.gameId,
+              level: widget.gameLevel,
+              bank: widget.questionBank,
+            ),
+          );
         }
 
         if (controller.loadError != null) {
@@ -154,8 +166,13 @@ class _PageGameTranslationState extends State<PageGameTranslation> {
               loc.gameTitleScore(loc.translationTitle, controller.score),
             ),
             actions: [
-              if (canReadQuestion || canReadOptions)
-                GameHelpButton(description: loc.gameInstructionsTranslation),
+              GameHelpButton(
+                kind: GameHelpKind.translation,
+                speech: GameHelpSpeech.fromAvailability(
+                  available: canReadQuestion || canReadOptions,
+                  deviceOnly: controller.offlineSpeech != null,
+                ),
+              ),
             ],
           ),
           body: SafeArea(
@@ -227,6 +244,8 @@ class _PageGameTranslationState extends State<PageGameTranslation> {
                     ),
                   ),
                   Gaps.h8,
+                  if (controller.answerFeedback case final feedback?)
+                    GameAnswerFeedbackCard(feedback: feedback),
                   // 三個答案按鈕
                   ...q.options.map((opt) {
                     final feedback = controller.feedbackFor(opt);

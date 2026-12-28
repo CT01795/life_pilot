@@ -35,6 +35,7 @@ class ControllerGameSocialQuestions extends SafeChangeNotifier {
   bool _appendFailed = false;
   bool _refreshFailed = false;
   int? _keepRows;
+  bool _editorRefresh = false;
   int _filterRevision = 0;
   bool _hasCategoryCache = false;
   bool _categoriesDirty = false;
@@ -49,6 +50,7 @@ class ControllerGameSocialQuestions extends SafeChangeNotifier {
   int get totalCount => _totalCount;
   bool get isLoading => _loading;
   bool get hasLoaded => _loaded;
+  bool get hasCurrentResults => _loadedQuery == _query;
   bool get hasError => _loadError;
   bool get _hasMore => _pageHasMore ?? _questions.length < _totalCount;
   bool get refreshFailed => _refreshFailed;
@@ -92,6 +94,15 @@ class ControllerGameSocialQuestions extends SafeChangeNotifier {
     _appendFailed = false;
     _refreshFailed = false;
     _keepRows = null;
+    _editorRefresh = false;
+  }
+
+  Future<bool?> refreshAfterEditor() {
+    if (notifierDisposed) return Future.value(null);
+    _editorRefresh = true;
+    _keepRows = hasCurrentResults ? _questions.length : 0;
+    invalidateCategories();
+    return load(refreshCategories: true);
   }
 
   void invalidateCategories() {
@@ -125,6 +136,8 @@ class ControllerGameSocialQuestions extends SafeChangeNotifier {
         generation == _generation &&
         filterRevision == _filterRevision;
     final offset = append ? _questions.length : 0;
+    final editorRefresh = !append && _editorRefresh;
+    final limit = editorRefresh ? (_keepRows ?? 0).clamp(20, 50) : 20;
     final revision = _categoryRevision;
     final fetchCategories =
         !append &&
@@ -148,6 +161,7 @@ class ControllerGameSocialQuestions extends SafeChangeNotifier {
                       keyword: query.keyword,
                       category: query.category,
                       status: query.status.name,
+                      limit: limit,
                     )
                   : _service
                         .fetchMySocialQuestions(
@@ -155,6 +169,7 @@ class ControllerGameSocialQuestions extends SafeChangeNotifier {
                           category: query.category,
                           status: query.status.name,
                           offset: offset,
+                          limit: limit,
                         )
                         .then((page) => (page: page, categories: _categories)))
               .timeout(requestTimeout);
@@ -167,7 +182,8 @@ class ControllerGameSocialQuestions extends SafeChangeNotifier {
         hasMore: page.hasMore,
       );
       final keepRows = _keepRows ?? 0;
-      final window = !append && keepRows > page.questions.length
+      final window =
+          !append && !editorRefresh && keepRows > page.questions.length
           ? await readQuestionWindow(
               first: snapshot(page),
               keepRows: keepRows,
@@ -197,7 +213,10 @@ class ControllerGameSocialQuestions extends SafeChangeNotifier {
               !results.categories.contains(query.category)
           ? [...results.categories, query.category!]
           : results.categories;
-      if (!append) _keepRows = null;
+      if (!append) {
+        _keepRows = null;
+        _editorRefresh = false;
+      }
       if (!identical(categories, _categories)) {
         _categories = List.unmodifiable(categories);
       }
@@ -217,9 +236,9 @@ class ControllerGameSocialQuestions extends SafeChangeNotifier {
       );
       if (append) {
         _appendFailed = true;
-      } else if (!_loaded) {
+      } else if (!hasCurrentResults) {
         _loadError = true;
-      } else if (_keepRows != null) {
+      } else {
         _refreshFailed = true;
       }
       return false;
@@ -243,6 +262,7 @@ class ControllerGameSocialQuestions extends SafeChangeNotifier {
   );
 
   void _reconcileQuestionChange(String id, {bool? active}) {
+    _editorRefresh = false;
     final loaded = _loadedQuery;
     _keepRows ??= 0;
     if (loaded != null) {

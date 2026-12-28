@@ -1,4 +1,5 @@
 import 'package:life_pilot/game/model_game_user.dart';
+import 'package:life_pilot/game/model_game_progress_history.dart';
 import 'package:life_pilot/game/model_game_progress_summary.dart';
 import 'package:life_pilot/game/model_game_resume.dart';
 import 'package:life_pilot/game/service_game.dart';
@@ -27,20 +28,26 @@ class ControllerGameProgress extends SafeChangeNotifier {
   bool _hasMore = false;
   Object? _loadError;
   Object? _loadMoreError;
-  ModelGameProgressSummary _summary = const ModelGameProgressSummary(
-    attempts: 0,
-    passed: 0,
-    bestScore: null,
-  );
+  bool _hasLoaded = false;
+  ModelGameProgressHistory _history = ModelGameProgressHistory.from(const []);
 
   List<ModelGameUser> get records => _records;
-  ModelGameProgressSummary get summary => _summary;
+  ModelGameProgressSummary get summary => _history.summary;
+  ModelGameProgressHistory get history => _history;
+  bool get hasLoaded => _hasLoaded;
   int get unlockedMaxLevel => _unlockedMaxLevel;
   bool get isLoading => _loading;
   bool get isLoadingMore => _loadingMore;
   bool get hasMore => _hasMore;
   Object? get loadError => _loadError;
   Object? get loadMoreError => _loadMoreError;
+
+  Set<(String, int)> passedLevelKeys(String category, String name) => {
+    if (_gameType == category && _gameName == name)
+      for (final row in _records)
+        if (row.isPass == true && row.gameId != null && row.level != null)
+          (row.gameId!, row.level!),
+  };
 
   Set<String> recordedAttempts(ModelGameResume item) => {
     if (_gameType == item.category && _gameName == item.name)
@@ -71,7 +78,7 @@ class ControllerGameProgress extends SafeChangeNotifier {
 
   void _setRecords(List<ModelGameUser> records) {
     _records = List.unmodifiable(records);
-    _summary = ModelGameProgressSummary.from(_records);
+    _history = ModelGameProgressHistory.from(_records);
   }
 
   /// Null means a newer game selection or disposal superseded this request.
@@ -85,6 +92,7 @@ class ControllerGameProgress extends SafeChangeNotifier {
     _gameType = gameType;
     _gameName = gameName;
     if (scopeChanged) {
+      _hasLoaded = false;
       _setRecords(const []);
       _unlockedMaxLevel = 1;
       _startDate = null;
@@ -121,6 +129,7 @@ class ControllerGameProgress extends SafeChangeNotifier {
       }
       _unlockedMaxLevel = window.highestPassedLevel + 1;
       _setRecords(records);
+      _hasLoaded = true;
       _hasMore = window.nextDate != null;
       _startDate = window.nextDate ?? start;
       return true;

@@ -268,6 +268,10 @@ final class ServiceOfflineGame extends ServiceGame {
       correctAnswer: correct,
       options: [for (final choice in choices) choice['option_text'] as String],
       scores: [for (final choice in choices) parseIntValue(choice['score'])],
+      optionExplanations: [
+        for (final choice in choices)
+          parseOptionalStringValue(choice['feedback']),
+      ],
     );
   }
 

@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:life_pilot/game/model_game_answer_feedback.dart';
+import 'package:life_pilot/game/model_game_round_result.dart';
 import 'package:life_pilot/game/service_game_speech.dart';
 import 'package:life_pilot/game/translation/service_offline_translation_speech.dart';
 import 'package:life_pilot/game/grammar/model_game_grammar.dart';
@@ -21,11 +23,14 @@ class ControllerGameGrammar extends SafeChangeNotifier {
   final ServiceGameSpeech _speech;
   final int maxQuestions;
   bool? get isRightAnswer => model.isRightAnswer;
+  GameAnswerFeedback? get answerFeedback => model.answerFeedback;
   int get answeredCount => model.answeredCount;
   ModelGameGrammarQuestion? get currentQuestion => model.currentQuestion;
   bool get canAnswer =>
       !notifierDisposed && !isLoading && !isFinished && model.canAnswer;
   bool isFinished = false;
+  GameRoundResult get roundResult =>
+      (score: model.player.hp, passed: model.player.hp >= 100);
   bool isLoading = false;
   Object? loadError;
   bool showCorrectAnswer = false; // 是否要顯示正確答案

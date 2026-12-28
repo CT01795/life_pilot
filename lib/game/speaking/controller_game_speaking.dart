@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:life_pilot/game/model_game_round_result.dart';
 import 'package:life_pilot/game/service_game_speech.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/speaking/model_game_speaking.dart';
@@ -19,6 +20,8 @@ class ControllerGameSpeaking extends SafeChangeNotifier {
   int score = 0;
   int scoreMinus = 0;
   bool isFinished = false;
+  GameRoundResult get roundResult =>
+      (score: score + scoreMinus, passed: score >= 100);
   bool isLoading = false;
   Object? loadError;
   Timer? _nextQuestionTimer; // Timer 控制自動下一題

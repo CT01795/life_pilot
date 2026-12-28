@@ -167,6 +167,18 @@ void main() {
     recognizer.dispose();
   });
 
+  testWidgets('clear uses its own bridge command and never requests a run', (
+    tester,
+  ) async {
+    final queue = await mount(tester);
+    fake.controller.navigation.finished('asset');
+    await tester.pump();
+    queue.clearDraft();
+    await tester.pump();
+    expect(fake.controller.calls.last, 'clearDraftFromFlutter()');
+    expect(fake.controller.currentRequestId, isNull);
+  });
+
   testWidgets('early start waits for ready and max blocks precede execution', (
     tester,
   ) async {

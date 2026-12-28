@@ -8,9 +8,12 @@ class PageGameSteamScratchMazeBlocklyEditor extends StatefulWidget {
   const PageGameSteamScratchMazeBlocklyEditor({
     super.key,
     required this.onCommandsReady,
+    this.messages,
   });
 
   final Function(List<Command>) onCommandsReady;
+
+  final ModelBlocklyMessageQueue? messages;
 
   @override
   State<PageGameSteamScratchMazeBlocklyEditor> createState() =>
@@ -19,7 +22,8 @@ class PageGameSteamScratchMazeBlocklyEditor extends StatefulWidget {
 
 class PageGameSteamScratchMazeBlocklyEditorState
     extends State<PageGameSteamScratchMazeBlocklyEditor> {
-  final ModelBlocklyMessageQueue _messages = ModelBlocklyMessageQueue();
+  late final ModelBlocklyMessageQueue _messages =
+      widget.messages ?? ModelBlocklyMessageQueue();
 
   Future<void> setMaxBlocks(int value) async => _messages.setMaxBlocks(value);
 

@@ -2110,6 +2110,8 @@ void main() {
                           gameId: 'puzzle',
                           level: 3,
                           offline: offline,
+                          gameName: 'Puzzle',
+                          result: (score: 80, passed: true),
                         ),
                         child: const Text('Complete puzzle'),
                       ),
@@ -2130,7 +2132,10 @@ void main() {
       await tester.tap(find.text('Complete puzzle'));
       await settle();
       expect(find.text(loc.puzzleChallengePrompt), findsOneWidget);
-      await tester.tap(find.text(accept ? loc.gameStart : loc.back));
+      expect(find.text(loc.gameScoreValue(80)), findsOneWidget);
+      await tester.tap(
+        find.text(accept ? loc.gameStart : loc.gameRoundBackToLevels),
+      );
       await settle();
       if (accept) {
         final view = find.byType(PageGameTranslation);
@@ -3131,6 +3136,7 @@ void main() {
               'option_text': 'Choice $index',
               'score': index == 0 ? 10 : 0,
               'is_best': index == 0,
+              if (index == 1) 'feedback': 'Listen first',
             },
         ],
       );
@@ -3155,6 +3161,8 @@ void main() {
         isTrue,
       );
       final scenario = await gameService.fetchSocialQuestion(a, 1);
+      expect(scenario.explanationFor('Choice 1'), 'Listen first');
+      expect(scenario.explanationFor('Choice 0'), isNull);
       await gameService.submitSocialAnswer(
         userName: a,
         questionId: scenario.id,

@@ -1,5 +1,6 @@
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/game/model_game_catalog.dart';
+import 'package:life_pilot/game/model_game_level_picker.dart';
 import 'package:life_pilot/game/model_game_resume.dart';
 import 'package:life_pilot/game/repository_game_resume.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart'
@@ -27,6 +28,8 @@ class ControllerGameList extends SafeChangeNotifier {
   int _revision = 0;
   bool _isLoading = false;
   Object? _loadError;
+  final _bankChecks = <ModelGameResume, GameBankIssue?>{};
+  int _bankCheckRevision = 0;
 
   bool get isLoading => _isLoading;
   Object? get loadError => _loadError;
@@ -55,7 +58,88 @@ class ControllerGameList extends SafeChangeNotifier {
     ModelGameResume item,
   ) => _resumeRepository.write(account, local, item);
 
+  void invalidateLevelBankChecks() {
+    _bankCheckRevision++;
+    _bankChecks.clear();
+  }
+
+  GameLevelPickerData levelPickerData({
+    required List<ModelGameItem> games,
+    required String bank,
+    required bool deviceOnly,
+    required int? selected,
+    required int unlockedMaxLevel,
+    required Set<(String, int)> passedLevels,
+    required bool progressLoading,
+    ModelGameResume? resume,
+  }) {
+    final game = games.first;
+    final usesBank = GameQuestionSourceRules.supportsQuestionBank(
+      game.gameName,
+    );
+    GameLevelBankState bankState(ModelGameItem item) {
+      if (!usesBank) return GameLevelBankState.available;
+      final key = gameResumeFor(item, bank);
+      if (!_bankChecks.containsKey(key)) return GameLevelBankState.unchecked;
+      return switch (_bankChecks[key]) {
+        null => GameLevelBankState.available,
+        GameBankIssue.notDownloaded => GameLevelBankState.missing,
+        GameBankIssue.empty => GameLevelBankState.empty,
+        GameBankIssue.tooFew => GameLevelBankState.tooFew,
+        GameBankIssue.readFailed => GameLevelBankState.failed,
+      };
+    }
+
+    GameLevelBank bankLabel(String key) => !usesBank
+        ? GameLevelBank.builtIn
+        : deviceOnly
+        ? GameLevelBank.device
+        : key == 'admin'
+        ? GameLevelBank.admin
+        : GameLevelBank.personal;
+
+    return (
+      gameName: game.gameName,
+      bank: bankLabel(bank),
+      selected: selected,
+      lastPlayed:
+          resume != null &&
+              games.any(
+                (item) =>
+                    item.id == resume.id &&
+                    item.gameType == resume.category &&
+                    item.gameName == resume.name &&
+                    item.level == resume.level &&
+                    item.level <= unlockedMaxLevel,
+              )
+          ? (level: resume.level, bank: bankLabel(resume.bank))
+          : null,
+      progressLoading: progressLoading,
+      levels: List.unmodifiable([
+        for (final item in games)
+          (
+            id: item.id,
+            level: item.level,
+            unlocked: item.level <= unlockedMaxLevel,
+            passed:
+                passedLevels.contains((item.id, item.level)) ||
+                (unlockedMaxLevel > 1 && item.level == unlockedMaxLevel - 1),
+            bankState: bankState(item),
+          ),
+      ]),
+    );
+  }
+
   Future<GameBankIssue?> checkBank(ModelGameResume item) async {
+    final revision = _bankCheckRevision;
+    final issue = await _readBankIssue(item);
+    if (!notifierDisposed && revision == _bankCheckRevision) {
+      _bankChecks[item] = issue;
+    }
+    return issue;
+  }
+
+  Future<GameBankIssue?> _readBankIssue(ModelGameResume item) async {
     if (!GameQuestionSourceRules.supportsQuestionBank(item.name)) return null;
     try {
       final availability = await _serviceGame.getQuestionBankAvailability(
@@ -137,6 +221,7 @@ class ControllerGameList extends SafeChangeNotifier {
   /// Ordinary callers share the active read; a write queues a fresh read.
   Future<void> loadGames({bool force = false}) {
     if (notifierDisposed) return Future.value();
+    if (force) invalidateLevelBankChecks();
     if (force && _loads.isRunning) _revision++;
     return _loads.run(() => _loadGames(force: force), force: force);
   }

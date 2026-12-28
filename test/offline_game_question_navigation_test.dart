@@ -166,7 +166,13 @@ void main() {
       expect(find.byType(WidgetsOfflineGameLease), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      await tester.tap(find.text(loc.confirm));
+      expect(find.text(loc.gameExitRoundScore(0)), findsOneWidget);
+      await tester.tap(find.text(loc.gameExitKeepPlaying));
+      await tester.pumpAndSettle();
+      expect(find.byType(PageGameSteamMonomino), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(loc.gameExitLeave));
       await tester.pumpAndSettle();
       await settle();
       expect(find.byType(WidgetsOfflineGameLease), findsNothing);
@@ -183,7 +189,7 @@ void main() {
       await settle();
       final management = find.text(loc.gameManagement);
       await tester.scrollUntilVisible(
-        management,
+        management.hitTestable(),
         100,
         scrollable: find.byType(Scrollable).first,
       );
@@ -211,8 +217,15 @@ void main() {
       expect(questionList.service!.isOfflineQuestionManagement, isTrue);
       Navigator.of(tester.element(find.byType(PageGameMyQuestions))).pop();
       await settle();
-      final add = find.text(loc.addQuestion);
-      await tester.ensureVisible(add);
+      final add = find.descendant(
+        of: find.byType(PageGameList),
+        matching: find.text(loc.addQuestion),
+      );
+      await tester.scrollUntilVisible(
+        add.hitTestable(),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(add);
       await settle();
       final create = tester.widget<PageGameQuestionCreate>(

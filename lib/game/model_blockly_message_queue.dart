@@ -1,32 +1,37 @@
+import 'package:life_pilot/utils/safe_change_notifier.dart';
+
 /// Coordinates editor readiness without retaining a platform view or Widget.
-class ModelBlocklyMessageQueue {
+class ModelBlocklyMessageQueue extends SafeChangeNotifier {
   void Function(Map<String, dynamic>)? _send;
   bool _ready = false;
   bool _requested = false;
   bool _awaitingResponse = false;
   int _nextRequestId = 0;
   int? _pendingRequestId;
-  bool _disposed = false;
   int? _maxBlocks;
+  bool get isReady => _ready && !notifierDisposed;
 
   void attach(void Function(Map<String, dynamic>) send) {
-    if (_disposed) return;
+    if (notifierDisposed) return;
+    final wasReady = _ready;
     _send = send;
     _ready = false;
     _requested = _requested || _awaitingResponse;
     _awaitingResponse = false;
     _pendingRequestId = null;
+    if (wasReady) notifyListeners();
   }
 
   void markReady() {
-    if (_disposed || _send == null || _ready) return;
+    if (notifierDisposed || _send == null || _ready) return;
     _ready = true;
     _sendMaxBlocks();
     if (_requested) requestCommands();
+    notifyListeners();
   }
 
   void setMaxBlocks(int value) {
-    if (_disposed) return;
+    if (notifierDisposed) return;
     _maxBlocks = value;
     _sendMaxBlocks();
   }
@@ -37,7 +42,7 @@ class ModelBlocklyMessageQueue {
   }
 
   void requestCommands() {
-    if (_disposed || _awaitingResponse) return;
+    if (notifierDisposed || _awaitingResponse) return;
     if (!_ready) {
       _requested = true;
       return;
@@ -49,7 +54,7 @@ class ModelBlocklyMessageQueue {
   }
 
   bool acceptsResponse(Object? requestId) =>
-      !_disposed && _awaitingResponse && requestId == _pendingRequestId;
+      !notifierDisposed && _awaitingResponse && requestId == _pendingRequestId;
 
   bool completeRequest(Object? requestId) {
     if (!acceptsResponse(requestId)) return false;
@@ -58,12 +63,23 @@ class ModelBlocklyMessageQueue {
     return true;
   }
 
-  void dispose() {
-    _disposed = true;
-    _send = null;
-    _ready = false;
+  void cancelRequest() {
     _requested = false;
     _awaitingResponse = false;
     _pendingRequestId = null;
+  }
+
+  void clearDraft() {
+    if (!isReady || _awaitingResponse) return;
+    _send?.call({'type': 'clear_workspace'});
+  }
+
+  @override
+  void dispose() {
+    if (notifierDisposed) return;
+    _send = null;
+    _ready = false;
+    cancelRequest();
+    super.dispose();
   }
 }

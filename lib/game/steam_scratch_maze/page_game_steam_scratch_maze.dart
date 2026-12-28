@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -8,14 +9,16 @@ import 'package:life_pilot/game/steam_scratch_maze/model_scratch_maze_session.da
     show GameState;
 import 'package:life_pilot/game/steam_scratch_maze/model_scratch_maze_generator.dart';
 import 'package:life_pilot/utils/const.dart';
-import 'package:life_pilot/utils/widgets/widgets_adaptive_button.dart';
+import 'package:life_pilot/game/controller_scratch_workbench.dart';
 import 'package:life_pilot/game/steam_scratch_maze/model_game_steam_scratch_maze_level.dart';
 import 'package:life_pilot/game/widgets_puzzle_completion.dart';
 import 'package:life_pilot/game/steam_scratch_maze/page_game_steam_scratch_maze_blockly_editor.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/widgets_game_help_button.dart';
-import 'package:life_pilot/game/widgets_scratch_workspace.dart';
+import 'package:life_pilot/game/model_game_help.dart';
+import 'package:life_pilot/game/game_exit_guard.dart';
+import 'package:life_pilot/game/widgets_scratch_workbench.dart';
 import 'package:life_pilot/game/steam_scratch_maze/widgets_game_steam_scratch_maze_game_board.dart';
 import 'package:provider/provider.dart';
 
@@ -37,11 +40,7 @@ class PageGameSteamScratchMaze extends StatefulWidget {
 
 class _PageGameSteamScratchMazeState extends State<PageGameSteamScratchMaze> {
   late final ControllerGameSteamScratchMaze game;
-  late List<Command> commands;
-
-  // Editor 的 Key
-  final GlobalKey<PageGameSteamScratchMazeBlocklyEditorState> editorKeyMaze =
-      GlobalKey<PageGameSteamScratchMazeBlocklyEditorState>();
+  late final ControllerScratchWorkbench<Command> _workbench;
 
   @override
   void initState() {
@@ -69,216 +68,65 @@ class _PageGameSteamScratchMazeState extends State<PageGameSteamScratchMaze> {
       if (mounted) showGameDialog(event);
     });
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final maxBlocks =
-          game.level.treasure.y +
+    _workbench = ControllerScratchWorkbench(execute: game.restartAndExecute);
+    _workbench.messages.setMaxBlocks(
+      game.level.treasure.y +
           game.level.treasure.x +
-          game.level.obstacles.length;
-      editorKeyMaze.currentState?.setMaxBlocks(maxBlocks);
-    });
+          game.level.obstacles.length,
+    );
   }
 
   @override
   void dispose() {
+    _workbench.dispose();
     game.dispose();
     super.dispose();
   }
 
   void showGameDialog(ModelGameEvent event) {
     if (!mounted) return;
-    final pageContext = context;
-
-    if (event.type == EnumGameEventType.none) return;
-    Color bg = switch (event.type) {
-      EnumGameEventType.obstacle => Colors.red.shade600, // 柔和紅
-      EnumGameEventType.fruit => Colors.orange.shade400, // 柔和橙
-      EnumGameEventType.treasure => Colors.green.shade400, // 柔和綠
-      EnumGameEventType.complete => Colors.blue.shade400, // 柔和藍
-      EnumGameEventType.warning => Colors.red.shade600, // 柔和紅
-      EnumGameEventType.none => Colors.white,
-    };
-
-    // 水果 → 自動 300ms 關閉
+    if (event.type == EnumGameEventType.none ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
     if (event.type == EnumGameEventType.fruit ||
         event.type == EnumGameEventType.warning) {
-      showDialog(
-        context: pageContext,
-        barrierDismissible: false,
-        builder: (_) {
-          return Dialog(
-            backgroundColor: Colors.transparent,
-            child: Container(
-              padding: EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: bg,
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black26,
-                    blurRadius: 8,
-                    offset: Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Text(
-                event.message,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          );
-        },
-      );
-      Future.delayed(
-        Duration(
-          milliseconds: event.type == EnumGameEventType.fruit ? 300 : 1500,
-        ),
-        () {
-          if (!mounted) return;
-          Navigator.of(pageContext, rootNavigator: true).pop(); // 關 dialog
-        },
-      );
-      return;
-    }
-
-    // ----❗失敗（障礙）→ 顯示重新開始按鈕------
-    if (event.type == EnumGameEventType.obstacle) {
-      showDialog(
-        context: pageContext,
-        barrierDismissible: false,
-        builder: (_) {
-          return Dialog(
-            backgroundColor: Colors.red.shade300, // 柔和紅色
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(20.0),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      event.message,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    Gaps.h8,
-                    // Restart 按鈕
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.red.shade100, // 淡紅
-                        foregroundColor: Colors.red.shade700,
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      onPressed: () async {
-                        if (!mounted) return;
-                        Navigator.of(
-                          pageContext,
-                          rootNavigator: true,
-                        ).pop(); // 關 dialog
-                        await Future.delayed(
-                          Duration(milliseconds: 100),
-                        ); // 等 dialog 關閉完成
-                        game.resetGame(); // 重置遊戲
-                      },
-                      icon: Icon(Icons.refresh, size: 22),
-                      label: Text(
-                        AppLocalizations.of(pageContext)!.restart,
-                        style: const TextStyle(fontSize: 18),
-                      ),
-                    ),
-                    Gaps.h16,
-                    // Back 按鈕
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.grey.shade200, // 淡灰
-                        foregroundColor: Colors.black87,
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      onPressed: () {
-                        if (!mounted) return;
-                        Navigator.of(
-                          pageContext,
-                          rootNavigator: true,
-                        ).pop(); // 關 dialog
-                        Navigator.of(pageContext).pop(true); // 回上一頁
-                      },
-                      icon: Icon(Icons.arrow_back, size: 22),
-                      label: Text(
-                        AppLocalizations.of(pageContext)!.back,
-                        style: const TextStyle(fontSize: 18),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      );
-      return;
-    }
-
-    // 其它（例如：寶藏、過關）→ 自動關閉
-    showDialog(
-      context: pageContext,
-      barrierDismissible: false,
-      builder: (_) {
-        return Dialog(
-          backgroundColor: bg,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Padding(
-            padding: EdgeInsets.all(20),
-            child: Text(
-              event.message,
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-              ),
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(event.message),
+            duration: Duration(
+              milliseconds: event.type == EnumGameEventType.fruit ? 300 : 1500,
             ),
           ),
         );
-      },
-    );
-    Future.delayed(Duration(seconds: 1), () async {
-      if (!mounted) return; // widget 已卸載，直接 return
-      Navigator.of(pageContext, rootNavigator: true).pop(); // 關 dialog
+      return;
+    }
 
-      await finishPuzzleRound(
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+
+    final loc = AppLocalizations.of(context)!;
+    unawaited(
+      finishPuzzleRound(
         context,
         gameId: widget.gameId,
         level: widget.gameLevel,
         offline: widget.offline,
-      );
-    });
+        gameName: loc.scratchMazeTitle,
+        result: game.roundResult,
+        tryAgain: game.resetGame,
+      ),
+    );
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => GameExitDetails(
+    readScore: () => game.roundResult.score,
+    child: _buildGame(context),
+  );
+
+  Widget _buildGame(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
     // ---- 1. 計算 maxBlocks ----
     return Scaffold(
@@ -291,76 +139,14 @@ class _PageGameSteamScratchMazeState extends State<PageGameSteamScratchMaze> {
           },
         ),
         title: Text(loc.scratchMazeTitle),
-        actions: [GameHelpButton(description: loc.gameInstructionsScratchMaze)],
+        actions: [GameHelpButton(kind: GameHelpKind.scratchMaze)],
       ),
-      body: ScratchWorkspace(
-        editor:
-            // -----------------------------------------------------------------
-            // 左側：Blockly Editor（可收合）
-            // -----------------------------------------------------------------
-            AnimatedContainer(
-              duration: Duration(milliseconds: 180),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                border: Border(right: BorderSide(color: Colors.grey.shade300)),
-              ),
-              child: Column(
-                children: [
-                  // ---------- Editor Header ----------
-                  Container(
-                    color: Colors.blueGrey.shade700,
-                    height: 48,
-                    child: Row(
-                      children: [
-                        Gaps.w8,
-                        Expanded(
-                          child: Text(
-                            loc.blocklyEditor,
-                            style: TextStyle(color: Colors.white),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () async {
-                            await editorKeyMaze.currentState
-                                ?.requestBlocklyJson();
-                          },
-                          child: AdaptiveButtonLabel(
-                            loc.gameStart,
-                            style: const TextStyle(color: Colors.white),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // ---------- Editor main ----------
-                  Expanded(
-                    child: PageGameSteamScratchMazeBlocklyEditor(
-                      key: editorKeyMaze,
-                      onCommandsReady: (cmds) async {
-                        commands = List<Command>.of(cmds);
-                        try {
-                          await game.restartAndExecute(commands);
-                        } catch (_) {
-                          if (!mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                AppLocalizations.of(context)!.unknownError,
-                              ),
-                            ),
-                          );
-                        }
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-        // -----------------------------------------------------------------
-        // 右側：遊戲畫面
-        // -----------------------------------------------------------------
+      body: ScratchWorkbench<Command>(
+        controller: _workbench,
+        editor: PageGameSteamScratchMazeBlocklyEditor(
+          messages: _workbench.messages,
+          onCommandsReady: _workbench.acceptCommands,
+        ),
         board: Container(
           color: Colors.black,
           child: InteractiveViewer(
@@ -370,7 +156,10 @@ class _PageGameSteamScratchMazeState extends State<PageGameSteamScratchMaze> {
               builder: (context, constraints) {
                 final topOffset = 60.0; // 分數區高度
                 final availableWidth = constraints.maxWidth;
-                final availableHeight = constraints.maxHeight - topOffset - 10;
+                final availableHeight = max(
+                  0.0,
+                  constraints.maxHeight - topOffset - 10,
+                );
 
                 // 計算整個地圖最大 x/y
                 final maxX = game.level.treasure.x.toInt();

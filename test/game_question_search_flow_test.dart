@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/game/page_game_my_questions.dart';
 import 'package:life_pilot/game/page_game_question_create.dart';
 import 'package:life_pilot/game/model_question_bank.dart';
+import 'package:life_pilot/game/widgets_game_question_editor.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/social/page_game_social_question_create.dart';
 import 'package:life_pilot/game/social/page_game_social_questions.dart';
@@ -79,16 +80,45 @@ void main() {
     expect(form.initialQuestion, 'We are young');
     expect(form.initialGroup, 'grammar');
     expect(form.initialLevel, 4);
-    expect(find.text('We are young'), findsOneWidget);
-    await tester.enterText(
-      find.widgetWithText(TextFormField, loc.correctAnswer),
-      'are',
+    final preview = find.byType(GameQuestionDraftPreview);
+    expect(
+      find.descendant(of: preview, matching: find.text('We are young')),
+      findsOneWidget,
     );
+    final readsBeforePreview = (service.groupReads, service.hintReads);
+    final answer = find.widgetWithText(TextFormField, loc.correctAnswer);
+    final save = find.widgetWithText(FilledButton, loc.save);
+    await tester.enterText(answer, 'does');
     await tester.enterText(
       find.widgetWithText(TextFormField, loc.answerOptions),
       'are, is',
     );
-    await tester.tap(find.widgetWithText(FilledButton, loc.save));
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.text(loc.grammarAnswerMustAppear), findsOneWidget);
+    expect(tester.widget<TextFormField>(answer).controller!.text, 'does');
+    expect(service.savedGrammar, isNull);
+    await tester.enterText(answer, 'are');
+    await tester.enterText(
+      find.widgetWithText(TextFormField, loc.answerOptions),
+      'are, is',
+    );
+    await tester.pump();
+    expect(
+      find.descendant(of: preview, matching: find.text('We ______ young')),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<TextFormField>(
+            find.widgetWithText(TextFormField, loc.completedGrammarQuestion),
+          )
+          .controller!
+          .text,
+      'We are young',
+    );
+    expect((service.groupReads, service.hintReads), readsBeforePreview);
+    await tester.tap(save);
     await tester.pumpAndSettle();
     expect(service.savedGrammar, (answer: 'are', group: 'grammar', level: 4));
     expect(service.questionPageCalls, greaterThan(callsBeforeAdd));
@@ -144,7 +174,13 @@ void main() {
     expect(form.initialTitle, '朋友吵架');
     expect(form.initialCategory, 'friendship');
     expect(form.initialLevel, 3);
-    expect(find.text('朋友吵架'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(GameQuestionDraftPreview),
+        matching: find.text('朋友吵架'),
+      ),
+      findsOneWidget,
+    );
     await tester.enterText(
       find.widgetWithText(TextFormField, loc.description),
       '和朋友討論',
@@ -155,6 +191,14 @@ void main() {
         '選項 $i',
       );
     }
+    await tester.tap(find.text(loc.questionEditorOptionalFeedback));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, '${loc.feedback} 1'),
+      '先聽對方說',
+    );
+    await tester.tap(find.text(loc.questionEditorOptionalFeedback));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, loc.save));
     await tester.pumpAndSettle();
     expect(service.savedSocial, (
@@ -163,6 +207,7 @@ void main() {
       level: 3,
     ));
     expect(service.socialPageCalls, greaterThan(callsBeforeAdd));
+    expect(service.savedSocialChoices!.first['feedback'], '先聽對方說');
   });
 }
 
@@ -199,22 +244,29 @@ class _FakeGameService extends ServiceGame {
   String? lastCategory;
   int questionPageCalls = 0;
   int socialPageCalls = 0;
+  int groupReads = 0;
+  int hintReads = 0;
   ({String answer, String group, int level})? savedGrammar;
   ({String title, String category, int level})? savedSocial;
+  List<Map<String, dynamic>>? savedSocialChoices;
 
   @override
   bool get canManageAdminQuestionBank => false;
 
   @override
-  Future<List<String>> fetchMyQuestionGroups({
-    required String gameName,
-  }) async => groups;
+  Future<List<String>> fetchMyQuestionGroups({required String gameName}) async {
+    groupReads++;
+    return groups;
+  }
 
   @override
   Future<GameQuestionHint?> fetchAdminQuestionHint({
     required String gameName,
     required String group,
-  }) async => null;
+  }) async {
+    hintReads++;
+    return null;
+  }
 
   @override
   Future<void> addGrammarQuestion({
@@ -236,6 +288,7 @@ class _FakeGameService extends ServiceGame {
     required List<Map<String, dynamic>> choices,
   }) async {
     savedSocial = (title: title, category: category, level: level);
+    savedSocialChoices = choices;
   }
 
   @override

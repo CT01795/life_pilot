@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/game/widgets_game_round_settlement.dart';
 import 'package:life_pilot/game/game_text_sizing.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/game/social/controller_game_social.dart';
@@ -10,6 +11,9 @@ import 'package:life_pilot/game/service_offline_game.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart'
     show DataStorageLocation;
 import 'package:life_pilot/game/widgets_game_help_button.dart';
+import 'package:life_pilot/game/model_game_help.dart';
+import 'package:life_pilot/game/game_exit_guard.dart';
+import 'package:life_pilot/game/widgets_game_answer_feedback.dart';
 import 'package:provider/provider.dart';
 
 // ignore: must_be_immutable
@@ -32,7 +36,6 @@ class PageGameSocial extends StatefulWidget {
 
 class _PageGameSocialState extends State<PageGameSocial> {
   late final ControllerGameSocial controller;
-  bool _hasPopped = false; // 旗標，避免重複 pop
 
   @override
   void initState() {
@@ -69,19 +72,28 @@ class _PageGameSocialState extends State<PageGameSocial> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => GameExitDetails(
+    readScore: () => controller.score,
+    child: _buildGame(context),
+  );
+
+  Widget _buildGame(BuildContext context) {
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) {
         final loc = AppLocalizations.of(context)!;
         final isCompact = MediaQuery.sizeOf(context).width < 600;
         // ✅ 判斷遊戲是否完成
-        if (controller.isFinished && !_hasPopped) {
-          _hasPopped = true;
-          Future.microtask(() {
-            if (mounted) Navigator.pop(context, true);
-          });
-          return const SizedBox.shrink(); // 回上一頁前先返回空 widget
+        if (controller.isFinished) {
+          return GameRoundSettlement(
+            result: controller.roundResult,
+            fallback: (
+              gameName: loc.socialTitle,
+              gameId: widget.gameId,
+              level: widget.gameLevel,
+              bank: widget.questionBank,
+            ),
+          );
         }
 
         if (controller.loadError != null) {
@@ -126,7 +138,17 @@ class _PageGameSocialState extends State<PageGameSocial> {
               },
             ),
             title: Text(loc.gameTitleScore(loc.socialTitle, controller.score)),
-            actions: [GameHelpButton(description: loc.gameInstructionsSocial)],
+            actions: [
+              GameHelpButton(
+                kind: GameHelpKind.social,
+                speech: GameHelpSpeech.fromAvailability(
+                  available:
+                      controller.canSpeak(q.scene) ||
+                      q.options.any(controller.canSpeak),
+                  deviceOnly: controller.offlineSpeech != null,
+                ),
+              ),
+            ],
           ),
           body: SafeArea(
             child: SingleChildScrollView(
@@ -186,6 +208,8 @@ class _PageGameSocialState extends State<PageGameSocial> {
                     ),
                   ),
                   Gaps.h8,
+                  if (controller.answerFeedback case final feedback?)
+                    GameAnswerFeedbackCard(feedback: feedback),
                   for (final option in q.options)
                     WidgetsSocialOption(
                       option: option,

@@ -9,11 +9,13 @@ import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 import 'package:life_pilot/subscription/widgets_quota_guidance.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
-import 'package:life_pilot/game/controller_game_question_usage.dart';
+import 'package:life_pilot/game/controller_game_question_editor.dart';
+import 'package:life_pilot/game/model_game_question_draft.dart';
+import 'package:life_pilot/game/widgets_game_question_editor.dart';
+import 'package:life_pilot/game/widgets_question_management_navigation.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/game/widgets_game_question_usage.dart';
 import 'package:provider/provider.dart';
-
-enum _QuestionKind { grammar, sentence, speaking, translation }
 
 class PageGameQuestionCreate extends StatefulWidget {
   const PageGameQuestionCreate({
@@ -24,6 +26,7 @@ class PageGameQuestionCreate extends StatefulWidget {
     this.service,
     this.initialQuestion,
     this.initialGroup,
+    this.displayGameName,
   });
 
   final String gameName;
@@ -32,6 +35,7 @@ class PageGameQuestionCreate extends StatefulWidget {
   final MyGameQuestion? existingQuestion;
   final String? initialQuestion;
   final String? initialGroup;
+  final String? displayGameName;
 
   @override
   State<PageGameQuestionCreate> createState() => _PageGameQuestionCreateState();
@@ -45,9 +49,12 @@ class _PageGameQuestionCreateState extends State<PageGameQuestionCreate> {
   final _customGroupLevelController = TextEditingController();
   final _optionsController = TextEditingController();
   late final _service = widget.service ?? ServiceGame();
+  late final _editor = ControllerGameQuestionEditor(_service);
+  final _answerField = GlobalKey();
+  bool _duplicate = false;
 
   late int _level;
-  late final _QuestionKind _kind;
+  late final GameQuestionKind _kind;
   late final List<String> _fixedGroups;
   final List<String> _availableGroups = [];
   String? _selectedGroup;
@@ -66,7 +73,7 @@ class _PageGameQuestionCreateState extends State<PageGameQuestionCreate> {
   late final int _initialLevel;
 
   bool get _usesPluralGrammarTemplate {
-    if (_kind != _QuestionKind.grammar) return false;
+    if (_kind != GameQuestionKind.grammar) return false;
     final group = (_selectedGroup ?? _groupController.text).toLowerCase();
     return group.contains('plural') ||
         (widget.existingQuestion?.question.contains('<--> many') ?? false);
@@ -102,13 +109,13 @@ class _PageGameQuestionCreateState extends State<PageGameQuestionCreate> {
     _level = widget.initialLevel.clamp(1, 30);
     final name = widget.gameName.toLowerCase();
     if (name == 'english rpg adventure') {
-      _kind = _QuestionKind.grammar;
+      _kind = GameQuestionKind.grammar;
     } else if (name == 'speaking') {
-      _kind = _QuestionKind.speaking;
+      _kind = GameQuestionKind.speaking;
     } else if (name == 'word and sentence builder') {
-      _kind = _QuestionKind.sentence;
+      _kind = GameQuestionKind.sentence;
     } else {
-      _kind = _QuestionKind.translation;
+      _kind = GameQuestionKind.translation;
     }
 
     if (name == 'word searching') {
@@ -117,7 +124,7 @@ class _PageGameQuestionCreateState extends State<PageGameQuestionCreate> {
       _fixedGroups = const ['日翻中句子', '日翻中句子4', '日翻中句子7'];
     } else if (GameQuestionSourceRules.isKoreanTranslation(widget.gameName)) {
       _fixedGroups = const ['韓翻中句子', '韓翻中句子4', '韓翻中英句子', '韓翻中英句子4'];
-    } else if (_kind == _QuestionKind.translation) {
+    } else if (_kind == GameQuestionKind.translation) {
       _fixedGroups = const [
         '中翻英Word',
         '英翻中Word',
@@ -147,16 +154,16 @@ class _PageGameQuestionCreateState extends State<PageGameQuestionCreate> {
     final existing = widget.existingQuestion;
     if (existing != null) {
       _level = existing.level.clamp(1, 30);
-      if (_kind == _QuestionKind.grammar) {
+      if (_kind == GameQuestionKind.grammar) {
         _questionController.text = existing.question
             .split(RegExp(r'\s*(?:<-->|↔)\s*'))
             .first
             .trim();
-      } else if (_kind != _QuestionKind.sentence) {
+      } else if (_kind != GameQuestionKind.sentence) {
         _questionController.text = existing.question;
       }
       _answerController.text = existing.answer;
-      if (_kind == _QuestionKind.grammar) {
+      if (_kind == GameQuestionKind.grammar) {
         if (existing.question.contains('<--> many')) {
           _questionController.text = existing.question
               .split('<--> many')
@@ -238,10 +245,11 @@ class _PageGameQuestionCreateState extends State<PageGameQuestionCreate> {
   String get _displayHintQuestion {
     final hint = _questionHint;
     if (hint == null) return '';
-    if (_kind == _QuestionKind.sentence || _kind == _QuestionKind.speaking) {
+    if (_kind == GameQuestionKind.sentence ||
+        _kind == GameQuestionKind.speaking) {
       return hint.answer;
     }
-    if (_kind == _QuestionKind.grammar) {
+    if (_kind == GameQuestionKind.grammar) {
       return GameQuestionAuthoringRules.grammarHint(
         question: hint.question,
         answer: hint.answer,
@@ -273,13 +281,13 @@ class _PageGameQuestionCreateState extends State<PageGameQuestionCreate> {
 
   String _creationHelp(AppLocalizations loc) {
     final name = widget.gameName.toLowerCase();
-    if (_kind == _QuestionKind.grammar) {
+    if (_kind == GameQuestionKind.grammar) {
       return loc.grammarQuestionHelp;
     }
-    if (_kind == _QuestionKind.sentence) {
+    if (_kind == GameQuestionKind.sentence) {
       return loc.sentenceQuestionHelp;
     }
-    if (_kind == _QuestionKind.speaking) {
+    if (_kind == GameQuestionKind.speaking) {
       return loc.speakingQuestionHelp;
     }
     if (name == 'word searching') {
@@ -304,7 +312,7 @@ class _PageGameQuestionCreateState extends State<PageGameQuestionCreate> {
   }
 
   Future<void> _handlePop(bool didPop, Object? result) async {
-    if (didPop || _isConfirmingExit) return;
+    if (didPop || _isConfirmingExit || _isSaving) return;
     if (result == true || !_hasUnsavedChanges) {
       _allowPop(result);
       return;
@@ -313,8 +321,9 @@ class _PageGameQuestionCreateState extends State<PageGameQuestionCreate> {
     _isConfirmingExit = true;
     final loc = AppLocalizations.of(context)!;
     final discard =
-        await showDialog<bool>(
+        await showProtectedDialog<bool>(
           context: context,
+          scope: questionManagementScope(context, _service),
           builder: (dialogContext) => AlertDialog(
             content: Text(loc.unsavedChangesPrompt),
             actions: [
@@ -338,140 +347,76 @@ class _PageGameQuestionCreateState extends State<PageGameQuestionCreate> {
     if (!mounted) return;
     setState(() => _canPop = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) Navigator.pop(context, result);
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.pop(context, result);
+      }
     });
   }
 
-  Future<void> _save() async {
-    if (_kind == _QuestionKind.sentence) {
-      _questionController.text = GameQuestionAuthoringRules.sentenceQuestion(
-        _answerController.text,
-      );
+  void _clearDuplicate(String _) {
+    if (_duplicate) setState(() => _duplicate = false);
+  }
+
+  int get _draftLevel =>
+      _allowsNumberedCustomGroup ? _levelFromGroup(_resolvedGroup) : _level;
+
+  GameQuestionDraft get _draft => GameQuestionDraft(
+    kind: _kind,
+    questionText: _questionController.text,
+    answerText: _answerController.text,
+    group: _resolvedGroup,
+    level: _draftLevel,
+    optionsText: _optionsController.text,
+    isPlural: _usesPluralGrammarTemplate,
+  );
+
+  String? _validateAnswer(String? value) {
+    final required = _required(value);
+    if (required != null ||
+        _kind != GameQuestionKind.grammar ||
+        _questionController.text.trim().isEmpty) {
+      return required;
     }
-    if (_isSaving || !_formKey.currentState!.validate()) return;
     final loc = AppLocalizations.of(context)!;
-    final group = _resolvedGroup;
-    if (_allowsNumberedCustomGroup) {
-      _level = _levelFromGroup(group);
+    final draft = _draft;
+    if (!draft.isPlural && !draft.hasGrammarAnswer) {
+      return loc.grammarAnswerMustAppear;
     }
-    setState(() => _isSaving = true);
+    if (draft.isPlural && draft.grammarOptions.length < 2) {
+      return loc.twoOptionsRequired;
+    }
+    return null;
+  }
+
+  String? _validateOptions(String? value) {
+    final required = _required(value);
+    if (required != null || _answerController.text.trim().isEmpty) {
+      return required;
+    }
+    return _draft.grammarOptions.length < 2
+        ? AppLocalizations.of(context)!.twoOptionsRequired
+        : null;
+  }
+
+  Future<void> _save() async {
+    if (_isSaving || !validateQuestionEditor(_formKey)) return;
+    final scope = questionManagementScope(context, _service);
+    bool current() => mounted && scope?.isCurrent() != false;
+    if (!current()) return;
+    FocusScope.of(context).unfocus();
+    final loc = AppLocalizations.of(context)!;
+    final auth = context.read<ControllerAuth?>();
+    setState(() {
+      _duplicate = false;
+      _isSaving = true;
+    });
     try {
-      switch (_kind) {
-        case _QuestionKind.grammar:
-          final answer = _answerController.text.trim();
-          final completedQuestion = _questionController.text.trim();
-          final question = GameQuestionAuthoringRules.grammarQuestion(
-            completedQuestion: completedQuestion,
-            answer: answer,
-            isPlural: _usesPluralGrammarTemplate,
-          );
-          if (!_usesPluralGrammarTemplate &&
-              !GameQuestionAuthoringRules.grammarAnswerAppears(
-                completedQuestion: completedQuestion,
-                answer: answer,
-              )) {
-            throw FormatException(loc.grammarAnswerMustAppear);
-          }
-          if (_usesPluralGrammarTemplate) {
-            _optionsController.text = '$completedQuestion, $answer';
-          }
-          final options = _optionsController.text
-              .split(RegExp(r'[,，_\n]'))
-              .map((option) => option.trim())
-              .where((option) => option.isNotEmpty)
-              .toSet()
-              .toList();
-          if (!options.contains(_answerController.text.trim())) {
-            options.add(_answerController.text.trim());
-          }
-          if (options.length < 2) {
-            throw FormatException(loc.twoOptionsRequired);
-          }
-          if (widget.existingQuestion == null) {
-            await _service.addGrammarQuestion(
-              question: question,
-              answer: answer,
-              group: group,
-              level: _level,
-              options: options,
-            );
-          } else {
-            await _service.updateGrammarQuestion(
-              id: widget.existingQuestion!.id,
-              question: question,
-              answer: answer,
-              group: group,
-              level: _level,
-              options: options,
-            );
-          }
-          break;
-        case _QuestionKind.sentence:
-          final words = _questionController.text.trim().contains('_')
-              ? _questionController.text.trim()
-              : _questionController.text.trim().split(RegExp(r'\s+')).join('_');
-          if (widget.existingQuestion == null) {
-            await _service.addSentenceQuestion(
-              question: words,
-              answer: _answerController.text,
-              group: group,
-              level: _level,
-            );
-          } else {
-            await _service.updateSentenceQuestion(
-              id: widget.existingQuestion!.id,
-              question: words,
-              answer: _answerController.text,
-              group: group,
-              level: _level,
-            );
-          }
-          break;
-        case _QuestionKind.speaking:
-          if (widget.existingQuestion == null) {
-            await _service.addSentenceQuestion(
-              question: _answerController.text,
-              answer: _answerController.text,
-              group: group,
-              level: _level,
-            );
-          } else {
-            await _service.updateSentenceQuestion(
-              id: widget.existingQuestion!.id,
-              question: _answerController.text,
-              answer: _answerController.text,
-              group: group,
-              level: _level,
-            );
-          }
-          break;
-        case _QuestionKind.translation:
-          if (widget.existingQuestion == null) {
-            await _service.addTranslationQuestion(
-              question: _questionController.text,
-              answer: _answerController.text,
-              group: group,
-              level: _level,
-            );
-          } else {
-            await _service.updateTranslationQuestion(
-              id: widget.existingQuestion!.id,
-              question: _questionController.text,
-              answer: _answerController.text,
-              group: group,
-              level: _level,
-            );
-          }
-          break;
+      await _editor.saveQuestion(_draft, id: widget.existingQuestion?.id);
+      if (!current()) return;
+      if (widget.existingQuestion == null) {
+        await _editor.refreshUsageAfterCreate(auth);
       }
-      if (!mounted) return;
-      if (widget.existingQuestion == null &&
-          _service.isOfflineQuestionManagement != true) {
-        await ControllerGameQuestionUsage.refresh(
-          context.read<ControllerAuth?>(),
-          _service,
-        );
-      }
+      if (!current()) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -481,21 +426,16 @@ class _PageGameQuestionCreateState extends State<PageGameQuestionCreate> {
           ),
         ),
       );
-      Navigator.pop(context, true);
+      _allowPop(true);
     } on DuplicateGameQuestionException {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(loc.duplicateQuestion)));
-      }
-    } on FormatException catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(error.message)));
+      if (current()) {
+        setState(() => _duplicate = true);
+        if (_answerField.currentContext case final field?) {
+          revealQuestionEditorField(field);
+        }
       }
     } catch (error) {
-      if (mounted) {
+      if (current()) {
         final message = subscriptionErrorMessage(loc, error);
         if (await showCloudQuotaGuidance(
           context,
@@ -504,7 +444,7 @@ class _PageGameQuestionCreateState extends State<PageGameQuestionCreate> {
         )) {
           return;
         }
-        if (!mounted) return;
+        if (!current()) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(message.isEmpty ? loc.unknownError : message)),
         );
@@ -517,237 +457,220 @@ class _PageGameQuestionCreateState extends State<PageGameQuestionCreate> {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
-    final isSpeaking = _kind == _QuestionKind.speaking;
+    final isSpeaking = _kind == GameQuestionKind.speaking;
+    final local =
+        _service.isOfflineQuestionManagement ||
+        context.watch<ControllerAuth?>()?.storesNewDataLocally == true;
     return PopScope<Object?>(
       canPop: _canPop,
       onPopInvokedWithResult: _handlePop,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(
-            widget.existingQuestion == null
-                ? loc.addQuestion
-                : loc.editQuestion,
-          ),
-        ),
-        body: SafeArea(
-          child: Form(
-            key: _formKey,
-            child: ListView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.all(16),
-              children: [
-                if (widget.existingQuestion == null)
-                  WidgetsGameQuestionUsage(service: _service),
-                Card(
-                  color: Theme.of(context).colorScheme.secondaryContainer,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(Icons.lightbulb_outline),
-                        Gaps.h16,
-                        Expanded(child: Text(_creationHelp(loc))),
-                      ],
-                    ),
-                  ),
-                ),
-                Gaps.h16,
-                if (_isLoadingHint && widget.existingQuestion == null)
-                  const Center(child: LinearProgressIndicator()),
-                if (_showQuestionHint) ...[
-                  Card(
-                    color: Theme.of(context).colorScheme.tertiaryContainer,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            loc.questionExample,
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                          Text(_displayHintQuestion),
-                          Gaps.h8,
-                          Text(
-                            loc.answerExample,
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                          Text(_questionHint!.answer),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Gaps.h16,
-                ],
-                if (!isSpeaking && _kind != _QuestionKind.sentence)
-                  TextFormField(
-                    controller: _questionController,
-                    minLines: 1,
-                    maxLines: 3,
-                    textInputAction: TextInputAction.next,
-                    decoration: InputDecoration(
-                      labelText: _kind == _QuestionKind.grammar
-                          ? _usesPluralGrammarTemplate
-                                ? loc.grammarBaseWord
-                                : loc.completedGrammarQuestion
-                          : loc.question,
-                      border: const OutlineInputBorder(),
-                    ),
-                    validator: _required,
-                  ),
-                if (!isSpeaking && _kind != _QuestionKind.sentence) Gaps.h16,
-                TextFormField(
-                  controller: _answerController,
-                  minLines: 1,
-                  maxLines: 3,
-                  textInputAction: TextInputAction.next,
-                  decoration: InputDecoration(
-                    labelText: _kind == _QuestionKind.sentence
-                        ? loc.sentenceOrWord
-                        : isSpeaking
-                        ? loc.speakingText
-                        : loc.correctAnswer,
-                    border: const OutlineInputBorder(),
-                  ),
-                  validator: _required,
-                ),
-                if (_kind == _QuestionKind.grammar &&
-                    !_usesPluralGrammarTemplate) ...[
-                  Gaps.h16,
-                  TextFormField(
-                    controller: _optionsController,
-                    minLines: 1,
-                    maxLines: 2,
-                    textInputAction: TextInputAction.next,
-                    decoration: InputDecoration(
-                      labelText: loc.answerOptions,
-                      helperText: loc.answerOptionsHint,
-                      border: const OutlineInputBorder(),
-                    ),
-                    validator: _required,
-                  ),
-                ],
-                Gaps.h16,
-                DropdownButtonFormField<String>(
-                  key: ValueKey('$_selectedGroup-$_useCustomGroup'),
-                  initialValue: _useCustomGroup ? '__custom__' : _selectedGroup,
-                  isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: loc.questionGroup,
-                    border: const OutlineInputBorder(),
-                  ),
-                  items: [
-                    ..._availableGroups.map(
-                      (group) => DropdownMenuItem(
-                        value: group,
-                        child: Tooltip(
-                          message: group,
-                          child: Text(
-                            group,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (_allowsCustomGroup)
-                      DropdownMenuItem(
-                        value: '__custom__',
-                        child: Text(loc.customQuestionGroup),
-                      ),
-                  ],
-                  validator: (value) =>
-                      value == null ? loc.requiredField : null,
-                  onChanged: (value) {
-                    setState(() {
-                      if (value == '__custom__') {
-                        if (_allowsNumberedCustomGroup) {
-                          final currentGroup =
-                              _selectedGroup ??
-                              (_availableGroups.isEmpty
-                                  ? ''
-                                  : _availableGroups.first);
-                          _customGroupBase = _groupWithoutLevel(currentGroup);
-                        }
-                        _customGroupLevelController.clear();
-                        _groupController.clear();
-                        _useCustomGroup = true;
-                        _selectedGroup = null;
-                      } else {
-                        _useCustomGroup = false;
-                        _selectedGroup = value;
-                        if (value != null && _allowsNumberedCustomGroup) {
-                          _level = _levelFromGroup(value);
-                        }
-                      }
-                      _questionHint = null;
-                    });
-                    if (value != null && value != '__custom__') {
-                      _loadQuestionHint(value);
-                    }
-                  },
-                ),
-                if (_useCustomGroup) ...[
-                  Gaps.h16,
-                  if (_allowsNumberedCustomGroup)
-                    TextFormField(
-                      controller: _customGroupLevelController,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(3),
-                      ],
-                      decoration: InputDecoration(
-                        labelText: loc.questionGroupLevelNumber,
-                        prefixText: _customGroupBase,
-                        border: const OutlineInputBorder(),
-                      ),
-                    )
-                  else
-                    TextFormField(
-                      controller: _groupController,
-                      decoration: InputDecoration(
-                        labelText: loc.newQuestionGroup,
-                        border: const OutlineInputBorder(),
-                      ),
-                      validator: _required,
-                    ),
-                ],
-                Gaps.h16,
-                if (!_allowsNumberedCustomGroup)
-                  DropdownButtonFormField<int>(
-                    initialValue: _level,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: loc.gameLevel,
-                      border: const OutlineInputBorder(),
-                    ),
-                    items: List.generate(
-                      30,
-                      (index) => DropdownMenuItem(
-                        value: index + 1,
-                        child: Text('${index + 1}'),
-                      ),
-                    ),
-                    onChanged: (value) {
-                      if (value != null) setState(() => _level = value);
-                    },
-                  ),
-                Gaps.h24,
-                FilledButton(
-                  onPressed: _isSaving ? null : _save,
-                  child: _isSaving
-                      ? const SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Text(loc.save),
-                ),
-              ],
+      child: GameQuestionEditor(
+        title: widget.existingQuestion == null
+            ? loc.addQuestion
+            : loc.editQuestion,
+        gameName: widget.displayGameName ?? widget.gameName,
+        bankGameName: widget.gameName,
+        levelLabel: '${loc.gameLevel} $_draftLevel',
+        adminBank: !local && _service.canManageAdminQuestionBank,
+        formKey: _formKey,
+        saving: _isSaving,
+        onSave: _save,
+        fields: [
+          if (!isSpeaking && _kind != GameQuestionKind.sentence)
+            TextFormField(
+              controller: _questionController,
+              onChanged: _clearDuplicate,
+              minLines: 1,
+              maxLines: 3,
+              textInputAction: TextInputAction.next,
+              decoration: InputDecoration(
+                labelText: _kind == GameQuestionKind.grammar
+                    ? _usesPluralGrammarTemplate
+                          ? loc.grammarBaseWord
+                          : loc.completedGrammarQuestion
+                    : loc.question,
+                border: const OutlineInputBorder(),
+              ),
+              validator: _required,
             ),
+          if (!isSpeaking && _kind != GameQuestionKind.sentence) Gaps.h16,
+          TextFormField(
+            key: _answerField,
+            controller: _answerController,
+            onChanged: _clearDuplicate,
+            minLines: 1,
+            maxLines: 3,
+            textInputAction: TextInputAction.next,
+            decoration: InputDecoration(
+              labelText: _kind == GameQuestionKind.sentence
+                  ? loc.sentenceOrWord
+                  : isSpeaking
+                  ? loc.speakingText
+                  : loc.correctAnswer,
+              errorText: _duplicate ? loc.duplicateQuestion : null,
+              errorMaxLines: 3,
+              border: const OutlineInputBorder(),
+            ),
+            validator: _validateAnswer,
           ),
-        ),
+          Gaps.h16,
+          DropdownButtonFormField<String>(
+            key: ValueKey('$_selectedGroup-$_useCustomGroup'),
+            initialValue: _useCustomGroup ? '__custom__' : _selectedGroup,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: loc.questionGroup,
+              border: const OutlineInputBorder(),
+            ),
+            items: [
+              ..._availableGroups.map(
+                (group) => DropdownMenuItem(
+                  value: group,
+                  child: Tooltip(
+                    message: group,
+                    child: Text(
+                      group,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ),
+              if (_allowsCustomGroup)
+                DropdownMenuItem(
+                  value: '__custom__',
+                  child: Text(loc.customQuestionGroup),
+                ),
+            ],
+            validator: (value) => value == null ? loc.requiredField : null,
+            onChanged: (value) {
+              setState(() {
+                if (value == '__custom__') {
+                  if (_allowsNumberedCustomGroup) {
+                    final currentGroup =
+                        _selectedGroup ??
+                        (_availableGroups.isEmpty
+                            ? ''
+                            : _availableGroups.first);
+                    _customGroupBase = _groupWithoutLevel(currentGroup);
+                  }
+                  _customGroupLevelController.clear();
+                  _groupController.clear();
+                  _useCustomGroup = true;
+                  _selectedGroup = null;
+                } else {
+                  _useCustomGroup = false;
+                  _selectedGroup = value;
+                  if (value != null && _allowsNumberedCustomGroup) {
+                    _level = _levelFromGroup(value);
+                  }
+                }
+                _questionHint = null;
+                _duplicate = false;
+              });
+              if (value != null && value != '__custom__') {
+                _loadQuestionHint(value);
+              }
+            },
+          ),
+          if (_useCustomGroup) ...[
+            Gaps.h16,
+            if (_allowsNumberedCustomGroup)
+              TextFormField(
+                controller: _customGroupLevelController,
+                onChanged: (_) => setState(() => _duplicate = false),
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(3),
+                ],
+                decoration: InputDecoration(
+                  labelText: loc.questionGroupLevelNumber,
+                  prefixText: _customGroupBase,
+                  border: const OutlineInputBorder(),
+                ),
+              )
+            else
+              TextFormField(
+                controller: _groupController,
+                onChanged: _clearDuplicate,
+                decoration: InputDecoration(
+                  labelText: loc.newQuestionGroup,
+                  border: const OutlineInputBorder(),
+                ),
+                validator: _required,
+              ),
+          ],
+          Gaps.h16,
+          if (!_allowsNumberedCustomGroup)
+            DropdownButtonFormField<int>(
+              initialValue: _level,
+              isExpanded: true,
+              decoration: InputDecoration(
+                labelText: loc.gameLevel,
+                border: const OutlineInputBorder(),
+              ),
+              items: List.generate(
+                30,
+                (index) => DropdownMenuItem(
+                  value: index + 1,
+                  child: Text('${index + 1}'),
+                ),
+              ),
+              onChanged: (value) {
+                if (value != null) setState(() => _level = value);
+              },
+            ),
+          if (_kind == GameQuestionKind.grammar &&
+              !_usesPluralGrammarTemplate) ...[
+            Gaps.h16,
+            TextFormField(
+              controller: _optionsController,
+              minLines: 1,
+              maxLines: 2,
+              textInputAction: TextInputAction.next,
+              decoration: InputDecoration(
+                labelText: loc.answerOptions,
+                helperText: loc.answerOptionsHint,
+                border: const OutlineInputBorder(),
+              ),
+              validator: _validateOptions,
+            ),
+          ],
+
+          const SizedBox(height: 12),
+          ListenableBuilder(
+            listenable: Listenable.merge([
+              _questionController,
+              _answerController,
+              _optionsController,
+            ]),
+            builder: (_, _) =>
+                GameQuestionDraftPreview(preview: _draft.preview),
+          ),
+          ExpansionTile(
+            leading: const Icon(Icons.lightbulb_outline),
+            title: Text(loc.questionEditorExamples),
+            maintainState: false,
+            expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+            childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            children: [
+              Text(_creationHelp(loc)),
+              if (_isLoadingHint && widget.existingQuestion == null)
+                const LinearProgressIndicator(),
+              if (_showQuestionHint) ...[
+                Gaps.h8,
+                Text(loc.questionExample),
+                Text(_displayHintQuestion),
+                Gaps.h8,
+                Text(loc.answerExample),
+                Text(_questionHint!.answer),
+              ],
+            ],
+          ),
+          if (widget.existingQuestion == null)
+            WidgetsGameQuestionUsage(service: _service),
+        ],
       ),
     );
   }

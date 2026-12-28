@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/game/controller_game_launch.dart';
+import 'package:life_pilot/game/model_game_level_picker.dart';
 import 'package:life_pilot/game/widgets_game_level_picker.dart';
 import 'package:life_pilot/game/widgets_question_management_navigation.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
@@ -79,7 +80,7 @@ void main() {
     },
   );
 
-  for (final invalidation in ['none', 'scope', 'levels']) {
+  for (final invalidation in ['none', 'cancel', 'scope', 'levels']) {
     testWidgets('level picker result respects $invalidation', (tester) async {
       final nav = GlobalKey<NavigatorState>();
       final active = ValueNotifier(true);
@@ -100,9 +101,25 @@ void main() {
                   final unlocked = maxLevel.value;
                   picked = await showGameLevelPicker(
                     context,
-                    levels: const [1, 2, 3],
-                    selected: 1,
-                    unlockedMaxLevel: unlocked,
+                    data: (
+                      gameName: 'Practice',
+                      bank: GameLevelBank.device,
+                      selected: 1,
+                      lastPlayed: (level: 1, bank: GameLevelBank.device),
+                      progressLoading: false,
+                      levels: [
+                        for (var level = 1; level <= 3; level++)
+                          (
+                            id: 'practice-$level',
+                            level: level,
+                            unlocked: level <= unlocked,
+                            passed: level == 1,
+                            bankState: level == 2
+                                ? GameLevelBankState.empty
+                                : GameLevelBankState.available,
+                          ),
+                      ],
+                    ),
                     scope: (
                       changes: Listenable.merge([active, maxLevel]),
                       isCurrent: () =>
@@ -118,7 +135,13 @@ void main() {
       );
       await tester.tap(find.text('Open levels'));
       await tester.pumpAndSettle();
-      final label = lookupAppLocalizations(const Locale('en')).gameLevel;
+      final loc = lookupAppLocalizations(const Locale('en'));
+      final label = loc.gameLevel;
+      expect(find.text('Practice'), findsOneWidget);
+      expect(find.textContaining(loc.gameLevelLastPlayed), findsWidgets);
+      expect(find.textContaining(loc.gameLevelPassed), findsOneWidget);
+      expect(find.textContaining(loc.gameBankNoPlayable), findsOneWidget);
+      expect(find.text(loc.gameLevelLocked), findsOneWidget);
       final third = find.widgetWithText(ListTile, '$label 3');
       expect(tester.widget<ListTile>(third).enabled, isFalse);
       if (invalidation == 'scope') {
@@ -135,6 +158,12 @@ void main() {
         maxLevel.value = 1;
       } else {
         await tester.tap(find.text('$label 2'));
+        await tester.pumpAndSettle();
+        expect(picked, -1);
+        expect(find.byType(BottomSheet), findsOneWidget);
+        await tester.tap(
+          find.text(invalidation == 'cancel' ? loc.cancel : loc.confirm),
+        );
       }
       await tester.pumpAndSettle();
       expect(find.byType(BottomSheet), findsNothing);

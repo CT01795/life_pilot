@@ -123,6 +123,8 @@ void main() {
     await controller.answer('Hi');
     expect(controller.score, 4);
     expect(controller.feedbackFor('Hi'), TranslationOptionFeedback.correct);
+    expect(controller.answerFeedback?.correct, isTrue);
+    expect(controller.answerFeedback?.selectedAnswer, 'Hi');
     expect(controller.showCorrectAnswer, false);
   });
 
@@ -134,6 +136,12 @@ void main() {
     expect(controller.feedbackFor('Bye'), TranslationOptionFeedback.incorrect);
     expect(controller.feedbackFor('Hello'), TranslationOptionFeedback.correct);
     expect(controller.feedbackFor('Hi'), TranslationOptionFeedback.neutral);
+    expect(controller.answerFeedback, (
+      correct: false,
+      selectedAnswer: 'Bye',
+      referenceAnswer: 'Hello',
+      explanation: null,
+    ));
   });
 
   test(

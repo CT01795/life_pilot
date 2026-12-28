@@ -382,6 +382,33 @@ class AppLocalizationsJa extends AppLocalizations {
   String get blocklyEditor => 'Blockly エディター';
 
   @override
+  String get scratchToolbox => 'ブロックの道具箱';
+
+  @override
+  String get scratchDraft => 'コマンドの下書き';
+
+  @override
+  String get scratchTryRun => '試しに実行';
+
+  @override
+  String get scratchBackToBoard => '盤面に戻る';
+
+  @override
+  String get scratchClearDraft => '下書きを消去';
+
+  @override
+  String get scratchClearConfirmation => '並べたコマンドを消去しますか？盤面とスコアは変わりません。';
+
+  @override
+  String get scratchPreparing => 'コマンドを準備中…';
+
+  @override
+  String get scratchRunning => '実行中…';
+
+  @override
+  String get scratchRunFailed => 'コマンドを実行できませんでした。下書きは保持されています。';
+
+  @override
   String get cancel => 'キャンセル';
 
   @override
@@ -456,6 +483,17 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get correctAnswer => '正解';
+
+  @override
+  String get gameAnswerCorrect => '正解！';
+
+  @override
+  String get gameAnswerIncorrect => 'もう一度見てみよう';
+
+  @override
+  String gameAnswerSelected(String answer) {
+    return 'あなたの答え：$answer';
+  }
 
   @override
   String get coverPhotoOptional => 'カバー写真（任意）';
@@ -947,40 +985,91 @@ class AppLocalizationsJa extends AppLocalizations {
   String get gameInstructionsGeneral => '画面の案内に従って問題を完成してください。スピーカーで音声を再生できます。マイクをタップして話し始め、もう一度タップして終了します。動かせるブロックは目的の位置へドラッグし、回答後に確認または送信してください。';
 
   @override
-  String get gameInstructionsGrammar => '問題を聞くか読んで正しい文法の答えを選びます。';
+  String get gameInstructionsGrammar => '正しい文法を選び、文を完成させましょう。';
 
   @override
-  String get gameInstructionsSentence => '問題の音声を再生し、単語ブロックを正しい順番にドラッグしてから確認を押します。';
+  String get gameInstructionsSentence => '単語を正しい順番に並べましょう。';
 
   @override
-  String get gameInstructionsSpeaking => '問題を再生し、マイクをタップして話し始め、もう一度タップして終了・送信します。';
+  String get gameInstructionsSpeaking => '画面に表示されたフレーズを話しましょう。';
 
   @override
-  String get gameInstructionsTranslation => '問題と選択肢の音声を再生し、正しい翻訳にチェックします。';
+  String get gameInstructionsTranslation => '問題に合う訳を選びましょう。';
 
   @override
-  String get gameInstructionsSocial => '場面と選択肢を聞き、最適な返答にチェックします。文字を押すと音声のみ再生されます。';
+  String get gameInstructionsSocial => '状況に最も合う返答を選びましょう。';
 
   @override
-  String get gameInstructionsWordSearch => '問題を聞くか読み、文字マスから答えを順番に選んで送信します。';
+  String get gameInstructionsWordSearch => '答えの文字を順に見つけましょう。';
 
   @override
-  String get gameInstructionsPuzzleMap => '難易度を選び、ヒントを使って地図パズルを完成させ、答えを送信します。';
+  String get gameInstructionsPuzzleMap => '地図のピースを組み合わせましょう。';
 
   @override
-  String get gameInstructionsMonomino => '上の矢印をマスへドラッグしてキャラクターをゴールまで導き、経路を確認します。';
+  String get gameInstructionsMonomino => '矢印でキャラクターをゴールまで導きましょう。';
 
   @override
-  String get gameInstructionsPolyomino => '左のブロックをマスへドラッグします。タップで回転し、経路をつないだら送信します。';
+  String get gameInstructionsPolyomino => 'ブロックをつないで道を作りましょう。';
 
   @override
-  String get gameInstructionsScratch => 'エディターで Blockly 命令を並べて開始を押し、障害物を避けて宝物を取ります。';
+  String get gameInstructionsScratch => '障害物を避けて宝物にたどり着きましょう。';
 
   @override
-  String get gameInstructionsScratchMaze => 'エディターで Blockly 命令を並べて開始を押し、迷路を通ってゴールへ導きます。方向ブロック1個につき1マス進みます。さらに進むには、ブロックを追加するか繰り返しブロックを使ってください。';
+  String get gameInstructionsScratchMaze => '迷路を通って宝物にたどり着きましょう。';
 
   @override
-  String get gameInstructionsMarioTranslation => '左右移動、ジャンプ、発射を使います。問題や単語を押すと音声が再生され、正しい単語を集めて翻訳を完成します。';
+  String get gameInstructionsMarioTranslation => '翻訳を完成させる単語を集めましょう。';
+
+  @override
+  String get gameHelpGoal => 'レベルの目標';
+
+  @override
+  String get gameHelpControls => '操作方法';
+
+  @override
+  String get gameHelpTips => 'ヒント';
+
+  @override
+  String get gameHelpChoose => '答えを選択';
+
+  @override
+  String get gameHelpArrange => '単語をドラッグして並べ替える';
+
+  @override
+  String get gameHelpLetters => '文字を順番にタップ';
+
+  @override
+  String get gameHelpDifficulty => '難易度を選択';
+
+  @override
+  String get gameHelpDrag => 'ピースを所定の位置にドラッグ';
+
+  @override
+  String get gameHelpRotate => 'ブロックをタップして回転';
+
+  @override
+  String get gameHelpBlocks => '命令ブロックをつなぐ';
+
+  @override
+  String get gameHelpRead => 'スピーカーや読み上げ対応のテキストをタップします。';
+
+  @override
+  String get gameHelpReadOnDevice => '読み上げボタンから端末で音声を再生できます。';
+
+  @override
+  String get gameHelpNoDeviceVoice => 'この端末には対応する音声がありません。オンライン音声には切り替わりません。';
+
+  @override
+  String get gameHelpResetBoard => 'やり直しボタンで盤面をリセットできます。';
+
+  @override
+  String get gameHelpRerunBlocks => 'もう一度「試しに実行」を押すと、命令を最初から実行します。';
+
+  @override
+  String get gameHelpMazeStep => '方向ブロック1個で1マス進みます。ブロックをつなぐか、繰り返しブロックでさらに進めます。';
+
+  @override
+  String get gameHelpReplayAfterRound => '結果画面から同じレベルをもう一度プレイできます。';
 
   @override
   String get checkOption => 'チェック';
@@ -3331,7 +3420,67 @@ class AppLocalizationsJa extends AppLocalizations {
   String get gameLevel => 'レベル';
 
   @override
+  String get gameRoundTryAgain => 'もう一度挑戦';
+
+  @override
+  String get gameRoundBackToLevels => 'レベル選択に戻る';
+
+  @override
+  String get gameRoundBonus => 'ボーナスチャレンジ';
+
+  @override
+  String get gameRoundPracticeOnly => 'オフライン練習・進捗には反映されません';
+
+  @override
+  String get gameLevelPickerTitle => 'レベルを選択';
+
+  @override
+  String get gameLevelBuiltIn => '組み込みレベル';
+
+  @override
+  String get gameLevelCurrent => '現在の選択';
+
+  @override
+  String get gameLevelLastPlayed => '前回プレイ';
+
+  @override
+  String get gameLevelLocked => '未解放';
+
+  @override
+  String get gameLevelPassed => 'クリア済み';
+
+  @override
+  String get gameLevelCheckOnStart => '開始時に問題を確認';
+
+  @override
+  String get gameLevelPlayable => 'プレイ可能';
+
+  @override
   String get gameNoRecords => 'ゲーム記録はありません';
+
+  @override
+  String get gameUnlockedLevels => '解放済みレベル';
+
+  @override
+  String get gameHistoryAttempts => 'プレイ回数';
+
+  @override
+  String get gameHistoryPasses => 'クリア回数';
+
+  @override
+  String get gameHistoryBest => '最高スコア';
+
+  @override
+  String get gameHistoryScope => '集計は表示済みの記録のみです。オフライン練習は含みません。';
+
+  @override
+  String get gameHistoryTitle => 'プレイ履歴';
+
+  @override
+  String get gameHistoryUnknownDate => '日付の記録なし';
+
+  @override
+  String get gameHistoryAppendFailed => '以前の記録を読み込めませんでした。';
 
   @override
   String get gamePassed => 'クリア！';
@@ -3390,6 +3539,26 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get leaveGameConfirmation => 'ゲームを終了して前のページに戻りますか？';
+
+  @override
+  String get gameExitTitle => 'このラウンドを終了しますか？';
+
+  @override
+  String get gameExitKeepPlaying => 'プレイを続ける';
+
+  @override
+  String get gameExitLeave => '終了する';
+
+  @override
+  String get gameExitRestartNotice => 'このラウンドは途中から再開できません。次回はレベルの最初から始まります。';
+
+  @override
+  String gameExitRoundScore(num score) {
+    return '今回のスコア：$score';
+  }
+
+  @override
+  String get gameExitScoreUnavailable => '今回のスコア：—';
 
   @override
   String get localQuestionBankOnly => '本体モードでは、この端末の個人問題集のみ使用できます。管理者問題集は利用できません。';
@@ -3468,6 +3637,40 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get questionStatus => '問題の状態';
+
+  @override
+  String get questionNotebookAnswers => '答えを表示・非表示';
+
+  @override
+  String questionNotebookLevel(int level) {
+    return 'レベル $level から開きました・一覧は全レベル対象';
+  }
+
+  @override
+  String get questionDraftPreview => '下書きのプレビュー';
+
+  @override
+  String get questionDraftPreviewEmpty => '問題または答えを入力するとプレビューが表示されます。';
+
+  @override
+  String get questionEditorExamples => '作成のヒントと例';
+
+  @override
+  String get questionEditorOptionalFeedback => 'フィードバック（任意）';
+
+  @override
+  String questionEditorEntryLevel(int level) {
+    return 'レベル $level から開きました';
+  }
+
+  @override
+  String get questionNotebookAllGroups => 'すべての分類';
+
+  @override
+  String get questionNotebookNoMatches => '条件に一致する問題はありません';
+
+  @override
+  String get questionNotebookAppendFailed => '次のページを読み込めませんでした。';
 
   @override
   String get questionStatusUpdateFailed => '問題の状態を更新できませんでした。もう一度お試しください。';

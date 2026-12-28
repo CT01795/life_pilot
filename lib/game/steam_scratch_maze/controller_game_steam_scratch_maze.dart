@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:life_pilot/game/model_game_round_result.dart';
 import 'package:flutter/foundation.dart';
 import 'package:life_pilot/game/steam_scratch_maze/model_game_steam_scratch_maze_level.dart';
 import 'package:life_pilot/game/steam_scratch_maze/model_scratch_maze_session.dart';
@@ -102,6 +103,9 @@ class ControllerGameSteamScratchMaze {
   late final ModelScratchMazeSession _session;
   final Future<void> Function(Duration) _delay;
   bool _scoreSaved = false;
+  int? _completedScore;
+  GameRoundResult get roundResult =>
+      (score: _completedScore ?? state.score, passed: _completedScore != null);
   bool _disposed = false;
   bool _isExecuting = false;
   bool _movementActive = false;
@@ -133,6 +137,7 @@ class ControllerGameSteamScratchMaze {
     _isExecuting = false;
     _movementActive = false;
     _scoreSaved = false;
+    _completedScore = null;
     _session.reset();
     stateNotifier.value = state.copy();
     _notifyEvent(ModelGameEvent(EnumGameEventType.none, ''));
@@ -177,6 +182,7 @@ class ControllerGameSteamScratchMaze {
           rethrow;
         }
         if (!isCurrentGeneration(generation)) return false;
+        _completedScore = scoreToSave;
         state.score = 0;
         stateNotifier.value = state.copy();
         if (!isCurrentGeneration(generation)) return false;

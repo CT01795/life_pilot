@@ -9,6 +9,8 @@ import 'package:life_pilot/game/steam_polyomino/model_game_steam_polyomino.dart'
 import 'package:life_pilot/game/widgets_puzzle_completion.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/widgets_game_help_button.dart';
+import 'package:life_pilot/game/model_game_help.dart';
+import 'package:life_pilot/game/game_exit_guard.dart';
 import 'package:life_pilot/game/steam_polyomino/widgets_game_steam_polyomino_block.dart';
 import 'package:life_pilot/game/steam_polyomino/widgets_game_steam_polyomino_tile.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
@@ -69,7 +71,12 @@ class _PageGameSteamPolyominoState extends State<PageGameSteamPolyomino> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => GameExitDetails(
+    readScore: () => ctrl.roundScore,
+    child: _buildGame(context),
+  );
+
+  Widget _buildGame(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
     return Scaffold(
       appBar: AppBar(
@@ -82,7 +89,7 @@ class _PageGameSteamPolyominoState extends State<PageGameSteamPolyomino> {
         ),
         title: Text(loc.polyominoGameTitle),
         actions: [
-          GameHelpButton(description: loc.gameInstructionsPolyomino),
+          GameHelpButton(kind: GameHelpKind.polyomino),
           IconButton(
             icon: Icon(Icons.lightbulb_outline),
             tooltip: loc.hint,
@@ -141,25 +148,17 @@ class _PageGameSteamPolyominoState extends State<PageGameSteamPolyomino> {
   }
 
   Future<void> _showCheckResult() async {
-    final loc = AppLocalizations.of(context)!;
     final revision = ctrl.boardRevision;
     final ok = await ctrl.isLevelComplete();
     if (!mounted || revision != ctrl.boardRevision) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(ok ? '🎉 ${loc.gamePassed}' : '❌ ${loc.gameFailed}'),
-        duration: const Duration(seconds: 1),
-      ),
+    await finishPuzzleRound(
+      context,
+      gameId: widget.gameId,
+      level: widget.gameLevel,
+      offline: widget.offline,
+      gameName: AppLocalizations.of(context)!.polyominoGameTitle,
+      result: (score: ok ? ctrl.completionScore : 0, passed: ok),
     );
-
-    if (ok) {
-      await finishPuzzleRound(
-        context,
-        gameId: widget.gameId,
-        level: widget.gameLevel,
-        offline: widget.offline,
-      );
-    }
   }
 
   Widget _buildWaitingArea(BoxConstraints cons) {

@@ -30,3 +30,17 @@ test('mobile and Web replies identify each start and contain only current XML', 
   }
   assert.equal(web[1].origin, 'https://app.test');
 });
+
+test('clear action only empties the current Blockly workspace', () => {
+  const clear = html.match(/window\.clearDraftFromFlutter = function\(\) \{[\s\S]*?\n    \};/)[0];
+  let calls = 0;
+  const context = {
+    window: {},
+    workspace: { clear: () => calls++ },
+  };
+  vm.createContext(context);
+  vm.runInContext(clear, context);
+  assert.equal(calls, 0);
+  context.window.clearDraftFromFlutter();
+  assert.equal(calls, 1);
+});

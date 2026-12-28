@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:life_pilot/game/model_game_answer_feedback.dart';
+import 'package:life_pilot/game/model_game_round_result.dart';
 import 'package:life_pilot/game/translation/service_translation_speech.dart';
 import 'package:life_pilot/game/translation/service_offline_translation_speech.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
@@ -21,6 +23,8 @@ class ControllerGameTranslation extends SafeChangeNotifier {
   int score = 0;
   int scoreMinus = 0;
   bool isFinished = false;
+  GameRoundResult get roundResult =>
+      (score: score + scoreMinus, passed: score >= 100);
   bool isLoading = false;
   bool isAnswering = false;
   Object? loadError;
@@ -28,6 +32,20 @@ class ControllerGameTranslation extends SafeChangeNotifier {
   bool? _lastAnswerCorrect;
   String? lastAnswer; // 使用者選的答案
   bool showCorrectAnswer = false; // 是否要顯示正確答案
+
+  GameAnswerFeedback? get answerFeedback {
+    final selected = lastAnswer;
+    final correct = _lastAnswerCorrect;
+    final question = currentQuestion;
+    if (selected == null || correct == null || question == null) return null;
+    return (
+      correct: correct,
+      selectedAnswer: selected,
+      referenceAnswer: correct ? null : question.correctAnswer,
+      explanation: null,
+    );
+  }
+
   Timer? _nextQuestionTimer; // Timer 控制自動下一題
   int answeredCount = 0;
   final int maxQuestions;

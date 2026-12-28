@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:life_pilot/game/model_game_round_result.dart';
 import 'package:life_pilot/game/service_game_speech.dart';
 import 'package:life_pilot/game/translation/service_offline_translation_speech.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
@@ -24,6 +25,8 @@ class ControllerGameWordSearch extends SafeChangeNotifier {
   int score = 0;
   int scoreMinus = 0;
   bool isFinished = false;
+  GameRoundResult get roundResult =>
+      (score: score + scoreMinus, passed: score >= 100);
   bool isLoading = false;
   Object? loadError;
   bool _hasQuestion = false;

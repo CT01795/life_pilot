@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:life_pilot/game/model_game_round_result.dart';
 
 import 'package:life_pilot/game/sentence/model_game_sentence.dart';
 import 'package:life_pilot/utils/value_parser.dart';
@@ -27,6 +28,8 @@ class ControllerGameSentence extends SafeChangeNotifier {
   int get answeredCount => _answeredCount;
   ModelGameSentence? currentQuestion;
   bool isFinished = false;
+  GameRoundResult get roundResult =>
+      (score: score + scoreMinus, passed: score >= 100);
   bool isLoading = false;
   Object? loadError;
   String? lastAnswer; // 使用者選的答案

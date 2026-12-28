@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:life_pilot/game/widgets_game_round_settlement.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart'
     show DataStorageLocation;
 import 'package:life_pilot/game/game_text_sizing.dart';
@@ -12,6 +13,9 @@ import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/service_offline_game.dart';
 import 'package:life_pilot/game/service_game_speech.dart';
 import 'package:life_pilot/game/widgets_game_help_button.dart';
+import 'package:life_pilot/game/model_game_help.dart';
+import 'package:life_pilot/game/game_exit_guard.dart';
+import 'package:life_pilot/game/widgets_game_answer_feedback.dart';
 import 'package:provider/provider.dart';
 
 // ignore: must_be_immutable
@@ -40,7 +44,6 @@ class _PageGameGrammarState extends State<PageGameGrammar> {
   late final ControllerGameGrammar controller;
   late int playerMaxHp;
   late int monsterMaxHp;
-  bool _hasPopped = false; // 旗標，避免重複 pop
 
   @override
   void initState() {
@@ -80,18 +83,25 @@ class _PageGameGrammarState extends State<PageGameGrammar> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => GameExitDetails(
+    readScore: () => controller.model.player.hp,
+    child: _buildGame(context),
+  );
+
+  Widget _buildGame(BuildContext context) {
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) {
         final loc = AppLocalizations.of(context)!;
-        if (controller.isFinished && !_hasPopped) {
-          _hasPopped = true;
-          Future.microtask(() {
-            if (mounted) Navigator.pop(context, true);
-          });
-          return Center(
-            child: Text(loc.congratulationsScore(controller.model.player.hp)),
+        if (controller.isFinished) {
+          return GameRoundSettlement(
+            result: controller.roundResult,
+            fallback: (
+              gameName: loc.englishRpgAdventureTitle,
+              gameId: widget.gameId,
+              level: widget.gameLevel,
+              bank: widget.questionBank,
+            ),
           );
         }
 
@@ -143,7 +153,15 @@ class _PageGameGrammarState extends State<PageGameGrammar> {
                 controller.model.player.hp,
               ),
             ),
-            actions: [GameHelpButton(description: loc.gameInstructionsGrammar)],
+            actions: [
+              GameHelpButton(
+                kind: GameHelpKind.grammar,
+                speech: GameHelpSpeech.fromAvailability(
+                  available: controller.audioEnabled,
+                  deviceOnly: controller.offlineSpeech != null,
+                ),
+              ),
+            ],
           ),
           body: ListView(
             padding: const EdgeInsets.only(bottom: 16),
@@ -263,46 +281,8 @@ class _PageGameGrammarState extends State<PageGameGrammar> {
                   ),
                 ),
               ),
-              if (controller.isRightAnswer != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Container(
-                    padding: EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: controller.isRightAnswer == true
-                          ? Color(0xFF81C784)
-                          : Color(0xFFE57373),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          controller.isRightAnswer == true
-                              ? Icons.check_circle
-                              : Icons.cancel,
-                          color: Colors.white,
-                          size: 32,
-                        ),
-                        Gaps.w8,
-                        Flexible(
-                          child: Text(
-                            controller.currentQuestion!.correctAnswer,
-                            style: TextStyle(
-                              fontSize: GameTextSizing.answer(
-                                context,
-                                controller.currentQuestion!.correctAnswer,
-                              ),
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+              if (controller.answerFeedback case final feedback?)
+                GameAnswerFeedbackCard(feedback: feedback),
               Gaps.h8,
               // 第二列：答案填答區
               ...controller.model.currentQuestion!.options.map(

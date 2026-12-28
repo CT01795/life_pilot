@@ -1,3 +1,5 @@
+import 'package:life_pilot/game/model_game_answer_feedback.dart';
+
 class ModelGameGrammarQuestion {
   final String questionId;
   final String question;
@@ -38,6 +40,20 @@ class ModelGameGrammar {
   ModelGameGrammarQuestion? currentQuestion;
   int _answeredCount = 0;
   bool? _isRightAnswer;
+  String? _selectedAnswer;
+
+  GameAnswerFeedback? get answerFeedback {
+    final correct = _isRightAnswer;
+    final selected = _selectedAnswer;
+    final question = currentQuestion;
+    if (correct == null || selected == null || question == null) return null;
+    return (
+      correct: correct,
+      selectedAnswer: selected,
+      referenceAnswer: correct ? null : question.correctAnswer,
+      explanation: null,
+    );
+  }
 
   int get answeredCount => _answeredCount;
   bool? get isRightAnswer => _isRightAnswer;
@@ -59,6 +75,7 @@ class ModelGameGrammar {
   void prepareQuestion() {
     currentQuestion = null;
     _isRightAnswer = null;
+    _selectedAnswer = null;
   }
 
   /// Returns null for an unavailable or already answered question.
@@ -66,6 +83,7 @@ class ModelGameGrammar {
     if (!canAnswer) return null;
     final correct = answer == currentQuestion!.correctAnswer;
     _isRightAnswer = correct;
+    _selectedAnswer = answer;
     _answeredCount++;
     if (correct) {
       monster!.hp -= player.attack;

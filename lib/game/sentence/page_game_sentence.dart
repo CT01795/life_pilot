@@ -2,6 +2,7 @@
 
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:life_pilot/game/widgets_game_round_settlement.dart';
 import 'package:life_pilot/game/game_text_sizing.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/game/sentence/controller_game_sentence.dart';
@@ -14,6 +15,8 @@ import 'package:life_pilot/game/service_game_speech.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart'
     show DataStorageLocation;
 import 'package:life_pilot/game/widgets_game_help_button.dart';
+import 'package:life_pilot/game/model_game_help.dart';
+import 'package:life_pilot/game/game_exit_guard.dart';
 import 'package:provider/provider.dart';
 
 // ignore: must_be_immutable
@@ -40,7 +43,6 @@ class PageGameSentence extends StatefulWidget {
 
 class _PageGameSentenceState extends State<PageGameSentence> {
   late final ControllerGameSentence controller;
-  bool _hasPopped = false; // 旗標，避免重複 pop
 
   @override
   void initState() {
@@ -76,12 +78,41 @@ class _PageGameSentenceState extends State<PageGameSentence> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => GameExitDetails(
+    readScore: () => controller.score,
+    child: _buildGame(context),
+  );
+
+  Widget _buildGame(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) {
+      if (!controller.isFinished) return _buildRound(context);
+      return GameRoundSettlement(
+        result: controller.roundResult,
+        fallback: (
+          gameName: AppLocalizations.of(context)!.wordSentenceBuilderTitle,
+          gameId: widget.gameId,
+          level: widget.gameLevel,
+          bank: widget.questionBank,
+        ),
+      );
+    },
+  );
+
+  Widget _buildRound(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
     return Scaffold(
       backgroundColor: Color(0xFFF5F7FA),
       appBar: AppBar(
-        actions: [GameHelpButton(description: loc.gameInstructionsSentence)],
+        actions: [
+          GameHelpButton(
+            kind: GameHelpKind.sentence,
+            speech: GameHelpSpeech.fromAvailability(
+              available: controller.audioEnabled,
+              deviceOnly: controller.offlineSpeech != null,
+            ),
+          ),
+        ],
         backgroundColor: Color(0xFF4DB6AC),
         leading: IconButton(
           tooltip: loc.back,
@@ -105,14 +136,6 @@ class _PageGameSentenceState extends State<PageGameSentence> {
       body: AnimatedBuilder(
         animation: controller,
         builder: (_, _) {
-          if (controller.isFinished && !_hasPopped) {
-            _hasPopped = true;
-            Future.microtask(() {
-              if (mounted) Navigator.pop(context, true);
-            });
-            return const SizedBox.shrink();
-          }
-
           if (controller.loadError != null) {
             return Center(
               child: Column(

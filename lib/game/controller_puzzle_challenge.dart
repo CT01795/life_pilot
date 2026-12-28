@@ -43,8 +43,12 @@ class ControllerPuzzleChallenge {
       return null;
     }
     final bank = local ? 'my' : 'admin';
-    if (!await _hasQuestions(offline ?? service, challenge, bank: bank) ||
-        !active()) {
+    final availability = await (offline ?? service).getQuestionBankAvailability(
+      gameName: challenge.gameName,
+      level: _questionLevel,
+      questionBank: bank,
+    );
+    if (!availability.canPlay || !active()) {
       return null;
     }
     return (
@@ -53,23 +57,5 @@ class ControllerPuzzleChallenge {
       level: _bonusLevel,
       questionBank: bank,
     );
-  }
-
-  static Future<bool> _hasQuestions(
-    ServiceGame source,
-    PuzzleChallenge challenge, {
-    required String bank,
-  }) async {
-    try {
-      final availability = await source.getQuestionBankAvailability(
-        gameName: challenge.gameName,
-        level: _questionLevel,
-        questionBank: bank,
-      );
-      return availability.canPlay;
-    } catch (_) {
-      // A failed optional check cannot block leaving a completed level.
-      return false;
-    }
   }
 }

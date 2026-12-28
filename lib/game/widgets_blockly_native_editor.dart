@@ -48,9 +48,12 @@ class _WidgetsBlocklyNativeEditorState
       // Preserve max-blocks -> start ordering even though JavaScript is async.
       _scripts = _scripts.then((_) async {
         if (!mounted || generation != _generation || _failed) return;
-        final script = message['type'] == 'set_max_blocks'
-            ? 'setMaxBlocksFromFlutter(${message['maxBlocks']})'
-            : 'sendCommandsToFlutter(null, null, ${message['requestId']})';
+        final script = switch (message['type']) {
+          'set_max_blocks' =>
+            'setMaxBlocksFromFlutter(${message['maxBlocks']})',
+          'clear_workspace' => 'clearDraftFromFlutter()',
+          _ => 'sendCommandsToFlutter(null, null, ${message['requestId']})',
+        };
         try {
           await _controller.runJavaScript(script);
         } catch (error, stackTrace) {

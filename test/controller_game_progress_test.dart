@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/game/controller_game_progress.dart';
+import 'package:life_pilot/game/model_game_practice.dart';
 import 'package:life_pilot/game/model_game_user.dart';
 import 'package:life_pilot/game/service_game.dart';
 
@@ -57,6 +58,42 @@ ControllerGameProgress _controller(_Service service) => ControllerGameProgress(
 );
 
 void main() {
+  test(
+    'history groups local dates and excludes practice from shown totals',
+    () async {
+      final service = _Service()
+        ..page = [
+          _row('today', DateTime(2026, 10, 15, 17), score: 30),
+          _row('yesterday', DateTime(2026, 10, 14), score: 10),
+          _row('same day', DateTime(2026, 10, 15, 8), passed: false),
+          _row('practice', _today, score: 999)
+            ..gameId = puzzlePracticeGameId('game'),
+          ModelGameUser(id: 'undated', score: 5),
+        ];
+      final c = _controller(service);
+      addTearDown(c.dispose);
+      expect(c.hasLoaded, isFalse);
+      await c.load(gameType: 'language', gameName: 'Speaking');
+      expect(c.hasLoaded, isTrue);
+      expect(c.history.entries.map((item) => item.date), [
+        _today,
+        _today,
+        DateTime(2026, 10, 14),
+        null,
+      ]);
+      expect(c.history.entries.map((item) => item.startsDay), [
+        true,
+        false,
+        true,
+        true,
+      ]);
+      expect(c.summary.attempts, 4);
+      expect(c.summary.passed, 2);
+      expect(c.summary.bestScore, 30);
+      expect(c.unlockedMaxLevel, 3);
+      expect(service.ranges, hasLength(1));
+    },
+  );
   test('first read and load-more errors have independent retries', () async {
     final service = _Service()
       ..fail = true
