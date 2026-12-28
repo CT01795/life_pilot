@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/event/recommendation_moderation.dart';
+import 'package:life_pilot/utils/app_navigator.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/event/controller_event_ui.dart';
 import 'package:life_pilot/event/model_event_item.dart';
@@ -13,7 +16,11 @@ Widget widgetsEventTrailing({
   required ControllerEvent controllerEvent,
   required EventItem event,
 }) {
-  AppLocalizations loc = AppLocalizations.of(context)!;
+  final loc = AppLocalizations.of(context)!;
+  final table = controllerEvent.fromTableName;
+  final isRecommendation =
+      table == TableNames.recommendEvents ||
+      table == TableNames.recommendPlaces;
   return Transform.scale(
     scale: 1.2,
     child: Row(
@@ -39,7 +46,8 @@ Widget widgetsEventTrailing({
               );
             },
           ),
-        if (auth.currentAccount == event.account)
+        if (auth.currentAccount == event.account ||
+            (isRecommendation && auth.isSysAdmin))
           IconButton(
             icon: const Icon(Icons.edit),
             tooltip: loc.edit,
@@ -61,7 +69,29 @@ Widget widgetsEventTrailing({
                 icon: const Icon(Icons.task_alt),
                 tooltip: loc.review,
                 onPressed: () async {
-                  await controllerEvent.approveEvent(event: event);
+                  try {
+                    await controllerEvent.approveEvent(event: event);
+                  } on PostgrestException catch (error) {
+                    if (!context.mounted) return;
+                    if (error.message ==
+                        'recommendation_report_requires_review') {
+                      await Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              const RecommendationModerationPage(reports: true),
+                        ),
+                      );
+                      if (context.mounted) {
+                        await controllerEvent.loadEvents(force: true);
+                      }
+                    } else {
+                      AppNavigator.showErrorBar(
+                        error.message == 'recommendation_posting_suspended'
+                            ? loc.recommendationPostingSuspended
+                            : loc.recommendationModerationFailed,
+                      );
+                    }
+                  }
                 },
               );
             }

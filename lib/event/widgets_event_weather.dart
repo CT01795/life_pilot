@@ -101,7 +101,13 @@ class _WidgetsEventWeatherState extends State<WidgetsEventWeather> {
         builder: (dialog) {
           final size = MediaQuery.sizeOf(dialog);
           return AlertDialog(
-            title: Text(loc.weatherForecast),
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(loc.weatherForecast),
+                const WeatherSourceAttribution(),
+              ],
+            ),
             content: SizedBox(
               width: size.width.clamp(0, 420).toDouble(),
               height: (forecast.length * 104.0)

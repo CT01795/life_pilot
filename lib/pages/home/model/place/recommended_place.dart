@@ -19,6 +19,7 @@ class RecommendedPlace {
   final bool isFree;
 
   final String? masterUrl;
+  final String? reuseCredit;
 
   RecommendedPlace({
     required this.id,
@@ -33,6 +34,7 @@ class RecommendedPlace {
     this.type,
     this.isFree = false,
     this.masterUrl,
+    this.reuseCredit,
   });
 
   factory RecommendedPlace.fromJson(Map<String, dynamic> json) {
@@ -52,6 +54,7 @@ class RecommendedPlace {
       type: parseStringValue(json['type']),
       isFree: json['is_free'] ?? false,
       masterUrl: parseStringValue(json['master_url']),
+      reuseCredit: json['launch_reuse_credit'] as String?,
     );
   }
 
@@ -71,6 +74,7 @@ class RecommendedPlace {
       'type': type,
       'is_free': isFree,
       'master_url': masterUrl,
+      if (reuseCredit != null) 'launch_reuse_credit': reuseCredit,
     };
   }
 }

@@ -1,3 +1,4 @@
+import 'package:life_pilot/event/recommendation_moderation.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/apps/controller_page_main.dart';
 import 'package:life_pilot/auth/model_auth_view.dart';
@@ -247,9 +248,24 @@ class RecommendPlaceCard extends StatelessWidget {
                               ),
                             ),
                           ),
+                          trailing: account == null
+                              ? null
+                              : RecommendationModerationButton(
+                                  kind: 'place',
+                                  id: e.id,
+                                  onChanged: () => context
+                                      .read<ControllerDashboard>()
+                                      .retrySection(
+                                        section:
+                                            DashboardSection.recommendPlaces,
+                                        account: account,
+                                      ),
+                                ),
                           subtitle: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
+                              if (e.reuseCredit case final String credit)
+                                Text(credit),
                               RecommendationHighlights(
                                 isFree: e.isFree,
                                 type: e.type,

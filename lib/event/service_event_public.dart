@@ -262,7 +262,7 @@ class ServiceEventPublic {
         final resolvedEvents = await ClusterItem.getLatLngFromAddressItems(
           newEvents,
         );
-        final rows = resolvedEvents.map((event) => event.toJson()).toList();
+        final rows = resolvedEvents.map(_thirdPartyEventFacts).toList();
         var insertedRows = 0;
         var duplicateRows = 0;
         for (var offset = 0; offset < rows.length; offset += 200) {
@@ -293,6 +293,16 @@ class ServiceEventPublic {
       'candidates=${newEvents.length}; rejected=$rejectionCounts',
     );
     return dbNameDateSet;
+  }
+
+  Map<String, dynamic> _thirdPartyEventFacts(EventItem event) {
+    final row = event.toJson();
+    return row
+      ..[EventFields.description] = ''
+      ..[EventFields.masterGraphUrl] = null
+      ..[EventFields.subEvents] = event.subEvents
+          .map(_thirdPartyEventFacts)
+          .toList();
   }
 
   static EventItem parseFacebookText(String text1) {

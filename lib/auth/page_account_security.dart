@@ -1,3 +1,4 @@
+import 'package:life_pilot/event/recommendation_moderation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
@@ -207,60 +208,61 @@ class _PageAccountSecurityState extends State<PageAccountSecurity> {
   Future<void> _requestAccountDeletion() async {
     final loc = AppLocalizations.of(context)!;
     if (_busy) return;
-    final auth = context.read<ControllerAuth>();
-    if (auth.storesNewDataLocally) {
-      AppNavigator.showErrorBar(loc.accountDeletionCloudOnly);
-      return;
-    }
+    final scope = captureSignedInAccountRouteScope(
+      context.read<ControllerAuth>(),
+    );
+    if (!scope.isCurrent()) return;
+    final personalData = ServicePersonalData();
     setState(() => _busy = true);
     try {
-      final existing = await ServicePersonalData()
-          .fetchMyAccountDeletionRequest();
-      if (!mounted) return;
+      final existing = await personalData.fetchMyAccountDeletionRequest();
+      if (!mounted || !scope.isCurrent()) return;
       final status = parseOptionalStringValue(existing?['status']);
-      if (status == 'pending') {
-        await _showPendingDeletionRequest(loc);
-        return;
-      }
       if (status == 'cancel_pending') {
         AppNavigator.showSnackBar(loc.accountDeletionCancellationPending);
         return;
       }
-    } catch (error) {
-      if (mounted) {
-        AppNavigator.showErrorBar(loc.accountDeletionFailed(error.toString()));
+      final pending = status == 'pending';
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text(
+            pending ? loc.accountDeletionPending : loc.requestAccountDeletion,
+          ),
+          content: Text(
+            pending
+                ? loc.accountDeletionPendingDescription
+                : loc.accountDeletionRequestDescription,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: Text(pending ? loc.close : loc.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: Text(
+                pending ? loc.accountDeletionCancelRequest : loc.continueLabel,
+              ),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted || !scope.isCurrent()) return;
+      if (pending) {
+        await personalData.requestAccountDeletionCancellation();
+      } else {
+        await personalData.requestAccountDeletion();
       }
-      return;
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-
-    if (!mounted) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(loc.requestAccountDeletion),
-        content: Text(loc.accountDeletionRequestDescription),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(loc.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(loc.continueLabel),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-
-    setState(() => _busy = true);
-    try {
-      await ServicePersonalData().requestAccountDeletion();
-      if (mounted) AppNavigator.showSnackBar(loc.accountDeletionCompleted);
+      if (mounted && scope.isCurrent()) {
+        AppNavigator.showSnackBar(
+          pending
+              ? loc.accountDeletionCancellationSubmitted
+              : loc.accountDeletionCompleted,
+        );
+      }
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || !scope.isCurrent()) return;
       final errorText = error.toString();
       AppNavigator.showErrorBar(
         errorText.contains('deletion_request_already_pending')
@@ -269,37 +271,6 @@ class _PageAccountSecurityState extends State<PageAccountSecurity> {
       );
     } finally {
       if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _showPendingDeletionRequest(AppLocalizations loc) async {
-    final cancelRequest = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(loc.accountDeletionPending),
-        content: Text(loc.accountDeletionPendingDescription),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(loc.close),
-          ),
-          FilledButton.tonal(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(loc.accountDeletionCancelRequest),
-          ),
-        ],
-      ),
-    );
-    if (cancelRequest != true || !mounted) return;
-    try {
-      await ServicePersonalData().requestAccountDeletionCancellation();
-      if (mounted) {
-        AppNavigator.showSnackBar(loc.accountDeletionCancellationSubmitted);
-      }
-    } catch (error) {
-      if (mounted) {
-        AppNavigator.showErrorBar(loc.accountDeletionFailed(error.toString()));
-      }
     }
   }
 
@@ -492,6 +463,42 @@ class _PageAccountSecurityState extends State<PageAccountSecurity> {
                         ),
                       ],
                     ],
+                    ListTile(
+                      leading: const Icon(Icons.person_off_outlined),
+                      title: Text(loc.recommendationBlockedAuthors),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const RecommendationModerationPage(
+                            reports: false,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (isSysAdmin)
+                      ListTile(
+                        leading: const Icon(Icons.flag_outlined),
+                        title: Text(loc.recommendationReports),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const RecommendationModerationPage(
+                              reports: true,
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (isSysAdmin)
+                      ListTile(
+                        leading: const Icon(Icons.block_outlined),
+                        title: Text(loc.recommendationPostingSuspensions),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const RecommendationModerationPage(
+                              reports: false,
+                              postingSuspensions: true,
+                            ),
+                          ),
+                        ),
+                      ),
                     Gaps.h32,
                     const Divider(),
                     Gaps.h16,

@@ -224,7 +224,8 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
       final message = switch (error.error) {
         EventSaveError.missingName => loc.eventSaveError,
         EventSaveError.duplicate => loc.eventAlreadyExists,
-        EventSaveError.permissionDenied => loc.eventSaveFailed,
+        EventSaveError.permissionDenied ||
+        EventSaveError.postingSuspended => loc.eventSaveFailed,
       };
       setState(() => _saveFailure = message);
     } catch (error) {

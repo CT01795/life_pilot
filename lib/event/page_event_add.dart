@@ -20,6 +20,7 @@ import 'package:life_pilot/utils/widgets/widgets_adaptive_button.dart';
 import 'package:life_pilot/utils/widgets/widgets_speech_input_field.dart';
 import 'package:provider/provider.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
+import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/subscription/widgets_subscription_usage.dart';
 import 'package:life_pilot/subscription/widgets_quota_guidance.dart';
@@ -125,7 +126,48 @@ class _PageEventAddState extends State<PageEventAdd> {
       FocusScope.of(context).unfocus();
 
       EventItem event = controllerAdd.toEventItem();
+      final auth = context.read<ControllerAuth>();
+      final scope = captureSignedInAccountRouteScope(auth);
+      final existing = widget.existingEvent;
+      final table = widget.controllerEvent.fromTableName;
+      if (existing?.requiresReuseReview == true &&
+          (table == TableNames.recommendEvents ||
+              table == TableNames.recommendPlaces) &&
+          auth.isSysAdmin &&
+          scope.isCurrent()) {
+        final reclassify = await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: Text(loc.recommendationReusePermission),
+            content: Text(loc.recommendationManualReviewExplanation),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog),
+                child: Text(loc.cancel),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: Text(loc.recommendationKeepReuseReview),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: Text(loc.recommendationManualReview),
+              ),
+            ],
+          ),
+        );
+        if (!mounted ||
+            !scope.isCurrent() ||
+            !auth.isSysAdmin ||
+            reclassify == null) {
+          return;
+        }
+        event.reclassifyRecommendation = reclassify;
+      }
       event = await ClusterItem.getLatLngFromAddressItem(event);
+      if (event.reclassifyRecommendation && (!mounted || !scope.isCurrent())) {
+        return;
+      }
       await widget.controllerEvent.saveEvent(
         oldEvent: widget.existingEvent ?? event,
         newEvent: event,
@@ -172,6 +214,7 @@ class _PageEventAddState extends State<PageEventAdd> {
         EventSaveError.missingName => loc.eventSaveError,
         EventSaveError.duplicate => loc.eventAlreadyExists,
         EventSaveError.permissionDenied => loc.submissionPermissionDenied,
+        EventSaveError.postingSuspended => loc.recommendationPostingSuspended,
       };
       AppNavigator.showErrorBar(message);
     } catch (error) {

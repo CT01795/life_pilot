@@ -217,7 +217,18 @@ void main() {
       gate!.complete();
     },
   );
-  test('published stock requests go to Mac, separate from training routes', () {
+  test('stock management needs an explicit internal endpoint', () {
+    if (dbMacUrl.isEmpty) {
+      expect(
+        () => api.buildUri('stock/selected_date_status'),
+        throwsA(isA<ServiceApiException>()),
+      );
+      expect(
+        () => apiPublished.buildUri('stock/selected_date_status'),
+        throwsA(isA<ServiceApiException>()),
+      );
+      return;
+    }
     final training = api.buildUri('stock/selected_date_status');
     final published = apiPublished.buildUri('stock/selected_date_status');
     expect(training.origin, Uri.parse(dbMacUrl).origin);

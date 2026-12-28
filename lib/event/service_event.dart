@@ -657,7 +657,22 @@ class ServiceEvent {
             resource: tableName,
             id: event.id,
           );
+      final reclassified =
+          isRecommendedContent &&
+          !isNew &&
+          _isCurrentUserAdmin &&
+          event.reclassifyRecommendation;
+      if (reclassified) {
+        event.source = null;
+        event.reuseCredit = null;
+        event.isApproved = false;
+        event.preexistingRecommendation = false;
+      }
       final data = event.toJson();
+      if (reclassified) {
+        data['launch_preexisting_recommendation'] = false;
+        data['launch_reuse_credit'] = null;
+      }
       if (tableName == TableNames.memoryTrace) {
         data[ServiceMemoryThumbnail.field] =
             await ServiceMemoryThumbnail.encode(event.masterGraphUrl);
@@ -709,6 +724,9 @@ class ServiceEvent {
       logger.e("saveEvent error", error: ex, stackTrace: stacktrace);
       if (ex.code == '23505') {
         throw const EventSaveException(EventSaveError.duplicate);
+      }
+      if (ex.message == 'recommendation_posting_suspended') {
+        throw const EventSaveException(EventSaveError.postingSuspended);
       }
       if (ex.code == '42501') {
         throw const EventSaveException(EventSaveError.permissionDenied);

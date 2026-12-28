@@ -4,7 +4,7 @@ import 'dart:async';
 import 'package:life_pilot/game/model_game_round_result.dart';
 
 import 'package:flutter/foundation.dart';
-import 'package:life_pilot/game/google_tts_audio.dart';
+import 'package:life_pilot/game/game_prompt_speech.dart';
 import 'package:life_pilot/game/translation/service_offline_translation_speech.dart';
 import 'package:life_pilot/utils/tts/native_speech.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
@@ -62,7 +62,9 @@ class ControllerGameMarioTranslation extends SafeChangeNotifier {
   bool canSpeak(String text) =>
       offlineSpeech?.supports(speechLanguageForText(text)) ?? audioEnabled;
 
-  late final GoogleTtsAudio? _ttsAudio = audioEnabled ? GoogleTtsAudio() : null;
+  late final GamePromptSpeech? _ttsAudio = audioEnabled
+      ? GamePromptSpeech()
+      : null;
   Future<void> speak(String text) async {
     if (notifierDisposed) return;
     if (offlineSpeech case final local?) {

@@ -3685,10 +3685,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recordCategorySocial => '群';
 
   @override
-  String get scratchGameTitle => 'Scratch 遊戲';
+  String get scratchGameTitle => '積木尋寶';
 
   @override
-  String get scratchMazeTitle => 'Scratch 迷宮遊戲';
+  String get scratchMazeTitle => '積木迷宮';
 
   @override
   String get sentenceOrWord => '完整單字或正確句子';
@@ -4075,4 +4075,112 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get performanceMetricShareExplanation => '分子是此筆數值，分母是目前月份與搜尋條件下，同一指標的總計。例如 25／100 代表佔 25%；不代表獨立訪客人數。';
+
+  @override
+  String get recommendationReport => '檢舉內容';
+
+  @override
+  String get recommendationReportCopyright => '侵害著作權';
+
+  @override
+  String get recommendationReportInappropriate => '不當內容';
+
+  @override
+  String get recommendationBlockAuthor => '封鎖投稿者';
+
+  @override
+  String get recommendationBlockExplanation => '隱藏這位投稿者的推薦內容。您可以在帳號安全解除封鎖。';
+
+  @override
+  String get recommendationReportExplanation => '送出檢舉後，這筆內容會暫時不公開，等待管理員重新審核。';
+
+  @override
+  String get recommendationModerationFailed => '無法完成這次操作，請再試一次。';
+
+  @override
+  String get recommendationAuthorBlocked => '已封鎖投稿者。';
+
+  @override
+  String get recommendationReportSent => '已檢舉。內容已暫停公開，等待重新審核。';
+
+  @override
+  String get recommendationReports => '內容檢舉';
+
+  @override
+  String get recommendationBlockedAuthors => '已封鎖的投稿者';
+
+  @override
+  String get recommendationUnpublish => '下架';
+
+  @override
+  String get recommendationUnpublishExplanation => '要將這筆內容從公開列表下架嗎？';
+
+  @override
+  String get recommendationDismissReport => '結案';
+
+  @override
+  String get recommendationUnblock => '解除封鎖';
+
+  @override
+  String get recommendationReusePermission => '公開再利用依據';
+
+  @override
+  String get recommendationReuseHelp => '請記錄原始來源、商用再利用的依據及署名。內容審核須另外通過。';
+
+  @override
+  String get recommendationReuseEvidence => '來源網址與授權依據，或僅整理事實的說明';
+
+  @override
+  String get recommendationReuseCredit => '顯示給讀者的來源與署名';
+
+  @override
+  String get recommendationReuseRequired => '必填';
+
+  @override
+  String get recommendationRevokeReuse => '撤回再利用許可';
+
+  @override
+  String get recommendationPostingSuspended => '暫時不能投稿，請聯繫管理員。';
+
+  @override
+  String get recommendationPostingSuspensions => '暫停投稿名單';
+
+  @override
+  String get recommendationSuspendPosting => '暫停投稿資格';
+
+  @override
+  String get recommendationRestorePosting => '恢復投稿資格';
+
+  @override
+  String get recommendationKeepUnpublished => '維持未公開';
+
+  @override
+  String get recommendationRepublish => '重新公開';
+
+  @override
+  String get recommendationManualReviewExplanation => '只有在你已移除未授權的第三方文字、圖片和子活動素材，並只保留自行整理的事實或可使用的內容時，才選擇一般內容審核。儲存後會先維持未公開。';
+
+  @override
+  String get recommendationKeepReuseReview => '保留再利用審核';
+
+  @override
+  String get recommendationManualReview => '改走一般內容審核';
+
+  @override
+  String get puzzleMapCredits => '地圖來源與授權';
+
+  @override
+  String get puzzleMapChanges => 'Life Pilot 將原圖轉為 PNG、加入署名，並在遊戲中分割為拼圖片。改圖採相同授權。';
+
+  @override
+  String get puzzleMapOriginal => '在 Wikimedia Commons 查看原圖';
+
+  @override
+  String get puzzleMapDownload => '下載改圖 PNG';
+
+  @override
+  String get puzzleMapDownloadFailed => '無法匯出地圖。';
+
+  @override
+  String get recommendationAlreadyReported => '這筆內容已由你檢舉過。';
 }

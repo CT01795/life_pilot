@@ -48,7 +48,6 @@ class ControllerPageMain extends SafeChangeNotifier {
     PageType.pointsRecord: 'pointsRecord',
     PageType.game: 'game',
     PageType.ai: 'ai',
-    PageType.stock: 'stock',
     PageType.businessPlan: 'businessPlan',
     PageType.feedbackAdmin: 'feedbackAdmin',
   };
@@ -81,6 +80,7 @@ class ControllerPageMain extends SafeChangeNotifier {
         pages.add(entry.key);
       }
     }
+    if (auth.isSysAdmin) pages.add(PageType.stock);
     return pages;
   }
 

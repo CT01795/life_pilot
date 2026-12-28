@@ -3685,10 +3685,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get recordCategorySocial => '群育';
 
   @override
-  String get scratchGameTitle => 'Scratch ゲーム';
+  String get scratchGameTitle => 'ブロック宝探し';
 
   @override
-  String get scratchMazeTitle => 'Scratch 迷路ゲーム';
+  String get scratchMazeTitle => 'ブロック迷路';
 
   @override
   String get sentenceOrWord => '完成した単語または正しい文';
@@ -4075,4 +4075,112 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get performanceMetricShareExplanation => '分子はこの項目の数値、分母は現在の月と検索条件で絞り込んだ同じ指標の合計です。例：25／100 は25%を表します。ユニーク訪問者数ではありません。';
+
+  @override
+  String get recommendationReport => 'コンテンツを報告';
+
+  @override
+  String get recommendationReportCopyright => '著作権侵害';
+
+  @override
+  String get recommendationReportInappropriate => '不適切な内容';
+
+  @override
+  String get recommendationBlockAuthor => '投稿者をブロック';
+
+  @override
+  String get recommendationBlockExplanation => 'この投稿者のおすすめを非表示にします。アカウント設定で解除できます。';
+
+  @override
+  String get recommendationReportExplanation => '報告すると、管理者が再審査するまでこの投稿は一時的に非公開になります。';
+
+  @override
+  String get recommendationModerationFailed => '操作に失敗しました。再度お試しください。';
+
+  @override
+  String get recommendationAuthorBlocked => '投稿者をブロックしました。';
+
+  @override
+  String get recommendationReportSent => '報告を送信しました。再審査まで非公開です。';
+
+  @override
+  String get recommendationReports => 'コンテンツの報告';
+
+  @override
+  String get recommendationBlockedAuthors => 'ブロックした投稿者';
+
+  @override
+  String get recommendationUnpublish => '非公開にする';
+
+  @override
+  String get recommendationUnpublishExplanation => 'この投稿を公開リストから非表示にしますか？';
+
+  @override
+  String get recommendationDismissReport => '報告を閉じる';
+
+  @override
+  String get recommendationUnblock => 'ブロックを解除';
+
+  @override
+  String get recommendationReusePermission => '再利用の許可';
+
+  @override
+  String get recommendationReuseHelp => '公開前に利用根拠とクレジットを記録してください。内容の審査は別途行います。';
+
+  @override
+  String get recommendationReuseEvidence => '出典と許可、または事実情報のみを使う根拠';
+
+  @override
+  String get recommendationReuseCredit => '読者に表示するクレジット';
+
+  @override
+  String get recommendationReuseRequired => '必須';
+
+  @override
+  String get recommendationRevokeReuse => '再利用許可を取り消す';
+
+  @override
+  String get recommendationPostingSuspended => '現在は投稿できません。管理者にお問い合わせください。';
+
+  @override
+  String get recommendationPostingSuspensions => '投稿停止一覧';
+
+  @override
+  String get recommendationSuspendPosting => '投稿を停止';
+
+  @override
+  String get recommendationRestorePosting => '投稿を再開';
+
+  @override
+  String get recommendationKeepUnpublished => '非公開のままにする';
+
+  @override
+  String get recommendationRepublish => '再公開';
+
+  @override
+  String get recommendationManualReviewExplanation => '許可のない文章、画像、関連イベントの素材を削除し、自分でまとめた事実や利用できる素材だけを残した場合は通常審査に進めます。保存後は非公開です。';
+
+  @override
+  String get recommendationKeepReuseReview => '再利用審査を維持';
+
+  @override
+  String get recommendationManualReview => '通常審査に切り替え';
+
+  @override
+  String get puzzleMapCredits => '地図の出典とライセンス';
+
+  @override
+  String get puzzleMapChanges => 'Life Pilot は原図を PNG に変換し、クレジットを追加して、ゲーム内でパズルに分割します。改変版も同じライセンスです。';
+
+  @override
+  String get puzzleMapOriginal => 'Wikimedia Commons の原図';
+
+  @override
+  String get puzzleMapDownload => '改変版 PNG をダウンロード';
+
+  @override
+  String get puzzleMapDownloadFailed => '地図を書き出せませんでした。';
+
+  @override
+  String get recommendationAlreadyReported => 'この投稿はすでに報告済みです。';
 }

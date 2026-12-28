@@ -2,3 +2,6 @@
 #include "Warnings.xcconfig"
 
 ENABLE_HARDENED_RUNTIME = YES
+
+// Local Release builds match Runner and its embedded frameworks.
+LIFE_PILOT_MAC_SIGN_IDENTITY = Apple Development

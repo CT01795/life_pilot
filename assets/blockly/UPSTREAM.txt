@@ -1,0 +1,4 @@
+Blockly 13.5.1
+https://github.com/RaspberryPiFoundation/blockly/tree/blockly-v13.5.1
+Apache License 2.0. See LICENSE.txt.
+The compressed JavaScript files and Traditional Chinese locale match the Blockly 13.5.1 npm distribution.

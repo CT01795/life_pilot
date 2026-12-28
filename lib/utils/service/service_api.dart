@@ -64,7 +64,14 @@ class ServiceApi {
       );
     }
 
-    return Uri.parse('$normalizedBaseUrl/$normalizedPath');
+    final uri = Uri.parse('$normalizedBaseUrl/$normalizedPath');
+    if (!uri.hasAuthority || (uri.scheme != 'https' && uri.scheme != 'http')) {
+      throw ServiceApiException(
+        path: normalizedPath,
+        message: 'The service endpoint is not configured',
+      );
+    }
+    return uri;
   }
 
   Map<String, String> _headers(String? bearerToken) {

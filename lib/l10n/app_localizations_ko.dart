@@ -3685,10 +3685,10 @@ class AppLocalizationsKo extends AppLocalizations {
   String get recordCategorySocial => '사회성';
 
   @override
-  String get scratchGameTitle => 'Scratch 게임';
+  String get scratchGameTitle => '블록 보물찾기';
 
   @override
-  String get scratchMazeTitle => 'Scratch 미로 게임';
+  String get scratchMazeTitle => '블록 미로';
 
   @override
   String get sentenceOrWord => '완성된 단어 또는 올바른 문장';
@@ -4075,4 +4075,112 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get performanceMetricShareExplanation => '분자는 이 항목의 수치이며, 분모는 현재 월 필터와 검색 조건에 해당하는 같은 지표의 합계입니다. 예를 들어 25/100은 25%입니다. 순 방문자 수가 아닙니다.';
+
+  @override
+  String get recommendationReport => '콘텐츠 신고';
+
+  @override
+  String get recommendationReportCopyright => '저작권 침해';
+
+  @override
+  String get recommendationReportInappropriate => '부적절한 콘텐츠';
+
+  @override
+  String get recommendationBlockAuthor => '작성자 차단';
+
+  @override
+  String get recommendationBlockExplanation => '이 작성자의 추천 콘텐츠를 숨깁니다. 계정 보안에서 해제할 수 있습니다.';
+
+  @override
+  String get recommendationReportExplanation => '신고하면 관리자가 다시 검토할 때까지 이 게시물이 일시적으로 비공개됩니다.';
+
+  @override
+  String get recommendationModerationFailed => '처리할 수 없습니다. 다시 시도하세요.';
+
+  @override
+  String get recommendationAuthorBlocked => '작성자를 차단했습니다.';
+
+  @override
+  String get recommendationReportSent => '신고가 접수되었습니다. 검토 전까지 게시물이 비공개됩니다.';
+
+  @override
+  String get recommendationReports => '콘텐츠 신고 목록';
+
+  @override
+  String get recommendationBlockedAuthors => '차단한 작성자';
+
+  @override
+  String get recommendationUnpublish => '게시 중단';
+
+  @override
+  String get recommendationUnpublishExplanation => '공개 목록에서 이 콘텐츠를 내릴까요?';
+
+  @override
+  String get recommendationDismissReport => '신고 종결';
+
+  @override
+  String get recommendationUnblock => '차단 해제';
+
+  @override
+  String get recommendationReusePermission => '재사용 허가';
+
+  @override
+  String get recommendationReuseHelp => '게시 전에 재사용 근거와 출처 표기를 기록하세요. 콘텐츠 심사는 별도로 진행합니다.';
+
+  @override
+  String get recommendationReuseEvidence => '출처와 허가 또는 사실만 정리한 근거';
+
+  @override
+  String get recommendationReuseCredit => '독자에게 표시할 출처';
+
+  @override
+  String get recommendationReuseRequired => '필수';
+
+  @override
+  String get recommendationRevokeReuse => '재사용 권한 취소';
+
+  @override
+  String get recommendationPostingSuspended => '현재 게시할 수 없습니다. 관리자에게 문의하세요.';
+
+  @override
+  String get recommendationPostingSuspensions => '게시 제한 목록';
+
+  @override
+  String get recommendationSuspendPosting => '게시 제한';
+
+  @override
+  String get recommendationRestorePosting => '게시 권한 복원';
+
+  @override
+  String get recommendationKeepUnpublished => '비공개 유지';
+
+  @override
+  String get recommendationRepublish => '다시 공개';
+
+  @override
+  String get recommendationManualReviewExplanation => '허가받지 않은 타인의 글, 이미지 및 하위 행사 자료를 모두 제거하고 직접 정리한 사실이나 사용 가능한 자료만 남긴 경우 일반 심사를 선택하세요. 저장된 글은 비공개 상태입니다.';
+
+  @override
+  String get recommendationKeepReuseReview => '재사용 심사 유지';
+
+  @override
+  String get recommendationManualReview => '일반 심사로 전환';
+
+  @override
+  String get puzzleMapCredits => '지도 출처와 라이선스';
+
+  @override
+  String get puzzleMapChanges => 'Life Pilot은 원본을 PNG로 변환하고 출처를 추가했으며 게임에서 퍼즐 조각으로 나눕니다. 수정본에도 동일한 라이선스가 적용됩니다.';
+
+  @override
+  String get puzzleMapOriginal => 'Wikimedia Commons 원본 보기';
+
+  @override
+  String get puzzleMapDownload => '수정한 PNG 다운로드';
+
+  @override
+  String get puzzleMapDownloadFailed => '지도를 내보낼 수 없습니다.';
+
+  @override
+  String get recommendationAlreadyReported => '이미 이 게시물을 신고했습니다.';
 }

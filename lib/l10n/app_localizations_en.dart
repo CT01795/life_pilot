@@ -3685,10 +3685,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recordCategorySocial => 'Social';
 
   @override
-  String get scratchGameTitle => 'Scratch Game';
+  String get scratchGameTitle => 'Block Treasure Hunt';
 
   @override
-  String get scratchMazeTitle => 'Scratch Game (Maze)';
+  String get scratchMazeTitle => 'Block Maze';
 
   @override
   String get sentenceOrWord => 'Complete word or correct sentence';
@@ -4075,4 +4075,112 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get performanceMetricShareExplanation => 'The numerator is this item\'s value; the denominator is the same metric\'s total for the current month filter and search. For example, 25/100 means 25%. These figures are not unique visitor counts.';
+
+  @override
+  String get recommendationReport => 'Report content';
+
+  @override
+  String get recommendationReportCopyright => 'Copyright infringement';
+
+  @override
+  String get recommendationReportInappropriate => 'Inappropriate content';
+
+  @override
+  String get recommendationBlockAuthor => 'Block author';
+
+  @override
+  String get recommendationBlockExplanation => 'Hide recommendations from this author. You can undo this in Account Security.';
+
+  @override
+  String get recommendationReportExplanation => 'Reporting temporarily unpublishes this item until an administrator reviews it.';
+
+  @override
+  String get recommendationModerationFailed => 'Could not complete the moderation action. Try again.';
+
+  @override
+  String get recommendationAuthorBlocked => 'Author blocked.';
+
+  @override
+  String get recommendationReportSent => 'Report sent. The item is hidden pending review.';
+
+  @override
+  String get recommendationReports => 'Content reports';
+
+  @override
+  String get recommendationBlockedAuthors => 'Blocked authors';
+
+  @override
+  String get recommendationUnpublish => 'Unpublish';
+
+  @override
+  String get recommendationUnpublishExplanation => 'Take this item out of public listings?';
+
+  @override
+  String get recommendationDismissReport => 'Dismiss report';
+
+  @override
+  String get recommendationUnblock => 'Unblock';
+
+  @override
+  String get recommendationReusePermission => 'Reuse permission';
+
+  @override
+  String get recommendationReuseHelp => 'Record the rights basis and credit before making imported content public. Content approval is a separate step.';
+
+  @override
+  String get recommendationReuseEvidence => 'Source and permission or facts-only basis';
+
+  @override
+  String get recommendationReuseCredit => 'Credit shown to readers';
+
+  @override
+  String get recommendationReuseRequired => 'Required';
+
+  @override
+  String get recommendationRevokeReuse => 'Revoke reuse permission';
+
+  @override
+  String get recommendationPostingSuspended => 'Posting is temporarily unavailable. Please contact an administrator.';
+
+  @override
+  String get recommendationPostingSuspensions => 'Posting suspensions';
+
+  @override
+  String get recommendationSuspendPosting => 'Suspend posting';
+
+  @override
+  String get recommendationRestorePosting => 'Restore posting';
+
+  @override
+  String get recommendationKeepUnpublished => 'Keep unpublished';
+
+  @override
+  String get recommendationRepublish => 'Republish';
+
+  @override
+  String get recommendationManualReviewExplanation => 'Use standard review after removing unlicensed third-party text, images and sub-event material. Keep only independently written facts or material you may use. The saved submission stays unpublished.';
+
+  @override
+  String get recommendationKeepReuseReview => 'Keep reuse review';
+
+  @override
+  String get recommendationManualReview => 'Use standard review';
+
+  @override
+  String get puzzleMapCredits => 'Map credits and license';
+
+  @override
+  String get puzzleMapChanges => 'Life Pilot converted the original to PNG, added attribution and divides the image into puzzle pieces. The adaptation uses the same license.';
+
+  @override
+  String get puzzleMapOriginal => 'View original on Wikimedia Commons';
+
+  @override
+  String get puzzleMapDownload => 'Download adapted PNG';
+
+  @override
+  String get puzzleMapDownloadFailed => 'Could not export the map.';
+
+  @override
+  String get recommendationAlreadyReported => 'You have already reported this submission.';
 }

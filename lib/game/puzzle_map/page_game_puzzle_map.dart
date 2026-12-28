@@ -1,7 +1,10 @@
 import 'dart:math';
 import 'dart:ui' as ui;
 
+import 'package:life_pilot/utils/service/export/service_export_platform.dart';
+import 'package:life_pilot/game/puzzle_map/puzzle_map_assets.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/game/service_offline_game.dart';
 import 'package:life_pilot/game/puzzle_map/controller_game_puzzle_map.dart';
@@ -14,6 +17,7 @@ import 'package:life_pilot/game/widgets_game_help_button.dart';
 import 'package:life_pilot/game/model_game_help.dart';
 import 'package:life_pilot/game/game_exit_guard.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class PageGamePuzzleMap extends StatefulWidget {
   final String gameId;
@@ -51,56 +55,9 @@ class _PageGamePuzzleMapState extends State<PageGamePuzzleMap> {
       gameId: widget.gameId,
       gameLevel: widget.gameLevel,
     );
-    final maps = [
-      "assets/maps/taiwan.png", //台灣
-      "assets/maps/taiwan_outlying_islands.png", //台灣與離島
-      "assets/maps/penghu.png", //澎湖
-      "assets/maps/kinmen.png", //金門
-      "assets/maps/lienchiang.png", //5 馬祖
-      "assets/maps/greenland.png", //綠島
-      "assets/maps/little_ryukyu.png", //小琉球
-      "assets/maps/lanyu.png", //蘭嶼
-      "assets/maps/taiwan_outlying_islands.png", //台灣與離島
-      "assets/maps/world.png", //10
-      "assets/maps/east_asia.png", //東亞
-      "assets/maps/korea.png", //韓國
-      "assets/maps/japan.png", //日本
-      "assets/maps/kansai.png", //關西
-      "assets/maps/okinawa.png", //15 沖繩
-      "assets/maps/china.png", //中國大陸
-      "assets/maps/east_asia.png", //東亞
-      "assets/maps/world.png", //世界地圖
-      "assets/maps/southeast_asia.png", //東南亞
-      "assets/maps/vietnam.png", //20 越南
-      "assets/maps/thailand.png", //泰國
-      "assets/maps/malaysia.png", //馬來西亞
-      "assets/maps/singapore.png", //新加坡
-      "assets/maps/philippines.png", //菲律賓
-      "assets/maps/southeast_asia.png", //25 東南亞
-      "assets/maps/south_asia.png", //南亞
-      "assets/maps/center_asia.png", //中亞
-      "assets/maps/asia.png", //亞洲
-      "assets/maps/world.png", //世界地圖
-      "assets/maps/oceania.png", //30 大洋洲
-      "assets/maps/australia.png", //澳大利亞
-      "assets/maps/new_zealand.png", //紐西蘭
-      "assets/maps/oceania.png", //大洋洲
-      "assets/maps/world.png", //世界地圖
-      "assets/maps/north_america.png", //35 北美洲
-      "assets/maps/jianada.png", //加拿大
-      "assets/maps/america.png", //美國
-      "assets/maps/north_america.png", //北美洲
-      "assets/maps/arctic.png", //北極
-      "assets/maps/antarctica.png", //40 南極
-      "assets/maps/world.png", //世界地圖
-      "assets/maps/central_america.png", //中美洲
-      "assets/maps/south_america.png", //南美洲
-      "assets/maps/europe_1.png", //歐洲
-      "assets/maps/france.png", //45 法國
-      "assets/maps/africa.png", //非洲
-      "assets/maps/world.png", //47 世界地圖
-    ];
-    map = ModelGamePuzzleMap(assetPath: maps[widget.gameLevel - 1]);
+    final asset = verifiedPuzzleMaps[widget.gameLevel];
+    if (asset == null) return;
+    map = ModelGamePuzzleMap(assetPath: asset.path);
     _loadImage(map.assetPath).then((img) {
       if (!mounted) {
         img.dispose();
@@ -113,6 +70,68 @@ class _PageGamePuzzleMapState extends State<PageGamePuzzleMap> {
     });
   }
 
+  Future<void> _showCredits(PuzzleMapAsset asset, AppLocalizations loc) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(loc.puzzleMapCredits),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(asset.title),
+            Text(asset.author),
+            Text(loc.puzzleMapChanges),
+            TextButton(
+              onPressed: () => launchUrl(
+                Uri.parse(asset.original),
+                mode: LaunchMode.externalApplication,
+              ),
+              child: Text(loc.puzzleMapOriginal),
+            ),
+            TextButton(
+              onPressed: () => launchUrl(
+                Uri.parse(PuzzleMapAsset.license),
+                mode: LaunchMode.externalApplication,
+              ),
+              child: const Text(PuzzleMapAsset.licenseName),
+            ),
+            TextButton(
+              onPressed: () async {
+                final exporter = context.read<ServiceExportPlatform>();
+                try {
+                  final data = await DefaultAssetBundle.of(
+                    context,
+                  ).load(asset.path);
+                  await exporter.exportFile(
+                    asset.path.split('/').last,
+                    data.buffer.asUint8List(
+                      data.offsetInBytes,
+                      data.lengthInBytes,
+                    ),
+                  );
+                } catch (_) {
+                  if (dialog.mounted) {
+                    ScaffoldMessenger.of(dialog).showSnackBar(
+                      SnackBar(content: Text(loc.puzzleMapDownloadFailed)),
+                    );
+                  }
+                }
+              },
+              child: Text(loc.puzzleMapDownload),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(loc.close),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   void dispose() {
     controller?.dispose();
@@ -121,7 +140,7 @@ class _PageGamePuzzleMapState extends State<PageGamePuzzleMap> {
   }
 
   Future<ui.Image> _loadImage(String path) async {
-    final data = await DefaultAssetBundle.of(context).load(path);
+    final data = await rootBundle.load(path);
     final list = data.buffer.asUint8List(
       data.offsetInBytes,
       data.lengthInBytes,
@@ -143,6 +162,13 @@ class _PageGamePuzzleMapState extends State<PageGamePuzzleMap> {
 
   Widget _buildGame(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
+    final asset = verifiedPuzzleMaps[widget.gameLevel];
+    if (asset == null) {
+      return Scaffold(
+        appBar: AppBar(title: Text(loc.puzzleMapTitle)),
+        body: Center(child: Text(loc.noData)),
+      );
+    }
     if (controller == null || puzzleImage == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
@@ -160,6 +186,11 @@ class _PageGamePuzzleMapState extends State<PageGamePuzzleMap> {
         ),
         title: Text(loc.puzzleMapTitle),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.info_outline),
+            tooltip: loc.puzzleMapCredits,
+            onPressed: () => _showCredits(asset, loc),
+          ),
           GameHelpButton(kind: GameHelpKind.puzzleMap),
           IconButton(
             icon: Icon(Icons.lightbulb_outline, color: Colors.white),

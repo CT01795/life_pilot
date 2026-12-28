@@ -61,7 +61,7 @@ class StockAuthorizationTest(unittest.TestCase):
         self.assertEqual(response.json()["status"], "idle")
 
     def test_retired_routes_are_not_registered(self):
-        paths = {route.path for route in app.routes}
+        paths = app.openapi()["paths"]
         self.assertNotIn("/stock/backtest_model", paths)
         self.assertNotIn("/stock/predict", paths)
         self.assertIn("/stock/update_model_for_date", paths)

@@ -252,7 +252,10 @@ class ControllerPageEventAdd extends ControllerSpeechInput {
     updateField(EventFields.city, parsed.city, true);
     updateField(EventFields.masterUrl, parsed.masterUrl ?? "", true);
     updateField(EventFields.unit, parsed.unit, true);
-    updateField(EventFields.description, parsed.description, true);
+    if (tableName != TableNames.recommendEvents &&
+        tableName != TableNames.recommendPlaces) {
+      updateField(EventFields.description, parsed.description, true);
+    }
     updateField(EventFields.type, parsed.type, true);
 
     if (parsed.startDate != null) {
@@ -604,7 +607,7 @@ class ControllerPageEventAdd extends ControllerSpeechInput {
           existingEvent?.registrationClicks ?? registrationClicks
       ..likeCounts = existingEvent?.likeCounts ?? likeCounts
       ..dislikeCounts = existingEvent?.dislikeCounts ?? dislikeCounts
-      ..source = existingEvent?.source ?? source
+      ..source = source ?? existingEvent?.source
       ..mapLat = addressUnchanged ? existingEvent?.mapLat : null
       ..mapLng = addressUnchanged ? existingEvent?.mapLng : null;
   }

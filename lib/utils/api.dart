@@ -9,7 +9,9 @@ String? _currentAccessToken() =>
 ServiceApi api = ServiceApi(dbMacUrl, accessTokenProvider: _currentAccessToken);
 
 ServiceApi apiPublished = ServiceApi(
-  '$dbMacUrl/published',
+  dbMacUrl.isEmpty
+      ? ''
+      : '${dbMacUrl.replaceFirst(RegExp(r'/+$'), '')}/published',
   accessTokenProvider: _currentAccessToken,
   allowedPathPrefixes: const ['stock/'],
 );

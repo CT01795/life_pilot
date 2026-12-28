@@ -1,8 +1,7 @@
 import 'package:flutter/foundation.dart';
-import 'package:life_pilot/game/google_tts_audio.dart';
+import 'package:life_pilot/game/game_prompt_speech.dart';
 import 'package:life_pilot/utils/service/service_speech.dart';
 import 'package:life_pilot/utils/tts/native_speech.dart';
-import 'package:http/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:life_pilot/game/translation/service_translation_speech.dart';
@@ -92,15 +91,16 @@ void main() {
     );
     await service.dispose();
   });
-  for (final platform in [TargetPlatform.iOS, TargetPlatform.macOS]) {
+  for (final platform in [
+    TargetPlatform.iOS,
+    TargetPlatform.macOS,
+    TargetPlatform.android,
+  ]) {
     test('$platform shared game audio never downloads remote speech', () async {
       debugDefaultTargetPlatformOverride = platform;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
       final tts = _Tts();
-      final audio = GoogleTtsAudio(
-        tts: tts,
-        client: MockClient((_) async => throw StateError('network forbidden')),
-      );
+      final audio = GamePromptSpeech(tts: tts);
       await audio.speak(text: 'こんにちは', languageCode: 'ja');
       expect(
         tts.calls

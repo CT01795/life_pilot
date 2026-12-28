@@ -147,6 +147,27 @@ class EventItem implements EventBase {
   int? dislikeCounts;
   @override
   String? source;
+  String? reuseCredit;
+  bool preexistingRecommendation;
+  bool reclassifyRecommendation = false;
+
+  bool get requiresReuseReview {
+    if (source?.trim().isNotEmpty == true || reuseCredit != null) return true;
+    if (!preexistingRecommendation) return false;
+    final host = Uri.tryParse(masterUrl ?? '')?.host ?? '';
+    final facebook = [
+      'facebook.com',
+      'fb.watch',
+      'fb.com',
+    ].any((domain) => host == domain || host.endsWith('.$domain'));
+    return account?.trim().toLowerCase() ==
+            AuthConstants.systemEventOwnerEmail ||
+        (facebook &&
+            (description.trim().isNotEmpty ||
+                masterGraphUrl?.trim().isNotEmpty == true ||
+                subEvents.isNotEmpty));
+  }
+
   @override
   double? lat;
   @override
@@ -201,6 +222,8 @@ class EventItem implements EventBase {
     this.likeCounts,
     this.dislikeCounts,
     this.source,
+    this.reuseCredit,
+    this.preexistingRecommendation = true,
     this.lat,
     this.lng,
     this.mapLat,
@@ -310,6 +333,9 @@ class EventItem implements EventBase {
         likeCounts: json[EventFields.likeCounts],
         dislikeCounts: json[EventFields.dislikeCounts],
         source: json[EventFields.source],
+        reuseCredit: json['launch_reuse_credit'] as String?,
+        preexistingRecommendation:
+            json['launch_preexisting_recommendation'] != false,
         lat: tryParseDoubleValue(json[EventFields.lat]),
         lng: tryParseDoubleValue(json[EventFields.lng]),
         mapLat: tryParseDoubleValue(json[EventFields.mapLat]),
@@ -412,6 +438,8 @@ class EventItem implements EventBase {
         likeCounts: newLikeCounts ?? likeCounts,
         dislikeCounts: newDislikeCounts ?? dislikeCounts,
         source: newSource ?? source,
+        reuseCredit: reuseCredit,
+        preexistingRecommendation: preexistingRecommendation,
         lat: newLat ?? lat,
         lng: newLng ?? lng,
         mapLat: newMapLat ?? mapLat,

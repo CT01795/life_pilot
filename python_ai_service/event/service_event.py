@@ -581,7 +581,7 @@ def get_url_data(payload: dict = Body(...)):
 
 @router.post(
     "/event/get_public_event_url_data",
-    dependencies=[Depends(require_supabase_user)],
+    dependencies=[Depends(require_supabase_admin)],
 )
 def get_public_event_url_data(payload: dict = Body(...)):
     url, method = _validate_request_target(
@@ -596,7 +596,7 @@ def get_public_event_url_data(payload: dict = Body(...)):
 
 @router.post(
     "/event/import_public_events",
-    dependencies=[Depends(require_supabase_user)],
+    dependencies=[Depends(require_supabase_admin)],
 )
 def import_public_events(payload: dict = Body(...)):
     source_url = _validated_public_event_source(payload.get("source_url"))
@@ -618,7 +618,7 @@ def cleanup_recommended_events(user: dict = Depends(require_supabase_user)):
 
 @router.get(
     "/event/public_events_updated_today",
-    dependencies=[Depends(require_supabase_user)],
+    dependencies=[Depends(require_supabase_admin)],
 )
 def public_events_updated_today():
     db = SessionLocal()
@@ -662,7 +662,7 @@ def public_events_updated_today():
 
 @router.post(
     "/event/start_public_event_refresh",
-    dependencies=[Depends(require_supabase_user)],
+    dependencies=[Depends(require_supabase_admin)],
 )
 def start_public_event_refresh():
     return _start_public_event_refresh()
@@ -670,7 +670,7 @@ def start_public_event_refresh():
 
 @router.post(
     "/event/complete_public_event_refresh",
-    dependencies=[Depends(require_supabase_user)],
+    dependencies=[Depends(require_supabase_admin)],
 )
 def complete_public_event_refresh(payload: dict = Body(...)):
     _finish_public_event_refresh(payload.get("token"), completed=True)
@@ -679,7 +679,7 @@ def complete_public_event_refresh(payload: dict = Body(...)):
 
 @router.post(
     "/event/abort_public_event_refresh",
-    dependencies=[Depends(require_supabase_user)],
+    dependencies=[Depends(require_supabase_admin)],
 )
 def abort_public_event_refresh(payload: dict = Body(...)):
     _finish_public_event_refresh(payload.get("token"), completed=False)
@@ -688,7 +688,7 @@ def abort_public_event_refresh(payload: dict = Body(...)):
 
 @router.post(
     "/event/heartbeat_public_event_refresh",
-    dependencies=[Depends(require_supabase_user)],
+    dependencies=[Depends(require_supabase_admin)],
 )
 def heartbeat_public_event_refresh(payload: dict = Body(...)):
     _heartbeat_public_event_refresh(payload.get("token"))

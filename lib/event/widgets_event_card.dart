@@ -1,5 +1,6 @@
 // lib/views/widgets/event/event_card_widgets.dart
 
+import 'package:life_pilot/event/recommendation_moderation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/event/controller_event.dart';
@@ -234,7 +235,13 @@ class _WidgetsEventCardBodyState extends State<_WidgetsEventCardBody> {
                 showDialog(
                   context: context,
                   builder: (_) => AlertDialog(
-                    title: Text(loc.weatherForecast),
+                    title: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(loc.weatherForecast),
+                        const WeatherSourceAttribution(),
+                      ],
+                    ),
                     content: ConstrainedBox(
                       constraints: BoxConstraints(
                         maxHeight: MediaQuery.of(context).size.height * 0.6,
@@ -426,6 +433,40 @@ class _WidgetsEventCardBodyState extends State<_WidgetsEventCardBody> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           buildHeader(),
+          if (isRecommendedSubmission)
+            if (widget.eventViewModel.event.reuseCredit
+                case final String credit)
+              Text(credit),
+          if (isRecommendedSubmission && currentAccount.isNotEmpty)
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (isApproved && !isOwnSubmission)
+                  RecommendationModerationButton(
+                    kind: widget.tableName == TableNames.recommendEvents
+                        ? 'event'
+                        : 'place',
+                    id: widget.eventViewModel.event.id,
+                    onChanged: () =>
+                        context.read<ControllerEvent>().loadEvents(force: true),
+                  ),
+                if (isAdmin && widget.eventViewModel.event.requiresReuseReview)
+                  TextButton(
+                    onPressed: () => editRecommendationReusePermission(
+                      context,
+                      kind: widget.tableName == TableNames.recommendEvents
+                          ? 'event'
+                          : 'place',
+                      id: widget.eventViewModel.event.id,
+                      credit: widget.eventViewModel.event.reuseCredit,
+                      onChanged: () => context
+                          .read<ControllerEvent>()
+                          .loadEvents(force: true),
+                    ),
+                    child: Text(loc.recommendationReusePermission),
+                  ),
+              ],
+            ),
           if (showPublicationStatus)
             Padding(
               padding: const EdgeInsets.only(top: 8),

@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
-import 'package:life_pilot/game/google_tts_audio.dart';
+import 'package:life_pilot/game/game_prompt_speech.dart';
 import 'package:life_pilot/utils/logger.dart';
 import 'package:life_pilot/utils/tts/tts_stub.dart'
     if (dart.library.html) 'package:life_pilot/utils/tts/tts_web.dart';
@@ -8,9 +8,9 @@ import 'package:life_pilot/utils/tts/tts_stub.dart'
 /// Owns platform audio resources; translation direction stays independent of UI locale.
 class ServiceTranslationSpeech {
   ServiceTranslationSpeech({FlutterTts? tts})
-    : _audio = tts == null ? null : GoogleTtsAudio(tts: tts);
+    : _audio = tts == null ? null : GamePromptSpeech(tts: tts);
 
-  GoogleTtsAudio? _audio;
+  GamePromptSpeech? _audio;
   bool _disposed = false;
   Future<void> _speak(String text, String group, bool isQuestion) async {
     if (_disposed || text.isEmpty) return;
@@ -21,7 +21,7 @@ class ServiceTranslationSpeech {
     }
 
     final languageCode = translationSpeechLanguage(group, isQuestion);
-    final audio = _audio ??= GoogleTtsAudio();
+    final audio = _audio ??= GamePromptSpeech();
     await audio.speak(text: text, languageCode: languageCode);
   }
 

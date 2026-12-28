@@ -217,6 +217,7 @@ export function createHandler({ env, fetchImpl = fetch, now = Date.now }) {
       }
       if (method !== 'POST' && route !== 'account/admin/registration-storage') fail(405, 'method_not_allowed');
       if (route === 'event/get_public_event_url_data') {
+        await requireAdmin();
         if ((body.method ?? 'GET') !== 'GET' || body.data_type === 'audio') fail(400, 'public_event_method_not_allowed');
         const url = publicEventTarget(body.url);
         return respond(await cached('public_proxy', await hash(url.href), async () => {

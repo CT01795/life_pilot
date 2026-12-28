@@ -1098,6 +1098,7 @@ class ControllerEvent extends SafeChangeNotifier {
   bool _hasCheckedPublicEventsUpdate = false;
 
   bool get _isSignedInForPublicRefresh =>
+      auth.isSysAdmin &&
       auth.isLoggedIn &&
       !auth.isAnonymous &&
       (auth.currentAccount?.isNotEmpty ?? false);

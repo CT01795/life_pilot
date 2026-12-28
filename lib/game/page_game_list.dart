@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import 'package:life_pilot/game/puzzle_map/puzzle_map_assets.dart';
 import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/game/model_game_round_result.dart';
@@ -213,7 +214,11 @@ class _PageGameListState extends State<PageGameList> {
       return;
     }
     final unavailable =
-        resume.level > _progressController.unlockedMaxLevel ||
+        !isPlayableGameLevel(
+          resume.name,
+          resume.level,
+          _progressController.unlockedMaxLevel,
+        ) ||
         _progressController.recordedAttempts(resume).isEmpty;
     setState(() => _unavailableResume = unavailable ? resume : null);
   }
@@ -1004,7 +1009,11 @@ class _PageGameListState extends State<PageGameList> {
       if (resume != null && !await _loadUserProgress()) return;
       if (!isCurrent()) return;
       final recordedAttempts = _progressController.recordedAttempts(selection);
-      if (game.level > _progressController.unlockedMaxLevel ||
+      if (!isPlayableGameLevel(
+            game.gameName,
+            game.level,
+            _progressController.unlockedMaxLevel,
+          ) ||
           (resume != null && recordedAttempts.isEmpty)) {
         if (resume != null) setState(() => _unavailableResume = resume);
         return;
@@ -1172,7 +1181,13 @@ class _PageGameListState extends State<PageGameList> {
                         resume == null && history.entries.isNotEmpty,
                     unlockedLevels: progress.hasLoaded && levelList != null
                         ? levelList
-                              .where((level) => level.level <= unlockedMaxLevel)
+                              .where(
+                                (level) => isPlayableGameLevel(
+                                  level.gameName,
+                                  level.level,
+                                  unlockedMaxLevel,
+                                ),
+                              )
                               .length
                         : null,
                   ),
@@ -1348,7 +1363,11 @@ class _PageGameListState extends State<PageGameList> {
                           !_isOpeningGame &&
                               !isLoadingProgress &&
                               selectedGameItem != null &&
-                              selectedLevel! <= unlockedMaxLevel
+                              isPlayableGameLevel(
+                                selectedGameName,
+                                selectedLevel!,
+                                unlockedMaxLevel,
+                              )
                           ? _startGame
                           : null,
                       icon: _isOpeningGame

@@ -39,7 +39,7 @@ jobs:
         run: flutter test
 
       - name: Build Web
-        run: flutter build web --base-href "/life_pilot/" --release --dart-define=API_BASE_URL=https://life-pilot.onrender.com
+        run: flutter build web --base-href "/life_pilot/" --release
 
   python-api:
     runs-on: ubuntu-latest

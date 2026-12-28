@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:life_pilot/game/puzzle_map/puzzle_map_assets.dart';
 import 'package:flutter/foundation.dart';
 
 import 'package:life_pilot/auth/controller_offline_access.dart';
@@ -67,22 +68,35 @@ final class ServiceOfflineGame extends ServiceGame {
           (name) =>
               name.toLowerCase() == row['game_name']?.toString().toLowerCase(),
         ))
-          ModelGameItem.fromMap(row),
+          if (!isPuzzleMap(row['game_name']?.toString()) ||
+              verifiedPuzzleMaps.containsKey(row['level']))
+            ModelGameItem.fromMap(row),
     ];
     // No online catalog is required for basic practice. These IDs never
     // become progress records or appear in cloud transfers.
     return [
       ...result,
-      for (final entry in ModelGameCatalog.offlinePracticeCategories.entries)
+      for (final level in verifiedPuzzleMaps.keys)
         if (!result.any(
-          (row) => row.gameName.toLowerCase() == entry.key.toLowerCase(),
+          (row) => isPuzzleMap(row.gameName) && row.level == level,
         ))
           ModelGameItem(
-            id: '$gamePracticeIdPrefix${entry.key}',
-            gameType: entry.value,
-            gameName: entry.key,
-            level: 1,
+            id: '${gamePracticeIdPrefix}Puzzle Map:$level',
+            gameType: 'STEAM',
+            gameName: 'Puzzle Map',
+            level: level,
           ),
+      for (final entry in ModelGameCatalog.offlinePracticeCategories.entries)
+        if (!isPuzzleMap(entry.key))
+          if (!result.any(
+            (row) => row.gameName.toLowerCase() == entry.key.toLowerCase(),
+          ))
+            ModelGameItem(
+              id: '$gamePracticeIdPrefix${entry.key}',
+              gameType: entry.value,
+              gameName: entry.key,
+              level: 1,
+            ),
     ]..sort(ModelGameCatalog.compareItems);
   }
 

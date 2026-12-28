@@ -1,3 +1,4 @@
+import 'package:life_pilot/game/puzzle_map/puzzle_map_assets.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/game/model_game_catalog.dart';
 import 'package:life_pilot/game/model_game_level_picker.dart';
@@ -110,7 +111,11 @@ class ControllerGameList extends SafeChangeNotifier {
                     item.gameType == resume.category &&
                     item.gameName == resume.name &&
                     item.level == resume.level &&
-                    item.level <= unlockedMaxLevel,
+                    isPlayableGameLevel(
+                      item.gameName,
+                      item.level,
+                      unlockedMaxLevel,
+                    ),
               )
           ? (level: resume.level, bank: bankLabel(resume.bank))
           : null,
@@ -120,10 +125,16 @@ class ControllerGameList extends SafeChangeNotifier {
           (
             id: item.id,
             level: item.level,
-            unlocked: item.level <= unlockedMaxLevel,
+            unlocked: isPlayableGameLevel(
+              item.gameName,
+              item.level,
+              unlockedMaxLevel,
+            ),
             passed:
                 passedLevels.contains((item.id, item.level)) ||
-                (unlockedMaxLevel > 1 && item.level == unlockedMaxLevel - 1),
+                (!isPuzzleMap(item.gameName) &&
+                    unlockedMaxLevel > 1 &&
+                    item.level == unlockedMaxLevel - 1),
             bankState: bankState(item),
           ),
       ]),
@@ -238,7 +249,13 @@ class ControllerGameList extends SafeChangeNotifier {
       if (!current()) return;
       final games = await _serviceGame.fetchGames(force: force);
       if (!current()) return;
-      _catalog = ModelGameCatalog(games);
+      _catalog = ModelGameCatalog(
+        games.where(
+          (game) =>
+              !isPuzzleMap(game.gameName) ||
+              verifiedPuzzleMaps.containsKey(game.level),
+        ),
+      );
     } catch (error) {
       if (current()) {
         _loadError = error;

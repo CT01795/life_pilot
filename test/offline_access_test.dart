@@ -988,7 +988,7 @@ void main() {
   }
 
   test(
-    'offline catalog preserves the canonical order of cached games',
+    'offline catalog preserves order and includes only cleared map practice',
     () async {
       await enroll(a, aPin);
       expect(await access.unlock(a, aPin), isTrue);
@@ -1026,7 +1026,7 @@ void main() {
       final games = await service.fetchGames();
       expect(
         games.where((game) => !isGamePracticeId(game.id)).map((g) => g.id),
-        ['social', 'word-1', 'word-2', 'puzzle'],
+        ['social', 'word-1', 'word-2'],
       );
       expect(games.any((game) => isGamePracticeId(game.id)), isTrue);
       expect(games.map((g) => g.gameName), isNot(contains('Speaking')));
@@ -1037,6 +1037,10 @@ void main() {
       expect(practice['Mario Translation'], 'Flame');
       expect(practice['English RPG Adventure'], 'Matching Game');
       expect(practice['Scratch (Maze)'], 'STEAM');
+      expect(
+        games.where((g) => g.gameName == 'Puzzle Map').map((g) => g.level),
+        [3, 22],
+      );
     },
   );
 
@@ -2214,7 +2218,6 @@ void main() {
         (await game.fetchGames()).map((item) => item.gameName),
         containsAll([
           wordGame,
-          'Puzzle Map',
           'Monomino',
           'Polyomino',
           'Scratch',

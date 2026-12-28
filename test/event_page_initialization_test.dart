@@ -103,9 +103,8 @@ void main() {
   });
 
   test(
-    'regular account can refresh but a second press cannot restart it',
+    'administrator can refresh but a second press cannot restart it',
     () async {
-      auth.admin = false;
       public.status = Completer<PublicEventRefreshStatus>()
         ..complete(
           const PublicEventRefreshStatus(updated: false, running: false),
@@ -128,19 +127,21 @@ void main() {
     },
   );
 
-  test('guest can read the list but cannot update public sources', () async {
-    auth.anonymous = true;
-    await controller.initializePage(autoRefreshPublicEvents: true);
-    expect(events.calls, hasLength(1));
-    expect(public.statusCalls, 0);
-    expect(await controller.refreshPublicEvents(), isFalse);
-    expect(public.refreshCalls, 0);
-  });
+  for (final anonymous in [false, true]) {
+    test('non-admin can read the list with anonymous=$anonymous', () async {
+      auth.admin = false;
+      auth.anonymous = anonymous;
+      await controller.initializePage(autoRefreshPublicEvents: true);
+      expect(events.calls, hasLength(1));
+      expect(public.statusCalls, 0);
+      expect(await controller.refreshPublicEvents(), isFalse);
+      expect(public.refreshCalls, 0);
+    });
+  }
 
   test(
     'server reports another updater before this client reloads or retries',
     () async {
-      auth.admin = false;
       final execution = public.execution =
           Completer<PublicEventRefreshExecution>();
       await controller.checkPublicEventsUpdatedToday();

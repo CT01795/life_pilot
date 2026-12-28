@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:life_pilot/game/google_tts_audio.dart';
+import 'package:life_pilot/game/game_prompt_speech.dart';
 import 'package:life_pilot/utils/logger.dart';
 import 'package:life_pilot/utils/tts/native_speech.dart';
 import 'package:life_pilot/utils/tts/tts_stub.dart'
@@ -7,7 +7,7 @@ import 'package:life_pilot/utils/tts/tts_stub.dart'
 
 /// Owns platform selection and lazy audio resources, not game state or widgets.
 class ServiceGameSpeech {
-  GoogleTtsAudio? _audio;
+  GamePromptSpeech? _audio;
   bool _disposed = false;
 
   Future<void> speak(String text) async {
@@ -25,7 +25,7 @@ class ServiceGameSpeech {
       if (kIsWeb) {
         await speakWeb(text);
       } else {
-        final audio = _audio ??= GoogleTtsAudio();
+        final audio = _audio ??= GamePromptSpeech();
         await audio.speak(
           text: text,
           languageCode: nativeLanguage ?? speechLanguageForText(text),

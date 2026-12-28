@@ -32,7 +32,19 @@ void main() {
     ).readAsStringSync();
     expect(
       appInfo,
-      contains('PRODUCT_BUNDLE_IDENTIFIER = com.minavi.life_pilot'),
+      contains('PRODUCT_BUNDLE_IDENTIFIER = com.minavi.lifepilot'),
+    );
+    expect(appInfo, isNot(contains('CODE_SIGN_IDENTITY = Apple Development')));
+    expect(
+      release,
+      contains('LIFE_PILOT_MAC_SIGN_IDENTITY = Apple Development'),
+    );
+    final project = File(
+      'macos/Runner.xcodeproj/project.pbxproj',
+    ).readAsStringSync();
+    expect(
+      project,
+      contains(r'CODE_SIGN_IDENTITY = "$(LIFE_PILOT_MAC_SIGN_IDENTITY)"'),
     );
     expect(release, contains('ENABLE_HARDENED_RUNTIME = YES'));
   });

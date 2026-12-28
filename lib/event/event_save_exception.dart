@@ -1,4 +1,9 @@
-enum EventSaveError { missingName, duplicate, permissionDenied }
+enum EventSaveError {
+  missingName,
+  duplicate,
+  permissionDenied,
+  postingSuspended,
+}
 
 class EventSaveException implements Exception {
   const EventSaveException(this.error);

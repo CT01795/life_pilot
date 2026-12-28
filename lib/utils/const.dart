@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 double zoolLevel = 8;
 
-final String dbMacUrl = "http://100.76.202.70:8000";
+const String dbMacUrl = String.fromEnvironment('STOCK_ADMIN_API_BASE_URL');
 final List<String> currencyList = [
   'TWD',
   'USD',
@@ -31,7 +31,7 @@ class AuthConstants {
   static const adminRole = 'admin';
   static const email = 'email';
   static const minimumPasswordLength = 8;
-  static const privacyPolicyVersion = '2026-11-05';
+  static const privacyPolicyVersion = '2026-12-28';
   static const termsOfServiceVersion = '2026-11-05';
 }
 

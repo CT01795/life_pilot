@@ -72,10 +72,10 @@ class EventProxyAuthorizationTest(unittest.TestCase):
         self.assertFalse(request_kwargs["allow_redirects"])
         self.assertNotIn("verify", request_kwargs)
 
-    def test_allows_authenticated_user_to_proxy_public_event_source(self):
+    def test_allows_authenticated_admin_to_proxy_public_event_source(self):
         app.dependency_overrides[require_supabase_user] = lambda: {
             "id": "regular-user-id",
-            "app_metadata": {"role": "user"},
+            "app_metadata": {"role": "admin"},
         }
         provider_response = MagicMock()
         provider_response.encoding = "utf-8"
@@ -98,10 +98,19 @@ class EventProxyAuthorizationTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["status"], "ok")
 
-    def test_public_event_proxy_rejects_other_allowed_sources(self):
+    def test_regular_account_cannot_access_public_import_routes(self):
         app.dependency_overrides[require_supabase_user] = lambda: {
             "id": "regular-user-id",
             "app_metadata": {"role": "user"},
+        }
+        self.assertEqual(self.client.get("/event/public_events_updated_today").status_code, 403)
+        for route in ("get_public_event_url_data", "import_public_events", "start_public_event_refresh"):
+            self.assertEqual(self.client.post(f"/event/{route}", json={}).status_code, 403)
+
+    def test_public_event_proxy_rejects_other_allowed_sources(self):
+        app.dependency_overrides[require_supabase_user] = lambda: {
+            "id": "regular-user-id",
+            "app_metadata": {"role": "admin"},
         }
 
         response = self.client.post(
@@ -114,10 +123,10 @@ class EventProxyAuthorizationTest(unittest.TestCase):
 
         self.assertEqual(response.status_code, 403)
 
-    def test_authenticated_user_can_check_public_event_update_status(self):
+    def test_authenticated_admin_can_check_public_event_update_status(self):
         app.dependency_overrides[require_supabase_user] = lambda: {
             "id": "regular-user-id",
-            "app_metadata": {"role": "user"},
+            "app_metadata": {"role": "admin"},
         }
         db = MagicMock()
         first_result = MagicMock()
@@ -136,10 +145,10 @@ class EventProxyAuthorizationTest(unittest.TestCase):
         )
         db.close.assert_called_once()
 
-    def test_authenticated_user_can_claim_public_event_refresh(self):
+    def test_authenticated_admin_can_claim_public_event_refresh(self):
         app.dependency_overrides[require_supabase_user] = lambda: {
             "id": "regular-user-id",
-            "app_metadata": {"role": "user"},
+            "app_metadata": {"role": "admin"},
         }
         claim = {
             "acquired": True,
@@ -156,10 +165,10 @@ class EventProxyAuthorizationTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), claim)
 
-    def test_authenticated_user_can_complete_public_event_refresh(self):
+    def test_authenticated_admin_can_complete_public_event_refresh(self):
         app.dependency_overrides[require_supabase_user] = lambda: {
             "id": "regular-user-id",
-            "app_metadata": {"role": "user"},
+            "app_metadata": {"role": "admin"},
         }
         token = "123e4567-e89b-12d3-a456-426614174000"
 
@@ -174,10 +183,10 @@ class EventProxyAuthorizationTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         finish.assert_called_once_with(token, completed=True)
 
-    def test_authenticated_user_can_abort_public_event_refresh(self):
+    def test_authenticated_admin_can_abort_public_event_refresh(self):
         app.dependency_overrides[require_supabase_user] = lambda: {
             "id": "regular-user-id",
-            "app_metadata": {"role": "user"},
+            "app_metadata": {"role": "admin"},
         }
         token = "123e4567-e89b-12d3-a456-426614174000"
 
@@ -206,10 +215,10 @@ class EventProxyAuthorizationTest(unittest.TestCase):
                 )
                 self.assertEqual(response.status_code, 401)
 
-    def test_authenticated_user_can_heartbeat_public_event_refresh(self):
+    def test_authenticated_admin_can_heartbeat_public_event_refresh(self):
         app.dependency_overrides[require_supabase_user] = lambda: {
             "id": "regular-user-id",
-            "app_metadata": {"role": "user"},
+            "app_metadata": {"role": "admin"},
         }
         token = "123e4567-e89b-12d3-a456-426614174000"
 
@@ -224,10 +233,10 @@ class EventProxyAuthorizationTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         heartbeat.assert_called_once_with(token)
 
-    def test_authenticated_user_can_submit_pending_public_events(self):
+    def test_authenticated_admin_can_submit_pending_public_events(self):
         app.dependency_overrides[require_supabase_user] = lambda: {
             "id": "regular-user-id",
-            "app_metadata": {"role": "user"},
+            "app_metadata": {"role": "admin"},
         }
         events = [
             {
@@ -481,7 +490,7 @@ class EventProxyAuthorizationTest(unittest.TestCase):
     def test_public_event_import_rejects_unapproved_source(self):
         app.dependency_overrides[require_supabase_user] = lambda: {
             "id": "regular-user-id",
-            "app_metadata": {"role": "user"},
+            "app_metadata": {"role": "admin"},
         }
 
         response = self.client.post(

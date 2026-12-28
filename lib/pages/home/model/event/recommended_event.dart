@@ -19,6 +19,7 @@ class RecommendedEvent {
   final bool isFree;
 
   final String? masterUrl;
+  final String? reuseCredit;
 
   RecommendedEvent({
     required this.id,
@@ -33,6 +34,7 @@ class RecommendedEvent {
     this.type,
     this.isFree = false,
     this.masterUrl,
+    this.reuseCredit,
   });
 
   factory RecommendedEvent.fromJson(Map<String, dynamic> json) {
@@ -52,6 +54,7 @@ class RecommendedEvent {
       type: parseStringValue(json['type']),
       isFree: json['is_free'] ?? false,
       masterUrl: parseStringValue(json['master_url']),
+      reuseCredit: json['launch_reuse_credit'] as String?,
     );
   }
 
@@ -71,6 +74,7 @@ class RecommendedEvent {
       'type': type,
       'is_free': isFree,
       'master_url': masterUrl,
+      if (reuseCredit != null) 'launch_reuse_credit': reuseCredit,
     };
   }
 }
