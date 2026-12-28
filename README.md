@@ -24,11 +24,11 @@ Life Pilot 是一個個人生活規劃工具，協助使用者管理行程、探
 
 ```bash
 git pull --ff-only
-bash tool/install_native.sh ios release 00008030-000D701821C3C02E
-bash tool/install_native.sh ios debug 00008030-000D701821C3C02E
+bash tool/install_native.sh ios release '<iOS 裝置 ID>'
+bash tool/install_native.sh ios debug '<iOS 裝置 ID>'
 bash tool/install_native.sh macos release
-bash tool/install_native.sh android debug HA27GPB3
-bash tool/install_native.sh android release HA27GPB3
+bash tool/install_native.sh android debug '<Android 裝置 ID>'
+bash tool/install_native.sh android release '<Android 裝置 ID>'
 ```
 
 - iPhone 和 iPad 都使用 `ios`。用 `flutter devices` 查裝置 ID。Release 透過 Apple 的裝置工具更新安裝，Debug 透過 Flutter 啟動。無線安裝時請保持裝置解鎖、已配對且已開啟開發者模式。

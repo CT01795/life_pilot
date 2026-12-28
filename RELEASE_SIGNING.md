@@ -1,6 +1,6 @@
 # Life Pilot release signing
 
-The application identifier on Android and iOS is `com.minavi.life_pilot`.
+The release application ID is `com.minavi.life_pilot` on Android. The iOS bundle ID is `com.minavi.lifepilot`.
 
 ## Android / Google Play
 
@@ -14,7 +14,7 @@ The real properties and keystore files are ignored by Git. A release build now f
 
 ## iOS / App Store
 
-iOS uses automatic signing. On the Mac, open `ios/Runner.xcworkspace` in Xcode, select Runner → Signing & Capabilities, choose the Apple Developer team, and verify the bundle identifier is `com.minavi.life_pilot`. Create the App Store archive with Product → Archive.
+iOS uses automatic signing. On the Mac, open `ios/Runner.xcworkspace` in Xcode, select Runner → Signing & Capabilities, and verify the Apple Developer team and the bundle ID `com.minavi.lifepilot`. Create the App Store archive with Product → Archive.
 
 Certificates, provisioning profiles, `.p8` keys, and passwords must never be committed.
 
