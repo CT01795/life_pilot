@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/game/service_game.dart';
 import 'package:life_pilot/game/service_game_speech.dart';
+import 'package:life_pilot/game/widgets_game_round_settlement.dart';
 import 'package:life_pilot/game/sentence/controller_game_sentence.dart';
 import 'package:life_pilot/game/sentence/model_game_sentence.dart';
 import 'package:life_pilot/game/sentence/model_sentence_arrangement.dart';
@@ -428,6 +429,18 @@ void main() {
       }
       expect(service.answers.length, 10);
       expect(service.loads, 10);
+      expect(find.byType(PageGameSentence), findsOneWidget);
+      expect(find.byType(GameRoundSettlement), findsOneWidget);
+      final settlement = tester.widget<GameRoundSettlement>(
+        find.byType(GameRoundSettlement),
+      );
+      expect(settlement.result.score, 40);
+      expect(settlement.result.passed, isFalse);
+      final loc = AppLocalizations.of(
+        tester.element(find.byType(GameRoundSettlement)),
+      )!;
+      await tester.tap(find.text(loc.gameRoundBackToLevels));
+      await tester.pumpAndSettle();
       expect(find.byType(PageGameSentence), findsNothing);
       expect(find.text('open'), findsOneWidget);
       expect(tester.takeException(), isNull);

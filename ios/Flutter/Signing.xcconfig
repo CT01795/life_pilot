@@ -1,0 +1,3 @@
+// The team that issued the provisioning profile for com.minavi.lifepilot.
+DEVELOPMENT_TEAM[sdk=iphoneos*] = MXGHKNM3H4
+CODE_SIGN_STYLE[sdk=iphoneos*] = Automatic

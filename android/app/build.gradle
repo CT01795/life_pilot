@@ -10,7 +10,20 @@ def isReleaseBuild = gradle.startParameter.taskNames.any {
     it.toLowerCase().contains("release")
 }
 if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+if (isReleaseBuild) {
+    def requiredSigningProperties = ["storeFile", "storePassword", "keyAlias", "keyPassword"]
+    def missingProperties = requiredSigningProperties.findAll { !keystoreProperties[it]?.trim() }
+    if (!missingProperties.isEmpty()) {
+        throw new GradleException(
+            "Configure the original Release keystore in android/key.properties. Missing: " +
+            missingProperties.join(", ")
+        )
+    }
+    if (!file(keystoreProperties["storeFile"]).isFile()) {
+        throw new GradleException("Release keystore file from android/key.properties was not found.")
+    }
 }
 
 android {
@@ -37,7 +50,7 @@ android {
 
     signingConfigs {
         release {
-            if (keystorePropertiesFile.exists()) {
+            if (keystoreProperties["storeFile"]?.trim()) {
                 keyAlias = keystoreProperties["keyAlias"]
                 keyPassword = keystoreProperties["keyPassword"]
                 storeFile = file(keystoreProperties["storeFile"])
@@ -50,15 +63,11 @@ android {
         debug {
             if (System.getenv("LIFE_PILOT_ANDROID_RECOVERY_PROBE") == "1") {
                 applicationIdSuffix ".recoveryprobe"
+            } else if (System.getenv("LIFE_PILOT_ANDROID_SEPARATE_DEBUG") == "1") {
+                applicationIdSuffix ".debug"
             }
         }
         release {
-            if (isReleaseBuild && !keystorePropertiesFile.exists()) {
-                throw new GradleException(
-                    "Release signing is not configured. Copy android/upload-key.properties.example " +
-                    "to android/key.properties and provide the upload keystore values."
-                )
-            }
             signingConfig = signingConfigs.release
         }
     }
