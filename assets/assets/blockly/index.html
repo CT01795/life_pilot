@@ -156,6 +156,12 @@
     ////////////////////////////////////////////////////////////
     const editorTheme = Blockly.Theme.defineTheme('life_pilot', {
       base: Blockly.Themes.Classic,
+      componentStyles: {
+        workspaceBackgroundColour: '#fff9ed',
+        flyoutBackgroundColour: '#e9ddf0',
+        flyoutOpacity: 1,
+        scrollbarColour: '#887398',
+      },
       fontStyle: { family: 'sans-serif', weight: 'bold', size: 15 },
     });
     var workspace = Blockly.inject('blocklyDiv', {
@@ -298,6 +304,10 @@
       else if (msg && msg.type === 'request_commands') {
         sendCommandsToFlutter(msg.bridgeId, event.origin, msg.requestId);
       }
+      else if (msg && msg.type === 'clear_workspace' &&
+               event.source === window.parent && event.origin === window.location.origin) {
+        clearDraftFromFlutter();
+      }
     });
 
     ////////////////////////////////////////////////////////////
@@ -335,6 +345,10 @@
       window.MAX_BLOCKS = max;
       console.log("(IO) MAX_BLOCKS updated =", window.MAX_BLOCKS);
     }
+
+    window.clearDraftFromFlutter = function() {
+      workspace.clear();
+    };
   </script>
 </body>
 </html>
