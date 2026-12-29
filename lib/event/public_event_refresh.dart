@@ -31,4 +31,9 @@ class PublicEventRefreshSummary {
   bool get hasSufficientSuccess => hasAttempts && successful * 2 >= attempted;
 }
 
-enum PublicEventRefreshExecution { performed, alreadyUpdated, running }
+enum PublicEventRefreshExecution {
+  performed,
+  alreadyUpdated,
+  running,
+  noEligibleSources,
+}

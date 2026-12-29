@@ -2625,5 +2625,17 @@
   "recommendationReviewLoadMore": "Load more reports",
   "@recommendationReviewLoadMore": {"description": "Loads the next page of pending content reports"},
   "recommendationReviewVersionChanged": "The content has changed. The report is still pending. Review the latest version before confirming publication.",
-  "@recommendationReviewVersionChanged": {"description": "Shown when the content changed since the moderator opened the report"}
+  "@recommendationReviewVersionChanged": {"description": "Shown when the content changed since the moderator opened the report"},
+  "recommendationMaterialsReviewHint": "Before publishing, confirm each item is absent or cleared for public use in this service.",
+  "@recommendationMaterialsReviewHint": {"description": "Moderator checklist guidance"},
+  "recommendationReviewBody": "Main text checked",
+  "@recommendationReviewBody": {"description": "Moderator checkbox for the main text"},
+  "recommendationReviewCover": "Cover checked",
+  "@recommendationReviewCover": {"description": "Moderator checkbox for the cover"},
+  "recommendationReviewSubEvents": "Sub-event text and images checked",
+  "@recommendationReviewSubEvents": {"description": "Moderator checkbox for sub-event text and images"},
+  "recommendationExternalCoverLinkOnly": "External covers are not embedded. Use the original site link when available.",
+  "@recommendationExternalCoverLinkOnly": {"description": "Explanation that external cover images are not embedded"},
+  "copyrightContact": "Copyright notices and counter-notices",
+  "@copyrightContact": {"description": "Public copyright notice and counter-notice contact"}
 }

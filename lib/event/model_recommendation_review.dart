@@ -40,6 +40,9 @@ class RecommendationReportDetail {
       account = row['account'] as String?,
       url = row['url'] as String?,
       cover = row['cover'] as String?,
+      hasRemoteCover =
+          row['has_remote_cover'] == true ||
+          isRemoteRecommendationCover(row['cover'] as String?),
       authorId = row['author_id'] as String?,
       version = row['review_version'] as String?,
       suspended = row['suspended'] == true,
@@ -48,13 +51,42 @@ class RecommendationReportDetail {
           (event) => (
             name: event['name']?.toString() ?? '',
             description: event['description']?.toString() ?? '',
+            cover: event['master_graph_url'] as String?,
+            url: event['master_url'] as String?,
           ),
         ),
       );
 
   final String? name, description, account, url, cover, authorId, version;
   final bool suspended;
-  final List<({String name, String description})> subEvents;
+  final bool hasRemoteCover;
+  final List<({String name, String description, String? cover, String? url})>
+  subEvents;
+}
+
+bool isRemoteRecommendationCover(String? value) {
+  final input = value?.trimLeft() ?? '';
+  final prefix = input
+      .substring(0, input.length < 8 ? input.length : 8)
+      .toLowerCase();
+  return prefix.startsWith('https://') || prefix.startsWith('http://');
+}
+
+String? recommendationInlineCover(String? value) =>
+    isRemoteRecommendationCover(value) ? null : value;
+
+enum RecommendationMaterial { body, cover, subEvents }
+
+class RecommendationMaterialReview {
+  RecommendationMaterialReview(Iterable<RecommendationMaterial> checks)
+    : checks = Set.unmodifiable(checks);
+
+  final Set<RecommendationMaterial> checks;
+  bool get complete => checks.length == RecommendationMaterial.values.length;
+  List<String> get wireChecks => [
+    for (final item in checks)
+      item == RecommendationMaterial.subEvents ? 'sub_events' : item.name,
+  ];
 }
 
 enum RecommendationReviewResult {

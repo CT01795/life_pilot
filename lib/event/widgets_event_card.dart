@@ -2,6 +2,7 @@
 
 import 'package:life_pilot/event/recommendation_moderation.dart';
 import 'package:flutter/material.dart';
+import 'package:life_pilot/event/model_recommendation_review.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/event/widgets_event_utils.dart';
@@ -433,7 +434,8 @@ class _WidgetsEventCardBodyState extends State<_WidgetsEventCardBody> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           buildHeader(),
-          if (isRecommendedSubmission)
+          if (isRecommendedSubmission &&
+              widget.eventViewModel.event.requiresReuseReview)
             if (widget.eventViewModel.event.reuseCredit
                 case final String credit)
               Text(credit),
@@ -612,10 +614,17 @@ class _WidgetsEventCardBodyState extends State<_WidgetsEventCardBody> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          WidgetsEventImage(
-            value: widget.eventViewModel.masterGraphUrl,
-            preserveAspectRatio: true,
-          ),
+          if (!isRecommendedSubmission ||
+              widget.eventViewModel.event.reviewedCover)
+            WidgetsEventImage(
+              value: isRecommendedSubmission
+                  ? recommendationInlineCover(
+                      widget.eventViewModel.masterGraphUrl,
+                    )
+                  : widget.eventViewModel.masterGraphUrl,
+              allowNetwork: !isRecommendedSubmission,
+              preserveAspectRatio: true,
+            ),
           content,
         ],
       ),

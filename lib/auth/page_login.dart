@@ -4,6 +4,7 @@ import 'package:life_pilot/apps/controller_page_main.dart';
 import 'package:life_pilot/utils/app_navigator.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/pages/home/widgets/dialogs/legal_document_dialog.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/auth/model_auth_view.dart';
 import 'package:life_pilot/auth/service_account_security.dart';
@@ -274,6 +275,19 @@ class _PageLoginState extends State<PageLogin> {
                       ],
                     ),
                     const OfflineAccessButton(),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: () => showDialog<void>(
+                          context: context,
+                          builder: (_) => const LegalDocumentDialog(
+                            assetPath: 'web/copyright.html',
+                            allowExternalLinks: true,
+                          ),
+                        ),
+                        child: AdaptiveButtonLabel(loc.copyrightContact),
+                      ),
+                    ),
                     Gaps.h16,
                     Card(
                       elevation: 0,

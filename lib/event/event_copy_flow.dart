@@ -284,7 +284,14 @@ Future<EventItem?> copyEventToAnotherPage({
       ]),
       isCurrent: isCurrent,
     ),
-    loadSource: loadSource ?? () async => event,
+    loadSource: () async {
+      final source = await (loadSource?.call() ?? Future.value(event));
+      final table = sourceController?.fromTableName;
+      return table == TableNames.recommendEvents ||
+              table == TableNames.recommendPlaces
+          ? source.recommendationCopySource()
+          : source;
+    },
     editorFor: (destination, template) {
       if (destination == EventCopyDestination.calendar) {
         final calendar = context.read<ControllerCalendar>();

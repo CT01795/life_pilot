@@ -79,12 +79,16 @@ class ControllerRecommendationReview extends SafeChangeNotifier {
   Future<RecommendationReviewResult> publish(
     RecommendationReport report,
     RecommendationReportDetail detail,
+    RecommendationMaterialReview review,
   ) {
     final version = detail.version;
-    if (version == null || version.isEmpty || detail.suspended) {
+    if (version == null ||
+        version.isEmpty ||
+        detail.suspended ||
+        !review.complete) {
       return Future.value(RecommendationReviewResult.obsolete);
     }
-    return _act(report, () => _repository.publish(report.id, version));
+    return _act(report, () => _repository.publish(report.id, version, review));
   }
 
   Future<RecommendationReviewResult> keepUnpublished(

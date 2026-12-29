@@ -14,6 +14,7 @@ import 'package:life_pilot/event/controller_page_event_add.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
 import 'package:life_pilot/event/model_event.dart';
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/event/model_recommendation_review.dart';
 import 'package:life_pilot/event/model_event_deletion_result.dart';
 import 'package:life_pilot/event/model_event_page.dart';
 import 'package:life_pilot/event/model_event_load_policy.dart';
@@ -414,11 +415,26 @@ class ControllerEvent extends SafeChangeNotifier {
     }
   }
 
-  Future<void> approveEvent({required EventItem event}) async {
+  Future<RecommendationReportDetail?> readApprovalMaterials(EventItem event) =>
+      _serviceEvent.readApprovalMaterials(
+        eventId: event.id,
+        tableName: _tableName,
+      );
+
+  Future<void> approveEvent({
+    required EventItem event,
+    required String version,
+    required RecommendationMaterialReview review,
+  }) async {
     if (_disposed) return;
     _handleAuthChange();
     final generation = _dataScopeGeneration;
-    await _serviceEvent.approvalEvent(eventId: event.id, tableName: _tableName);
+    await _serviceEvent.approvalEvent(
+      eventId: event.id,
+      tableName: _tableName,
+      version: version,
+      review: review,
+    );
     if (!_isCurrentDataScope(generation)) return;
     event.isApproved = true;
     _invalidateViewModel(event.id);

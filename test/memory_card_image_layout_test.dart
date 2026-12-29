@@ -164,14 +164,21 @@ void main() {
     final auth = _Auth();
     addTearDown(controller.dispose);
     addTearDown(auth.dispose);
-    const photo = 'https://example.invalid/uploaded-photo.jpg';
+    const photo =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jcWQAAAAASUVORK5CYII=';
     final loc = lookupAppLocalizations(const Locale('en'));
-    EventViewModel view(String tableName) => EventViewModel.buildEventViewModel(
+    EventViewModel view(
+      String tableName, {
+      String cover = photo,
+      bool reviewed = true,
+      String id = 'with-photo',
+    }) => EventViewModel.buildEventViewModel(
       event: EventItem(
-        id: 'with-photo',
+        id: id,
         name: 'With photo',
-        masterGraphUrl: photo,
-      ),
+        masterGraphUrl: cover,
+        masterUrl: 'https://example.invalid/original-event',
+      )..reviewedCover = reviewed,
       parentLocation: '',
       canDelete: false,
       loc: loc,
@@ -203,6 +210,30 @@ void main() {
                   onOpenMap: null,
                   onOpenLink: null,
                 ),
+                WidgetsEventCard(
+                  key: const ValueKey('unreviewed'),
+                  controllerEvent: controller,
+                  eventViewModel: view(
+                    TableNames.recommendEvents,
+                    id: 'unreviewed',
+                    reviewed: false,
+                  ),
+                  tableName: TableNames.recommendEvents,
+                  onOpenMap: () {},
+                  onOpenLink: () {},
+                ),
+                WidgetsEventCard(
+                  key: const ValueKey('external'),
+                  controllerEvent: controller,
+                  eventViewModel: view(
+                    TableNames.recommendPlaces,
+                    id: 'external',
+                    cover: 'https://example.invalid/cover.jpg',
+                  ),
+                  tableName: TableNames.recommendPlaces,
+                  onOpenMap: () {},
+                  onOpenLink: () {},
+                ),
               ],
             ),
           ),
@@ -210,6 +241,20 @@ void main() {
       ),
     );
 
+    // The uploaded image is decoded asynchronously before the contained Image.
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+    });
+    await tester.pumpAndSettle();
+    for (final key in ['unreviewed', 'external']) {
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey(key)),
+          matching: find.byType(WidgetsEventImage),
+        ),
+        findsNothing,
+      );
+    }
     for (final card in [WidgetsEventCard, WidgetsCalendarCard]) {
       final image = find.descendant(
         of: find.byType(card),

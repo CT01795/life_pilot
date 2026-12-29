@@ -27,11 +27,19 @@ class RepositoryRecommendationReview {
         : RecommendationReportDetail.fromJson(row as Map<String, dynamic>);
   }
 
-  Future<RecommendationReviewResult> publish(String id, String version) async {
+  Future<RecommendationReviewResult> publish(
+    String id,
+    String version,
+    RecommendationMaterialReview review,
+  ) async {
     try {
       await _client.rpc(
-        'admin_republish_reviewed_recommendation',
-        params: {'p_id': id, 'p_review_version': version},
+        'admin_republish_material_review',
+        params: {
+          'p_id': id,
+          'p_review_version': version,
+          'p_checks': review.wireChecks,
+        },
       );
       return RecommendationReviewResult.saved;
     } on PostgrestException catch (error) {
@@ -45,6 +53,36 @@ class RepositoryRecommendationReview {
         _ => RecommendationReviewResult.failed,
       };
     }
+  }
+
+  Future<RecommendationReportDetail?> readSubmission(
+    String kind,
+    String id,
+  ) async {
+    final row = await _client.rpc(
+      'admin_recommendation_material_detail',
+      params: {'p_kind': kind, 'p_item_id': id},
+    );
+    return row == null
+        ? null
+        : RecommendationReportDetail.fromJson(row as Map<String, dynamic>);
+  }
+
+  Future<void> publishSubmission(
+    String kind,
+    String id,
+    String version,
+    RecommendationMaterialReview review,
+  ) async {
+    await _client.rpc(
+      'admin_publish_material_review',
+      params: {
+        'p_kind': kind,
+        'p_item_id': id,
+        'p_review_version': version,
+        'p_checks': review.wireChecks,
+      },
+    );
   }
 
   Future<void> keepUnpublished(String id) async {

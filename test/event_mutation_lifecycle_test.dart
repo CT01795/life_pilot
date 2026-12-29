@@ -5,6 +5,7 @@ import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/event/model_event.dart';
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/event/model_recommendation_review.dart';
 import 'package:life_pilot/event/model_event_search_index.dart';
 import 'package:life_pilot/event/model_memory_browser_page.dart';
 import 'package:life_pilot/event/service_event.dart';
@@ -68,6 +69,8 @@ class _Service extends ServiceEvent {
   Future<void> approvalEvent({
     required String eventId,
     required String tableName,
+    required String version,
+    required RecommendationMaterialReview review,
   }) => record();
 
   @override
@@ -110,7 +113,11 @@ void main() {
         Future<void> act() => switch (operation) {
           'save' => controller.saveEvent(newEvent: event),
           'delete' => controller.deleteEvent(event),
-          _ => controller.approveEvent(event: event),
+          _ => controller.approveEvent(
+            event: event,
+            version: 'test-version',
+            review: RecommendationMaterialReview(RecommendationMaterial.values),
+          ),
         };
         setUp(() {
           auth = _Auth();

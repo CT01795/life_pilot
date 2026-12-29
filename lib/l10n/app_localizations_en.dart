@@ -4195,4 +4195,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get recommendationReviewVersionChanged => 'The content has changed. The report is still pending. Review the latest version before confirming publication.';
+
+  @override
+  String get recommendationMaterialsReviewHint => 'Before publishing, confirm each item is absent or cleared for public use in this service.';
+
+  @override
+  String get recommendationReviewBody => 'Main text checked';
+
+  @override
+  String get recommendationReviewCover => 'Cover checked';
+
+  @override
+  String get recommendationReviewSubEvents => 'Sub-event text and images checked';
+
+  @override
+  String get recommendationExternalCoverLinkOnly => 'External covers are not embedded. Use the original site link when available.';
+
+  @override
+  String get copyrightContact => 'Copyright notices and counter-notices';
 }

@@ -37,7 +37,12 @@ class _Repository implements RepositoryRecommendationReview {
   }
 
   @override
-  Future<RecommendationReviewResult> publish(String id, String version) async {
+  Future<RecommendationReviewResult> publish(
+    String id,
+    String version,
+    RecommendationMaterialReview review,
+  ) async {
+    expect(review.complete, isTrue);
     versions.add(version);
     return version == 'v1'
         ? RecommendationReviewResult.versionChanged
@@ -49,6 +54,20 @@ class _Repository implements RepositoryRecommendationReview {
 
   @override
   Future<void> setSuspension(String author, bool suspended) async {}
+
+  @override
+  Future<RecommendationReportDetail?> readSubmission(
+    String kind,
+    String id,
+  ) async => null;
+
+  @override
+  Future<void> publishSubmission(
+    String kind,
+    String id,
+    String version,
+    RecommendationMaterialReview review,
+  ) async {}
 }
 
 void main() {
@@ -127,14 +146,31 @@ void main() {
       await tester.tap(find.text('Report 1'));
       await tester.pumpAndSettle();
       expect(find.text('Original content'), findsOneWidget);
-      await tester.tap(find.text(loc.recommendationRepublish));
+      Future<void> attest() async {
+        for (final part in RecommendationMaterial.values) {
+          final checkbox = find.byKey(ValueKey(part));
+          await tester.ensureVisible(checkbox);
+          await tester.tap(checkbox);
+          await tester.pumpAndSettle();
+        }
+      }
+
+      final publish = find.widgetWithText(
+        FilledButton,
+        loc.recommendationRepublish,
+      );
+      expect(tester.widget<FilledButton>(publish).onPressed, isNull);
+      await attest();
+      await tester.tap(publish);
       await tester.pumpAndSettle();
       expect(repository.versions, ['v1']);
       expect(repository.detailReads, 2);
       expect(find.text('Updated content'), findsOneWidget);
       expect(find.text(loc.recommendationReviewVersionChanged), findsWidgets);
+      expect(tester.widget<FilledButton>(publish).onPressed, isNull);
 
-      await tester.tap(find.text(loc.recommendationRepublish));
+      await attest();
+      await tester.tap(publish);
       await tester.pumpAndSettle();
       expect(repository.versions, ['v1', 'v2']);
       expect(find.text('Report 1'), findsNothing);

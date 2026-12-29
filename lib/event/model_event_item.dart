@@ -148,6 +148,7 @@ class EventItem implements EventBase {
   @override
   String? source;
   String? reuseCredit;
+  bool reviewedCover = false;
   bool preexistingRecommendation;
   bool reclassifyRecommendation = false;
 
@@ -342,6 +343,7 @@ class EventItem implements EventBase {
         mapLat: tryParseDoubleValue(json[EventFields.mapLat]),
         mapLng: tryParseDoubleValue(json[EventFields.mapLng]),
       )
+      ..reviewedCover = json['launch_reviewed_cover'] == true
       .._subEvents = DeferredList<EventItem>(
         subEventsJson.map(
           (row) =>

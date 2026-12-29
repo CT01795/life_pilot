@@ -1,4 +1,5 @@
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/event/model_recommendation_review.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:uuid/uuid.dart';
 
@@ -52,6 +53,19 @@ final class EventCopyRefresh {
 }
 
 extension EventCopyDraft on EventItem {
+  /// The review applies to the published item, not a new personal copy.
+  /// Carry across only an already checked inline cover, never a remote image.
+  EventItem recommendationCopySource() {
+    final copy = EventItem.fromJson(json: toJson());
+    copy.masterGraphUrl = reviewedCover
+        ? recommendationInlineCover(masterGraphUrl)
+        : null;
+    for (final child in copy.subEvents) {
+      child.masterGraphUrl = null;
+    }
+    return copy;
+  }
+
   EventItem copyAsDraft({required String currentAccount}) =>
       EventItem.fromJson(json: toJson())
         ..id = const Uuid().v4()

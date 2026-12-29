@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/event/model_event_copy.dart';
 import 'package:life_pilot/event/service_event.dart';
 import 'package:uuid/uuid.dart';
 import 'package:life_pilot/utils/text_normalization.dart';
@@ -75,6 +76,10 @@ class ServiceEventTransfer {
     DateTime? selectedDate,
   }) async {
     if (isChecked != true) return null;
+    if (fromTableName == TableNames.recommendEvents ||
+        fromTableName == TableNames.recommendPlaces) {
+      event = event.recommendationCopySource();
+    }
 
     final now = DateUtils.dateOnly(DateTime.now());
     if (fromTableName == TableNames.calendarEvents &&

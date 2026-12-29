@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class LegalDocumentDialog extends StatefulWidget {
   const LegalDocumentDialog({
@@ -10,11 +11,13 @@ class LegalDocumentDialog extends StatefulWidget {
     required this.assetPath,
     this.onReadComplete,
     this.bundle,
+    this.allowExternalLinks = false,
   });
 
   final String assetPath;
   final VoidCallback? onReadComplete;
   final AssetBundle? bundle;
+  final bool allowExternalLinks;
 
   @override
   State<LegalDocumentDialog> createState() => _LegalDocumentDialogState();
@@ -129,7 +132,23 @@ class _LegalDocumentDialogState extends State<LegalDocumentDialog> {
                 Expanded(
                   child: SingleChildScrollView(
                     controller: _scrollController,
-                    child: HtmlWidget(snapshot.data!),
+                    child: HtmlWidget(
+                      snapshot.data!,
+                      onTapUrl: widget.allowExternalLinks
+                          ? (url) async {
+                              final uri = Uri.tryParse(url);
+                              if (uri == null ||
+                                  (uri.scheme != 'mailto' &&
+                                      uri.scheme != 'https')) {
+                                return false;
+                              }
+                              return launchUrl(
+                                uri,
+                                mode: LaunchMode.externalApplication,
+                              );
+                            }
+                          : null,
+                    ),
                   ),
                 ),
                 if (_hasReportedReadComplete)

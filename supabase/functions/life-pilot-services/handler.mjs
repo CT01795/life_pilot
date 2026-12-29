@@ -220,6 +220,9 @@ export function createHandler({ env, fetchImpl = fetch, now = Date.now }) {
         await requireAdmin();
         if ((body.method ?? 'GET') !== 'GET' || body.data_type === 'audio') fail(400, 'public_event_method_not_allowed');
         const url = publicEventTarget(body.url);
+        if (await rpc('is_recommendation_import_source_approved', { p_url: url.href }) !== true) {
+          fail(403, 'recommendation_import_source_not_approved');
+        }
         return respond(await cached('public_proxy', await hash(url.href), async () => {
           const response = await network(url, { headers: { 'User-Agent': 'LifePilot/1.0 public event reader' } });
           if (!response.ok) fail(502, 'public_event_provider_unavailable');

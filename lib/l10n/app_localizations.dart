@@ -7976,6 +7976,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The content has changed. The report is still pending. Review the latest version before confirming publication.'**
   String get recommendationReviewVersionChanged;
+
+  /// Moderator checklist guidance
+  ///
+  /// In en, this message translates to:
+  /// **'Before publishing, confirm each item is absent or cleared for public use in this service.'**
+  String get recommendationMaterialsReviewHint;
+
+  /// Moderator checkbox for the main text
+  ///
+  /// In en, this message translates to:
+  /// **'Main text checked'**
+  String get recommendationReviewBody;
+
+  /// Moderator checkbox for the cover
+  ///
+  /// In en, this message translates to:
+  /// **'Cover checked'**
+  String get recommendationReviewCover;
+
+  /// Moderator checkbox for sub-event text and images
+  ///
+  /// In en, this message translates to:
+  /// **'Sub-event text and images checked'**
+  String get recommendationReviewSubEvents;
+
+  /// Explanation that external cover images are not embedded
+  ///
+  /// In en, this message translates to:
+  /// **'External covers are not embedded. Use the original site link when available.'**
+  String get recommendationExternalCoverLinkOnly;
+
+  /// Public copyright notice and counter-notice contact
+  ///
+  /// In en, this message translates to:
+  /// **'Copyright notices and counter-notices'**
+  String get copyrightContact;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -5,6 +5,8 @@ import 'package:life_pilot/event/event_date_range.dart';
 import 'package:life_pilot/event/event_save_exception.dart';
 import 'package:life_pilot/event/event_delete_exception.dart';
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/event/model_recommendation_review.dart';
+import 'package:life_pilot/event/repository_recommendation_review.dart';
 import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
 import 'package:life_pilot/event/model_memory_browser_page.dart';
 import 'package:life_pilot/event/service_memory_thumbnail.dart';
@@ -416,9 +418,8 @@ class ServiceEvent {
 
       final rows = (response as List).cast<Map<String, dynamic>>();
       final reviewMetadata =
-          _isCurrentUserAdmin &&
-              (tableName == TableNames.recommendEvents ||
-                  tableName == TableNames.recommendPlaces)
+          (tableName == TableNames.recommendEvents ||
+              tableName == TableNames.recommendPlaces)
           ? await _readMissingRecommendationReviewMetadata(
               tableName,
               rows,
@@ -492,26 +493,56 @@ class ServiceEvent {
     bool Function()? shouldContinue,
   ) async {
     // Older list projections omit the migration-added review columns.
+    final isAdmin = _isCurrentUserAdmin;
+    final projectedCovers = <String, String>{};
+    for (final row in rows) {
+      if (row[Fields.id] == null || row['launch_reviewed_cover'] is bool) {
+        continue;
+      }
+      final image = row[EventFields.masterGraphUrl];
+      final cover = image is String ? recommendationInlineCover(image) : null;
+      if (cover != null && cover.isNotEmpty) {
+        projectedCovers[row[Fields.id].toString()] = cover;
+      }
+    }
     final ids = {
       for (final row in rows)
-        if (row['launch_preexisting_recommendation'] is! bool &&
-            row[Fields.id] != null)
+        if (row[Fields.id] != null &&
+            ((isAdmin && row['launch_preexisting_recommendation'] is! bool) ||
+                projectedCovers.containsKey(row[Fields.id].toString())))
           row[Fields.id].toString(),
     }.toList(growable: false);
     final metadata = <String, Map<String, dynamic>>{};
     const batchSize = 100;
     try {
       for (var start = 0; start < ids.length; start += batchSize) {
-        if (shouldContinue?.call() == false || !_isCurrentUserAdmin) break;
+        if (shouldContinue?.call() == false ||
+            (isAdmin && !_isCurrentUserAdmin)) {
+          break;
+        }
         final batch = ids.skip(start).take(batchSize).toList(growable: false);
+        final includeCover = batch.any(projectedCovers.containsKey);
+        final columns = isAdmin
+            ? 'id,source,launch_preexisting_recommendation,launch_reuse_credit'
+            : 'id';
         final result = await supabase
             .from(table)
             .select(
-              'id,source,launch_preexisting_recommendation,launch_reuse_credit',
+              '$columns,launch_reviewed_cover${includeCover ? ',master_graph_url' : ''}',
             )
             .inFilter(Fields.id, batch);
         for (final row in result) {
-          metadata[row[Fields.id].toString()] = row;
+          final id = row[Fields.id].toString();
+          final cover = projectedCovers[id];
+          final safeMetadata = Map<String, dynamic>.of(row)
+            ..remove(EventFields.masterGraphUrl)
+            ..remove('launch_reviewed_cover');
+          if (cover != null) {
+            safeMetadata['launch_reviewed_cover'] =
+                row['launch_reviewed_cover'] == true &&
+                row[EventFields.masterGraphUrl] == cover;
+          }
+          metadata[id] = safeMetadata;
         }
       }
     } on PostgrestException catch (error, stackTrace) {
@@ -905,15 +936,31 @@ class ServiceEvent {
     }
   }
 
-  // ✅ 核准事件 (由管理者)
+  String _recommendationKind(String tableName) => switch (tableName) {
+    TableNames.recommendEvents => 'event',
+    TableNames.recommendPlaces => 'place',
+    _ => throw ArgumentError.value(tableName, 'tableName'),
+  };
+
+  Future<RecommendationReportDetail?> readApprovalMaterials({
+    required String eventId,
+    required String tableName,
+  }) => RepositoryRecommendationReview(
+    supabase,
+  ).readSubmission(_recommendationKind(tableName), eventId);
+
   Future<void> approvalEvent({
     required String eventId,
     required String tableName,
+    required String version,
+    required RecommendationMaterialReview review,
   }) async {
-    await supabase
-        .from(tableName)
-        .update({EventFields.isApproved: true})
-        .eq(Fields.id, eventId);
+    await RepositoryRecommendationReview(supabase).publishSubmission(
+      _recommendationKind(tableName),
+      eventId,
+      version,
+      review,
+    );
   }
 
   Future<void> updateLikeEvent({

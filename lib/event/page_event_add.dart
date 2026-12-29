@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/event/model_recommendation_review.dart';
 import 'package:life_pilot/event/widgets_event_editor_pop_guard.dart';
 import 'package:life_pilot/event/widgets_event_date_alert.dart';
 import 'package:flutter/services.dart';
@@ -477,9 +478,17 @@ class _PageEventAddState extends State<PageEventAdd> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (imageValue != null && imageValue.isNotEmpty)
+              if (isRemoteRecommendationCover(imageValue))
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(loc.recommendationExternalCoverLinkOnly),
+                ),
+              if (imageValue != null &&
+                  imageValue.isNotEmpty &&
+                  !isRemoteRecommendationCover(imageValue))
                 WidgetsEventImage(
                   value: imageValue,
+                  allowNetwork: false,
                   height: 190,
                   preserveAspectRatio: true,
                 ),

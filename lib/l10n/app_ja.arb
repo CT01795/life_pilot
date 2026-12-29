@@ -2625,5 +2625,17 @@
   "recommendationReviewLoadMore": "次の通報を読み込む",
   "@recommendationReviewLoadMore": {"description": "Loads the next page of pending content reports"},
   "recommendationReviewVersionChanged": "内容が変更されました。通報は審査待ちのままです。最新の内容を確認してから、公開するかどうかを決めてください。",
-  "@recommendationReviewVersionChanged": {"description": "Shown when the content changed since the moderator opened the report"}
+  "@recommendationReviewVersionChanged": {"description": "Shown when the content changed since the moderator opened the report"},
+  "recommendationMaterialsReviewHint": "各項目に素材がないか、本サービスでの公開利用が認められていることを確認してから公開してください。",
+  "@recommendationMaterialsReviewHint": {"description": "Moderator checklist guidance"},
+  "recommendationReviewBody": "本文を確認済み",
+  "@recommendationReviewBody": {"description": "Moderator checkbox for the main text"},
+  "recommendationReviewCover": "カバー画像を確認済み",
+  "@recommendationReviewCover": {"description": "Moderator checkbox for the cover"},
+  "recommendationReviewSubEvents": "関連イベントの文章と画像を確認済み",
+  "@recommendationReviewSubEvents": {"description": "Moderator checkbox for sub-event text and images"},
+  "recommendationExternalCoverLinkOnly": "外部のカバー画像は埋め込みません。リンクがある場合は元のサイトをご覧ください。",
+  "@recommendationExternalCoverLinkOnly": {"description": "Explanation that external cover images are not embedded"},
+  "copyrightContact": "著作権の通知・異議申立て窓口",
+  "@copyrightContact": {"description": "Public copyright notice and counter-notice contact"}
 }

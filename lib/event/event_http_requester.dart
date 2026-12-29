@@ -9,17 +9,23 @@ class EventHttpRequester {
     this.timeout = const Duration(seconds: 20),
     this.retryDelay = const Duration(milliseconds: 500),
     this.maxAttempts = 2,
+    this.followRedirects = true,
   }) : _client = client ?? http.Client();
 
   final http.Client _client;
   final Duration timeout;
   final Duration retryDelay;
   final int maxAttempts;
+  final bool followRedirects;
 
   void close() => _client.close();
 
   Future<http.Response> get(Uri uri, {Map<String, String>? headers}) {
-    return _send(() => _client.get(uri, headers: headers));
+    return _send(
+      () => followRedirects
+          ? _client.get(uri, headers: headers)
+          : _sendWithoutRedirects('GET', uri, headers: headers),
+    );
   }
 
   Future<http.Response> post(
@@ -29,8 +35,32 @@ class EventHttpRequester {
     Encoding? encoding,
   }) {
     return _send(
-      () => _client.post(uri, headers: headers, body: body, encoding: encoding),
+      () => followRedirects
+          ? _client.post(uri, headers: headers, body: body, encoding: encoding)
+          : _sendWithoutRedirects(
+              'POST',
+              uri,
+              headers: headers,
+              body: body,
+              encoding: encoding,
+            ),
     );
+  }
+
+  Future<http.Response> _sendWithoutRedirects(
+    String method,
+    Uri uri, {
+    Map<String, String>? headers,
+    Object? body,
+    Encoding? encoding,
+  }) async {
+    final request = http.Request(method, uri)..followRedirects = false;
+    request.headers.addAll(headers ?? const {});
+    if (encoding != null) request.encoding = encoding;
+    if (body is String) request.body = body;
+    if (body is List<int>) request.bodyBytes = body;
+    if (body is Map<String, String>) request.bodyFields = body;
+    return http.Response.fromStream(await _client.send(request));
   }
 
   Future<http.Response> _send(Future<http.Response> Function() request) async {

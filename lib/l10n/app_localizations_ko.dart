@@ -4195,4 +4195,22 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get recommendationReviewVersionChanged => '내용이 변경되었습니다. 신고는 검토 대기 상태입니다. 최신 내용을 확인한 뒤 공개 여부를 결정해 주세요.';
+
+  @override
+  String get recommendationMaterialsReviewHint => '각 항목에 자료가 없거나 이 서비스에서 공개할 권한이 있는지 확인한 뒤 게시하세요.';
+
+  @override
+  String get recommendationReviewBody => '본문 확인 완료';
+
+  @override
+  String get recommendationReviewCover => '표지 확인 완료';
+
+  @override
+  String get recommendationReviewSubEvents => '하위 행사 글과 이미지 확인 완료';
+
+  @override
+  String get recommendationExternalCoverLinkOnly => '외부 표지 이미지는 표시하지 않습니다. 링크가 있다면 원본 사이트에서 확인하세요.';
+
+  @override
+  String get copyrightContact => '저작권 신고 및 이의 제기 문의';
 }

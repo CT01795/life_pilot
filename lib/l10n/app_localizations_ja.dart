@@ -4195,4 +4195,22 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get recommendationReviewVersionChanged => '内容が変更されました。通報は審査待ちのままです。最新の内容を確認してから、公開するかどうかを決めてください。';
+
+  @override
+  String get recommendationMaterialsReviewHint => '各項目に素材がないか、本サービスでの公開利用が認められていることを確認してから公開してください。';
+
+  @override
+  String get recommendationReviewBody => '本文を確認済み';
+
+  @override
+  String get recommendationReviewCover => 'カバー画像を確認済み';
+
+  @override
+  String get recommendationReviewSubEvents => '関連イベントの文章と画像を確認済み';
+
+  @override
+  String get recommendationExternalCoverLinkOnly => '外部のカバー画像は埋め込みません。リンクがある場合は元のサイトをご覧ください。';
+
+  @override
+  String get copyrightContact => '著作権の通知・異議申立て窓口';
 }

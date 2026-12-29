@@ -4,11 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:life_pilot/event/controller_recommendation_review.dart';
 import 'package:life_pilot/event/model_recommendation_review.dart';
 import 'package:life_pilot/event/repository_recommendation_review.dart';
-import 'package:life_pilot/event/widgets_event_image.dart';
+import 'package:life_pilot/event/widgets_recommendation_materials.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/widgets/widgets_protected_read_retry.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 class PageRecommendationReview extends StatefulWidget {
   const PageRecommendationReview({
@@ -26,6 +25,11 @@ class PageRecommendationReview extends StatefulWidget {
 }
 
 enum _Decision { keep, publish, suspend, restore }
+
+typedef _ReviewDecision = ({
+  _Decision decision,
+  RecommendationMaterialReview review,
+});
 
 class _PageRecommendationReviewState extends State<PageRecommendationReview> {
   late final ControllerRecommendationReview _controller;
@@ -85,13 +89,17 @@ class _PageRecommendationReviewState extends State<PageRecommendationReview> {
         final decision = await _confirm(report, detail, scope, versionChanged);
         if (!mounted || !scope.isCurrent() || decision == null) return;
 
-        final result = switch (decision) {
+        final result = switch (decision.decision) {
           _Decision.keep => await _controller.keepUnpublished(report),
-          _Decision.publish => await _controller.publish(report, detail!),
+          _Decision.publish => await _controller.publish(
+            report,
+            detail!,
+            decision.review,
+          ),
           _Decision.suspend || _Decision.restore => await _suspend(
             report,
             detail!.authorId!,
-            decision == _Decision.suspend,
+            decision.decision == _Decision.suspend,
             scope,
           ),
         };
@@ -146,76 +154,80 @@ class _PageRecommendationReviewState extends State<PageRecommendationReview> {
     return _controller.setSuspension(report, author, suspended);
   }
 
-  Future<_Decision?> _confirm(
+  Future<_ReviewDecision?> _confirm(
     RecommendationReport report,
     RecommendationReportDetail? detail,
     RouteViewScope scope,
     bool versionChanged,
   ) {
     final loc = AppLocalizations.of(context)!;
-    final source = Uri.tryParse(detail?.url ?? '');
-    return showProtectedDialog<_Decision>(
+    final checked = <RecommendationMaterial>{};
+    return showProtectedDialog<_ReviewDecision>(
       context: context,
       scope: scope,
-      builder: (dialog) => AlertDialog(
-        title: Text(detail?.name ?? report.label),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (versionChanged) Text(loc.recommendationReviewVersionChanged),
-              Text(_metadata(context, report)),
-              Text(_reason(loc, report)),
-              if (detail?.account case final String account) Text(account),
-              if (detail?.description case final String description)
-                Text(description),
-              if (detail?.cover case final String cover when cover.isNotEmpty)
-                WidgetsEventImage(value: cover),
-              for (final child in detail?.subEvents ?? const [])
-                ListTile(
-                  title: Text(child.name),
-                  subtitle: Text(child.description),
-                ),
-              if (source != null &&
-                  (source.scheme == 'https' || source.scheme == 'http'))
-                TextButton(
-                  onPressed: () =>
-                      launchUrl(source, mode: LaunchMode.externalApplication),
-                  child: Text(loc.clickHereToSeeMore),
-                ),
-              if (detail != null && detail.authorId != null)
-                OutlinedButton(
-                  onPressed: () => Navigator.pop(
-                    dialog,
-                    detail.suspended ? _Decision.restore : _Decision.suspend,
-                  ),
-                  child: Text(
-                    detail.suspended
-                        ? loc.recommendationRestorePosting
-                        : loc.recommendationSuspendPosting,
-                  ),
+      builder: (dialog) => StatefulBuilder(
+        builder: (context, setState) {
+          void choose(_Decision decision) => Navigator.pop(dialog, (
+            decision: decision,
+            review: RecommendationMaterialReview(checked),
+          ));
+          return AlertDialog(
+            title: Text(detail?.name ?? report.label),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (versionChanged)
+                    Text(loc.recommendationReviewVersionChanged),
+                  Text(_metadata(context, report)),
+                  Text(_reason(loc, report)),
+                  if (detail != null)
+                    WidgetsRecommendationMaterials(
+                      detail: detail,
+                      checked: checked,
+                      onChanged: (part, value) => setState(() {
+                        value ? checked.add(part) : checked.remove(part);
+                      }),
+                    ),
+                  if (detail != null && detail.authorId != null)
+                    OutlinedButton(
+                      onPressed: () => choose(
+                        detail.suspended
+                            ? _Decision.restore
+                            : _Decision.suspend,
+                      ),
+                      child: Text(
+                        detail.suspended
+                            ? loc.recommendationRestorePosting
+                            : loc.recommendationSuspendPosting,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog),
+                child: Text(loc.close),
+              ),
+              TextButton(
+                onPressed: () => choose(_Decision.keep),
+                child: Text(loc.recommendationKeepUnpublished),
+              ),
+              if (detail != null &&
+                  !detail.suspended &&
+                  detail.version?.isNotEmpty == true)
+                FilledButton(
+                  onPressed:
+                      checked.length == RecommendationMaterial.values.length
+                      ? () => choose(_Decision.publish)
+                      : null,
+                  child: Text(loc.recommendationRepublish),
                 ),
             ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: Text(loc.close),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, _Decision.keep),
-            child: Text(loc.recommendationKeepUnpublished),
-          ),
-          if (detail != null &&
-              !detail.suspended &&
-              detail.version?.isNotEmpty == true)
-            FilledButton(
-              onPressed: () => Navigator.pop(dialog, _Decision.publish),
-              child: Text(loc.recommendationRepublish),
-            ),
-        ],
+          );
+        },
       ),
     );
   }

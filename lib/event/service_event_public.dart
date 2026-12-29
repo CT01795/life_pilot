@@ -44,7 +44,7 @@ class ServiceEventPublic {
     this.perEventDelay = const Duration(seconds: 1),
     EventHttpRequester? httpRequester,
     RepositoryCloudGateway? cloudGateway,
-  }) : _http = httpRequester ?? EventHttpRequester(),
+  }) : _http = httpRequester ?? EventHttpRequester(followRedirects: false),
        _ownsHttpRequester = httpRequester == null,
        _cloudGateway = cloudGateway ?? RepositoryCloudGateway();
 
@@ -157,8 +157,8 @@ class ServiceEventPublic {
   ) async {
     final unique = urls.toSet().toList(growable: false);
     if (unique.isEmpty) return const {};
-    final response = await supabase.rpc(
-      'get_missing_public_event_sources',
+    final response = await _cloudGateway.rpc(
+      'get_approved_missing_public_event_sources',
       params: {
         'p_urls': unique,
         'p_start_date': today.toUtc().toIso8601String().split('T').first,
@@ -591,6 +591,10 @@ class ServiceEventPublic {
     );
     try {
       await _fetchAndSaveAllEvents();
+      if (!lastRefreshSummary.hasAttempts) {
+        await _finishRefreshReliably(refreshToken, completed: false);
+        return PublicEventRefreshExecution.noEligibleSources;
+      }
       logger.i(
         'Public event refresh summary: attempted=$_refreshAttemptedSources; '
         'successful=$_refreshSuccessfulSources; failed=$_refreshFailedSources; '
@@ -626,7 +630,6 @@ class ServiceEventPublic {
   }
 
   Future<void> _fetchAndSaveAllEvents() async {
-    final importKeys = RepositoryImportDeletionKeys(supabase);
     Set<String> dbNameDateSet = <String>{};
     DateTime today = DateUtils.dateOnly(DateTime.now());
     const strolltimesWeekendUrl = 'https://strolltimes.com/weekend.json';
@@ -676,6 +679,8 @@ class ServiceEventPublic {
       for (final type in mocTypes) mocUrl(type),
     };
     final missingUrls = await _missingSourceUrls(sourceUrls, today);
+    if (!sourceUrls.any(missingUrls.contains)) return;
+    final importKeys = RepositoryImportDeletionKeys(supabase);
     final sourceDecisions = <String, bool>{
       for (final url in sourceUrls) url: missingUrls.contains(url),
     };
@@ -1833,6 +1838,11 @@ class ServiceEventPublic {
     List<EventItem> tmpList = [];
     final uuid = const Uuid();
     for (int i = 1; i < links.length; i++) {
+      if (!(await _missingSourceUrls([
+        links[i] as String,
+      ], today)).contains(links[i])) {
+        continue;
+      }
       final res2 = await _http.get(Uri.parse(links[i]));
       if (res2.statusCode != 200) {
         return [];

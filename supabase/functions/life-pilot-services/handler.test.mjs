@@ -43,6 +43,25 @@ test('untrusted origins cannot reach authentication or providers', async () => {
   const s = setup(); const r = await s.run('external/geocode', {}, { Origin: 'https://evil.example', Authorization: 'Bearer caller' });
   assert.equal(r.response.status, 403); assert.equal(s.calls.length, 0);
 });
+test('the public event proxy checks approval before even using cached data', async () => {
+  const target = 'https://www.taiwan.net.tw/m1.aspx?sNo=0000201';
+  for (const approved of [false, true]) {
+    const s = setup({
+      lease: { cached: true, payload: { status: 'ok', data: 'synthetic data' } },
+      fetch: (url, options, body) => {
+        if (url.pathname.endsWith('is_recommendation_import_source_approved')) {
+          assert.equal(options.headers.Authorization, 'Bearer caller');
+          assert.deepEqual(body, { p_url: target });
+          return json(approved);
+        }
+      },
+    });
+    const r = await s.run('event/get_public_event_url_data', { url: target });
+    assert.equal(r.response.status, approved ? 200 : 403);
+    assert.equal(s.calls.some(c => c.url.pathname.endsWith('life_pilot_edge_claim')), approved);
+    assert.equal(s.calls.some(c => c.url.hostname === 'www.taiwan.net.tw'), false);
+  }
+});
 test('a disabled actor cannot reach even a cached Edge service', async () => {
   const s = setup({ disabled: true, lease: { cached: true, payload: {} } });
   const r = await s.run('external/geocode', { query: 'Taipei' });

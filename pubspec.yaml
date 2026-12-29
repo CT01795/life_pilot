@@ -110,6 +110,7 @@ flutter:
   assets:
     - web/privacy.html
     - web/terms.html
+    - web/copyright.html
     - assets/blockly/
     - assets/blockly/msg/js/
     - assets/maps/taiwan.png

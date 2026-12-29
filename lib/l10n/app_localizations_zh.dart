@@ -4195,4 +4195,22 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get recommendationReviewVersionChanged => '內容已變更，檢舉仍待審。請重新查看最新內容，再確認是否公開。';
+
+  @override
+  String get recommendationMaterialsReviewHint => '確認各項沒有素材，或素材可在本服務公開使用，再發布。';
+
+  @override
+  String get recommendationReviewBody => '已核對正文';
+
+  @override
+  String get recommendationReviewCover => '已核對封面';
+
+  @override
+  String get recommendationReviewSubEvents => '已核對子活動的文字與圖片';
+
+  @override
+  String get recommendationExternalCoverLinkOnly => '外部封面不內嵌；如有原站連結，請到原站查看。';
+
+  @override
+  String get copyrightContact => '著作權通知與回復窗口';
 }

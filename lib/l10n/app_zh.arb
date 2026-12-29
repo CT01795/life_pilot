@@ -2625,5 +2625,17 @@
   "recommendationReviewLoadMore": "載入下一頁檢舉",
   "@recommendationReviewLoadMore": {"description": "Loads the next page of pending content reports"},
   "recommendationReviewVersionChanged": "內容已變更，檢舉仍待審。請重新查看最新內容，再確認是否公開。",
-  "@recommendationReviewVersionChanged": {"description": "Shown when the content changed since the moderator opened the report"}
+  "@recommendationReviewVersionChanged": {"description": "Shown when the content changed since the moderator opened the report"},
+  "recommendationMaterialsReviewHint": "確認各項沒有素材，或素材可在本服務公開使用，再發布。",
+  "@recommendationMaterialsReviewHint": {"description": "Moderator checklist guidance"},
+  "recommendationReviewBody": "已核對正文",
+  "@recommendationReviewBody": {"description": "Moderator checkbox for the main text"},
+  "recommendationReviewCover": "已核對封面",
+  "@recommendationReviewCover": {"description": "Moderator checkbox for the cover"},
+  "recommendationReviewSubEvents": "已核對子活動的文字與圖片",
+  "@recommendationReviewSubEvents": {"description": "Moderator checkbox for sub-event text and images"},
+  "recommendationExternalCoverLinkOnly": "外部封面不內嵌；如有原站連結，請到原站查看。",
+  "@recommendationExternalCoverLinkOnly": {"description": "Explanation that external cover images are not embedded"},
+  "copyrightContact": "著作權通知與回復窗口",
+  "@copyrightContact": {"description": "Public copyright notice and counter-notice contact"}
 }
