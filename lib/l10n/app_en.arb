@@ -2621,5 +2621,9 @@
   "puzzleMapDownloadFailed": "Could not export the map.",
   "@puzzleMapDownloadFailed": {"description": "Label for puzzleMapDownloadFailed"},
   "recommendationAlreadyReported": "You have already reported this submission.",
-  "@recommendationAlreadyReported": {"description": "Label for recommendationAlreadyReported"}
+  "@recommendationAlreadyReported": {"description": "Label for recommendationAlreadyReported"},
+  "recommendationReviewLoadMore": "Load more reports",
+  "@recommendationReviewLoadMore": {"description": "Loads the next page of pending content reports"},
+  "recommendationReviewVersionChanged": "The content has changed. The report is still pending. Review the latest version before confirming publication.",
+  "@recommendationReviewVersionChanged": {"description": "Shown when the content changed since the moderator opened the report"}
 }

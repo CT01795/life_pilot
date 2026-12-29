@@ -4189,4 +4189,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get recommendationAlreadyReported => 'You have already reported this submission.';
+
+  @override
+  String get recommendationReviewLoadMore => 'Load more reports';
+
+  @override
+  String get recommendationReviewVersionChanged => 'The content has changed. The report is still pending. Review the latest version before confirming publication.';
 }

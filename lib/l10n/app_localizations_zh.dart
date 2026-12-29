@@ -4189,4 +4189,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get recommendationAlreadyReported => '這筆內容已由你檢舉過。';
+
+  @override
+  String get recommendationReviewLoadMore => '載入下一頁檢舉';
+
+  @override
+  String get recommendationReviewVersionChanged => '內容已變更，檢舉仍待審。請重新查看最新內容，再確認是否公開。';
 }

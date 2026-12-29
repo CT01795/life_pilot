@@ -2621,5 +2621,9 @@
   "puzzleMapDownloadFailed": "지도를 내보낼 수 없습니다.",
   "@puzzleMapDownloadFailed": {"description": "Label for puzzleMapDownloadFailed"},
   "recommendationAlreadyReported": "이미 이 게시물을 신고했습니다.",
-  "@recommendationAlreadyReported": {"description": "Label for recommendationAlreadyReported"}
+  "@recommendationAlreadyReported": {"description": "Label for recommendationAlreadyReported"},
+  "recommendationReviewLoadMore": "다음 신고 불러오기",
+  "@recommendationReviewLoadMore": {"description": "Loads the next page of pending content reports"},
+  "recommendationReviewVersionChanged": "내용이 변경되었습니다. 신고는 검토 대기 상태입니다. 최신 내용을 확인한 뒤 공개 여부를 결정해 주세요.",
+  "@recommendationReviewVersionChanged": {"description": "Shown when the content changed since the moderator opened the report"}
 }

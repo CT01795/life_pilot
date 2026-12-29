@@ -7964,6 +7964,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'You have already reported this submission.'**
   String get recommendationAlreadyReported;
+
+  /// Loads the next page of pending content reports
+  ///
+  /// In en, this message translates to:
+  /// **'Load more reports'**
+  String get recommendationReviewLoadMore;
+
+  /// Shown when the content changed since the moderator opened the report
+  ///
+  /// In en, this message translates to:
+  /// **'The content has changed. The report is still pending. Review the latest version before confirming publication.'**
+  String get recommendationReviewVersionChanged;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

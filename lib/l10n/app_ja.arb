@@ -2621,5 +2621,9 @@
   "puzzleMapDownloadFailed": "地図を書き出せませんでした。",
   "@puzzleMapDownloadFailed": {"description": "Label for puzzleMapDownloadFailed"},
   "recommendationAlreadyReported": "この投稿はすでに報告済みです。",
-  "@recommendationAlreadyReported": {"description": "Label for recommendationAlreadyReported"}
+  "@recommendationAlreadyReported": {"description": "Label for recommendationAlreadyReported"},
+  "recommendationReviewLoadMore": "次の通報を読み込む",
+  "@recommendationReviewLoadMore": {"description": "Loads the next page of pending content reports"},
+  "recommendationReviewVersionChanged": "内容が変更されました。通報は審査待ちのままです。最新の内容を確認してから、公開するかどうかを決めてください。",
+  "@recommendationReviewVersionChanged": {"description": "Shown when the content changed since the moderator opened the report"}
 }

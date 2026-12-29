@@ -4189,4 +4189,10 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get recommendationAlreadyReported => 'この投稿はすでに報告済みです。';
+
+  @override
+  String get recommendationReviewLoadMore => '次の通報を読み込む';
+
+  @override
+  String get recommendationReviewVersionChanged => '内容が変更されました。通報は審査待ちのままです。最新の内容を確認してから、公開するかどうかを決めてください。';
 }

@@ -4189,4 +4189,10 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get recommendationAlreadyReported => '이미 이 게시물을 신고했습니다.';
+
+  @override
+  String get recommendationReviewLoadMore => '다음 신고 불러오기';
+
+  @override
+  String get recommendationReviewVersionChanged => '내용이 변경되었습니다. 신고는 검토 대기 상태입니다. 최신 내용을 확인한 뒤 공개 여부를 결정해 주세요.';
 }

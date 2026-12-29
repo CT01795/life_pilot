@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:life_pilot/event/widgets_event_image.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
+import 'package:life_pilot/event/page_recommendation_review.dart';
+import 'package:life_pilot/event/repository_recommendation_review.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/supabase.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
@@ -121,6 +121,7 @@ class _ModerationPageState extends State<RecommendationModerationPage> {
   late final RouteViewScope _scope;
   late Future<List<Map<String, dynamic>>> _rows;
   bool _busy = false;
+  bool get _showReports => widget.reports && !widget.postingSuspensions;
 
   @override
   void initState() {
@@ -133,7 +134,7 @@ class _ModerationPageState extends State<RecommendationModerationPage> {
           current.isCurrent() &&
           (!(widget.reports || widget.postingSuspensions) || auth.isSysAdmin),
     );
-    _rows = _load();
+    if (!_showReports) _rows = _load();
   }
 
   Future<List<Map<String, dynamic>>> _load() async {
@@ -141,8 +142,6 @@ class _ModerationPageState extends State<RecommendationModerationPage> {
     final result = await supabase.rpc(
       widget.postingSuspensions
           ? 'admin_list_recommendation_posting_suspensions'
-          : widget.reports
-          ? 'admin_list_recommendation_reports'
           : 'list_my_recommendation_blocks',
     );
     return (result as List).cast<Map<String, dynamic>>();
@@ -155,17 +154,10 @@ class _ModerationPageState extends State<RecommendationModerationPage> {
     try {
       await action();
       if (mounted && _scope.isCurrent()) setState(() => _rows = _load());
-    } catch (error) {
+    } catch (_) {
       if (mounted && _scope.isCurrent()) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              error is PostgrestException &&
-                      error.message == 'recommendation_reuse_approval_required'
-                  ? loc.recommendationReuseApprovalRequired
-                  : loc.recommendationModerationFailed,
-            ),
-          ),
+          SnackBar(content: Text(loc.recommendationModerationFailed)),
         );
       }
     } finally {
@@ -204,105 +196,15 @@ class _ModerationPageState extends State<RecommendationModerationPage> {
     });
   }
 
-  Future<void> _review(Map<String, dynamic> row) async {
-    if (_busy || !_scope.isCurrent()) return;
-    final loc = AppLocalizations.of(context)!;
-    final id = row['id'] as String;
-    Map<String, dynamic>? detail;
-    await _run(() async {
-      detail =
-          await supabase.rpc(
-                'admin_recommendation_report_detail',
-                params: {'p_id': id},
-              )
-              as Map<String, dynamic>?;
-    });
-    if (!mounted || !_scope.isCurrent()) return;
-    final item = detail;
-    final author = item?['author_id'] as String?;
-    final suspended = item?['suspended'] == true;
-    final source = Uri.tryParse(item?['url']?.toString() ?? '');
-    final decision = await showDialog<String>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(row['label'] as String),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(_reason(loc, row['reason'] as String)),
-              if (item?['account'] case final String account) Text(account),
-              if (item?['description'] case final String description)
-                Text(description),
-              if (item?['cover'] case final String cover when cover.isNotEmpty)
-                WidgetsEventImage(value: cover),
-              if (item?['sub_events'] case final List events)
-                for (final event in events.whereType<Map>())
-                  ListTile(
-                    title: Text(event['name']?.toString() ?? ''),
-                    subtitle: Text(event['description']?.toString() ?? ''),
-                  ),
-              if (source != null &&
-                  (source.scheme == 'https' || source.scheme == 'http'))
-                TextButton(
-                  onPressed: () =>
-                      launchUrl(source, mode: LaunchMode.externalApplication),
-                  child: Text(loc.clickHereToSeeMore),
-                ),
-              if (author != null)
-                OutlinedButton(
-                  onPressed: () =>
-                      Navigator.pop(dialog, suspended ? 'restore' : 'suspend'),
-                  child: Text(
-                    suspended
-                        ? loc.recommendationRestorePosting
-                        : loc.recommendationSuspendPosting,
-                  ),
-                ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: Text(loc.close),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, 'keep'),
-            child: Text(loc.recommendationKeepUnpublished),
-          ),
-          if (item != null && !suspended)
-            FilledButton(
-              onPressed: () => Navigator.pop(dialog, 'publish'),
-              child: Text(loc.recommendationRepublish),
-            ),
-        ],
-      ),
-    );
-    if (!mounted || !_scope.isCurrent() || decision == null) return;
-    if (decision == 'suspend' || decision == 'restore') {
-      await _setSuspended(author!, decision == 'suspend');
-      return;
-    }
-    await _run(() async {
-      if (decision == 'publish') {
-        await supabase.rpc(
-          'admin_republish_reported_recommendation',
-          params: {'p_id': id},
-        );
-      } else {
-        await supabase.rpc(
-          'admin_resolve_recommendation_report',
-          params: {'p_id': id, 'p_unpublish': true},
-        );
-      }
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
+    if (_showReports) {
+      return PageRecommendationReview(
+        scope: inheritRouteViewScope(context, _scope),
+        repository: RepositoryRecommendationReview(supabase),
+      );
+    }
     return ListenableBuilder(
       listenable: _scope.changes,
       builder: (context, _) => Scaffold(
@@ -310,8 +212,6 @@ class _ModerationPageState extends State<RecommendationModerationPage> {
           title: Text(
             widget.postingSuspensions
                 ? loc.recommendationPostingSuspensions
-                : widget.reports
-                ? loc.recommendationReports
                 : loc.recommendationBlockedAuthors,
           ),
         ),
@@ -340,36 +240,28 @@ class _ModerationPageState extends State<RecommendationModerationPage> {
                       for (final row in rows)
                         ListTile(
                           title: Text(row['label'] as String),
-                          subtitle: widget.reports
-                              ? Text(_reason(loc, row['reason'] as String))
-                              : null,
-                          onTap: widget.reports && !_busy
-                              ? () => _review(row)
-                              : null,
-                          trailing: widget.reports
-                              ? const Icon(Icons.chevron_right)
-                              : TextButton(
-                                  onPressed: _busy
-                                      ? null
-                                      : () {
-                                          final id = row['id'] as String;
-                                          if (widget.postingSuspensions) {
-                                            _setSuspended(id, false);
-                                          } else {
-                                            _run(() async {
-                                              await supabase.rpc(
-                                                'remove_my_recommendation_block',
-                                                params: {'p_id': id},
-                                              );
-                                            });
-                                          }
-                                        },
-                                  child: Text(
-                                    widget.postingSuspensions
-                                        ? loc.recommendationRestorePosting
-                                        : loc.recommendationUnblock,
-                                  ),
-                                ),
+                          trailing: TextButton(
+                            onPressed: _busy
+                                ? null
+                                : () {
+                                    final id = row['id'] as String;
+                                    if (widget.postingSuspensions) {
+                                      _setSuspended(id, false);
+                                    } else {
+                                      _run(() async {
+                                        await supabase.rpc(
+                                          'remove_my_recommendation_block',
+                                          params: {'p_id': id},
+                                        );
+                                      });
+                                    }
+                                  },
+                            child: Text(
+                              widget.postingSuspensions
+                                  ? loc.recommendationRestorePosting
+                                  : loc.recommendationUnblock,
+                            ),
+                          ),
                         ),
                     ],
                   );
