@@ -3553,12 +3553,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get gameExitRestartNotice => '本局無法從中途接續。下次遊玩會從本關開頭開始。';
 
   @override
+  String get gameExitScoreUnavailable => '本局分數：—';
+
+  @override
   String gameExitRoundScore(num score) {
     return '本局分數：$score';
   }
-
-  @override
-  String get gameExitScoreUnavailable => '本局分數：—';
 
   @override
   String get localQuestionBankOnly => '本機模式只使用此裝置的個人題庫，無法讀取管理者題庫。';
@@ -3685,7 +3685,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recordCategorySocial => '群';
 
   @override
-  String get scratchGameTitle => '積木尋寶';
+  String get translationAdventureTitle => '翻譯闖關';
+
+  @override
+  String get scratchGameTitle => '積木指令';
 
   @override
   String get scratchMazeTitle => '積木迷宮';
@@ -4132,6 +4135,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get recommendationReuseCredit => '顯示給讀者的來源與署名';
+
+  @override
+  String get recommendationReuseApprovalRequired => '請先確認這筆內容的公開再利用依據，再發布。';
 
   @override
   String get recommendationReuseRequired => '必填';

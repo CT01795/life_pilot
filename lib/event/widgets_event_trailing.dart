@@ -88,6 +88,9 @@ Widget widgetsEventTrailing({
                       AppNavigator.showErrorBar(
                         error.message == 'recommendation_posting_suspended'
                             ? loc.recommendationPostingSuspended
+                            : error.message ==
+                                  'recommendation_reuse_approval_required'
+                            ? loc.recommendationReuseApprovalRequired
                             : loc.recommendationModerationFailed,
                       );
                     }

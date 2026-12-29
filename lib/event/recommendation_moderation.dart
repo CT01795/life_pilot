@@ -155,10 +155,17 @@ class _ModerationPageState extends State<RecommendationModerationPage> {
     try {
       await action();
       if (mounted && _scope.isCurrent()) setState(() => _rows = _load());
-    } catch (_) {
+    } catch (error) {
       if (mounted && _scope.isCurrent()) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(loc.recommendationModerationFailed)),
+          SnackBar(
+            content: Text(
+              error is PostgrestException &&
+                      error.message == 'recommendation_reuse_approval_required'
+                  ? loc.recommendationReuseApprovalRequired
+                  : loc.recommendationModerationFailed,
+            ),
+          ),
         );
       }
     } finally {

@@ -414,9 +414,22 @@ class ServiceEvent {
             );
       if (shouldContinue?.call() == false) return [];
 
-      final events = (response as List)
-          .map((row) => _decodeEventRow(row as Map<String, dynamic>))
-          .toList();
+      final rows = (response as List).cast<Map<String, dynamic>>();
+      final reviewMetadata =
+          _isCurrentUserAdmin &&
+              (tableName == TableNames.recommendEvents ||
+                  tableName == TableNames.recommendPlaces)
+          ? await _readMissingRecommendationReviewMetadata(
+              tableName,
+              rows,
+              shouldContinue,
+            )
+          : const <String, Map<String, dynamic>>{};
+      if (shouldContinue?.call() == false) return [];
+      final events = rows.map((row) {
+        final metadata = reviewMetadata[row[Fields.id]?.toString()];
+        return _decodeEventRow(metadata == null ? row : {...row, ...metadata});
+      }).toList();
       if (tableName != TableNames.calendarEvents ||
           dateS == null ||
           dateE == null ||
@@ -470,6 +483,46 @@ class ServiceEvent {
       logger.e(ex, stackTrace: st);
       rethrow;
     }
+  }
+
+  Future<Map<String, Map<String, dynamic>>>
+  _readMissingRecommendationReviewMetadata(
+    String table,
+    List<Map<String, dynamic>> rows,
+    bool Function()? shouldContinue,
+  ) async {
+    // Older list projections omit the migration-added review columns.
+    final ids = {
+      for (final row in rows)
+        if (row['launch_preexisting_recommendation'] is! bool &&
+            row[Fields.id] != null)
+          row[Fields.id].toString(),
+    }.toList(growable: false);
+    final metadata = <String, Map<String, dynamic>>{};
+    const batchSize = 100;
+    try {
+      for (var start = 0; start < ids.length; start += batchSize) {
+        if (shouldContinue?.call() == false || !_isCurrentUserAdmin) break;
+        final batch = ids.skip(start).take(batchSize).toList(growable: false);
+        final result = await supabase
+            .from(table)
+            .select(
+              'id,source,launch_preexisting_recommendation,launch_reuse_credit',
+            )
+            .inFilter(Fields.id, batch);
+        for (final row in result) {
+          metadata[row[Fields.id].toString()] = row;
+        }
+      }
+    } on PostgrestException catch (error, stackTrace) {
+      // The recommendations remain readable without the optional admin action.
+      logger.w(
+        'Could not read recommendation review metadata',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+    return metadata;
   }
 
   EventItem _decodeEventRow(Map<String, dynamic> row) {
@@ -716,6 +769,10 @@ class ServiceEvent {
               .eq(Fields.account, currentAccount)
               .select(Fields.id);
           if (rows.isEmpty) throw StateError('Memory unavailable');
+        } else if (isRecommendedContent && _isCurrentUserAdmin) {
+          final row = await query.select(EventFields.isApproved).single();
+          // The server may unpublish an approved import after its content changes.
+          event.isApproved = row[EventFields.isApproved] == true;
         } else {
           await query;
         }

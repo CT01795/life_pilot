@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/game/game_public_labels.dart';
 import 'package:life_pilot/game/model_game_round_result.dart';
 import 'package:life_pilot/game/widgets_game_notebook_card.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
@@ -145,7 +146,7 @@ class _GameExitNotebook extends StatelessWidget {
       scrollable: true,
       content: GameNotebookCard(
         icon: Icons.flag_outlined,
-        title: identity.gameName,
+        title: publicGameLabel(loc, identity.gameName),
         tone: DashboardNotebookTone.honey,
         children: [
           Text(

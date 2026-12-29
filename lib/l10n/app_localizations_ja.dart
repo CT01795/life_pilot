@@ -3553,12 +3553,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get gameExitRestartNotice => 'このラウンドは途中から再開できません。次回はレベルの最初から始まります。';
 
   @override
+  String get gameExitScoreUnavailable => '今回のスコア：—';
+
+  @override
   String gameExitRoundScore(num score) {
     return '今回のスコア：$score';
   }
-
-  @override
-  String get gameExitScoreUnavailable => '今回のスコア：—';
 
   @override
   String get localQuestionBankOnly => '本体モードでは、この端末の個人問題集のみ使用できます。管理者問題集は利用できません。';
@@ -3685,7 +3685,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get recordCategorySocial => '群育';
 
   @override
-  String get scratchGameTitle => 'ブロック宝探し';
+  String get translationAdventureTitle => '翻訳ことば集め';
+
+  @override
+  String get scratchGameTitle => 'ブロック指令';
 
   @override
   String get scratchMazeTitle => 'ブロック迷路';
@@ -4132,6 +4135,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get recommendationReuseCredit => '読者に表示するクレジット';
+
+  @override
+  String get recommendationReuseApprovalRequired => '公開する前に、この内容の再利用許可を確認してください。';
 
   @override
   String get recommendationReuseRequired => '必須';

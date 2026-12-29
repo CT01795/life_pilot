@@ -152,7 +152,8 @@ class EventItem implements EventBase {
   bool reclassifyRecommendation = false;
 
   bool get requiresReuseReview {
-    if (source?.trim().isNotEmpty == true || reuseCredit != null) return true;
+    // A reuse credit is display text, not evidence of the current review path.
+    if (source?.trim().isNotEmpty == true) return true;
     if (!preexistingRecommendation) return false;
     final host = Uri.tryParse(masterUrl ?? '')?.host ?? '';
     final facebook = [
@@ -223,7 +224,7 @@ class EventItem implements EventBase {
     this.dislikeCounts,
     this.source,
     this.reuseCredit,
-    this.preexistingRecommendation = true,
+    this.preexistingRecommendation = false,
     this.lat,
     this.lng,
     this.mapLat,
@@ -335,7 +336,7 @@ class EventItem implements EventBase {
         source: json[EventFields.source],
         reuseCredit: json['launch_reuse_credit'] as String?,
         preexistingRecommendation:
-            json['launch_preexisting_recommendation'] != false,
+            json['launch_preexisting_recommendation'] == true,
         lat: tryParseDoubleValue(json[EventFields.lat]),
         lng: tryParseDoubleValue(json[EventFields.lng]),
         mapLat: tryParseDoubleValue(json[EventFields.mapLat]),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/game/game_public_labels.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/game/model_game_level_picker.dart';
 import 'package:life_pilot/game/widgets_game_notebook_card.dart';
@@ -84,7 +85,10 @@ class _GameLevelPickerState extends State<_GameLevelPicker> {
                       title: loc.gameLevelPickerTitle,
                       tone: DashboardNotebookTone.honey,
                       children: [
-                        Text(data.gameName, style: style.titleMedium),
+                        Text(
+                          publicGameLabel(loc, data.gameName),
+                          style: style.titleMedium,
+                        ),
                         Text('${loc.questionBank} · ${bankLabel(data.bank)}'),
                         if (data.bank == GameLevelBank.device)
                           Text(loc.dataStorageLocal, style: style.bodySmall),

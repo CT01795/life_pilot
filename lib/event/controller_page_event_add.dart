@@ -575,7 +575,13 @@ class ControllerPageEventAdd extends ControllerSpeechInput {
     }).toList();
 
     // ✅ 再組主事件
-    return EventItem(id: existingEvent?.id ?? uuid.v4(), subEvents: updatedSubs)
+    return EventItem(
+        id: existingEvent?.id ?? uuid.v4(),
+        subEvents: updatedSubs,
+        preexistingRecommendation:
+            existingEvent?.preexistingRecommendation ?? false,
+        reuseCredit: existingEvent?.reuseCredit,
+      )
       ..masterUrl = masterUrl
       ..startDate = startDate
       ..endDate = endDate

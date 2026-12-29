@@ -1,7 +1,9 @@
 \set ON_ERROR_STOP on
 -- Run only against an empty disposable PostgreSQL database.
-create role anon;
-create role authenticated;
+do $$ begin
+  if not exists(select from pg_roles where rolname='anon') then create role anon; end if;
+  if not exists(select from pg_roles where rolname='authenticated') then create role authenticated; end if;
+end $$;
 create schema auth;
 grant usage on schema auth to authenticated;
 create table auth.users (id uuid primary key, email text);
@@ -130,6 +132,12 @@ do $$ begin
   if exists(select 1 from public.get_my_editable_calendar_events('2026-12-20','2026-12-22')) then
     raise exception 'Revoked grant unexpectedly retains read access';
   end if;
+  begin
+    perform public.mutate_shared_calendar_event('owner@example.test','same',
+      '{"name":"Edit after revocation","start_date":"2026-12-20","country":"TW"}');
+    raise exception 'Revoked editor unexpectedly edited a row';
+  exception when insufficient_privilege then null;
+  end;
   begin
     perform public.mutate_shared_calendar_event('owner@example.test','same',null);
     raise exception 'Revoked editor unexpectedly deleted a row';

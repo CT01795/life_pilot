@@ -831,55 +831,55 @@ abstract class AppLocalizations {
   /// **'Blockly Editor'**
   String get blocklyEditor;
 
-  /// No description provided for @scratchToolbox.
+  /// Label for scratchToolbox
   ///
   /// In en, this message translates to:
   /// **'Block toolbox'**
   String get scratchToolbox;
 
-  /// No description provided for @scratchDraft.
+  /// Label for scratchDraft
   ///
   /// In en, this message translates to:
   /// **'Command draft'**
   String get scratchDraft;
 
-  /// No description provided for @scratchTryRun.
+  /// Label for scratchTryRun
   ///
   /// In en, this message translates to:
   /// **'Try run'**
   String get scratchTryRun;
 
-  /// No description provided for @scratchBackToBoard.
+  /// Label for scratchBackToBoard
   ///
   /// In en, this message translates to:
   /// **'Back to board'**
   String get scratchBackToBoard;
 
-  /// No description provided for @scratchClearDraft.
+  /// Label for scratchClearDraft
   ///
   /// In en, this message translates to:
   /// **'Clear draft'**
   String get scratchClearDraft;
 
-  /// No description provided for @scratchClearConfirmation.
+  /// Label for scratchClearConfirmation
   ///
   /// In en, this message translates to:
   /// **'Clear the commands you’ve arranged? The board and score won’t change.'**
   String get scratchClearConfirmation;
 
-  /// No description provided for @scratchPreparing.
+  /// Label for scratchPreparing
   ///
   /// In en, this message translates to:
   /// **'Preparing commands…'**
   String get scratchPreparing;
 
-  /// No description provided for @scratchRunning.
+  /// Label for scratchRunning
   ///
   /// In en, this message translates to:
   /// **'Running…'**
   String get scratchRunning;
 
-  /// No description provided for @scratchRunFailed.
+  /// Label for scratchRunFailed
   ///
   /// In en, this message translates to:
   /// **'Couldn’t run the commands. Your draft is still here.'**
@@ -6723,41 +6723,41 @@ abstract class AppLocalizations {
   /// **'Leave this game and return to the previous page?'**
   String get leaveGameConfirmation;
 
-  /// No description provided for @gameExitTitle.
+  /// Label for gameExitTitle
   ///
   /// In en, this message translates to:
   /// **'Leave this round?'**
   String get gameExitTitle;
 
-  /// No description provided for @gameExitKeepPlaying.
+  /// Label for gameExitKeepPlaying
   ///
   /// In en, this message translates to:
   /// **'Keep playing'**
   String get gameExitKeepPlaying;
 
-  /// No description provided for @gameExitLeave.
+  /// Label for gameExitLeave
   ///
   /// In en, this message translates to:
   /// **'Leave round'**
   String get gameExitLeave;
 
-  /// No description provided for @gameExitRestartNotice.
+  /// Label for gameExitRestartNotice
   ///
   /// In en, this message translates to:
   /// **'This round can’t be resumed. Next time, you’ll start the level from the beginning.'**
   String get gameExitRestartNotice;
+
+  /// Round score unavailable in the exit dialog
+  ///
+  /// In en, this message translates to:
+  /// **'Round score: —'**
+  String get gameExitScoreUnavailable;
 
   /// Current score in the exit dialog
   ///
   /// In en, this message translates to:
   /// **'Round score: {score}'**
   String gameExitRoundScore(num score);
-
-  /// No description provided for @gameExitScoreUnavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'Round score: —'**
-  String get gameExitScoreUnavailable;
 
   /// Local question bank restriction
   ///
@@ -6999,10 +6999,16 @@ abstract class AppLocalizations {
   /// **'Social'**
   String get recordCategorySocial;
 
+  /// Public display name for the word collecting translation game
+  ///
+  /// In en, this message translates to:
+  /// **'Word Collecting Adventure'**
+  String get translationAdventureTitle;
+
   /// Label for scratchGameTitle
   ///
   /// In en, this message translates to:
-  /// **'Block Treasure Hunt'**
+  /// **'Block Commands'**
   String get scratchGameTitle;
 
   /// Label for scratchMazeTitle
@@ -7737,217 +7743,223 @@ abstract class AppLocalizations {
   /// **'The numerator is this item\'s value; the denominator is the same metric\'s total for the current month filter and search. For example, 25/100 means 25%. These figures are not unique visitor counts.'**
   String get performanceMetricShareExplanation;
 
-  /// No description provided for @recommendationReport.
+  /// Label for recommendationReport
   ///
   /// In en, this message translates to:
   /// **'Report content'**
   String get recommendationReport;
 
-  /// No description provided for @recommendationReportCopyright.
+  /// Label for recommendationReportCopyright
   ///
   /// In en, this message translates to:
   /// **'Copyright infringement'**
   String get recommendationReportCopyright;
 
-  /// No description provided for @recommendationReportInappropriate.
+  /// Label for recommendationReportInappropriate
   ///
   /// In en, this message translates to:
   /// **'Inappropriate content'**
   String get recommendationReportInappropriate;
 
-  /// No description provided for @recommendationBlockAuthor.
+  /// Label for recommendationBlockAuthor
   ///
   /// In en, this message translates to:
   /// **'Block author'**
   String get recommendationBlockAuthor;
 
-  /// No description provided for @recommendationBlockExplanation.
+  /// Label for recommendationBlockExplanation
   ///
   /// In en, this message translates to:
   /// **'Hide recommendations from this author. You can undo this in Account Security.'**
   String get recommendationBlockExplanation;
 
-  /// No description provided for @recommendationReportExplanation.
+  /// Label for recommendationReportExplanation
   ///
   /// In en, this message translates to:
   /// **'Reporting temporarily unpublishes this item until an administrator reviews it.'**
   String get recommendationReportExplanation;
 
-  /// No description provided for @recommendationModerationFailed.
+  /// Label for recommendationModerationFailed
   ///
   /// In en, this message translates to:
   /// **'Could not complete the moderation action. Try again.'**
   String get recommendationModerationFailed;
 
-  /// No description provided for @recommendationAuthorBlocked.
+  /// Label for recommendationAuthorBlocked
   ///
   /// In en, this message translates to:
   /// **'Author blocked.'**
   String get recommendationAuthorBlocked;
 
-  /// No description provided for @recommendationReportSent.
+  /// Label for recommendationReportSent
   ///
   /// In en, this message translates to:
   /// **'Report sent. The item is hidden pending review.'**
   String get recommendationReportSent;
 
-  /// No description provided for @recommendationReports.
+  /// Label for recommendationReports
   ///
   /// In en, this message translates to:
   /// **'Content reports'**
   String get recommendationReports;
 
-  /// No description provided for @recommendationBlockedAuthors.
+  /// Label for recommendationBlockedAuthors
   ///
   /// In en, this message translates to:
   /// **'Blocked authors'**
   String get recommendationBlockedAuthors;
 
-  /// No description provided for @recommendationUnpublish.
+  /// Label for recommendationUnpublish
   ///
   /// In en, this message translates to:
   /// **'Unpublish'**
   String get recommendationUnpublish;
 
-  /// No description provided for @recommendationUnpublishExplanation.
+  /// Label for recommendationUnpublishExplanation
   ///
   /// In en, this message translates to:
   /// **'Take this item out of public listings?'**
   String get recommendationUnpublishExplanation;
 
-  /// No description provided for @recommendationDismissReport.
+  /// Label for recommendationDismissReport
   ///
   /// In en, this message translates to:
   /// **'Dismiss report'**
   String get recommendationDismissReport;
 
-  /// No description provided for @recommendationUnblock.
+  /// Label for recommendationUnblock
   ///
   /// In en, this message translates to:
   /// **'Unblock'**
   String get recommendationUnblock;
 
-  /// No description provided for @recommendationReusePermission.
+  /// Label for recommendationReusePermission
   ///
   /// In en, this message translates to:
   /// **'Reuse permission'**
   String get recommendationReusePermission;
 
-  /// No description provided for @recommendationReuseHelp.
+  /// Label for recommendationReuseHelp
   ///
   /// In en, this message translates to:
   /// **'Record the rights basis and credit before making imported content public. Content approval is a separate step.'**
   String get recommendationReuseHelp;
 
-  /// No description provided for @recommendationReuseEvidence.
+  /// Label for recommendationReuseEvidence
   ///
   /// In en, this message translates to:
   /// **'Source and permission or facts-only basis'**
   String get recommendationReuseEvidence;
 
-  /// No description provided for @recommendationReuseCredit.
+  /// Label for recommendationReuseCredit
   ///
   /// In en, this message translates to:
   /// **'Credit shown to readers'**
   String get recommendationReuseCredit;
 
-  /// No description provided for @recommendationReuseRequired.
+  /// Publication is blocked until reuse permission is confirmed
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm the permission to reuse this content before publishing.'**
+  String get recommendationReuseApprovalRequired;
+
+  /// Label for recommendationReuseRequired
   ///
   /// In en, this message translates to:
   /// **'Required'**
   String get recommendationReuseRequired;
 
-  /// No description provided for @recommendationRevokeReuse.
+  /// Label for recommendationRevokeReuse
   ///
   /// In en, this message translates to:
   /// **'Revoke reuse permission'**
   String get recommendationRevokeReuse;
 
-  /// No description provided for @recommendationPostingSuspended.
+  /// Label for recommendationPostingSuspended
   ///
   /// In en, this message translates to:
   /// **'Posting is temporarily unavailable. Please contact an administrator.'**
   String get recommendationPostingSuspended;
 
-  /// No description provided for @recommendationPostingSuspensions.
+  /// Label for recommendationPostingSuspensions
   ///
   /// In en, this message translates to:
   /// **'Posting suspensions'**
   String get recommendationPostingSuspensions;
 
-  /// No description provided for @recommendationSuspendPosting.
+  /// Label for recommendationSuspendPosting
   ///
   /// In en, this message translates to:
   /// **'Suspend posting'**
   String get recommendationSuspendPosting;
 
-  /// No description provided for @recommendationRestorePosting.
+  /// Label for recommendationRestorePosting
   ///
   /// In en, this message translates to:
   /// **'Restore posting'**
   String get recommendationRestorePosting;
 
-  /// No description provided for @recommendationKeepUnpublished.
+  /// Label for recommendationKeepUnpublished
   ///
   /// In en, this message translates to:
   /// **'Keep unpublished'**
   String get recommendationKeepUnpublished;
 
-  /// No description provided for @recommendationRepublish.
+  /// Label for recommendationRepublish
   ///
   /// In en, this message translates to:
   /// **'Republish'**
   String get recommendationRepublish;
 
-  /// No description provided for @recommendationManualReviewExplanation.
+  /// Label for recommendationManualReviewExplanation
   ///
   /// In en, this message translates to:
   /// **'Use standard review after removing unlicensed third-party text, images and sub-event material. Keep only independently written facts or material you may use. The saved submission stays unpublished.'**
   String get recommendationManualReviewExplanation;
 
-  /// No description provided for @recommendationKeepReuseReview.
+  /// Label for recommendationKeepReuseReview
   ///
   /// In en, this message translates to:
   /// **'Keep reuse review'**
   String get recommendationKeepReuseReview;
 
-  /// No description provided for @recommendationManualReview.
+  /// Label for recommendationManualReview
   ///
   /// In en, this message translates to:
   /// **'Use standard review'**
   String get recommendationManualReview;
 
-  /// No description provided for @puzzleMapCredits.
+  /// Label for puzzleMapCredits
   ///
   /// In en, this message translates to:
   /// **'Map credits and license'**
   String get puzzleMapCredits;
 
-  /// No description provided for @puzzleMapChanges.
+  /// Label for puzzleMapChanges
   ///
   /// In en, this message translates to:
   /// **'Life Pilot converted the original to PNG, added attribution and divides the image into puzzle pieces. The adaptation uses the same license.'**
   String get puzzleMapChanges;
 
-  /// No description provided for @puzzleMapOriginal.
+  /// Label for puzzleMapOriginal
   ///
   /// In en, this message translates to:
   /// **'View original on Wikimedia Commons'**
   String get puzzleMapOriginal;
 
-  /// No description provided for @puzzleMapDownload.
+  /// Label for puzzleMapDownload
   ///
   /// In en, this message translates to:
   /// **'Download adapted PNG'**
   String get puzzleMapDownload;
 
-  /// No description provided for @puzzleMapDownloadFailed.
+  /// Label for puzzleMapDownloadFailed
   ///
   /// In en, this message translates to:
   /// **'Could not export the map.'**
   String get puzzleMapDownloadFailed;
 
-  /// No description provided for @recommendationAlreadyReported.
+  /// Label for recommendationAlreadyReported
   ///
   /// In en, this message translates to:
   /// **'You have already reported this submission.'**

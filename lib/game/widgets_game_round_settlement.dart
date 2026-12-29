@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/game/game_public_labels.dart';
 import 'package:life_pilot/game/game_exit_guard.dart';
 import 'package:life_pilot/game/model_game_practice.dart';
 import 'package:life_pilot/game/model_game_round_result.dart';
@@ -122,7 +123,10 @@ class GameRoundResultCard extends StatelessWidget {
       title: result.passed ? loc.gamePassed : loc.gameRoundTryAgain,
       tone: tone,
       children: [
-        Text(identity.gameName, style: theme.textTheme.titleMedium),
+        Text(
+          publicGameLabel(loc, identity.gameName),
+          style: theme.textTheme.titleMedium,
+        ),
         Text('${loc.questionBank} · $bank'),
         Text(level),
         if (isGamePracticeId(identity.gameId)) ...[

@@ -3553,12 +3553,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get gameExitRestartNotice => 'This round can’t be resumed. Next time, you’ll start the level from the beginning.';
 
   @override
+  String get gameExitScoreUnavailable => 'Round score: —';
+
+  @override
   String gameExitRoundScore(num score) {
     return 'Round score: $score';
   }
-
-  @override
-  String get gameExitScoreUnavailable => 'Round score: —';
 
   @override
   String get localQuestionBankOnly => 'Local mode only uses your question bank on this device. The admin question bank is unavailable.';
@@ -3685,7 +3685,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recordCategorySocial => 'Social';
 
   @override
-  String get scratchGameTitle => 'Block Treasure Hunt';
+  String get translationAdventureTitle => 'Word Collecting Adventure';
+
+  @override
+  String get scratchGameTitle => 'Block Commands';
 
   @override
   String get scratchMazeTitle => 'Block Maze';
@@ -4132,6 +4135,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get recommendationReuseCredit => 'Credit shown to readers';
+
+  @override
+  String get recommendationReuseApprovalRequired => 'Confirm the permission to reuse this content before publishing.';
 
   @override
   String get recommendationReuseRequired => 'Required';

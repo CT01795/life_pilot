@@ -19,6 +19,7 @@ import 'package:life_pilot/game/controller_game_list.dart';
 import 'package:life_pilot/game/controller_game_progress.dart';
 import 'package:life_pilot/game/game_question_bank_visibility.dart';
 import 'package:life_pilot/game/game_question_source_rules.dart';
+import 'package:life_pilot/game/game_public_labels.dart';
 import 'package:life_pilot/game/game_exit_guard.dart';
 import 'package:life_pilot/game/page_game_question_create.dart';
 import 'package:life_pilot/utils/value_parser.dart';
@@ -328,6 +329,7 @@ class _PageGameListState extends State<PageGameList> {
     );
     final questionService = offline?.questionManagementService;
     final gameName = GameQuestionSourceRules.bankGameName(game);
+    final displayName = publicGameLabel(AppLocalizations.of(context)!, game);
     final level = selectedLevel ?? 1;
     final social = _isSocialGame;
     final Widget page = social
@@ -344,13 +346,13 @@ class _PageGameListState extends State<PageGameList> {
         : (create
               ? PageGameQuestionCreate(
                   gameName: gameName,
-                  displayGameName: game,
+                  displayGameName: displayName,
                   initialLevel: level,
                   service: questionService,
                 )
               : PageGameMyQuestions(
                   gameName: gameName,
-                  displayGameName: game,
+                  displayGameName: displayName,
                   initialLevel: level,
                   service: questionService,
                   adminBank: _isQuestionBankAdmin,
@@ -773,7 +775,7 @@ class _PageGameListState extends State<PageGameList> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('$gameType · $gameName'),
+                  Text('$gameType · ${publicGameLabel(loc, gameName)}'),
                   Text('${loc.gameLevel}: $currentMaxLevel →'),
                   Gaps.h16,
                   TextField(
@@ -1175,7 +1177,7 @@ class _PageGameListState extends State<PageGameList> {
                   ),
                 if (selectedGameName case final gameName?)
                   GameProgressOverview(
-                    gameName: gameName,
+                    gameName: publicGameLabel(loc, gameName),
                     summary: progress.hasLoaded ? history.summary : null,
                     showResumeNote:
                         resume == null && history.entries.isNotEmpty,
@@ -1199,7 +1201,7 @@ class _PageGameListState extends State<PageGameList> {
                     tone: DashboardNotebookTone.honey,
                     children: [
                       Text(
-                        '${resume.name} · ${loc.gameLevel} ${resume.level}',
+                        '${publicGameLabel(loc, resume.name)} · ${loc.gameLevel} ${resume.level}',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       if (GameQuestionSourceRules.supportsQuestionBank(
@@ -1284,7 +1286,7 @@ class _PageGameListState extends State<PageGameList> {
                             (gameName) => DropdownMenuItem(
                               value: gameName,
                               child: Text(
-                                gameName,
+                                publicGameLabel(loc, gameName),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),

@@ -3553,12 +3553,12 @@ class AppLocalizationsKo extends AppLocalizations {
   String get gameExitRestartNotice => '이 판은 이어서 할 수 없어요. 다음에는 레벨 처음부터 시작합니다.';
 
   @override
+  String get gameExitScoreUnavailable => '이번 판 점수: —';
+
+  @override
   String gameExitRoundScore(num score) {
     return '이번 판 점수: $score';
   }
-
-  @override
-  String get gameExitScoreUnavailable => '이번 판 점수: —';
 
   @override
   String get localQuestionBankOnly => '기기 모드에서는 이 기기의 개인 문제 은행만 사용할 수 있으며 관리자 문제 은행은 사용할 수 없습니다.';
@@ -3685,7 +3685,10 @@ class AppLocalizationsKo extends AppLocalizations {
   String get recordCategorySocial => '사회성';
 
   @override
-  String get scratchGameTitle => '블록 보물찾기';
+  String get translationAdventureTitle => '번역 단어 모험';
+
+  @override
+  String get scratchGameTitle => '블록 명령';
 
   @override
   String get scratchMazeTitle => '블록 미로';
@@ -4132,6 +4135,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get recommendationReuseCredit => '독자에게 표시할 출처';
+
+  @override
+  String get recommendationReuseApprovalRequired => '공개하기 전에 이 콘텐츠의 재이용 허가를 확인하세요.';
 
   @override
   String get recommendationReuseRequired => '필수';
