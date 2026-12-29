@@ -138,3 +138,186 @@ begin
   end if;
 end $$;
 reset role;
+
+-- An author can read and edit their own drafts under the base policies,
+-- while the restrictive reuse policy also checks the resulting row.
+grant usage on schema auth to anon;
+grant select on public.recommended_events, public.recommended_attractions to anon;
+create policy anon_published on public.recommended_events for select to anon
+  using (is_approved is true);
+create policy anon_published on public.recommended_attractions for select to anon
+  using (is_approved is true);
+do $$
+declare relation text;
+begin
+  foreach relation in array array['recommended_events','recommended_attractions'] loop
+    execute format(
+      'create policy owner_read on public.%I for select to authenticated
+       using (auth.uid() is not null and lower(btrim(account)) = lower(btrim(auth.jwt()->>''email'')))', relation);
+    execute format(
+      'create policy owner_save_draft on public.%I for update to authenticated
+       using (auth.uid() is not null and lower(btrim(account)) = lower(btrim(auth.jwt()->>''email'')))
+       with check (auth.uid() is not null and lower(btrim(account)) = lower(btrim(auth.jwt()->>''email'')) and is_approved is not true)',
+      relation);
+  end loop;
+end $$;
+
+-- Exercise both recommendation tables with the same synthetic accounts.
+insert into public.recommended_events(id,account,source,name,description,is_approved) values
+  ('author-revision','Owner@Example.Test','https://example.test/source','Owner event','Original event text',false);
+insert into public.recommended_attractions(id,account,source,name,description,is_approved) values
+  ('author-revision','Owner@Example.Test','https://example.test/source','Owner place','Original place text',false);
+set role authenticated;
+select public.admin_set_recommendation_reuse_permission('event','author-revision','Original permission','Original credit');
+select public.admin_set_recommendation_reuse_permission('place','author-revision','Original permission','Original credit');
+update public.recommended_events set is_approved=true where id='author-revision';
+update public.recommended_attractions set is_approved=true where id='author-revision';
+select set_config('test.uid','10000000-0000-0000-0000-000000000003',false),
+       set_config('test.email','reader@example.test',false),
+       set_config('test.admin','no',false);
+select public.submit_recommendation_moderation('event','author-revision','copyright');
+select public.submit_recommendation_moderation('place','author-revision','copyright');
+
+select set_config('test.uid','10000000-0000-0000-0000-000000000002',false),
+       set_config('test.email','owner@example.test',false);
+do $$
+declare relation text;
+begin
+  foreach relation in array array['recommended_events','recommended_attractions'] loop
+    begin
+      execute format('update public.%I set description=$1 where id=$2', relation)
+        using 'The old policy rejects this revision','author-revision';
+      raise exception 'Expected the legacy visibility policy to reject %', relation;
+    exception when insufficient_privilege then
+      if position('launch_recommendation_visibility' in sqlerrm)=0 then raise; end if;
+    end;
+  end loop;
+end $$;
+reset role;
+
+\ir ../../supabase/migrations/20261231000100_allow_authors_to_save_unpublished_recommendations.sql
+
+select set_config('test.uid','10000000-0000-0000-0000-000000000001',false),
+       set_config('test.email','admin@example.test',false),
+       set_config('test.admin','yes',false);
+set role authenticated;
+select public.admin_set_recommendation_posting_suspension('10000000-0000-0000-0000-000000000002',true);
+select set_config('test.uid','10000000-0000-0000-0000-000000000002',false),
+       set_config('test.email','owner@example.test',false),
+       set_config('test.admin','no',false);
+do $$
+declare relation text;
+begin
+  foreach relation in array array['recommended_events','recommended_attractions'] loop
+    begin
+      execute format('update public.%I set description=$1 where id=$2', relation)
+        using 'A suspended author must not save this','author-revision';
+      raise exception 'Suspended author unexpectedly saved %', relation;
+    exception when insufficient_privilege then
+      if sqlerrm <> 'recommendation_posting_suspended' then raise; end if;
+    end;
+  end loop;
+end $$;
+
+select set_config('test.uid','10000000-0000-0000-0000-000000000001',false),
+       set_config('test.email','admin@example.test',false),
+       set_config('test.admin','yes',false);
+select public.admin_set_recommendation_posting_suspension('10000000-0000-0000-0000-000000000002',false);
+select set_config('test.uid','10000000-0000-0000-0000-000000000002',false),
+       set_config('test.email','  OWNER@example.test  ',false),
+       set_config('test.admin','no',false);
+do $$
+declare relation text; saved record;
+begin
+  foreach relation in array array['recommended_events','recommended_attractions'] loop
+    execute format('update public.%I set description=$1 where id=$2 returning description,is_approved,source', relation)
+      into strict saved using 'Updated by the restored author','author-revision';
+    if saved.description <> 'Updated by the restored author'
+      or saved.is_approved is distinct from false
+      or saved.source is distinct from 'https://example.test/source' then
+      raise exception 'The author edit must save an unpublished imported draft in %', relation;
+    end if;
+    begin
+      execute format('update public.%I set source=null,is_approved=true where id=$1', relation)
+        using 'author-revision';
+      raise exception 'Author unexpectedly published %', relation;
+    exception when insufficient_privilege then
+      if sqlerrm <> 'recommendation_report_requires_review' then raise; end if;
+    end;
+  end loop;
+end $$;
+
+select set_config('test.uid','10000000-0000-0000-0000-000000000001',false),
+       set_config('test.email','admin@example.test',false),
+       set_config('test.admin','yes',false);
+do $$
+declare row record; pending_count integer := 0;
+begin
+  for row in select * from public.admin_list_recommendation_reports() q where q.item_id='author-revision' loop
+    pending_count := pending_count + 1;
+    begin
+      perform public.admin_republish_reported_recommendation(row.id);
+      raise exception 'Old permission unexpectedly republished %', row.kind;
+    exception when invalid_parameter_value then
+      if sqlerrm <> 'recommendation_reuse_approval_required' then raise; end if;
+    end;
+    if not exists(select 1 from public.admin_list_recommendation_reports() q where q.id=row.id) then
+      raise exception 'A rejected publication dismissed the report for %', row.kind;
+    end if;
+    perform public.admin_set_recommendation_reuse_permission(row.kind,'author-revision','Revised permission','Revised credit');
+    if not exists(select 1 from public.admin_list_recommendation_reports() q where q.id=row.id) then
+      raise exception 'Recording permission dismissed the report for %', row.kind;
+    end if;
+  end loop;
+  if pending_count <> 2 then raise exception 'Expected two pending reports'; end if;
+end $$;
+
+select set_config('test.uid','10000000-0000-0000-0000-000000000004',false),
+       set_config('test.email','other-reader@example.test',false),
+       set_config('test.admin','no',false);
+do $$ begin
+  if exists(select 1 from public.recommended_events where id='author-revision')
+     or exists(select 1 from public.recommended_attractions where id='author-revision') then
+    raise exception 'A renewed permission alone made the drafts visible to a different account';
+  end if;
+end $$;
+
+-- A JWT email without a signed-in subject must not gain draft access.
+select set_config('test.uid','',false), set_config('test.email','owner@example.test',false);
+do $$ begin
+  if exists(select 1 from public.recommended_events where id='author-revision')
+     or exists(select 1 from public.recommended_attractions where id='author-revision') then
+    raise exception 'An email claim without a signed-in subject exposed the drafts';
+  end if;
+end $$;
+reset role;
+set role anon;
+do $$ begin
+  if exists(select 1 from public.recommended_events where id='author-revision')
+     or exists(select 1 from public.recommended_attractions where id='author-revision') then
+    raise exception 'Anonymous access exposed the drafts';
+  end if;
+end $$;
+reset role;
+set role authenticated;
+select set_config('test.uid','10000000-0000-0000-0000-000000000001',false),
+       set_config('test.email','admin@example.test',false),
+       set_config('test.admin','yes',false);
+select public.admin_republish_reported_recommendation(q.id)
+from public.admin_list_recommendation_reports() q where q.item_id='author-revision';
+do $$ begin
+  if exists(select 1 from public.admin_list_recommendation_reports() q where q.item_id='author-revision') then
+    raise exception 'Successful publication left a report pending';
+  end if;
+end $$;
+
+select set_config('test.uid','10000000-0000-0000-0000-000000000004',false),
+       set_config('test.email','other-reader@example.test',false),
+       set_config('test.admin','no',false);
+do $$ begin
+  if not exists(select 1 from public.recommended_events where id='author-revision' and is_approved and description='Updated by the restored author')
+     or not exists(select 1 from public.recommended_attractions where id='author-revision' and is_approved and description='Updated by the restored author') then
+    raise exception 'The reviewed revision is not visible to a different account';
+  end if;
+end $$;
+reset role;
