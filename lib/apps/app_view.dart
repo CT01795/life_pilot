@@ -4,6 +4,7 @@ import 'package:app_links/app_links.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/apps/config_app.dart';
+import 'package:life_pilot/apps/controller_appearance.dart';
 import 'package:life_pilot/apps/family_handbook_entry.dart';
 import 'package:life_pilot/auth/service_auth.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
@@ -105,6 +106,9 @@ class _AppViewState extends State<AppView> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final themeMode = context.select<ControllerAppearance?, ThemeMode>(
+      (controller) => controller?.themeMode ?? ThemeMode.light,
+    );
     return RepaintBoundary(
       key: app_navigator.rootRepaintBoundaryKey,
       child: Selector<ProviderLocale, Locale>(
@@ -117,6 +121,8 @@ class _AppViewState extends State<AppView> with WidgetsBindingObserver {
             supportedLocales: AppConfig.supportedLocales,
             localizationsDelegates: AppConfig.localizationDelegates,
             theme: AppTheme.lightTheme,
+            darkTheme: AppTheme.darkTheme,
+            themeMode: themeMode,
             title: AppConfig.appTitle,
             builder: (context, child) {
               final mediaQuery = MediaQuery.of(context);

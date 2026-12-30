@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/calendar/widgets_calendar_event_note.dart';
 import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
+import 'package:life_pilot/calendar/widgets_calendar_repeat_dialog.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/enum.dart';
@@ -36,6 +37,22 @@ class _CalendarReminderDialogState extends State<_CalendarReminderDialog> {
     ...widget.event.reminderOptions,
   };
 
+  Future<void> _editRepeat() async {
+    final route = ModalRoute.of(context);
+    final rule = await showCalendarRepeatDialog(
+      context: context,
+      start: widget.event.startDate,
+      rule: _repeat,
+      scope: widget.scope,
+    );
+    if (rule != null &&
+        mounted &&
+        widget.scope.isCurrent() &&
+        route?.isCurrent != false) {
+      setState(() => _repeat = rule);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
@@ -55,40 +72,7 @@ class _CalendarReminderDialogState extends State<_CalendarReminderDialog> {
           children: [
             WidgetsCalendarEventNote(event: widget.event, color: clay),
             const SizedBox(height: 10),
-            MenuAnchor(
-              builder: (_, menu, _) => ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-                shape: const RoundedRectangleBorder(borderRadius: radius),
-                leading: Icon(Icons.repeat_rounded, color: sage),
-                title: Text(loc.repeatOptions),
-                subtitle: Text(_repeat.label(loc)),
-                trailing: const Icon(Icons.expand_more),
-                onTap: () {
-                  if (!widget.scope.isCurrent()) return;
-                  if (menu.isOpen) {
-                    menu.close();
-                  } else {
-                    menu.open();
-                  }
-                },
-              ),
-              menuChildren: [
-                for (final repeat in CalendarRepeatRule.values)
-                  MenuItemButton(
-                    leadingIcon: Icon(
-                      _repeat == repeat
-                          ? Icons.check
-                          : Icons.radio_button_unchecked,
-                    ),
-                    onPressed: () {
-                      if (widget.scope.isCurrent()) {
-                        setState(() => _repeat = repeat);
-                      }
-                    },
-                    child: Text(repeat.label(loc)),
-                  ),
-              ],
-            ),
+            CalendarRepeatSettingTile(rule: _repeat, onTap: _editRepeat),
             const SizedBox(height: 10),
             Text(loc.reminderOptions, style: theme.textTheme.titleSmall),
             const SizedBox(height: 6),

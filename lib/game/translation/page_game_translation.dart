@@ -100,6 +100,7 @@ class _PageGameTranslationState extends State<PageGameTranslation> {
       animation: controller,
       builder: (context, _) {
         final loc = AppLocalizations.of(context)!;
+        final colors = Theme.of(context).colorScheme;
         final isCompact = MediaQuery.sizeOf(context).width < 600;
         // ✅ 判斷遊戲是否完成
         if (controller.isFinished) {
@@ -188,8 +189,9 @@ class _PageGameTranslationState extends State<PageGameTranslation> {
                         available: canReadQuestion,
                         child: ElevatedButton(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: Color(0xFFECEFF1),
-                            disabledBackgroundColor: Color(0xFFECEFF1),
+                            backgroundColor: colors.surfaceContainerHigh,
+                            disabledBackgroundColor:
+                                colors.surfaceContainerHigh,
                             padding: EdgeInsets.zero,
                           ),
                           onPressed: canReadQuestion
@@ -211,9 +213,9 @@ class _PageGameTranslationState extends State<PageGameTranslation> {
                                   style: IconButton.styleFrom(
                                     minimumSize: const Size(56, 56),
                                   ),
-                                  icon: const Icon(
+                                  icon: Icon(
                                     Icons.volume_up,
-                                    color: Color(0xFF212121),
+                                    color: colors.onSurface,
                                   ),
                                   iconSize: isCompact ? 40 : 48,
                                 ),
@@ -230,7 +232,7 @@ class _PageGameTranslationState extends State<PageGameTranslation> {
                                             widget.gameName,
                                           ),
                                     ),
-                                    color: Color(0xFF212121),
+                                    color: colors.onSurface,
                                   ),
                                   textAlign: TextAlign.start,
                                   softWrap: true, // 允許換行
@@ -255,25 +257,25 @@ class _PageGameTranslationState extends State<PageGameTranslation> {
                       statusIcon,
                     ) = switch (feedback) {
                       TranslationOptionFeedback.neutral => (
-                        const Color(0xFFE3F2FD),
-                        const Color(0xFF1976D2),
+                        colors.secondaryContainer,
+                        colors.onSecondaryContainer,
                         null,
                       ),
                       TranslationOptionFeedback.correct => (
-                        const Color(0xFFC8E6C9),
-                        const Color(0xFF388E3C),
-                        const Icon(
+                        colors.primaryContainer,
+                        colors.onPrimaryContainer,
+                        Icon(
                           Icons.check_rounded,
-                          color: Color(0xFF2E7D32),
+                          color: colors.onPrimaryContainer,
                           size: 32,
                         ),
                       ),
                       TranslationOptionFeedback.incorrect => (
-                        const Color(0xFFFFCDD2),
-                        const Color(0xFFD32F2F),
-                        const Icon(
+                        colors.errorContainer,
+                        colors.onErrorContainer,
+                        Icon(
                           Icons.clear_rounded,
-                          color: Color(0xFFD32F2F),
+                          color: colors.onErrorContainer,
                           size: 32,
                         ),
                       ),
@@ -310,7 +312,7 @@ class _PageGameTranslationState extends State<PageGameTranslation> {
                                       width: 60,
                                       height: 60,
                                       decoration: BoxDecoration(
-                                        color: Colors.white,
+                                        color: buttonColor,
                                         shape: BoxShape.rectangle,
                                         borderRadius: BorderRadius.circular(6),
                                         border: Border.all(color: borderColor),
@@ -336,7 +338,7 @@ class _PageGameTranslationState extends State<PageGameTranslation> {
                                         context,
                                         opt,
                                       ),
-                                      color: Color(0xFF212121),
+                                      color: borderColor,
                                     ),
                                     softWrap: true, // 允許自動換行
                                     textAlign: TextAlign.start,

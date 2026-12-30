@@ -8,7 +8,9 @@ import 'package:life_pilot/calendar/widgets_calendar_card.dart';
 import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/widgets_event_card.dart';
+import 'package:life_pilot/event/widgets_event_dialog.dart';
 import 'package:life_pilot/event/widgets_event_image.dart';
+import 'package:life_pilot/event/widgets_recommendation_detail.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
 import 'package:life_pilot/utils/const.dart';
@@ -16,6 +18,16 @@ import 'package:life_pilot/utils/model_event_weather.dart';
 import 'package:provider/provider.dart';
 
 class _EventController extends ChangeNotifier implements ControllerEvent {
+  String? openedSource;
+
+  @override
+  Future<void> onOpenLink(
+    EventViewModel event, {
+    EventViewModel? source,
+  }) async {
+    openedSource = (source ?? event).masterUrl;
+  }
+
   @override
   List<EventWeather>? getForecast({required String locationDisplay}) => null;
 
@@ -27,11 +39,245 @@ class _EventController extends ChangeNotifier implements ControllerEvent {
 }
 
 class _Auth extends ControllerAuth {
+  String viewer = 'reader@example.test';
+
+  @override
+  String get currentAccount => viewer;
+
   @override
   bool get isSysAdmin => false;
 }
 
 void main() {
+  for (final attraction in [false, true]) {
+    testWidgets(
+      'recommendation detail layout and return (attraction=$attraction)',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(360, 700);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final controller = _EventController();
+        final auth = _Auth();
+        final scroll = ScrollController();
+        addTearDown(controller.dispose);
+        addTearDown(auth.dispose);
+        addTearDown(scroll.dispose);
+        final loc = lookupAppLocalizations(const Locale('en'));
+        final table = attraction
+            ? TableNames.recommendPlaces
+            : TableNames.recommendEvents;
+        final child = EventItem(
+          id: 'second',
+          name: 'Craft workshop',
+          startDate: DateTime(2026, 12, 20),
+          startTime: const TimeOfDay(hour: 11, minute: 15),
+        );
+        final event = EventItem(
+          id: 'first',
+          name: 'Weekend notebook',
+          account: 'author@example.test',
+          city: 'Taipei',
+          location: 'Town square',
+          type: 'Arts',
+          description: List.filled(
+            5,
+            'This is part of the full description.',
+          ).join('\n'),
+          isApproved: true,
+          masterGraphUrl: 'https://example.invalid/cover.jpg',
+          masterUrl: 'https://example.invalid/source',
+          startDate: DateTime(2026, 12, 20),
+          startTime: const TimeOfDay(hour: 9, minute: 30),
+          endTime: const TimeOfDay(hour: 16, minute: 30),
+          subEvents: attraction ? [] : [child],
+        )..reviewedCover = true;
+        final model = EventViewModel.buildEventViewModel(
+          event: event,
+          parentLocation: '',
+          canDelete: false,
+          loc: loc,
+          tableName: table,
+        );
+        await tester.pumpWidget(
+          ChangeNotifierProvider<ControllerAuth>.value(
+            value: auth,
+            child: MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              home: Scaffold(
+                body: Builder(
+                  builder: (context) => ListView(
+                    controller: scroll,
+                    children: [
+                      const SizedBox(height: 420),
+                      const Text('Taipei filter'),
+                      TextButton(
+                        onPressed: () => showDialog<void>(
+                          context: context,
+                          builder: (_) => WidgetsEventDialog(
+                            controllerEvent: controller,
+                            eventViewModel: model,
+                            tableName: table,
+                          ),
+                        ),
+                        child: const Text('Browse result'),
+                      ),
+                      const SizedBox(height: 720),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        scroll.jumpTo(300);
+        await tester.pump();
+        Future<void> openDetails() async {
+          await tester.tap(find.text('Browse result'));
+          await tester.pumpAndSettle();
+        }
+
+        await openDetails();
+        expect(find.byType(WidgetsRecommendationDetail), findsOneWidget);
+        final city = find.text('Taipei');
+        final place = find.text('Town square');
+        final description = find.text(event.description);
+        expect(
+          tester.getTopLeft(city).dy,
+          lessThan(tester.getTopLeft(place).dy),
+        );
+        expect(
+          tester.getTopLeft(place).dy,
+          lessThan(tester.getTopLeft(description).dy),
+        );
+        expect(tester.widget<Text>(description).maxLines, isNull);
+        expect(find.byType(WidgetsEventImage), findsNothing);
+        expect(
+          find.text(loc.calendarSubEvents),
+          attraction ? findsNothing : findsOneWidget,
+        );
+        if (attraction) {
+          expect(
+            find.text('${loc.businessHours} · ${model.businessHours}'),
+            findsOneWidget,
+          );
+          expect(model.businessHours, isNotEmpty);
+          expect(find.text('Arts'), findsWidgets);
+        } else {
+          expect(
+            tester.getTopLeft(find.text(model.dateRange)).dy,
+            lessThan(tester.getTopLeft(city).dy),
+          );
+          expect(find.text(child.name), findsOneWidget);
+        }
+        await tester.tap(find.text(loc.recommendationOpenSource));
+        expect(controller.openedSource, event.masterUrl);
+        await tester.tap(find.byTooltip(loc.moreActions));
+        await tester.pumpAndSettle();
+        expect(find.text(loc.recommendationBlockAuthor), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip(loc.close));
+        await tester.pumpAndSettle();
+        expect(scroll.offset, 300);
+        expect(find.text('Taipei filter'), findsOneWidget);
+
+        auth.viewer = event.account!;
+        await openDetails();
+        expect(find.byTooltip(loc.moreActions), findsNothing);
+        expect(find.text(loc.publishedSubmission), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final table in [
+    TableNames.recommendEvents,
+    TableNames.recommendPlaces,
+  ]) {
+    testWidgets(
+      '$table browse cards open details without opening their actions',
+      (tester) async {
+        final controller = _EventController();
+        final auth = _Auth();
+        addTearDown(controller.dispose);
+        addTearDown(auth.dispose);
+        final loc = lookupAppLocalizations(const Locale('en'));
+        var details = 0;
+        var favorites = 0;
+        final event = EventItem(
+          id: 'browse',
+          name: 'Weekend notebook',
+          account: 'author@example.test',
+          city: 'Taipei',
+          location: 'Town square',
+          masterGraphUrl: 'https://example.invalid/cover.jpg',
+          masterUrl: 'https://example.invalid/source',
+          isApproved: true,
+          isLike: true,
+          startDate: DateTime(2027, 1, 1, 9),
+        )..reviewedCover = true;
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<ControllerEvent>.value(value: controller),
+              ChangeNotifierProvider<ControllerAuth>.value(value: auth),
+            ],
+            child: MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              home: Scaffold(
+                body: Align(
+                  alignment: Alignment.topCenter,
+                  child: SizedBox(
+                    width: 320,
+                    child: WidgetsEventCard(
+                      controllerEvent: controller,
+                      eventViewModel: EventViewModel.buildEventViewModel(
+                        event: event,
+                        parentLocation: '',
+                        canDelete: false,
+                        loc: loc,
+                        tableName: table,
+                      ),
+                      tableName: table,
+                      browse: true,
+                      showSubEvents: false,
+                      onTap: () => details++,
+                      onLike: () async => favorites++,
+                      onOpenMap: () {},
+                      onOpenLink: () {},
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(event.subEvents, isEmpty);
+        expect(find.byType(WidgetsEventImage), findsNothing);
+        expect(find.text(loc.clickHereToSeeMore), findsOneWidget);
+        await tester.tap(find.text(event.name));
+        expect(details, 1);
+        final favorite = find.widgetWithText(
+          FilterChip,
+          loc.recommendationFavorite,
+        );
+        expect(tester.widget<FilterChip>(favorite).selected, isTrue);
+        await tester.tap(favorite);
+        await tester.pumpAndSettle();
+        expect(favorites, 1);
+        expect(details, 1);
+        expect(find.text(loc.recommendationBlockAuthor), findsNothing);
+        await tester.tap(find.byTooltip(loc.moreActions));
+        await tester.pumpAndSettle();
+        expect(find.text(loc.recommendationBlockAuthor), findsOneWidget);
+        expect(find.text(loc.recommendationReportCopyright), findsOneWidget);
+        expect(details, 1);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets('offline distinguishes missing photos and uses local thumbnails', (
     tester,
   ) async {
@@ -275,15 +521,10 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  test('event and memory editors preserve uploaded image proportions', () {
+  test('recommendation editor preserves uploaded image proportions', () {
     final eventEditor = File(
       'lib/event/page_event_add.dart',
     ).readAsStringSync();
-    final memoryEditor = File(
-      'lib/memory_trace/page_memory_add.dart',
-    ).readAsStringSync();
-
     expect(eventEditor, contains('preserveAspectRatio: true,'));
-    expect(memoryEditor, contains('preserveAspectRatio: true,'));
   });
 }

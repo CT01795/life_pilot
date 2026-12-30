@@ -42,6 +42,7 @@ class _PagePlanPreviewState extends State<PagePlanPreview> {
       builder: (_, controller, _) {
         final plan = controller.currentPlan;
         final loc = AppLocalizations.of(context)!;
+        final colors = Theme.of(context).colorScheme;
         if (controller.isPlanDetailLoading ||
             controller.planDetailError != null ||
             plan == null) {
@@ -82,10 +83,7 @@ class _PagePlanPreviewState extends State<PagePlanPreview> {
             actions: [
               IconButton(
                 tooltip: editingTitle ? loc.save : loc.edit,
-                icon: Icon(
-                  editingTitle ? Icons.check : Icons.edit,
-                  color: Colors.white,
-                ),
+                icon: Icon(editingTitle ? Icons.check : Icons.edit),
                 onPressed:
                     !plan.sections.any(
                       (section) => section.questions.isNotEmpty,
@@ -129,15 +127,15 @@ class _PagePlanPreviewState extends State<PagePlanPreview> {
                         ),
                         margin: Insets.directionalT24B12,
                         decoration: BoxDecoration(
-                          color: Colors.blueGrey.shade50,
+                          color: colors.secondaryContainer,
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
                           item.title,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.bold,
-                            color: Colors.blueAccent,
+                            color: colors.onSecondaryContainer,
                           ),
                         ),
                       );

@@ -101,8 +101,8 @@ class _PageGameSentenceState extends State<PageGameSentence> {
 
   Widget _buildRound(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: Color(0xFFF5F7FA),
       appBar: AppBar(
         actions: [
           GameHelpButton(
@@ -113,7 +113,6 @@ class _PageGameSentenceState extends State<PageGameSentence> {
             ),
           ),
         ],
-        backgroundColor: Color(0xFF4DB6AC),
         leading: IconButton(
           tooltip: loc.back,
           icon: Icon(Icons.arrow_back),
@@ -173,7 +172,7 @@ class _PageGameSentenceState extends State<PageGameSentence> {
                         icon: Icon(
                           Icons.volume_up,
                           size: 60,
-                          color: Color(0xFF26A69A),
+                          color: colors.primary,
                         ),
                         onPressed: () async => await controller.speak(
                           controller.currentQuestion!.correctAnswer,
@@ -187,7 +186,6 @@ class _PageGameSentenceState extends State<PageGameSentence> {
                           : loc.answerBeforeCheck,
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: Color(0xFF00897B),
                           padding: EdgeInsets.symmetric(
                             horizontal: 24,
                             vertical: 12,
@@ -199,7 +197,7 @@ class _PageGameSentenceState extends State<PageGameSentence> {
                         onPressed: controller.canCheckAnswer ? onAnswer : null,
                         child: Text(
                           loc.check,
-                          style: TextStyle(fontSize: 24, color: Colors.white),
+                          style: const TextStyle(fontSize: 24),
                         ),
                       ),
                     ),
@@ -212,8 +210,8 @@ class _PageGameSentenceState extends State<PageGameSentence> {
                   width: double.infinity, // 允許換行最重要
                   decoration: BoxDecoration(
                     color: controller.isRightAnswer == true
-                        ? Color(0xFF81C784)
-                        : Color(0xFFE57373),
+                        ? colors.primaryContainer
+                        : colors.errorContainer,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Row(
@@ -224,7 +222,9 @@ class _PageGameSentenceState extends State<PageGameSentence> {
                         controller.isRightAnswer == true
                             ? Icons.check_circle
                             : Icons.close,
-                        color: Colors.white,
+                        color: controller.isRightAnswer == true
+                            ? colors.onPrimaryContainer
+                            : colors.onErrorContainer,
                         size: 36,
                       ),
                       Gaps.w8,
@@ -238,7 +238,9 @@ class _PageGameSentenceState extends State<PageGameSentence> {
                               context,
                               controller.currentQuestion!.correctAnswer,
                             ),
-                            color: Colors.white,
+                            color: controller.isRightAnswer == true
+                                ? colors.onPrimaryContainer
+                                : colors.onErrorContainer,
                             fontWeight: FontWeight.bold,
                           ),
                           textAlign: TextAlign.center, // 文字置中
@@ -257,7 +259,7 @@ class _PageGameSentenceState extends State<PageGameSentence> {
                   return Container(
                     padding: EdgeInsets.symmetric(vertical: 3, horizontal: 6),
                     decoration: BoxDecoration(
-                      color: Color(0xFFE0F2F1),
+                      color: colors.surfaceContainerLow,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Wrap(
@@ -293,8 +295,8 @@ class _PageGameSentenceState extends State<PageGameSentence> {
                               alignment: Alignment.center,
                               decoration: BoxDecoration(
                                 color: word == null
-                                    ? Colors.grey[300]
-                                    : Color(0xFFB2DFDB),
+                                    ? colors.surfaceContainerHighest
+                                    : colors.primaryContainer,
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: word == null
@@ -309,11 +311,12 @@ class _PageGameSentenceState extends State<PageGameSentence> {
                                             vertical: 3,
                                             horizontal: 6,
                                           ),
-                                          color: Color(0xFFB2DFDB),
+                                          color: colors.primaryContainer,
                                           child: Text(
                                             word.text,
                                             style: TextStyle(
                                               fontSize: fontSize,
+                                              color: colors.onPrimaryContainer,
                                             ),
                                           ),
                                         ),
@@ -321,13 +324,16 @@ class _PageGameSentenceState extends State<PageGameSentence> {
                                       childWhenDragging: Container(
                                         width: width,
                                         height: minHeight,
-                                        color: Color(0xFF80CBC4),
+                                        color: colors.secondaryContainer,
                                       ),
                                       child: Tooltip(
                                         message: loc.dragItem,
                                         child: Text(
                                           word.text,
-                                          style: TextStyle(fontSize: fontSize),
+                                          style: TextStyle(
+                                            fontSize: fontSize,
+                                            color: colors.onPrimaryContainer,
+                                          ),
                                           textAlign: TextAlign.center,
                                         ),
                                       ),
@@ -354,7 +360,7 @@ class _PageGameSentenceState extends State<PageGameSentence> {
                       width: double.infinity,
                       padding: EdgeInsets.symmetric(vertical: 3, horizontal: 6),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: colors.surfaceContainer,
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black12,
@@ -387,7 +393,7 @@ class _PageGameSentenceState extends State<PageGameSentence> {
                                       vertical: 3,
                                       horizontal: 6,
                                     ),
-                                    color: Color(0xFFB2DFDB),
+                                    color: colors.primaryContainer,
                                     child: Text(
                                       word.text,
                                       style: TextStyle(
@@ -405,7 +411,7 @@ class _PageGameSentenceState extends State<PageGameSentence> {
                                     horizontal: 6,
                                   ),
                                   margin: EdgeInsets.symmetric(horizontal: 4),
-                                  color: Color(0xFF80CBC4),
+                                  color: colors.secondaryContainer,
                                   child: Text(
                                     word.text,
                                     style: TextStyle(
@@ -425,7 +431,7 @@ class _PageGameSentenceState extends State<PageGameSentence> {
                                     ),
                                     margin: EdgeInsets.symmetric(horizontal: 4),
                                     decoration: BoxDecoration(
-                                      color: Color(0xFFB2DFDB),
+                                      color: colors.primaryContainer,
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Text(

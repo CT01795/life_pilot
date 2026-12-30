@@ -102,7 +102,7 @@ List<RecordExplorerMetric> buildLedgerExplorerMetrics(
       icon: points ? Icons.add_circle_outline : Icons.south_west,
       label: points ? loc.eventPointIncrease : loc.eventIncome,
       value: valueWithUnit(totals.positive),
-      color: Colors.green,
+      color: colors.primary,
     ),
     RecordExplorerMetric(
       icon: points ? Icons.remove_circle_outline : Icons.north_east,

@@ -81,6 +81,7 @@ class _PageGameWordSearchState extends State<PageGameWordSearch> {
       animation: controller,
       builder: (context, _) {
         final loc = AppLocalizations.of(context)!;
+        final colors = Theme.of(context).colorScheme;
         final isCompact = MediaQuery.sizeOf(context).width < 600;
         // ✅ 判斷遊戲是否完成
         if (controller.isFinished) {
@@ -158,8 +159,8 @@ class _PageGameWordSearchState extends State<PageGameWordSearch> {
                   child: _speechHint(
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: Color(0xFFECEFF1),
-                        disabledBackgroundColor: Color(0xFFECEFF1),
+                        backgroundColor: colors.surfaceContainerHigh,
+                        disabledBackgroundColor: colors.surfaceContainerHigh,
                         padding: EdgeInsets.zero,
                       ),
                       onPressed: controller.audioEnabled
@@ -180,9 +181,9 @@ class _PageGameWordSearchState extends State<PageGameWordSearch> {
                               style: IconButton.styleFrom(
                                 minimumSize: const Size(56, 56),
                               ),
-                              icon: const Icon(
+                              icon: Icon(
                                 Icons.volume_up,
-                                color: Color(0xFF212121),
+                                color: colors.onSurface,
                               ),
                               iconSize: isCompact ? 40 : 48,
                             ),
@@ -195,7 +196,7 @@ class _PageGameWordSearchState extends State<PageGameWordSearch> {
                                   context,
                                   controller.currentQuestion.question,
                                 ),
-                                color: const Color(0xFF212121),
+                                color: colors.onSurface,
                               ),
                               textAlign: TextAlign.start,
                               softWrap: true, // 允許換行
@@ -221,7 +222,7 @@ class _PageGameWordSearchState extends State<PageGameWordSearch> {
                         : null,
                     child: Text(
                       loc.recordSubmit,
-                      style: const TextStyle(fontSize: 24, color: Colors.white),
+                      style: const TextStyle(fontSize: 24),
                     ),
                   ),
                 ),
@@ -252,6 +253,7 @@ class _WordSearchGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final board = controller.board;
+    final colors = Theme.of(context).colorScheme;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -279,10 +281,17 @@ class _WordSearchGrid extends StatelessWidget {
                 height: cellSize,
                 decoration: BoxDecoration(
                   color: cell.correct
-                      ? Colors.green
+                      ? colors.primaryContainer
                       : cell.selected
-                      ? Colors.blue
-                      : Colors.grey.shade300,
+                      ? colors.tertiaryContainer
+                      : colors.surfaceContainerHighest,
+                  border: cell.correct || cell.selected
+                      ? Border.all(
+                          color: cell.correct
+                              ? colors.primary
+                              : colors.tertiary,
+                        )
+                      : null,
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Center(
@@ -291,6 +300,11 @@ class _WordSearchGrid extends StatelessWidget {
                     child: Text(
                       cell.letter.toLowerCase(),
                       style: TextStyle(
+                        color: cell.correct
+                            ? colors.onPrimaryContainer
+                            : cell.selected
+                            ? colors.onTertiaryContainer
+                            : colors.onSurface,
                         fontWeight: FontWeight.bold,
                         fontSize: cellSize * 0.6, // 字體大小約為格子大小 60%
                       ),

@@ -936,7 +936,9 @@ class _PageEventAddState extends State<PageEventAdd> {
 
     return Card(
       key: ValueKey(d.id),
-      color: index % 2 == 0 ? Colors.blueGrey[50] : Colors.grey[300],
+      color: index.isEven
+          ? Theme.of(context).colorScheme.surfaceContainerLow
+          : Theme.of(context).colorScheme.surfaceContainerHigh,
       child: Padding(
         padding: Insets.all4,
         child: Column(

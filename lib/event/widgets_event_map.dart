@@ -16,9 +16,10 @@ class WidgetsEventMap extends StatelessWidget {
     final groups = partitionEventRegionCounts(counts);
     final mapCounts = groups.mainland;
     final otherCounts = groups.other;
+    final colors = Theme.of(context).colorScheme;
 
     return ColoredBox(
-      color: const Color(0xFFE8F7FA),
+      color: colors.surfaceContainerLow,
       child: Column(
         children: [
           Expanded(
@@ -32,7 +33,7 @@ class WidgetsEventMap extends StatelessWidget {
                   aspectRatio: 1,
                   child: WidgetsTaiwanRegionMap(
                     counts: mapCounts,
-                    markerBuilder: _countButton,
+                    markerBuilder: (entry) => _countButton(entry, colors),
                   ),
                 ),
               ),
@@ -42,7 +43,7 @@ class WidgetsEventMap extends StatelessWidget {
             Container(
               width: double.infinity,
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-              color: Colors.white.withValues(alpha: .86),
+              color: colors.surfaceContainerHigh,
               child: Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -63,7 +64,7 @@ class WidgetsEventMap extends StatelessWidget {
     );
   }
 
-  Widget _countButton(MapEntry<String, int> entry) {
+  Widget _countButton(MapEntry<String, int> entry, ColorScheme colors) {
     return Tooltip(
       message: '${entry.key} ${entry.value}',
       child: Material(
@@ -76,7 +77,7 @@ class WidgetsEventMap extends StatelessWidget {
             dimension: 44,
             child: Center(
               child: Material(
-                color: const Color(0xFFE53935),
+                color: colors.primary,
                 elevation: 5,
                 shape: const CircleBorder(),
                 child: SizedBox.square(
@@ -84,8 +85,8 @@ class WidgetsEventMap extends StatelessWidget {
                   child: Center(
                     child: Text(
                       '${entry.value}',
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: colors.onPrimary,
                         fontSize: 12,
                         fontWeight: FontWeight.w900,
                       ),

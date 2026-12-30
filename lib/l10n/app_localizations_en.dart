@@ -758,6 +758,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get go => 'Go';
 
   @override
+  String get calendarChooseMonth => 'Choose month and year';
+
+  @override
+  String get calendarPreviousYear => 'Previous year';
+
+  @override
+  String get calendarNextYear => 'Next year';
+
+  @override
+  String get calendarBrowsingMonth => 'Viewing';
+
+  @override
+  String get calendarThisMonth => 'This month';
+
+  @override
+  String get calendarBackToThisMonth => 'Back to this month';
+
+  @override
   String get hint => 'Hint';
 
   @override
@@ -789,6 +807,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get masterUrl => 'Link';
+
+  @override
+  String get eventPlaceLink => 'Place & link';
+
+  @override
+  String get eventPlaceLinkAdd => 'Add place or link';
+
+  @override
+  String get eventPlaceLinkSet => 'Link added';
+
+  @override
+  String get eventPlaceLinkClearAddress => 'Clear address';
+
+  @override
+  String get eventPlaceLinkClearLink => 'Clear link';
+
+  @override
+  String get eventPlaceLinkUnrecognized => 'Link format not recognized. The original text is kept.';
 
   @override
   String get month => 'Month';
@@ -926,6 +962,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get repeatOptionsOnce => 'Once';
+
+  @override
+  String get calendarRepeatSettings => 'Repeat schedule';
+
+  @override
+  String get calendarRepeatNone => 'Does not repeat';
 
   @override
   String get replacePhoto => 'Replace';
@@ -1177,6 +1219,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get unsavedChangesPrompt => 'Your changes have not been saved. Discard them?';
+
+  @override
+  String get eventDraftLeaveTitle => 'Unsaved changes';
+
+  @override
+  String get eventDraftLeaveHint => 'Discarding only removes this draft. It does not change the original record.';
+
+  @override
+  String get eventDraftKeepEditing => 'Keep editing';
+
+  @override
+  String get eventDraftDiscard => 'Discard changes';
 
   @override
   String get uploadExcel => 'Upload Csv';
@@ -2545,6 +2599,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get eventAddSub => 'Add detailed activities';
 
   @override
+  String get calendarSubEvents => 'Sub-events';
+
+  @override
+  String get calendarAddSubEvent => 'Add sub-event';
+
+  @override
+  String get calendarUntitledSubEvent => 'Untitled sub-event';
+
+  @override
+  String get calendarRemoveSubEvent => 'Remove sub-event';
+
+  @override
   String get eventAlreadyExists => 'This event already exists';
 
   @override
@@ -3134,6 +3200,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get memoryNoPhoto => 'No photo attached';
+
+  @override
+  String get memoryPhotoAdd => 'Add photo';
+
+  @override
+  String get memoryPhotoReplace => 'Replace photo';
+
+  @override
+  String get memoryPhotoRemove => 'Remove photo';
+
+  @override
+  String get memoryPhotoPreviewTitle => 'Preview new photo';
+
+  @override
+  String get memoryPhotoUse => 'Use this photo';
+
+  @override
+  String get memoryPhotoReadFailed => 'Could not read this photo.';
+
+  @override
+  String get memoryPhotoMissingOriginal => 'The original photo was not loaded. Reopen the memory before saving to keep its photo.';
 
   @override
   String get accountAlreadyExists => 'Account already exists';
@@ -4018,6 +4105,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get invalidEventDateRange => 'The end date cannot be before the start date.';
 
   @override
+  String get eventScheduleDateUnset => 'No date set';
+
+  @override
+  String get eventScheduleTimeUnset => 'No time set';
+
+  @override
+  String get eventScheduleCrossDay => 'Across days';
+
+  @override
+  String eventScheduleTimeAligned(String time) {
+    return 'End time $time was earlier than the start; it was aligned to the start time.';
+  }
+
+  @override
   String get activityPerformance => 'Activity Insights';
 
   @override
@@ -4213,4 +4314,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get copyrightContact => 'Copyright notices and counter-notices';
+
+  @override
+  String get darkNotebookMode => 'Dark notebook mode';
+
+  @override
+  String get recommendationNoMatches => 'No recommendations match these filters.';
+
+  @override
+  String get recommendationFavorite => 'Save';
+
+  @override
+  String get recommendationOpenSource => 'Open original site';
 }

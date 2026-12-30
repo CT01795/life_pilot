@@ -3,6 +3,7 @@ import 'package:life_pilot/apps/controller_page_main.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/extension.dart';
+import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 import 'package:provider/provider.dart';
 
 class PageSelectorDropdown extends StatelessWidget {
@@ -36,13 +37,15 @@ class PageSelectorControl extends StatelessWidget {
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
     if (pages.isEmpty) return const SizedBox.shrink();
+    final chrome = NotebookChrome.of(context);
+    final selected = pages.contains(selectedPage) ? selectedPage : pages.first;
     return DropdownButtonHideUnderline(
       child: DropdownButton<PageType>(
         isExpanded: true,
-        value: pages.contains(selectedPage) ? selectedPage : pages.first,
-        style: const TextStyle(color: Colors.white),
-        dropdownColor: const Color(0xFF0066CC),
-        iconEnabledColor: Colors.white,
+        value: selected,
+        style: TextStyle(color: chrome.ink),
+        dropdownColor: chrome.surface,
+        iconEnabledColor: chrome.ink,
         selectedItemBuilder: (context) {
           return pages.map((page) {
             final title = page.title(loc: loc);
@@ -62,10 +65,24 @@ class PageSelectorControl extends StatelessWidget {
         items: pages.map((page) {
           return DropdownMenuItem(
             value: page,
-            child: Text(
-              page.title(loc: loc),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: page == selected ? chrome.selected : null,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                page.title(loc: loc),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: page == selected
+                    ? TextStyle(
+                        color: chrome.selectedInk,
+                        fontWeight: FontWeight.w700,
+                      )
+                    : null,
+              ),
             ),
           );
         }).toList(),

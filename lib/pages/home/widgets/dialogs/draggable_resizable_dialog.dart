@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 
 class DraggableResizableDialog extends StatefulWidget {
   final String title;
@@ -60,6 +61,7 @@ class _DraggableResizableDialogState extends State<DraggableResizableDialog> {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
+    final chrome = NotebookChrome.of(context);
     final screenSize = MediaQuery.of(context).size;
     if (!initialized) {
       final compact = screenSize.width < 600;
@@ -89,7 +91,7 @@ class _DraggableResizableDialogState extends State<DraggableResizableDialog> {
             width: width,
             height: height,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: Theme.of(context).colorScheme.surface,
               borderRadius: BorderRadius.circular(12),
               boxShadow: [
                 const BoxShadow(color: Colors.black26, blurRadius: 10),
@@ -132,9 +134,10 @@ class _DraggableResizableDialogState extends State<DraggableResizableDialog> {
                     child: Container(
                       height: 40,
                       padding: const EdgeInsets.symmetric(horizontal: 8),
-                      decoration: const BoxDecoration(
-                        color: Colors.blue,
-                        borderRadius: BorderRadius.vertical(
+                      decoration: BoxDecoration(
+                        color: chrome.surface,
+                        border: Border(bottom: BorderSide(color: chrome.line)),
+                        borderRadius: const BorderRadius.vertical(
                           top: Radius.circular(12),
                         ),
                       ),
@@ -145,8 +148,8 @@ class _DraggableResizableDialogState extends State<DraggableResizableDialog> {
                               widget.title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
+                              style: TextStyle(
+                                color: chrome.ink,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
@@ -162,7 +165,7 @@ class _DraggableResizableDialogState extends State<DraggableResizableDialog> {
                                   isMaximized
                                       ? Icons.close_fullscreen
                                       : Icons.fullscreen,
-                                  color: Colors.white,
+                                  color: chrome.ink,
                                 ),
                                 onPressed: () {
                                   toggleMaximize(screenSize);
@@ -170,10 +173,7 @@ class _DraggableResizableDialogState extends State<DraggableResizableDialog> {
                               ),
                               IconButton(
                                 tooltip: loc.close,
-                                icon: const Icon(
-                                  Icons.close,
-                                  color: Colors.white,
-                                ),
+                                icon: Icon(Icons.close, color: chrome.ink),
                                 onPressed: () {
                                   Navigator.of(context).pop();
                                 },
@@ -227,13 +227,13 @@ class _DraggableResizableDialogState extends State<DraggableResizableDialog> {
                               width: 30,
                               height: 30,
                               decoration: BoxDecoration(
-                                color: Colors.blue,
+                                color: chrome.selected,
                                 borderRadius: BorderRadius.circular(4),
                               ),
-                              child: const Icon(
+                              child: Icon(
                                 Icons.drag_handle,
                                 size: 16,
-                                color: Colors.white,
+                                color: chrome.selectedInk,
                               ),
                             ),
                           ),

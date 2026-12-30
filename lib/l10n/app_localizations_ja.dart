@@ -758,6 +758,24 @@ class AppLocalizationsJa extends AppLocalizations {
   String get go => '移動';
 
   @override
+  String get calendarChooseMonth => '年月を選択';
+
+  @override
+  String get calendarPreviousYear => '前年';
+
+  @override
+  String get calendarNextYear => '翌年';
+
+  @override
+  String get calendarBrowsingMonth => '表示中';
+
+  @override
+  String get calendarThisMonth => '今月';
+
+  @override
+  String get calendarBackToThisMonth => '今月に戻る';
+
+  @override
   String get hint => 'ヒント';
 
   @override
@@ -789,6 +807,24 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get masterUrl => 'リンク';
+
+  @override
+  String get eventPlaceLink => '場所とリンク';
+
+  @override
+  String get eventPlaceLinkAdd => '場所またはリンクを追加';
+
+  @override
+  String get eventPlaceLinkSet => 'リンク入力済み';
+
+  @override
+  String get eventPlaceLinkClearAddress => '住所を消去';
+
+  @override
+  String get eventPlaceLinkClearLink => 'リンクを消去';
+
+  @override
+  String get eventPlaceLinkUnrecognized => 'リンクの形式を認識できません。入力した文字は保持されます。';
 
   @override
   String get month => '月';
@@ -926,6 +962,12 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get repeatOptionsOnce => '一度だけ';
+
+  @override
+  String get calendarRepeatSettings => '繰り返し設定';
+
+  @override
+  String get calendarRepeatNone => '繰り返さない';
 
   @override
   String get replacePhoto => '変更';
@@ -1177,6 +1219,18 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get unsavedChangesPrompt => '変更が保存されていません。破棄しますか？';
+
+  @override
+  String get eventDraftLeaveTitle => '変更が保存されていません';
+
+  @override
+  String get eventDraftLeaveHint => '破棄されるのは今回の下書きだけです。元の記録は変更されません。';
+
+  @override
+  String get eventDraftKeepEditing => '編集を続ける';
+
+  @override
+  String get eventDraftDiscard => '変更を破棄';
 
   @override
   String get uploadExcel => 'Csv にアップロード';
@@ -2545,6 +2599,18 @@ class AppLocalizationsJa extends AppLocalizations {
   String get eventAddSub => 'サブ項目を追加';
 
   @override
+  String get calendarSubEvents => 'サブ予定';
+
+  @override
+  String get calendarAddSubEvent => 'サブ予定を追加';
+
+  @override
+  String get calendarUntitledSubEvent => '名前のないサブ予定';
+
+  @override
+  String get calendarRemoveSubEvent => 'サブ予定を削除';
+
+  @override
   String get eventAlreadyExists => 'このイベントは既に存在します';
 
   @override
@@ -3134,6 +3200,27 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get memoryNoPhoto => '写真はありません';
+
+  @override
+  String get memoryPhotoAdd => '写真を追加';
+
+  @override
+  String get memoryPhotoReplace => '写真を差し替える';
+
+  @override
+  String get memoryPhotoRemove => '写真を削除';
+
+  @override
+  String get memoryPhotoPreviewTitle => '新しい写真を確認';
+
+  @override
+  String get memoryPhotoUse => 'この写真を使う';
+
+  @override
+  String get memoryPhotoReadFailed => 'この写真を読み込めませんでした。';
+
+  @override
+  String get memoryPhotoMissingOriginal => '元の写真が読み込まれていません。写真を残すには、思い出を開き直してから保存してください。';
 
   @override
   String get accountAlreadyExists => 'アカウントはすでに存在します';
@@ -4018,6 +4105,20 @@ class AppLocalizationsJa extends AppLocalizations {
   String get invalidEventDateRange => '終了日は開始日より前にできません。';
 
   @override
+  String get eventScheduleDateUnset => '日付未設定';
+
+  @override
+  String get eventScheduleTimeUnset => '時刻未設定';
+
+  @override
+  String get eventScheduleCrossDay => '日付をまたぐ';
+
+  @override
+  String eventScheduleTimeAligned(String time) {
+    return '終了時刻 $time が開始前だったため、開始時刻に合わせました。';
+  }
+
+  @override
   String get activityPerformance => '活動の効果';
 
   @override
@@ -4213,4 +4314,16 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get copyrightContact => '著作権の通知・異議申立て窓口';
+
+  @override
+  String get darkNotebookMode => '手帳のダークモード';
+
+  @override
+  String get recommendationNoMatches => '条件に一致するおすすめはありません。';
+
+  @override
+  String get recommendationFavorite => 'お気に入り';
+
+  @override
+  String get recommendationOpenSource => '元のサイトを開く';
 }

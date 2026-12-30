@@ -3,6 +3,7 @@ import 'package:life_pilot/game/model_game_question_draft.dart';
 import 'package:life_pilot/game/widgets_game_notebook_card.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/widgets/notebook_palette.dart';
+import 'package:life_pilot/utils/widgets/widgets_notebook_action_bar.dart';
 
 /// Forms are deliberately bounded and not lazy: validate the offscreen
 /// required fields too, then reveal the first field that needs attention.
@@ -99,8 +100,7 @@ class GameQuestionEditor extends StatelessWidget {
         padding: EdgeInsets.only(
           bottom: MediaQuery.viewInsetsOf(context).bottom,
         ),
-        child: Material(
-          color: notebookPaper(context),
+        child: NotebookActionBar(
           child: SafeArea(
             top: false,
             minimum: const EdgeInsets.fromLTRB(16, 6, 16, 8),
@@ -112,6 +112,12 @@ class GameQuestionEditor extends StatelessWidget {
                   width: double.infinity,
                   child: FilledButton.icon(
                     onPressed: saving ? null : onSave,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: DashboardNotebookTone.sage.accent(
+                        context,
+                      ),
+                      foregroundColor: NotebookChrome.of(context).surface,
+                    ),
                     icon: saving
                         ? const SizedBox.square(
                             dimension: 18,

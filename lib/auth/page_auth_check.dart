@@ -83,7 +83,6 @@ class MainPageBar extends StatelessWidget implements PreferredSizeWidget {
 
     return AppBar(
       bottom: bottom,
-      backgroundColor: Theme.of(context).primaryColor,
       titleSpacing: 8,
       title: isSignedIn || pageSelector != null
           ? Tooltip(

@@ -16,6 +16,7 @@ class WidgetsSpeechInputField extends StatelessWidget {
     this.maxLines = 3,
     this.textInputAction,
     this.reserveReadAloudSpace = false,
+    this.errorText,
   });
 
   final String field, label;
@@ -26,6 +27,7 @@ class WidgetsSpeechInputField extends StatelessWidget {
   final int minLines, maxLines;
   final TextInputAction? textInputAction;
   final bool reserveReadAloudSpace;
+  final String? errorText;
 
   @override
   Widget build(BuildContext context) {
@@ -58,6 +60,8 @@ class WidgetsSpeechInputField extends StatelessWidget {
             focusNode: focusNode,
             decoration: InputDecoration(
               labelText: label,
+              errorText: errorText,
+              errorMaxLines: 3,
               isDense: true,
               contentPadding: Insets.all3,
             ),
@@ -78,7 +82,10 @@ class WidgetsSpeechInputField extends StatelessWidget {
                   speechController.isListening &&
                   speechController.currentListeningKey == field;
               return IconButton(
-                icon: Icon(Icons.mic, color: active ? Colors.red : null),
+                icon: Icon(
+                  Icons.mic,
+                  color: active ? Theme.of(context).colorScheme.error : null,
+                ),
                 tooltip: loc.speak,
                 onPressed: () => speechController.toggleListening(
                   key: field,

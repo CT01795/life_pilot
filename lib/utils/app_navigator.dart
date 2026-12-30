@@ -24,6 +24,7 @@ class AppNavigator {
     String message, {
     Duration duration = const Duration(seconds: 3),
     Color? backgroundColor,
+    Color? foregroundColor,
   }) {
     final messenger = scaffoldMessengerKey.currentState;
     if (messenger == null) return;
@@ -32,7 +33,12 @@ class AppNavigator {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text(message),
+            content: Text(
+              message,
+              style: foregroundColor == null
+                  ? null
+                  : TextStyle(color: foregroundColor),
+            ),
             duration: duration,
             backgroundColor: backgroundColor,
           ),
@@ -41,8 +47,15 @@ class AppNavigator {
   }
 
   // 顯示錯誤訊息
-  static void showErrorBar(String error) =>
-      showSnackBar('❌ $error', backgroundColor: Colors.redAccent);
+  static void showErrorBar(String error) {
+    final context = scaffoldMessengerKey.currentContext;
+    final colors = context == null ? null : Theme.of(context).colorScheme;
+    showSnackBar(
+      '❌ $error',
+      backgroundColor: colors?.errorContainer,
+      foregroundColor: colors?.onErrorContainer,
+    );
+  }
 
   // ---------------- 錯誤攔截 ----------------
   static void initErrorHandling() {

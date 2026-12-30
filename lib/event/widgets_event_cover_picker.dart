@@ -1,25 +1,19 @@
 import 'dart:convert';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:life_pilot/event/service_event_cover_file.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 /// Reads a gallery selection without mutating or saving an obsolete draft.
 class EventCoverPicker {
   EventCoverPicker({Future<XFile?> Function()? pick, this.verifyImage = false})
-    : _pick = pick ?? _pickImage;
+    : _pick = pick ?? pickEventCoverFile;
 
   final Future<XFile?> Function() _pick;
   final bool verifyImage;
   bool _picking = false;
-
-  static Future<XFile?> _pickImage() => ImagePicker().pickImage(
-    source: ImageSource.gallery,
-    maxWidth: 1600,
-    imageQuality: 82,
-  );
 
   Future<void> open(
     BuildContext context, {
@@ -43,13 +37,7 @@ class EventCoverPicker {
       if (!current()) return;
       if (verifyImage) {
         // Decode a tiny preview before replacing the previous draft photo.
-        final codec = await ui.instantiateImageCodec(bytes, targetWidth: 1);
-        try {
-          final frame = await codec.getNextFrame();
-          frame.image.dispose();
-        } finally {
-          codec.dispose();
-        }
+        await verifyEventCoverBytes(bytes);
       }
       if (current()) onSelected(base64Encode(bytes));
     } catch (_) {

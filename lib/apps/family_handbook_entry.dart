@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/auth/controller_offline_access.dart';
 import 'package:life_pilot/auth/model_offline_profile.dart';
+import 'package:life_pilot/auth/model_family_handbook_access.dart';
 import 'package:life_pilot/auth/service_account_security.dart';
 import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
 import 'package:life_pilot/family_handbook/controller_family_handbook.dart';
@@ -22,18 +23,18 @@ import 'package:life_pilot/family_handbook/service_family_recovery.dart';
 import 'package:life_pilot/utils/supabase.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
-Future<void> openAdminFamilyHandbook(
+Future<void> openFamilyHandbook(
   BuildContext context,
   ControllerAuth auth,
 ) async {
+  if (!auth.canOpenFamilyHandbook) return;
   final user = supabase.auth.currentUser;
-  if (user == null) return;
+  if (user == null || !FamilyHandbookAccess.matchesAccount(user.email)) return;
   final scope = captureSignedInAccountRouteScope(auth);
   bool valid() =>
       scope.isCurrent() &&
-      !auth.isAnonymous &&
-      !auth.accountVerificationBlocked &&
-      auth.isSysAdmin &&
+      auth.canOpenFamilyHandbook &&
+      FamilyHandbookAccess.matchesAccount(supabase.auth.currentUser?.email) &&
       supabase.auth.currentUser?.id == user.id;
   if (!valid()) return;
   final cloud = RepositoryFamilyCloud(supabase, user.id);

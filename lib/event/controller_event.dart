@@ -152,6 +152,7 @@ class ControllerEvent extends SafeChangeNotifier {
       ModelEventLoadPolicy.forTable(_tableName).cloudPageSize;
   int _nextCloudOffset = 0;
   bool _isLoadingMoreEvents = false;
+  bool _recommendedPageFailed = false;
   bool _hasMoreEvents = true;
   late String _dataScopeKey;
   int _dataScopeGeneration = 0;
@@ -208,6 +209,7 @@ class ControllerEvent extends SafeChangeNotifier {
     _isLoadingMoreMemory = false;
     _memoryLoadMoreError = null;
     _isLoadingMoreEvents = false;
+    _recommendedPageFailed = false;
     _hasLoadedEventsSuccessfully = false;
     _loadEventsError = null;
     _memoryCity = null;
@@ -299,6 +301,8 @@ class ControllerEvent extends SafeChangeNotifier {
   );
   bool get isLoadingMoreEvents => _isLoadingMoreEvents;
   bool get hasMoreEvents => _hasMoreEvents;
+  bool get recommendedPageFailed => _recommendedPageFailed;
+  int get recommendedLoadedCount => _nextCloudOffset;
   bool get hasActiveSearchFilters {
     final filter = _modelEvent.searchFilter;
     return filter.keywords.isNotEmpty ||
@@ -918,6 +922,7 @@ class ControllerEvent extends SafeChangeNotifier {
         loadedEvents = list ?? [];
         if (_isRecommendedContent) {
           loadedEvents = _acceptCloudPage(loadedEvents);
+          _recommendedPageFailed = false;
         } else {
           _hasMoreEvents = false;
           _nextCloudOffset = 0;
@@ -1005,6 +1010,7 @@ class ControllerEvent extends SafeChangeNotifier {
     final generation = _dataScopeGeneration;
     final revision = _eventLoadRevision;
     _isLoadingMoreEvents = true;
+    _recommendedPageFailed = false;
     if (!_disposed) notifyListeners();
     try {
       if (!_isCurrentEventLoad(generation, revision)) return;
@@ -1027,8 +1033,14 @@ class ControllerEvent extends SafeChangeNotifier {
       // Appending preserves existing event instances; their cached models
       // remain valid. Replaced rows, locale and permission changes are checked
       // by the cache, while full reloads still explicitly clear it.
-    } catch (_) {
-      if (_isCurrentEventLoad(generation, revision)) rethrow;
+    } catch (error, stackTrace) {
+      if (!_isCurrentEventLoad(generation, revision)) return;
+      _recommendedPageFailed = true;
+      logger.e(
+        'Loading the next recommendation page failed',
+        error: error,
+        stackTrace: stackTrace,
+      );
     } finally {
       if (_isCurrentEventLoad(generation, revision)) {
         _isLoadingMoreEvents = false;
@@ -1085,12 +1097,15 @@ class ControllerEvent extends SafeChangeNotifier {
     return _serviceWeather.getForecast(locationDisplay: locationDisplay);
   }
 
-  Future<void> onOpenLink(EventViewModel event) async {
+  Future<void> onOpenLink(
+    EventViewModel event, {
+    EventViewModel? source,
+  }) async {
     if (notifierDisposed || usesDeviceMemories) return;
     await tracking.openEventLink(
       eventId: event.id,
       eventName: event.name,
-      url: event.masterUrl,
+      url: (source ?? event).masterUrl,
     );
   }
 

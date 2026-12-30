@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:life_pilot/event/event_date_range.dart';
+import 'package:life_pilot/event/model_event_editor_draft.dart';
+import 'package:life_pilot/event/controller_event_place_link_draft.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/event/event_item_schedule_comparator.dart';
@@ -7,6 +9,7 @@ import 'package:life_pilot/event/service_event_public.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/controller_speech_input.dart';
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/memory_trace/model_memory_photo_draft.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/event_country.dart';
 import 'package:life_pilot/utils/event_latln.dart';
@@ -27,6 +30,25 @@ class ControllerPageEventAdd extends ControllerSpeechInput {
 
   final bool usesDeviceStorage;
   bool get canPickMemoryImage => usesDeviceStorage || auth?.isPlus == true;
+
+  MemoryPhotoDraft get memoryPhotoDraft {
+    final original = existingEvent ?? templateEvent;
+    final value = masterGraphUrl;
+    final unchanged = value == original?.masterGraphUrl;
+    return (
+      value: value,
+      offlineThumbnail: unchanged ? original?.offlineImageThumbnail : null,
+      hasUnprojectedImage: unchanged && original?.hasUnprojectedImage == true,
+      allowNetwork: !usesDeviceStorage,
+    );
+  }
+
+  // Editors normally receive full detail. Never submit NULL over a known
+  // original if an existing entry was supplied with only a photo projection.
+  bool get missingOriginalMemoryPhoto =>
+      existingEvent?.hasUnprojectedImage == true &&
+      existingEvent?.masterGraphUrl?.trim().isNotEmpty != true &&
+      !memoryPhotoDraft.hasReference;
 
   Future<EventItem> prepareMemoryForSave(EventItem event) async =>
       usesDeviceStorage ? event : ClusterItem.getLatLngFromAddressItem(event);
@@ -116,7 +138,28 @@ class ControllerPageEventAdd extends ControllerSpeechInput {
   }) : usesDeviceStorage = _usesDeviceStorage(auth, offlineOwner, tableName),
        super(offlineOnly: _usesDeviceStorage(auth, offlineOwner, tableName)) {
     _init();
+    _initialDraft = _draftSnapshot();
   }
+
+  late final EventEditorDraftSnapshot _initialDraft;
+
+  bool get hasDraftChanges => _draftSnapshot().differsFrom(_initialDraft);
+
+  EventEditorDraftSnapshot _draftSnapshot() => EventEditorDraftSnapshot(
+    fields: controllerMap.entries.map(
+      (entry) => MapEntry(entry.key, entry.value.text),
+    ),
+    schedule: (
+      startDate: startDate,
+      endDate: endDate,
+      startTime: startTime,
+      endTime: endTime,
+    ),
+    subEvents: subEvents,
+    repeat: repeatOptions,
+    reminders: reminderOptions,
+    cover: masterGraphUrl,
+  );
 
   // 初始化欄位與控制器
   void _init() {
@@ -244,6 +287,14 @@ class ControllerPageEventAdd extends ControllerSpeechInput {
   TextEditingController getController({required String key}) {
     return controllerMap[key] ?? initController(key: key, initialValue: '');
   }
+
+  EventPlaceLinkDraft placeLinkDraft({String? subEventId}) =>
+      EventPlaceLinkDraft(
+        controllerFor: getController,
+        speech: this,
+        updateField: updateField,
+        subEventId: subEventId,
+      );
 
   void parseFacebookText(String text) {
     final parsed = ServiceEventPublic.parseFacebookText(text);
@@ -698,34 +749,32 @@ class ControllerPageEventAdd extends ControllerSpeechInput {
   }
 
   bool get hasInvalidDates =>
-      hasInvalidDateRange() ||
-      subEvents.any(
-        (event) => eventEndBeforeStart(event.startDate, event.endDate),
-      );
+      hasInvalidDateRange() || firstInvalidDateSubEvent != null;
 
-  void setTime(TimeOfDay picked, {required bool isStart, int? index}) {
+  EventItem? get firstInvalidDateSubEvent => subEvents
+      .where((event) => eventEndBeforeStart(event.startDate, event.endDate))
+      .firstOrNull;
+
+  TimeOfDay? setTime(TimeOfDay picked, {required bool isStart, int? index}) {
+    final sub = index == null ? null : subEvents[index];
+    final change = eventDraftTimeChange(
+      startDate: sub == null ? startDate : sub.startDate,
+      endDate: sub == null ? endDate : sub.endDate,
+      startTime: sub == null ? startTime : sub.startTime,
+      endTime: sub == null ? endTime : sub.endTime,
+      picked: picked,
+      isStart: isStart,
+    );
     if (index == null) {
-      isStart ? startTime = picked : endTime = picked;
-      if (startDate == endDate &&
-          startTime != null &&
-          endTime != null &&
-          startTime!.isAfter(endTime!)) {
-        endTime = startTime;
-      }
+      startTime = change.start;
+      endTime = change.end;
     } else {
-      isStart
-          ? subEvents[index].startTime = picked
-          : subEvents[index].endTime = picked;
-
-      if (subEvents[index].startDate == subEvents[index].endDate &&
-          subEvents[index].startTime != null &&
-          subEvents[index].endTime != null &&
-          subEvents[index].startTime!.isAfter(subEvents[index].endTime!)) {
-        subEvents[index].endTime = subEvents[index].startTime;
-      }
+      sub!.startTime = change.start;
+      sub.endTime = change.end;
     }
     onContentChanged?.call();
     notifyListeners();
+    return change.adjustedEndFrom;
   }
 
   @override

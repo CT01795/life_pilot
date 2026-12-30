@@ -7,6 +7,7 @@ import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/calendar_day_rollover.dart';
 import 'package:life_pilot/calendar/controller_calendar_ui.dart';
+import 'package:life_pilot/calendar/widgets_calendar_month_picker.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
@@ -44,6 +45,7 @@ class CalendarAppBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
     final locale = Localizations.localeOf(context);
+    final today = CalendarTodayScope.of(context);
     final monthLabel = locale.languageCode == 'zh'
         ? DateFormat('y/M').format(month)
         : DateFormat.yMMM(locale.toString()).format(month);
@@ -128,11 +130,12 @@ class CalendarAppBar extends StatelessWidget {
               onPressed: () async {
                 final scope = captureMonthScope?.call();
                 final route = ModalRoute.of(context);
-                final picked = await _pickMonth(
-                  context,
-                  month,
-                  firstYear,
-                  scope,
+                final picked = await showCalendarMonthPicker(
+                  context: context,
+                  visibleMonth: month,
+                  today: today,
+                  firstYear: firstYear,
+                  scope: scope,
                 );
                 if (picked != null &&
                     context.mounted &&
@@ -160,71 +163,6 @@ class CalendarAppBar extends StatelessWidget {
       ),
     );
   }
-}
-
-Future<DateTime?> _pickMonth(
-  BuildContext context,
-  DateTime initial,
-  int firstYear,
-  RouteViewScope? scope,
-) {
-  var year = initial.year;
-  var month = initial.month;
-  final recent = DateTime.now().year;
-  final lastYear = year > recent + 15 ? year : recent + 15;
-  final startYear = year < firstYear ? year : firstYear;
-  return showProtectedDialog<DateTime>(
-    context: context,
-    scope: scope,
-    builder: (dialog) {
-      final loc = AppLocalizations.of(dialog)!;
-      return AlertDialog(
-        content: StatefulBuilder(
-          builder: (context, update) => Row(
-            children: [
-              Expanded(
-                child: DropdownButton<int>(
-                  isExpanded: true,
-                  value: year,
-                  items: [
-                    for (var value = startYear; value <= lastYear; value++)
-                      DropdownMenuItem(value: value, child: Text('$value')),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) update(() => year = value);
-                  },
-                ),
-              ),
-              Gaps.w8,
-              Expanded(
-                child: DropdownButton<int>(
-                  isExpanded: true,
-                  value: month,
-                  items: [
-                    for (var value = 1; value <= 12; value++)
-                      DropdownMenuItem(value: value, child: Text('$value')),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) update(() => month = value);
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: Text(loc.cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, DateTime(year, month)),
-            child: Text(loc.go),
-          ),
-        ],
-      );
-    },
-  );
 }
 
 // --- Calendar Body Widget ---
@@ -679,13 +617,7 @@ class _CalendarWeekGrid extends StatelessWidget {
               final startIndex = eventWithRow.startIndex;
               final spanDays = eventWithRow.spanDays;
               final owner = event.isHoliday ? clay : eventColor(event);
-              final ink = Color.alphaBlend(
-                (colors.brightness == Brightness.dark
-                        ? Colors.white
-                        : Colors.black)
-                    .withValues(alpha: .52),
-                owner,
-              );
+              final ink = colors.onSurface;
               DateTime dateAt(double x) {
                 final offset = (x / cellWidth).floor().clamp(0, spanDays - 1);
                 return eventWithRow.dateAtOffset(

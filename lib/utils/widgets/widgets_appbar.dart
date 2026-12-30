@@ -26,6 +26,7 @@ AppBar widgetsWhiteAppBar({
   Future<void> Function()? onRefresh,
   bool isRefreshing = false,
   required bool enableUpload,
+  bool showSearchAction = true,
   bool showMap = false,
   VoidCallback? onToggleMap,
   List<AppBarMenuAction> extraMenuActions = const [],
@@ -33,14 +34,11 @@ AppBar widgetsWhiteAppBar({
   return AppBar(
     titleSpacing: 4,
     title: titleWidget,
-    backgroundColor: Colors.white,
-    foregroundColor: Colors.black,
-    elevation: 0,
     actions: buildEventToolbarActions(
       loc: loc,
       onRefresh: onRefresh,
       isRefreshing: isRefreshing,
-      onSearch: handler.toggleSearchPanel,
+      onSearch: showSearchAction ? handler.toggleSearchPanel : null,
       onExport: () async {
         AppNavigator.showSnackBar(
           fileExportMessage(loc, await handler.exportEvents(loc)),

@@ -82,6 +82,7 @@ class _PageGameSocialState extends State<PageGameSocial> {
       animation: controller,
       builder: (context, _) {
         final loc = AppLocalizations.of(context)!;
+        final colors = Theme.of(context).colorScheme;
         final isCompact = MediaQuery.sizeOf(context).width < 600;
         // ✅ 判斷遊戲是否完成
         if (controller.isFinished) {
@@ -162,7 +163,9 @@ class _PageGameSocialState extends State<PageGameSocial> {
                       child: GameSpeechTooltip(
                         child: ElevatedButton(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: Color(0xFFECEFF1),
+                            backgroundColor: colors.surfaceContainerHigh,
+                            disabledBackgroundColor:
+                                colors.surfaceContainerHigh,
                             padding: EdgeInsets.zero,
                           ),
                           onPressed: controller.canSpeak(q.scene)
@@ -179,9 +182,9 @@ class _PageGameSocialState extends State<PageGameSocial> {
                                   style: IconButton.styleFrom(
                                     minimumSize: const Size(56, 56),
                                   ),
-                                  icon: const Icon(
+                                  icon: Icon(
                                     Icons.volume_up,
-                                    color: Color(0xFF212121),
+                                    color: colors.onSurface,
                                   ),
                                   iconSize: isCompact ? 40 : 48,
                                 ),
@@ -194,7 +197,7 @@ class _PageGameSocialState extends State<PageGameSocial> {
                                       context,
                                       q.scene,
                                     ),
-                                    color: const Color(0xFF212121),
+                                    color: colors.onSurface,
                                   ),
                                   textAlign: TextAlign.start,
                                   softWrap: true, // 允許換行

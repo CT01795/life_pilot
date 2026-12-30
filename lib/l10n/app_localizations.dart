@@ -1563,6 +1563,42 @@ abstract class AppLocalizations {
   /// **'Go'**
   String get go;
 
+  /// Title of the calendar month and year picker
+  ///
+  /// In en, this message translates to:
+  /// **'Choose month and year'**
+  String get calendarChooseMonth;
+
+  /// Move the month picker to the previous year
+  ///
+  /// In en, this message translates to:
+  /// **'Previous year'**
+  String get calendarPreviousYear;
+
+  /// Move the month picker to the next year
+  ///
+  /// In en, this message translates to:
+  /// **'Next year'**
+  String get calendarNextYear;
+
+  /// Marks the month open behind the picker
+  ///
+  /// In en, this message translates to:
+  /// **'Viewing'**
+  String get calendarBrowsingMonth;
+
+  /// Marks the current month in the picker
+  ///
+  /// In en, this message translates to:
+  /// **'This month'**
+  String get calendarThisMonth;
+
+  /// Select the current month without submitting the picker
+  ///
+  /// In en, this message translates to:
+  /// **'Back to this month'**
+  String get calendarBackToThisMonth;
+
   /// Label for hint
   ///
   /// In en, this message translates to:
@@ -1628,6 +1664,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Link'**
   String get masterUrl;
+
+  /// Title of the draft place and link section
+  ///
+  /// In en, this message translates to:
+  /// **'Place & link'**
+  String get eventPlaceLink;
+
+  /// Entry for a draft without a place or link
+  ///
+  /// In en, this message translates to:
+  /// **'Add place or link'**
+  String get eventPlaceLinkAdd;
+
+  /// Summary for a link without a displayable domain
+  ///
+  /// In en, this message translates to:
+  /// **'Link added'**
+  String get eventPlaceLinkSet;
+
+  /// Clear draft city and address only
+  ///
+  /// In en, this message translates to:
+  /// **'Clear address'**
+  String get eventPlaceLinkClearAddress;
+
+  /// Clear the draft's link only
+  ///
+  /// In en, this message translates to:
+  /// **'Clear link'**
+  String get eventPlaceLinkClearLink;
+
+  /// Nonblocking format feedback that preserves the user's original link
+  ///
+  /// In en, this message translates to:
+  /// **'Link format not recognized. The original text is kept.'**
+  String get eventPlaceLinkUnrecognized;
 
   /// Label for month
   ///
@@ -1886,6 +1958,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Once'**
   String get repeatOptionsOnce;
+
+  /// Title for calendar recurrence settings
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat schedule'**
+  String get calendarRepeatSettings;
+
+  /// Calendar recurrence option for a single non-repeating event
+  ///
+  /// In en, this message translates to:
+  /// **'Does not repeat'**
+  String get calendarRepeatNone;
 
   /// Label for replacePhoto
   ///
@@ -2384,6 +2468,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your changes have not been saved. Discard them?'**
   String get unsavedChangesPrompt;
+
+  /// Title of the calendar or memory draft exit dialog
+  ///
+  /// In en, this message translates to:
+  /// **'Unsaved changes'**
+  String get eventDraftLeaveTitle;
+
+  /// Explains that discarding an editor draft does not change the original record
+  ///
+  /// In en, this message translates to:
+  /// **'Discarding only removes this draft. It does not change the original record.'**
+  String get eventDraftLeaveHint;
+
+  /// Continue editing the current calendar or memory draft
+  ///
+  /// In en, this message translates to:
+  /// **'Keep editing'**
+  String get eventDraftKeepEditing;
+
+  /// Discard only the current calendar or memory draft
+  ///
+  /// In en, this message translates to:
+  /// **'Discard changes'**
+  String get eventDraftDiscard;
 
   /// Label for uploadCsv
   ///
@@ -4833,6 +4941,30 @@ abstract class AppLocalizations {
   /// **'Add detailed activities'**
   String get eventAddSub;
 
+  /// Title of the sub-event timeline in the calendar editor
+  ///
+  /// In en, this message translates to:
+  /// **'Sub-events'**
+  String get calendarSubEvents;
+
+  /// Add a sub-event to the current calendar draft
+  ///
+  /// In en, this message translates to:
+  /// **'Add sub-event'**
+  String get calendarAddSubEvent;
+
+  /// Fallback for an unnamed sub-event draft
+  ///
+  /// In en, this message translates to:
+  /// **'Untitled sub-event'**
+  String get calendarUntitledSubEvent;
+
+  /// Remove a sub-event from the calendar draft
+  ///
+  /// In en, this message translates to:
+  /// **'Remove sub-event'**
+  String get calendarRemoveSubEvent;
+
   /// Shown when saving a duplicate event
   ///
   /// In en, this message translates to:
@@ -5936,6 +6068,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No photo attached'**
   String get memoryNoPhoto;
+
+  /// Add a photo to the memory draft
+  ///
+  /// In en, this message translates to:
+  /// **'Add photo'**
+  String get memoryPhotoAdd;
+
+  /// Pick a replacement for the current memory draft photo
+  ///
+  /// In en, this message translates to:
+  /// **'Replace photo'**
+  String get memoryPhotoReplace;
+
+  /// Remove the photo from the draft only
+  ///
+  /// In en, this message translates to:
+  /// **'Remove photo'**
+  String get memoryPhotoRemove;
+
+  /// Title of the gallery selection confirmation
+  ///
+  /// In en, this message translates to:
+  /// **'Preview new photo'**
+  String get memoryPhotoPreviewTitle;
+
+  /// Use the previewed photo in the draft
+  ///
+  /// In en, this message translates to:
+  /// **'Use this photo'**
+  String get memoryPhotoUse;
+
+  /// A selected or existing draft photo could not be displayed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read this photo.'**
+  String get memoryPhotoReadFailed;
+
+  /// Protect an existing photo when the editor only has a projected row
+  ///
+  /// In en, this message translates to:
+  /// **'The original photo was not loaded. Reopen the memory before saving to keep its photo.'**
+  String get memoryPhotoMissingOriginal;
 
   /// Label for accountAlreadyExists
   ///
@@ -7623,6 +7797,30 @@ abstract class AppLocalizations {
   /// **'The end date cannot be before the start date.'**
   String get invalidEventDateRange;
 
+  /// The calendar or memory draft has no date on this endpoint
+  ///
+  /// In en, this message translates to:
+  /// **'No date set'**
+  String get eventScheduleDateUnset;
+
+  /// The calendar or memory draft has no time on this endpoint
+  ///
+  /// In en, this message translates to:
+  /// **'No time set'**
+  String get eventScheduleTimeUnset;
+
+  /// End date is later than the start day
+  ///
+  /// In en, this message translates to:
+  /// **'Across days'**
+  String get eventScheduleCrossDay;
+
+  /// Existing same-day editor rule aligned an earlier end time to the start
+  ///
+  /// In en, this message translates to:
+  /// **'End time {time} was earlier than the start; it was aligned to the start time.'**
+  String eventScheduleTimeAligned(String time);
+
   /// Record statistics and content insights: activityPerformance
   ///
   /// In en, this message translates to:
@@ -8012,6 +8210,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Copyright notices and counter-notices'**
   String get copyrightContact;
+
+  /// Device appearance option in the account menu
+  ///
+  /// In en, this message translates to:
+  /// **'Dark notebook mode'**
+  String get darkNotebookMode;
+
+  /// Empty state when recommendation filters have no matches
+  ///
+  /// In en, this message translates to:
+  /// **'No recommendations match these filters.'**
+  String get recommendationNoMatches;
+
+  /// Toggle saved or favorited recommendation
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get recommendationFavorite;
+
+  /// Open the existing source website from recommendation details
+  ///
+  /// In en, this message translates to:
+  /// **'Open original site'**
+  String get recommendationOpenSource;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

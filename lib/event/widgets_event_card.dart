@@ -13,11 +13,13 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/widgets_event_sub_card.dart';
 import 'package:life_pilot/event/widgets_event_image.dart';
+import 'package:life_pilot/event/widgets_recommendation_detail.dart';
 import 'package:life_pilot/utils/weather_localization.dart';
 import 'package:life_pilot/utils/model_event_weather.dart';
 import 'package:provider/provider.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/utils/text_normalization.dart';
+import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 
 class WidgetsEventCard extends StatelessWidget {
   final ControllerEvent controllerEvent;
@@ -33,6 +35,8 @@ class WidgetsEventCard extends StatelessWidget {
   final Widget? trailing;
   final String tableName;
   final bool showSubEvents;
+  final bool browse;
+  final bool recommendationDetail;
 
   const WidgetsEventCard({
     super.key,
@@ -49,6 +53,8 @@ class WidgetsEventCard extends StatelessWidget {
     required this.onOpenLink,
     this.trailing,
     this.showSubEvents = true,
+    this.browse = false,
+    this.recommendationDetail = false,
   });
 
   @override
@@ -67,17 +73,21 @@ class WidgetsEventCard extends StatelessWidget {
       onOpenLink: onOpenLink,
       trailing: trailing,
       showSubEvents: showSubEvents,
+      browse: browse,
+      recommendationDetail: recommendationDetail,
     );
   }
 
   static Widget link({required String text, required VoidCallback onTap}) {
-    return InkWell(
-      onTap: onTap,
-      child: Text(
-        text,
-        style: const TextStyle(
-          color: Colors.blue,
-          decoration: TextDecoration.underline,
+    return Builder(
+      builder: (context) => InkWell(
+        onTap: onTap,
+        child: Text(
+          text,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.primary,
+            decoration: TextDecoration.underline,
+          ),
         ),
       ),
     );
@@ -129,6 +139,8 @@ class _WidgetsEventCardBody extends StatefulWidget {
   final Widget? trailing;
   final String tableName;
   final bool showSubEvents;
+  final bool browse;
+  final bool recommendationDetail;
 
   const _WidgetsEventCardBody({
     required this.controllerEvent,
@@ -144,6 +156,8 @@ class _WidgetsEventCardBody extends StatefulWidget {
     required this.onOpenLink,
     this.trailing,
     this.showSubEvents = true,
+    required this.browse,
+    required this.recommendationDetail,
   });
 
   @override
@@ -197,9 +211,22 @@ class _WidgetsEventCardBodyState extends State<_WidgetsEventCardBody> {
               ?.isApproved ??
           widget.eventViewModel.event.isApproved,
     );
+    final isFavorite = widget.browse
+        ? context.select<ControllerEvent, bool>((controller) {
+            final row = controller.findEventById(widget.eventViewModel.id);
+            return (row ?? widget.eventViewModel.event).isLike == true;
+          })
+        : widget.eventViewModel.isLike == true;
     final isRecommendedSubmission =
         widget.tableName == TableNames.recommendEvents ||
         widget.tableName == TableNames.recommendPlaces;
+    final recommendationTone = switch (widget.tableName) {
+      TableNames.recommendEvents => DashboardNotebookTone.clay,
+      TableNames.recommendPlaces => DashboardNotebookTone.sage,
+      _ => null,
+    };
+    final recommendationAccent = recommendationTone?.accent(context);
+    final recommendationTint = recommendationTone?.paperTint(context);
     final isOwnSubmission =
         currentAccount.isNotEmpty &&
         normalizedTextEquals(
@@ -209,6 +236,34 @@ class _WidgetsEventCardBodyState extends State<_WidgetsEventCardBody> {
     final showPublicationStatus =
         isRecommendedSubmission &&
         (isOwnSubmission || (isAdmin && !isApproved));
+    final canModerate =
+        isRecommendedSubmission &&
+        currentAccount.isNotEmpty &&
+        isApproved &&
+        !isOwnSubmission;
+    Widget moderationMenu() => RecommendationModerationButton(
+      kind: widget.tableName == TableNames.recommendEvents ? 'event' : 'place',
+      id: widget.eventViewModel.event.id,
+      onChanged: () => widget.controllerEvent.loadEvents(force: true),
+    );
+    final browsePlace =
+        widget.browse && widget.tableName == TableNames.recommendPlaces;
+    final browseActivity =
+        widget.browse && widget.tableName == TableNames.recommendEvents;
+    final date = widget.eventViewModel.dateRange;
+    final tags = widget.eventViewModel.tags;
+    final coverValue = isRecommendedSubmission
+        ? (widget.eventViewModel.event.reviewedCover
+              ? recommendationInlineCover(widget.eventViewModel.masterGraphUrl)
+              : null)
+        : widget.eventViewModel.masterGraphUrl;
+    final coverImage = coverValue == null || coverValue.isEmpty
+        ? null
+        : WidgetsEventImage(
+            value: coverValue,
+            allowNetwork: !isRecommendedSubmission,
+            preserveAspectRatio: true,
+          );
     final discoveryHighlights = _discoveryHighlights(loc, now);
     Widget buildHeader() {
       return Row(
@@ -304,7 +359,7 @@ class _WidgetsEventCardBodyState extends State<_WidgetsEventCardBody> {
               widget.eventViewModel.name,
               style: TextStyle(
                 fontWeight: FontWeight.w800,
-                fontSize: 18,
+                fontSize: widget.recommendationDetail ? 24 : 18,
                 height: 1.25,
                 color: colorScheme.onSurface,
               ),
@@ -320,6 +375,8 @@ class _WidgetsEventCardBodyState extends State<_WidgetsEventCardBody> {
                 return widget.trailing!;
               },
             ),
+          if ((widget.browse || widget.recommendationDetail) && canModerate)
+            moderationMenu(),
         ],
       );
     }
@@ -352,29 +409,29 @@ class _WidgetsEventCardBodyState extends State<_WidgetsEventCardBody> {
     }
 
     Widget dateBanner(String text) {
+      final ink = recommendationAccent ?? colorScheme.onTertiaryContainer;
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: colorScheme.tertiaryContainer,
+          color: recommendationTint ?? colorScheme.tertiaryContainer,
           borderRadius: BorderRadius.circular(12),
           border: Border(
-            left: BorderSide(color: colorScheme.tertiary, width: 4),
+            left: BorderSide(
+              color: recommendationAccent ?? colorScheme.tertiary,
+              width: 4,
+            ),
           ),
         ),
         child: Row(
           children: [
-            Icon(
-              Icons.event_available_rounded,
-              size: 20,
-              color: colorScheme.onTertiaryContainer,
-            ),
+            Icon(Icons.event_available_rounded, size: 20, color: ink),
             Gaps.w8,
             Expanded(
               child: Text(
                 text,
                 style: TextStyle(
-                  color: colorScheme.onTertiaryContainer,
+                  color: ink,
                   fontWeight: FontWeight.w800,
                   height: 1.3,
                 ),
@@ -386,6 +443,7 @@ class _WidgetsEventCardBodyState extends State<_WidgetsEventCardBody> {
     }
 
     Widget placeLocation(String text) {
+      final ink = recommendationAccent ?? colorScheme.onSecondaryContainer;
       return Tooltip(
         message: loc.openMap,
         child: InkWell(
@@ -396,31 +454,20 @@ class _WidgetsEventCardBodyState extends State<_WidgetsEventCardBody> {
             margin: const EdgeInsets.only(bottom: 4),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
             decoration: BoxDecoration(
-              color: colorScheme.secondaryContainer,
+              color: recommendationTint ?? colorScheme.secondaryContainer,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
               children: [
-                Icon(
-                  Icons.explore_rounded,
-                  color: colorScheme.onSecondaryContainer,
-                  size: 22,
-                ),
+                Icon(Icons.explore_rounded, color: ink, size: 22),
                 Gaps.w8,
                 Expanded(
                   child: Text(
                     text,
-                    style: TextStyle(
-                      color: colorScheme.onSecondaryContainer,
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: TextStyle(color: ink, fontWeight: FontWeight.w700),
                   ),
                 ),
-                Icon(
-                  Icons.directions_rounded,
-                  color: colorScheme.onSecondaryContainer,
-                  size: 19,
-                ),
+                Icon(Icons.directions_rounded, color: ink, size: 19),
               ],
             ),
           ),
@@ -428,71 +475,193 @@ class _WidgetsEventCardBodyState extends State<_WidgetsEventCardBody> {
       );
     }
 
-    final content = Padding(
-      padding: const EdgeInsets.fromLTRB(16, 15, 16, 72),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          buildHeader(),
-          if (isRecommendedSubmission &&
-              widget.eventViewModel.event.requiresReuseReview)
-            if (widget.eventViewModel.event.reuseCredit
-                case final String credit)
-              Text(credit),
-          if (isRecommendedSubmission && currentAccount.isNotEmpty)
-            Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (isApproved && !isOwnSubmission)
-                  RecommendationModerationButton(
+    Widget actions() => Wrap(
+      spacing: eventCardActionSpacing,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (widget.onLike != null)
+          if (widget.browse)
+            FilterChip(
+              avatar: Icon(
+                isFavorite
+                    ? Icons.favorite_rounded
+                    : Icons.favorite_border_rounded,
+                size: 18,
+              ),
+              label: Text(loc.recommendationFavorite),
+              selected: isFavorite,
+              showCheckmark: false,
+              onSelected: _isUpdatingPreference
+                  ? null
+                  : (_) => _updatePreference(widget.onLike!),
+            )
+          else
+            PressButton(
+              isPress: widget.eventViewModel.isLike,
+              color: Colors.pinkAccent,
+              onPressed: _isUpdatingPreference
+                  ? null
+                  : () => _updatePreference(widget.onLike!),
+              pressedIcon: Icons.favorite_outlined,
+              unPressedIcon: Icons.favorite_outline,
+              tooltip: loc.like,
+            ),
+        if (widget.onCopy != null)
+          EventCardActionButton(
+            icon: Icons.copy_all_outlined,
+            tooltip: loc.copyContent,
+            onPressed: widget.onCopy,
+          ),
+        if (widget.onDislike != null)
+          PressButton(
+            isPress: widget.eventViewModel.isDislike,
+            color: colorScheme.onSurfaceVariant,
+            onPressed: _isUpdatingPreference
+                ? null
+                : () => _updatePreference(widget.onDislike!),
+            pressedIcon: Icons.sentiment_neutral_sharp,
+            unPressedIcon: Icons.sentiment_dissatisfied_outlined,
+            tooltip: loc.dislike,
+          ),
+        if (widget.onAccounting != null)
+          EventCardActionButton(
+            icon: Icons.currency_exchange,
+            tooltip: loc.accountRecords,
+            onPressed: widget.onAccounting,
+          ),
+        if (widget.eventViewModel.canDelete && widget.onDelete != null)
+          EventCardActionButton(
+            icon: Icons.delete,
+            color: colorScheme.error,
+            tooltip: loc.delete,
+            onPressed: widget.onDelete,
+          ),
+      ],
+    );
+
+    Widget reviewStatus() => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (isRecommendedSubmission &&
+            widget.eventViewModel.event.requiresReuseReview)
+          if (widget.eventViewModel.event.reuseCredit case final String credit)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(credit),
+            ),
+        if (isRecommendedSubmission && currentAccount.isNotEmpty)
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (!widget.browse && !widget.recommendationDetail && canModerate)
+                moderationMenu(),
+              if (isAdmin && widget.eventViewModel.event.requiresReuseReview)
+                TextButton(
+                  onPressed: () => editRecommendationReusePermission(
+                    context,
                     kind: widget.tableName == TableNames.recommendEvents
                         ? 'event'
                         : 'place',
                     id: widget.eventViewModel.event.id,
+                    credit: widget.eventViewModel.event.reuseCredit,
                     onChanged: () =>
-                        context.read<ControllerEvent>().loadEvents(force: true),
+                        widget.controllerEvent.loadEvents(force: true),
                   ),
-                if (isAdmin && widget.eventViewModel.event.requiresReuseReview)
-                  TextButton(
-                    onPressed: () => editRecommendationReusePermission(
-                      context,
-                      kind: widget.tableName == TableNames.recommendEvents
-                          ? 'event'
-                          : 'place',
-                      id: widget.eventViewModel.event.id,
-                      credit: widget.eventViewModel.event.reuseCredit,
-                      onChanged: () => context
-                          .read<ControllerEvent>()
-                          .loadEvents(force: true),
-                    ),
-                    child: Text(loc.recommendationReusePermission),
-                  ),
-              ],
-            ),
-          if (showPublicationStatus)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Tooltip(
-                message: isApproved
-                    ? loc.publishedSubmissionTooltip
-                    : loc.unpublishedSubmissionTooltip,
-                child: Chip(
-                  avatar: Icon(
-                    isApproved ? Icons.public : Icons.visibility_off_outlined,
-                    size: 16,
-                  ),
-                  label: Text(
-                    isApproved
-                        ? loc.publishedSubmission
-                        : loc.unpublishedSubmission,
-                  ),
-                  visualDensity: VisualDensity.compact,
+                  child: Text(loc.recommendationReusePermission),
                 ),
+            ],
+          ),
+        if (showPublicationStatus)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Tooltip(
+              message: isApproved
+                  ? loc.publishedSubmissionTooltip
+                  : loc.unpublishedSubmissionTooltip,
+              child: Chip(
+                avatar: Icon(
+                  isApproved ? Icons.public : Icons.visibility_off_outlined,
+                  size: 16,
+                ),
+                label: Text(
+                  isApproved
+                      ? loc.publishedSubmission
+                      : loc.unpublishedSubmission,
+                ),
+                visualDensity: VisualDensity.compact,
               ),
             ),
+          ),
+      ],
+    );
+
+    Widget highlightChips() => Padding(
+      padding: const EdgeInsets.only(top: 9),
+      child: Wrap(
+        spacing: 7,
+        runSpacing: 7,
+        children: [
+          for (final highlight in discoveryHighlights)
+            Chip(
+              avatar: Icon(highlight.icon, size: 16),
+              label: Text(highlight.label),
+              visualDensity: VisualDensity.compact,
+            ),
+        ],
+      ),
+    );
+
+    if (widget.recommendationDetail) {
+      final event = widget.eventViewModel;
+      return WidgetsRecommendationDetail(
+        event: event,
+        attraction: widget.tableName == TableNames.recommendPlaces,
+        heading: buildHeader(),
+        cover: coverImage,
+        tags: tags.isEmpty
+            ? null
+            : WidgetsEventCard.tags(context: context, typeList: tags),
+        reviewStatus: reviewStatus(),
+        highlights: discoveryHighlights.isEmpty ? null : highlightChips(),
+        onOpenMap: event.hasLocation ? widget.onOpenMap : null,
+        onOpenSource: event.masterUrl?.trim().isNotEmpty == true
+            ? widget.onOpenLink
+            : null,
+        onOpenSubEventSource: (sub) =>
+            widget.controllerEvent.onOpenLink(event, source: sub),
+      );
+    }
+
+    final content = Padding(
+      padding: EdgeInsets.fromLTRB(16, 15, 16, widget.browse ? 12 : 72),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (browseActivity && date.isNotEmpty) ...[dateBanner(date), Gaps.h8],
+          if (widget.browse && widget.eventViewModel.hasLocation) ...[
+            if (browsePlace)
+              placeLocation(
+                [
+                  widget.eventViewModel.event.city,
+                  widget.eventViewModel.event.location,
+                ].where((part) => part.trim().isNotEmpty).join(' · '),
+              )
+            else
+              infoRow(
+                Icons.location_on_rounded,
+                widget.eventViewModel.locationDisplay,
+                onTap: widget.onOpenMap,
+              ),
+            Gaps.h8,
+          ],
+          if (browsePlace && tags.isNotEmpty) ...[
+            WidgetsEventCard.tags(context: context, typeList: tags),
+            Gaps.h8,
+          ],
+          buildHeader(),
+          if (isRecommendedSubmission) reviewStatus(),
           Gaps.h8,
-          if (widget.eventViewModel.dateRange.isNotEmpty)
-            dateBanner(widget.eventViewModel.dateRange),
+          if (!browseActivity && date.isNotEmpty) dateBanner(date),
           if (discoveryHighlights.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 9),
@@ -531,8 +700,7 @@ class _WidgetsEventCardBodyState extends State<_WidgetsEventCardBody> {
                     .toList(growable: false),
               ),
             ),
-          if (widget.eventViewModel.dateRange.isNotEmpty &&
-              widget.eventViewModel.tags.isNotEmpty)
+          if (!browsePlace && date.isNotEmpty && tags.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 9),
               child: WidgetsEventCard.tags(
@@ -540,7 +708,7 @@ class _WidgetsEventCardBodyState extends State<_WidgetsEventCardBody> {
                 typeList: widget.eventViewModel.tags,
               ),
             ),
-          if (widget.eventViewModel.hasLocation)
+          if (!widget.browse && widget.eventViewModel.hasLocation)
             widget.tableName == TableNames.recommendPlaces
                 ? placeLocation(widget.eventViewModel.locationDisplay)
                 : infoRow(
@@ -554,8 +722,7 @@ class _WidgetsEventCardBodyState extends State<_WidgetsEventCardBody> {
               Icons.schedule_rounded,
               '${loc.businessHours}: ${widget.eventViewModel.businessHours}',
             ),
-          if (widget.eventViewModel.dateRange.isEmpty &&
-              widget.eventViewModel.tags.isNotEmpty)
+          if (!browsePlace && date.isEmpty && tags.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 7),
               child: WidgetsEventCard.tags(
@@ -563,6 +730,7 @@ class _WidgetsEventCardBodyState extends State<_WidgetsEventCardBody> {
                 typeList: widget.eventViewModel.tags,
               ),
             ),
+          if (widget.browse && coverImage != null) ...[Gaps.h8, coverImage],
           if (widget.eventViewModel.description.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 10),
@@ -597,39 +765,48 @@ class _WidgetsEventCardBodyState extends State<_WidgetsEventCardBody> {
                   ),
               ],
             ),
+          if (widget.browse) ...[const Divider(), actions()],
         ],
       ),
     );
 
+    final cardContent = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (recommendationTint != null)
+          SizedBox(
+            height: 5,
+            width: double.infinity,
+            child: ColoredBox(color: recommendationTint),
+          ),
+        if (!widget.browse && coverImage != null) coverImage,
+        content,
+      ],
+    );
     final container = Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: colorScheme.outlineVariant),
+        side: BorderSide(
+          color:
+              recommendationAccent?.withValues(alpha: .35) ??
+              colorScheme.outlineVariant,
+        ),
       ),
-      color: colorScheme.surface,
-      surfaceTintColor: colorScheme.surfaceTint,
+      color: isRecommendedSubmission
+          ? notebookPaper(context)
+          : colorScheme.surface,
+      surfaceTintColor: isRecommendedSubmission
+          ? Colors.transparent
+          : colorScheme.surfaceTint,
       elevation: 1.5,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (!isRecommendedSubmission ||
-              widget.eventViewModel.event.reviewedCover)
-            WidgetsEventImage(
-              value: isRecommendedSubmission
-                  ? recommendationInlineCover(
-                      widget.eventViewModel.masterGraphUrl,
-                    )
-                  : widget.eventViewModel.masterGraphUrl,
-              allowNetwork: !isRecommendedSubmission,
-              preserveAspectRatio: true,
-            ),
-          content,
-        ],
-      ),
+      child: widget.browse
+          ? InkWell(onTap: widget.onTap, child: cardContent)
+          : cardContent,
     );
 
+    if (widget.browse) return container;
     return GestureDetector(
       onTap: widget.eventViewModel.subEvents.isEmpty ? null : widget.onTap,
       child: Stack(
@@ -638,55 +815,7 @@ class _WidgetsEventCardBodyState extends State<_WidgetsEventCardBody> {
           PositionedDirectional(
             end: Gaps.w16.width,
             bottom: Gaps.h8.height,
-            child: Wrap(
-              spacing: eventCardActionSpacing,
-              children: [
-                if (widget.onCopy != null)
-                  EventCardActionButton(
-                    icon: Icons.copy_all_outlined,
-                    tooltip: loc.copyContent,
-                    onPressed: widget.onCopy,
-                  ),
-                // 👍 Favor（登入即可）
-                if (widget.onLike != null)
-                  PressButton(
-                    isPress: widget.eventViewModel.isLike,
-                    color: Colors.pinkAccent,
-                    onPressed: _isUpdatingPreference
-                        ? null
-                        : () => _updatePreference(widget.onLike!),
-                    pressedIcon: Icons.favorite_outlined,
-                    unPressedIcon: Icons.favorite_outline,
-                    tooltip: loc.like,
-                  ),
-                // 🚫 Not Favor（登入即可）
-                if (widget.onDislike != null)
-                  PressButton(
-                    isPress: widget.eventViewModel.isDislike,
-                    color: Colors.grey,
-                    onPressed: _isUpdatingPreference
-                        ? null
-                        : () => _updatePreference(widget.onDislike!),
-                    pressedIcon: Icons.sentiment_neutral_sharp,
-                    unPressedIcon: Icons.sentiment_dissatisfied_outlined,
-                    tooltip: loc.dislike,
-                  ),
-                if (widget.onAccounting != null)
-                  EventCardActionButton(
-                    icon: Icons.currency_exchange,
-                    tooltip: loc.accountRecords,
-                    onPressed: widget.onAccounting,
-                  ),
-                // 🗑 Delete（只有 canDelete）
-                if (widget.eventViewModel.canDelete && widget.onDelete != null)
-                  EventCardActionButton(
-                    icon: Icons.delete,
-                    color: colorScheme.error,
-                    tooltip: loc.delete,
-                    onPressed: widget.onDelete,
-                  ),
-              ],
-            ),
+            child: actions(),
           ),
         ],
       ),

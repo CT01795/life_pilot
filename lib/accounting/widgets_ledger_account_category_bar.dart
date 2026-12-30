@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:life_pilot/accounting/model_ledger_account_category.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/enum.dart';
+import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 
 class WidgetsLedgerAccountCategoryBar extends StatefulWidget {
   const WidgetsLedgerAccountCategoryBar({
@@ -46,14 +47,31 @@ class _WidgetsLedgerAccountCategoryBarState
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
-    return ColoredBox(
-      color: Colors.blueAccent,
+    final chrome = NotebookChrome.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: chrome.surface,
+        border: Border(top: BorderSide(color: chrome.line)),
+      ),
       child: SafeArea(
+        top: false,
         child: TabBar(
           controller: _tabs,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white70,
-          indicatorColor: Colors.white,
+          labelColor: chrome.selectedInk,
+          unselectedLabelColor: chrome.mutedInk,
+          indicatorSize: TabBarIndicatorSize.tab,
+          indicatorPadding: const EdgeInsets.symmetric(
+            horizontal: 8,
+            vertical: 4,
+          ),
+          indicator: BoxDecoration(
+            color: chrome.selected,
+            border: Border.all(
+              color: chrome.selectedInk.withValues(alpha: .45),
+            ),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          dividerColor: Colors.transparent,
           onTap: (index) {
             final category = _categories[index];
             if (category != widget.category) widget.onChanged(category);

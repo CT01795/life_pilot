@@ -1,3 +1,5 @@
+import 'package:life_pilot/auth/model_family_handbook_access.dart';
+
 /// Device-local authorization, not a server session or credential.
 final class OfflineProfile {
   const OfflineProfile(
@@ -17,10 +19,17 @@ final class OfflineProfile {
   final Map<String, DateTime?> modules;
   static const familyHandbook = 'familyHandbook';
   static const familyHandbookOnly = 'familyHandbookOnly';
-  bool get isFamilyHandbookOnly =>
-      allowsModule(familyHandbook) && allowsModule(familyHandbookOnly);
+  // The presence of the old "handbook only" marker never grants access to
+  // the general workspace, even after a stale handbook grant is rejected.
+  bool get isFamilyHandbookOnly => modules.containsKey(familyHandbookOnly);
+
+  bool get hasUsableWorkspace =>
+      !isFamilyHandbookOnly ||
+      (allowsModule(familyHandbookOnly) && allowsModule(familyHandbook));
 
   bool allowsModule(String key, [DateTime? now]) =>
+      ((key != familyHandbook && key != familyHandbookOnly) ||
+          FamilyHandbookAccess.matchesAccount(account)) &&
       modules.containsKey(key) &&
       (modules[key]?.isAfter(now ?? DateTime.now()) ?? true);
 

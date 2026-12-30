@@ -129,6 +129,48 @@ void main() {
       }
 
       test(
+        'refresh and append failures preserve cards and resume the same page',
+        () async {
+          await seed();
+          final firstAppend = more();
+          expect(service.reads.last.offset, size);
+          service.reads.last.done.complete(rows('second'));
+          await firstAppend;
+          final retained = c
+              .getFilteredEvents(loc)
+              .map((row) => row.id)
+              .toList();
+
+          final failedAppend = more();
+          expect(service.reads.last.offset, size * 2);
+          service.reads.last.done.completeError(
+            StateError('next page unavailable'),
+          );
+          await failedAppend;
+          expect(c.recommendedPageFailed, isTrue);
+          expect(c.hasLoadEventsError, isFalse);
+
+          final failedRefresh = c.loadEvents(force: true);
+          expect(service.reads.last.offset, 0);
+          service.reads.last.done.completeError(
+            StateError('refresh unavailable'),
+          );
+          await failedRefresh;
+          expect(c.hasLoadEventsError, isTrue);
+          expect(c.recommendedPageFailed, isTrue);
+          expect(c.getFilteredEvents(loc).map((row) => row.id), retained);
+
+          final retry = more();
+          expect(service.reads.last.offset, size * 2);
+          service.reads.last.done.complete(rows('third').take(1).toList());
+          await retry;
+          expect(c.recommendedPageFailed, isFalse);
+          expect(c.hasMoreEvents, isFalse);
+          expect(c.findEventById('third-0'), isNotNull);
+        },
+      );
+
+      test(
         'forced reload during an active read queues one fresh read',
         () async {
           final initial = c.loadEvents();
@@ -233,16 +275,17 @@ void main() {
           await seed();
           final oldRows = c.getFilteredEvents(loc);
           final failed = more();
-          final checked = expectLater(failed, throwsStateError);
           final offset = service.reads.last.offset;
           service.reads.last.done.completeError(StateError('offline'));
-          await checked;
+          await failed;
           expect(c.getFilteredEvents(loc), oldRows);
+          expect(c.recommendedPageFailed, isTrue);
           expect(loadingMore(), isFalse);
           final retry = more();
           expect(service.reads.last.offset, offset);
           service.reads.last.done.complete(rows('retry'));
           await retry;
+          expect(c.recommendedPageFailed, isFalse);
         },
       );
       for (final change in ['account', 'storage']) {

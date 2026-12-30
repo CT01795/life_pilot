@@ -193,7 +193,7 @@ class _PageGamePuzzleMapState extends State<PageGamePuzzleMap> {
           ),
           GameHelpButton(kind: GameHelpKind.puzzleMap),
           IconButton(
-            icon: Icon(Icons.lightbulb_outline, color: Colors.white),
+            icon: const Icon(Icons.lightbulb_outline),
             tooltip: loc.hint,
             onPressed: () {
               setState(() {
@@ -218,11 +218,10 @@ class _PageGamePuzzleMapState extends State<PageGamePuzzleMap> {
               7,
               (i) => PopupMenuItem(value: i + 4, child: Text("${i + 4}")),
             ),
-            icon: const Icon(Icons.grid_on, color: Colors.white),
+            icon: const Icon(Icons.grid_on),
           ),
           IconButton(
             icon: const Icon(Icons.check),
-            color: Colors.white,
             tooltip: loc.submitAnswer,
             onPressed: _checking ? null : _check,
           ),

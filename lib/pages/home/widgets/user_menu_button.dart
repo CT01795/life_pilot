@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/apps/controller_appearance.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/auth/model_auth_view.dart';
+import 'package:life_pilot/auth/model_family_handbook_access.dart';
 import 'package:life_pilot/auth/page_account_security.dart';
 import 'package:life_pilot/apps/page_module_authorization.dart';
 import 'package:life_pilot/apps/page_settings.dart';
@@ -21,6 +23,7 @@ import 'package:life_pilot/utils/model_personal_data_scope.dart';
 import 'package:life_pilot/utils/service/export/controller_file_export.dart';
 import 'package:life_pilot/utils/service/export/service_export_platform.dart';
 import 'package:life_pilot/utils/widgets/widgets_export_feedback.dart';
+import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 import 'package:provider/provider.dart';
 
 class UserMenuButton extends StatefulWidget {
@@ -53,15 +56,26 @@ class _UserMenuButtonState extends State<UserMenuButton> {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
+    final appearance = context.watch<ControllerAppearance?>();
+    final appearanceEntry = CheckedPopupMenuItem<String>(
+      value: 'appearance',
+      checked: appearance?.isDark ?? false,
+      child: Text(loc.darkNotebookMode),
+    );
     if (widget.offlineLock != null) {
+      final showHandbook =
+          widget.offlineFamilyHandbook != null &&
+          FamilyHandbookAccess.matchesAccount(widget.offlineAccount);
       return _popup(
         context,
         onSelected: (value) {
           switch (value) {
+            case 'appearance':
+              appearance?.toggle();
             case 'storageSettings':
               widget.offlineStorageSettings?.call();
             case 'familyHandbook':
-              widget.offlineFamilyHandbook?.call();
+              if (showHandbook) widget.offlineFamilyHandbook?.call();
             case 'privacyPolicy':
               _openLegalDocument(context, assetPath: 'web/privacy.html');
             case 'termsOfService':
@@ -77,7 +91,8 @@ class _UserMenuButtonState extends State<UserMenuButton> {
                 '${loc.offlineWorkspaceHint}\n${loc.offlineReconnectHint}',
           ),
           const PopupMenuDivider(),
-          if (widget.offlineFamilyHandbook != null)
+          if (appearance != null) appearanceEntry,
+          if (showHandbook)
             _entry(
               'familyHandbook',
               Icons.folder_special_outlined,
@@ -106,6 +121,9 @@ class _UserMenuButtonState extends State<UserMenuButton> {
     }
     final auth = context.watch<ModelAuthView>();
     final controller = context.read<ControllerAuth>();
+    final showHandbook = context.select<ControllerAuth, bool>(
+      (controller) => controller.canOpenFamilyHandbook,
+    );
     final exportScope = ControllerPersonalExport.scopeOf(controller);
     final isSysAdmin = context.select<ControllerAuth, bool>(
       (controller) => controller.isSysAdmin,
@@ -125,6 +143,9 @@ class _UserMenuButtonState extends State<UserMenuButton> {
       exportState: _export,
       onSelected: (value) async {
         switch (value) {
+          case 'appearance':
+            await appearance?.toggle();
+            break;
           case "feedback":
             _openFeedback(context);
             break;
@@ -162,7 +183,7 @@ class _UserMenuButtonState extends State<UserMenuButton> {
             await _requestDataExport(context, controller, exportScope, loc);
             break;
           case 'familyHandbook':
-            await openAdminFamilyHandbook(context, controller);
+            await openFamilyHandbook(context, controller);
             break;
           case "logout":
             final confirmed = await showDialog<bool>(
@@ -199,8 +220,9 @@ class _UserMenuButtonState extends State<UserMenuButton> {
           showShortName: true,
         ),
         const PopupMenuDivider(),
+        if (appearance != null) appearanceEntry,
         _entry('accountSecurity', Icons.security_outlined, loc.accountSecurity),
-        if (isSysAdmin)
+        if (showHandbook)
           _entry(
             'familyHandbook',
             Icons.folder_special_outlined,
@@ -243,10 +265,12 @@ class _UserMenuButtonState extends State<UserMenuButton> {
     ControllerFileExport? exportState,
   }) {
     final width = (MediaQuery.sizeOf(context).width - 24).clamp(0.0, 360.0);
+    final chrome = NotebookChrome.of(context);
     Widget button() => PopupMenuButton<String>(
-      icon: const Icon(Icons.account_circle, color: Colors.white, size: 28),
+      icon: Icon(Icons.account_circle, color: chrome.ink, size: 28),
       tooltip: AppLocalizations.of(context)!.userMenuButton,
-      color: const Color(0xFF0066CC),
+      color: chrome.surface,
+      surfaceTintColor: Colors.transparent,
       constraints: BoxConstraints(
         minWidth: width.clamp(0.0, 320.0),
         maxWidth: width,
@@ -274,16 +298,9 @@ class _UserMenuButtonState extends State<UserMenuButton> {
           Text(
             showShortName ? name.split('@').first : name,
             softWrap: true,
-            style: const TextStyle(
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
+            style: const TextStyle(fontWeight: FontWeight.bold),
           ),
-        Text(
-          description,
-          softWrap: true,
-          style: const TextStyle(fontSize: 12, color: Colors.white70),
-        ),
+        Text(description, softWrap: true, style: const TextStyle(fontSize: 12)),
       ],
     ),
   );
@@ -316,15 +333,9 @@ class _UserMenuButtonState extends State<UserMenuButton> {
     enabled: enabled,
     child: Row(
       children: [
-        Icon(icon, color: Colors.white),
+        Icon(icon),
         Gaps.w8,
-        Expanded(
-          child: Text(
-            label,
-            softWrap: true,
-            style: const TextStyle(color: Colors.white),
-          ),
-        ),
+        Expanded(child: Text(label, softWrap: true)),
       ],
     ),
   );

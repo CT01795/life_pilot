@@ -184,12 +184,22 @@ void main() {
     expect(event.reminderOptions, [CalendarReminderOption.oneHour]);
     await open();
     expect(tester.widget<CheckboxListTile>(oneHour).value, isTrue);
+    await tester.tap(find.text(loc.calendarRepeatSettings));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, loc.repeatOptionsEveryWeek));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.widgetWithText(FilledButton, loc.confirm).hitTestable(),
+    );
+    await tester.pumpAndSettle();
+    expect(writes, isEmpty);
+    expect(event.repeatOptions, CalendarRepeatRule.once);
     await tester.tap(none);
     await tester.pumpAndSettle();
     await tester.tap(find.text(loc.confirm));
     await tester.pumpAndSettle();
     expect(writes.single.reminders, isEmpty);
-    expect(writes.single.repeat, event.repeatOptions);
+    expect(writes.single.repeat, CalendarRepeatRule.everyWeek);
   });
 
   for (final lock in [false, true]) {
@@ -235,7 +245,7 @@ void main() {
     });
   }
 
-  testWidgets('locking closes the reminder form and its repeat menu', (
+  testWidgets('locking closes the reminder form and its repeat dialog', (
     tester,
   ) async {
     final active = ValueNotifier(true);
@@ -255,7 +265,7 @@ void main() {
     );
     await tester.tap(find.text('Open reminders'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(loc.repeatOptions));
+    await tester.tap(find.text(loc.calendarRepeatSettings));
     await tester.pumpAndSettle();
     expect(find.text(loc.repeatOptionsEveryWeek), findsOneWidget);
     active.value = false;

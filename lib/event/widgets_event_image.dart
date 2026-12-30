@@ -76,6 +76,7 @@ class WidgetsEventImage extends StatefulWidget {
   final bool allowNetwork;
   final String? offlineThumbnail;
   final bool hasUnprojectedImage;
+  final WidgetBuilder? errorPlaceholder;
 
   const WidgetsEventImage({
     super.key,
@@ -85,6 +86,7 @@ class WidgetsEventImage extends StatefulWidget {
     this.allowNetwork = true,
     this.offlineThumbnail,
     this.hasUnprojectedImage = false,
+    this.errorPlaceholder,
   });
 
   @override
@@ -217,6 +219,7 @@ class _WidgetsEventImageState extends State<WidgetsEventImage> {
   }
 
   Widget _buildErrorPlaceholder(BuildContext context) {
+    if (widget.errorPlaceholder case final builder?) return builder(context);
     final colorScheme = Theme.of(context).colorScheme;
     return SizedBox(
       height: widget.height,

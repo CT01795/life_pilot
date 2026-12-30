@@ -758,6 +758,24 @@ class AppLocalizationsKo extends AppLocalizations {
   String get go => '이동';
 
   @override
+  String get calendarChooseMonth => '연도와 월 선택';
+
+  @override
+  String get calendarPreviousYear => '이전 연도';
+
+  @override
+  String get calendarNextYear => '다음 연도';
+
+  @override
+  String get calendarBrowsingMonth => '보고 있는 달';
+
+  @override
+  String get calendarThisMonth => '이번 달';
+
+  @override
+  String get calendarBackToThisMonth => '이번 달로 돌아가기';
+
+  @override
   String get hint => '힌트';
 
   @override
@@ -789,6 +807,24 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get masterUrl => '링크';
+
+  @override
+  String get eventPlaceLink => '장소와 링크';
+
+  @override
+  String get eventPlaceLinkAdd => '장소 또는 링크 추가';
+
+  @override
+  String get eventPlaceLinkSet => '링크 입력됨';
+
+  @override
+  String get eventPlaceLinkClearAddress => '주소 지우기';
+
+  @override
+  String get eventPlaceLinkClearLink => '링크 지우기';
+
+  @override
+  String get eventPlaceLinkUnrecognized => '링크 형식을 인식할 수 없습니다. 입력한 내용은 유지됩니다.';
 
   @override
   String get month => '월';
@@ -926,6 +962,12 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get repeatOptionsOnce => '한 번';
+
+  @override
+  String get calendarRepeatSettings => '일정 반복';
+
+  @override
+  String get calendarRepeatNone => '반복 안 함';
 
   @override
   String get replacePhoto => '변경';
@@ -1177,6 +1219,18 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get unsavedChangesPrompt => '변경 사항이 저장되지 않았습니다. 취소하시겠습니까?';
+
+  @override
+  String get eventDraftLeaveTitle => '저장하지 않은 변경 사항';
+
+  @override
+  String get eventDraftLeaveHint => '이번 초안만 버립니다. 원래 기록은 바뀌지 않습니다.';
+
+  @override
+  String get eventDraftKeepEditing => '계속 편집';
+
+  @override
+  String get eventDraftDiscard => '변경 사항 버리기';
 
   @override
   String get uploadExcel => 'Csv 업로드';
@@ -2545,6 +2599,18 @@ class AppLocalizationsKo extends AppLocalizations {
   String get eventAddSub => '하위 항목 추가';
 
   @override
+  String get calendarSubEvents => '하위 일정';
+
+  @override
+  String get calendarAddSubEvent => '하위 일정 추가';
+
+  @override
+  String get calendarUntitledSubEvent => '제목 없는 하위 일정';
+
+  @override
+  String get calendarRemoveSubEvent => '하위 일정 제거';
+
+  @override
   String get eventAlreadyExists => '이미 존재하는 이벤트입니다';
 
   @override
@@ -3134,6 +3200,27 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get memoryNoPhoto => '첨부된 사진이 없어요';
+
+  @override
+  String get memoryPhotoAdd => '사진 추가';
+
+  @override
+  String get memoryPhotoReplace => '사진 바꾸기';
+
+  @override
+  String get memoryPhotoRemove => '사진 제거';
+
+  @override
+  String get memoryPhotoPreviewTitle => '새 사진 미리보기';
+
+  @override
+  String get memoryPhotoUse => '이 사진 사용';
+
+  @override
+  String get memoryPhotoReadFailed => '이 사진을 읽을 수 없습니다.';
+
+  @override
+  String get memoryPhotoMissingOriginal => '원본 사진이 로드되지 않았습니다. 사진을 유지하려면 추억을 다시 열고 저장하세요.';
 
   @override
   String get accountAlreadyExists => '계정이 이미 존재합니다';
@@ -4018,6 +4105,20 @@ class AppLocalizationsKo extends AppLocalizations {
   String get invalidEventDateRange => '종료일은 시작일보다 빠를 수 없습니다.';
 
   @override
+  String get eventScheduleDateUnset => '날짜 미설정';
+
+  @override
+  String get eventScheduleTimeUnset => '시간 미설정';
+
+  @override
+  String get eventScheduleCrossDay => '날짜를 넘김';
+
+  @override
+  String eventScheduleTimeAligned(String time) {
+    return '종료 시간 $time이 시작보다 빨라 시작 시간으로 맞췄습니다.';
+  }
+
+  @override
   String get activityPerformance => '활동 성과';
 
   @override
@@ -4213,4 +4314,16 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get copyrightContact => '저작권 신고 및 이의 제기 문의';
+
+  @override
+  String get darkNotebookMode => '다이어리 다크 모드';
+
+  @override
+  String get recommendationNoMatches => '현재 필터와 일치하는 추천이 없어요.';
+
+  @override
+  String get recommendationFavorite => '즐겨찾기';
+
+  @override
+  String get recommendationOpenSource => '원본 사이트 열기';
 }

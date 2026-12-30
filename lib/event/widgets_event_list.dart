@@ -17,6 +17,7 @@ class WidgetsEventList extends StatelessWidget {
   final List<EventItem> filteredEvents;
   final ScrollController scrollController;
   final ControllerEvent controllerEvent;
+  final Widget? emptyState;
 
   const WidgetsEventList({
     super.key,
@@ -24,94 +25,110 @@ class WidgetsEventList extends StatelessWidget {
     required this.filteredEvents,
     required this.scrollController,
     required this.controllerEvent,
+    this.emptyState,
   });
 
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
 
-    return ListView.builder(
-      key: PageStorageKey(controllerEvent.fromTableName),
-      controller: scrollController,
-      scrollCacheExtent: const ScrollCacheExtent.pixels(180),
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      itemCount: filteredEvents.length + 1,
-      addAutomaticKeepAlives: false,
-      addRepaintBoundaries: true,
-      addSemanticIndexes: false,
-      itemBuilder: (context, index) {
-        if (index == filteredEvents.length) {
-          return WidgetsLoadMore(
-            owner: controllerEvent,
-            hasMore: controllerEvent.hasMoreEvents,
-            loading: controllerEvent.isLoadingMoreEvents,
-            count: filteredEvents.length,
-            scope: (
-              auth.currentAccount,
-              auth.preferredStorage,
-              controllerEvent.fromTableName,
-              controllerEvent.modelEvent.searchFilter.keywords,
-              controllerEvent.modelEvent.searchFilter.startDate,
-              controllerEvent.modelEvent.searchFilter.endDate,
-            ),
-            onLoadMore: controllerEvent.loadMoreRecommendedEvents,
+    final showFooter = filteredEvents.isNotEmpty;
+    return RefreshIndicator(
+      onRefresh: controllerEvent.isLoadingEvents
+          ? () async {}
+          : () => controllerEvent.loadEvents(force: true),
+      child: ListView.builder(
+        key: PageStorageKey(controllerEvent.fromTableName),
+        controller: scrollController,
+        physics: const AlwaysScrollableScrollPhysics(),
+        scrollCacheExtent: const ScrollCacheExtent.pixels(180),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        itemCount: showFooter
+            ? filteredEvents.length + 1
+            : (emptyState == null ? 0 : 1),
+        addAutomaticKeepAlives: false,
+        addRepaintBoundaries: true,
+        addSemanticIndexes: false,
+        itemBuilder: (context, index) {
+          if (!showFooter) return emptyState!;
+          if (index >= filteredEvents.length) {
+            return WidgetsLoadMore(
+              owner: controllerEvent,
+              hasMore: controllerEvent.hasMoreEvents,
+              loading: controllerEvent.isLoadingMoreEvents,
+              count: controllerEvent.recommendedLoadedCount,
+              enabled: !controllerEvent.isLoadingEvents,
+              error: controllerEvent.recommendedPageFailed ? true : null,
+              scope: (
+                auth.currentAccount,
+                auth.preferredStorage,
+                controllerEvent.fromTableName,
+                controllerEvent.modelEvent.searchFilter.keywords,
+                controllerEvent.modelEvent.searchFilter.startDate,
+                controllerEvent.modelEvent.searchFilter.endDate,
+              ),
+              onLoadMore: controllerEvent.loadMoreRecommendedEvents,
+            );
+          }
+          final eventViewModel = controllerEvent.buildViewModel(
+            event: filteredEvents[index],
+            loc: loc,
           );
-        }
-        final eventViewModel = controllerEvent.buildViewModel(
-          event: filteredEvents[index],
-          loc: loc,
-        );
-        controllerEvent.preloadWeatherForEvent(eventViewModel);
-        final copyScope = (
-          changes: Listenable.merge([auth, controllerEvent]),
-          isCurrent: controllerEvent.captureDataScope(),
-        );
+          controllerEvent.preloadWeatherForEvent(eventViewModel);
+          final copyScope = (
+            changes: Listenable.merge([auth, controllerEvent]),
+            isCurrent: controllerEvent.captureDataScope(),
+          );
 
-        return WidgetsEventCard(
-          key: ValueKey(eventViewModel.id),
-          controllerEvent: controllerEvent,
-          eventViewModel: eventViewModel,
-          tableName: controllerEvent.fromTableName,
-          onTap: () => _showEventDialog(
-            context: context,
+          return WidgetsEventCard(
+            key: ValueKey(eventViewModel.id),
+            controllerEvent: controllerEvent,
             eventViewModel: eventViewModel,
             tableName: controllerEvent.fromTableName,
-          ),
-          onDelete: eventViewModel.canDelete
-              ? () async {
-                  await onDeletePressed(
-                    context: context,
-                    controller: controllerEvent,
-                    event: eventViewModel.event,
-                    scope: capturePersonalDataRouteScope(controllerEvent.auth),
-                    closeSource: false,
-                  );
-                }
-              : null,
-          onLike: () async {
-            await controllerEvent.likeEvent(eventViewModel.event);
-          },
-          onDislike: () async {
-            await controllerEvent.dislikeEvent(eventViewModel.event);
-          },
-          onAccounting: null,
-          onCopy: () => copyEventToAnotherPage(
-            context: context,
-            event: eventViewModel.event,
-            sourceController: controllerEvent,
-            sourceScope: copyScope,
-          ),
-          onOpenLink: () => controllerEvent.onOpenLink(eventViewModel),
-          onOpenMap: () => controllerEvent.onOpenMap(eventViewModel),
-          trailing: widgetsEventTrailing(
-            context: context,
-            auth: auth,
-            controllerEvent: controllerEvent,
-            event: eventViewModel.event,
-          ),
-          showSubEvents: false,
-        );
-      },
+            onTap: () => _showEventDialog(
+              context: context,
+              eventViewModel: eventViewModel,
+              tableName: controllerEvent.fromTableName,
+            ),
+            onDelete: eventViewModel.canDelete
+                ? () async {
+                    await onDeletePressed(
+                      context: context,
+                      controller: controllerEvent,
+                      event: eventViewModel.event,
+                      scope: capturePersonalDataRouteScope(
+                        controllerEvent.auth,
+                      ),
+                      closeSource: false,
+                    );
+                  }
+                : null,
+            onLike: () async {
+              await controllerEvent.likeEvent(eventViewModel.event);
+            },
+            onDislike: () async {
+              await controllerEvent.dislikeEvent(eventViewModel.event);
+            },
+            onAccounting: null,
+            onCopy: () => copyEventToAnotherPage(
+              context: context,
+              event: eventViewModel.event,
+              sourceController: controllerEvent,
+              sourceScope: copyScope,
+            ),
+            onOpenLink: () => controllerEvent.onOpenLink(eventViewModel),
+            onOpenMap: () => controllerEvent.onOpenMap(eventViewModel),
+            trailing: widgetsEventTrailing(
+              context: context,
+              auth: auth,
+              controllerEvent: controllerEvent,
+              event: eventViewModel.event,
+            ),
+            showSubEvents: false,
+            browse: true,
+          );
+        },
+      ),
     );
   }
 

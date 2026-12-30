@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
+import 'package:life_pilot/calendar/calendar_day_rollover.dart';
 import 'package:life_pilot/calendar/controller_notification.dart';
 import 'package:life_pilot/calendar/model_calendar.dart';
 import 'package:life_pilot/calendar/page_calendar.dart';
@@ -62,11 +63,13 @@ class _Calendar extends ControllerCalendar {
 }
 
 void main() {
-  testWidgets('shared header formats regional Chinese and opens month picker', (
+  testWidgets('month picker keeps draft and reads only the confirmed month', (
     tester,
   ) async {
     final month = DateTime(1995, 3);
+    final today = ValueNotifier(DateTime(1995, 8, 12));
     final active = ValueNotifier(true);
+    addTearDown(today.dispose);
     addTearDown(active.dispose);
     final selected = <DateTime>[];
     final loc = lookupAppLocalizations(const Locale('zh', 'TW'));
@@ -76,17 +79,20 @@ void main() {
         supportedLocales: const [Locale('zh', 'TW')],
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: Scaffold(
-          body: CalendarAppBar(
-            month: month,
-            onPrevious: () {},
-            onNext: () {},
-            onToday: () {},
-            onAdd: null,
-            onSharing: null,
-            firstYear: 1911,
-            captureMonthScope: () =>
-                (changes: active, isCurrent: () => active.value),
-            onMonthSelected: selected.add,
+          body: CalendarTodayScope(
+            notifier: today,
+            child: CalendarAppBar(
+              month: month,
+              onPrevious: () {},
+              onNext: () {},
+              onToday: () {},
+              onAdd: null,
+              onSharing: null,
+              firstYear: 1911,
+              captureMonthScope: () =>
+                  (changes: active, isCurrent: () => active.value),
+              onMonthSelected: selected.add,
+            ),
           ),
         ),
       ),
@@ -96,12 +102,39 @@ void main() {
     await tester.tap(label);
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text(loc.calendarChooseMonth), findsOneWidget);
+    final semantics = tester.ensureSemantics();
+    try {
+      await tester.pump();
+      expect(
+        find.bySemanticsLabel(RegExp(loc.calendarBrowsingMonth)),
+        findsWidgets,
+      );
+      expect(
+        find.bySemanticsLabel(RegExp(loc.calendarThisMonth)),
+        findsWidgets,
+      );
+    } finally {
+      semantics.dispose();
+    }
+    for (var index = 1; index <= 12; index++) {
+      expect(find.text('$index月'), findsOneWidget);
+    }
+    await tester.tap(find.byTooltip(loc.calendarNextYear));
+    await tester.pumpAndSettle();
+    expect(find.text('1996年'), findsOneWidget);
+    await tester.tap(find.text('4月'));
+    await tester.pumpAndSettle();
+    expect(selected, isEmpty);
     expect(tester.takeException(), isNull);
     await tester.tap(find.text(loc.cancel));
     await tester.pumpAndSettle();
     expect(selected, isEmpty);
     await tester.tap(label);
     await tester.pumpAndSettle();
+    await tester.tap(find.text('1995年'));
+    await tester.pumpAndSettle();
+    expect(find.byType(YearPicker), findsOneWidget);
     active.value = false;
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog, skipOffstage: false), findsNothing);
@@ -109,9 +142,55 @@ void main() {
     active.value = true;
     await tester.tap(label);
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text(loc.calendarBackToThisMonth));
+    await tester.tap(find.text(loc.calendarBackToThisMonth));
+    await tester.pumpAndSettle();
+    expect(selected, isEmpty);
     await tester.tap(find.text(loc.go));
     await tester.pumpAndSettle();
-    expect(selected, [month]);
+    expect(selected, [DateTime(1995, 8)]);
+  });
+
+  testWidgets('month picker fits narrow screens with larger text', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 480));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final dates = <DateTime>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(1.7)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: CalendarAppBar(
+            month: DateTime(2026, 2),
+            onPrevious: () {},
+            onNext: () {},
+            onToday: () {},
+            onAdd: null,
+            onSharing: null,
+            onMonthSelected: dates.add,
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Feb 2026'));
+    await tester.pumpAndSettle();
+    final december = find.text('Dec');
+    await tester.ensureVisible(december);
+    await tester.tap(december);
+    await tester.pumpAndSettle();
+    expect(dates, isEmpty);
+    await tester.tap(find.text('Go'));
+    await tester.pumpAndSettle();
+    expect(dates, [DateTime(2026, 12)]);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('shared month pager follows swipes and direct month selection', (

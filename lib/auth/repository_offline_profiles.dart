@@ -23,7 +23,7 @@ final class RepositoryOfflineProfiles {
     for (final row in await store.localOfflineProfileRows()) {
       try {
         final profile = OfflineProfile.fromRow(row);
-        if (profile.validAt(_clock())) {
+        if (profile.hasUsableWorkspace && profile.validAt(_clock())) {
           profiles.add(profile);
         }
       } on FormatException {
@@ -81,7 +81,8 @@ final class RepositoryOfflineProfiles {
       final profile = OfflineProfile.fromRow(row);
       final now = _clock();
       final blockedUntil = DateTime.tryParse('${row['blocked_until'] ?? ''}');
-      if (!profile.validAt(now) ||
+      if (!profile.hasUsableWorkspace ||
+          !profile.validAt(now) ||
           (blockedUntil != null && now.isBefore(blockedUntil)) ||
           profile.account != account ||
           (!profile.isFamilyHandbookOnly &&
@@ -119,7 +120,8 @@ final class RepositoryOfflineProfiles {
   Future<bool> retained(OfflineProfile profile) async {
     final row = await store.offlineProfileRow(profile.account);
     final end = DateTime.tryParse('${row?['expires_at'] ?? ''}');
-    return row?['version'] == 1 &&
+    return profile.hasUsableWorkspace &&
+        row?['version'] == 1 &&
         row?['salt'] == profile.credentialId &&
         row?['user_id'] == profile.userId &&
         mapEquals(

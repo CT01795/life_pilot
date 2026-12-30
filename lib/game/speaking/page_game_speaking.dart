@@ -207,6 +207,7 @@ class _PageGameSpeakingState extends State<PageGameSpeaking> {
       animation: controller,
       builder: (context, _) {
         final loc = AppLocalizations.of(context)!;
+        final colors = Theme.of(context).colorScheme;
         if (controller.isFinished) {
           return GameRoundSettlement(
             result: controller.roundResult,
@@ -255,9 +256,7 @@ class _PageGameSpeakingState extends State<PageGameSpeaking> {
           child: Stack(
             children: [
               Scaffold(
-                backgroundColor: Color(0xFFF5F7FA),
                 appBar: AppBar(
-                  backgroundColor: Color(0xFF4DB6AC),
                   leading: IconButton(
                     tooltip: loc.back,
                     icon: Icon(Icons.arrow_back),
@@ -297,9 +296,7 @@ class _PageGameSpeakingState extends State<PageGameSpeaking> {
                             icon: Icon(
                               Icons.volume_up,
                               size: 52,
-                              color: isRecording
-                                  ? Colors.grey
-                                  : Color(0xFF26A69A),
+                              color: isRecording ? null : colors.primary,
                             ),
                             onPressed: isRecording
                                 ? null // 🔒 錄音中不能按
@@ -317,7 +314,7 @@ class _PageGameSpeakingState extends State<PageGameSpeaking> {
                                   controller.currentQuestion!.question,
                                 ),
                                 fontWeight: FontWeight.bold,
-                                color: Colors.black87,
+                                color: colors.onSurface,
                               ),
                               textAlign: TextAlign.center,
                             ),
@@ -340,9 +337,9 @@ class _PageGameSpeakingState extends State<PageGameSpeaking> {
                                   ? Icons.mic_none
                                   : Icons.stop, // 錄音時顯示停止
                               size: 50,
-                              color: !isRecording
-                                  ? Color(0xFF26A69A)
-                                  : Colors.red,
+                              color: isRecording
+                                  ? colors.error
+                                  : colors.primary,
                             ),
                             onPressed: () async {
                               if (!isRecording) {
@@ -385,7 +382,7 @@ class _PageGameSpeakingState extends State<PageGameSpeaking> {
                               context,
                               answerController.text,
                             ),
-                            color: Colors.blueAccent,
+                            color: colors.onSurface,
                           ),
                           decoration: InputDecoration(
                             border: OutlineInputBorder(),

@@ -21,11 +21,14 @@ Future<bool> showConfirmationDialog({
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(true),
-          child: Text(confirmText, style: TextStyle(color: Colors.red)),
+          style: TextButton.styleFrom(
+            foregroundColor: Theme.of(context).colorScheme.error,
+          ),
+          child: Text(confirmText),
         ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          child: Text(cancelText, style: TextStyle(color: Colors.black)),
+          child: Text(cancelText),
         ),
       ],
     ),

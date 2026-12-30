@@ -93,6 +93,7 @@ class _PageGameGrammarState extends State<PageGameGrammar> {
       animation: controller,
       builder: (context, _) {
         final loc = AppLocalizations.of(context)!;
+        final colors = Theme.of(context).colorScheme;
         if (controller.isFinished) {
           return GameRoundSettlement(
             result: controller.roundResult,
@@ -137,9 +138,7 @@ class _PageGameGrammarState extends State<PageGameGrammar> {
         }
 
         return Scaffold(
-          backgroundColor: Color(0xFFF5F7FA),
           appBar: AppBar(
-            backgroundColor: Color(0xFF4DB6AC),
             leading: IconButton(
               tooltip: loc.back,
               icon: Icon(Icons.arrow_back),
@@ -180,7 +179,7 @@ class _PageGameGrammarState extends State<PageGameGrammar> {
                         children: [
                           Row(
                             children: [
-                              Icon(Icons.favorite, color: Colors.red),
+                              Icon(Icons.favorite, color: colors.error),
                               Gaps.w8,
                               Text(
                                 '${controller.model.player.hp}',
@@ -192,7 +191,7 @@ class _PageGameGrammarState extends State<PageGameGrammar> {
                           hpBar(
                             current: controller.model.player.hp,
                             max: playerMaxHp,
-                            color: Colors.red,
+                            color: colors.error,
                           ),
                         ],
                       ),
@@ -211,14 +210,14 @@ class _PageGameGrammarState extends State<PageGameGrammar> {
                                 style: TextStyle(fontWeight: FontWeight.bold),
                               ),
                               Gaps.w8,
-                              Icon(Icons.android, color: Color(0xFF7E57C2)),
+                              Icon(Icons.android, color: colors.tertiary),
                             ],
                           ),
                           Gaps.h4,
                           hpBar(
                             current: controller.model.monster!.hp,
                             max: monsterMaxHp,
-                            color: Color(0xFF7E57C2),
+                            color: colors.tertiary,
                           ),
                         ],
                       ),
@@ -253,7 +252,7 @@ class _PageGameGrammarState extends State<PageGameGrammar> {
                             icon: Icon(
                               Icons.volume_up,
                               size: 48,
-                              color: Color(0xFF26A69A),
+                              color: colors.primary,
                             ),
                             onPressed: () => controller.speak(
                               controller.currentQuestion!.spokenQuestion,
@@ -270,7 +269,7 @@ class _PageGameGrammarState extends State<PageGameGrammar> {
                                 controller.currentQuestion!.question,
                               ),
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF263238),
+                              color: colors.onSurface,
                             ),
                             textAlign: TextAlign.center,
                             softWrap: true,
@@ -295,7 +294,6 @@ class _PageGameGrammarState extends State<PageGameGrammar> {
                     width: double.infinity,
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: Color(0xFF64B5F6),
                         padding: EdgeInsets.symmetric(vertical: 16),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
@@ -308,7 +306,6 @@ class _PageGameGrammarState extends State<PageGameGrammar> {
                         opt,
                         style: TextStyle(
                           fontSize: GameTextSizing.answer(context, opt),
-                          color: Colors.white,
                           fontWeight: FontWeight.bold,
                         ),
                       ),

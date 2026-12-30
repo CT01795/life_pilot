@@ -119,6 +119,7 @@ void main() {
         find.byType(WidgetsEventImage),
       );
       expect(preview.allowNetwork, isFalse);
+      expect(preview.preserveAspectRatio, isTrue);
       expect(preview.value, originalPhoto);
       expect(
         find.widgetWithText(TextFormField, 'Original place'),

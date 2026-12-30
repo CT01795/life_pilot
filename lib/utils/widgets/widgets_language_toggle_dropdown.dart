@@ -3,6 +3,7 @@ import 'package:life_pilot/apps/config_app.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/provider_locale.dart';
+import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 import 'package:provider/provider.dart';
 
 class LanguageToggleDropdown extends StatelessWidget {
@@ -29,10 +30,12 @@ class LanguageToggleDropdown extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final locale = context.watch<ProviderLocale>();
+    final chrome = NotebookChrome.of(context);
     return PopupMenuButton<Locale>(
       initialValue: locale.locale,
       tooltip: AppLocalizations.of(context)!.language,
-      color: const Color(0xFF0066CC),
+      color: chrome.surface,
+      surfaceTintColor: Colors.transparent,
       constraints: const BoxConstraints(minWidth: 180, maxWidth: 220),
       position: PopupMenuPosition.under,
       onSelected: (newLocale) {
@@ -49,7 +52,7 @@ class LanguageToggleDropdown extends StatelessWidget {
                 SizedBox(
                   width: 28,
                   child: isSelected
-                      ? const Icon(Icons.check, color: Colors.white, size: 20)
+                      ? Icon(Icons.check, color: chrome.selectedInk, size: 20)
                       : null,
                 ),
                 Gaps.w8,
@@ -59,7 +62,7 @@ class LanguageToggleDropdown extends StatelessWidget {
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white),
+                    style: TextStyle(color: chrome.ink),
                   ),
                 ),
               ],
@@ -76,20 +79,16 @@ class LanguageToggleDropdown extends StatelessWidget {
             mainAxisSize: compact ? MainAxisSize.max : MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.language, color: Colors.white, size: 28),
+              Icon(Icons.language, color: chrome.ink, size: 28),
               if (!compact) ...[
                 Gaps.w8,
                 Text(
                   getLanguageDisplayName(context, locale.locale.languageCode),
                   maxLines: 1,
                   softWrap: false,
-                  style: const TextStyle(color: Colors.white, fontSize: 12),
+                  style: TextStyle(color: chrome.ink, fontSize: 12),
                 ),
-                const Icon(
-                  Icons.arrow_drop_down,
-                  color: Colors.white,
-                  size: 20,
-                ),
+                Icon(Icons.arrow_drop_down, color: chrome.ink, size: 20),
               ],
             ],
           ),

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:life_pilot/auth/controller_offline_access.dart';
+import 'package:life_pilot/auth/model_family_handbook_access.dart';
 import 'package:life_pilot/auth/model_offline_profile.dart';
 import 'package:life_pilot/auth/repository_offline_profiles.dart';
 import 'package:life_pilot/family_handbook/controller_family_handbook.dart';
@@ -1570,7 +1571,7 @@ void main() {
       final db = await newDatabaseFactoryMemory().openDatabase('family-pin');
       addTearDown(db.close);
       final store = LocalDataStore.withDatabase(db);
-      const owner = 'admin@example.test';
+      const owner = FamilyHandbookAccess.account;
       await store.setPreferredLocation(owner, DataStorageLocation.cloud);
       final profiles = RepositoryOfflineProfiles(store);
       final access = ControllerOfflineAccess(profiles);
@@ -1599,6 +1600,42 @@ void main() {
         isCurrent: () => true,
       );
       expect(await profiles.available(), isEmpty);
+    },
+  );
+
+  test(
+    'legacy handbook grants do not let another admin unlock the handbook',
+    () async {
+      final db = await newDatabaseFactoryMemory().openDatabase(
+        'legacy-family-pin',
+      );
+      addTearDown(db.close);
+      final store = LocalDataStore.withDatabase(db);
+      final profiles = RepositoryOfflineProfiles(store);
+      const other = 'other-admin@example.test';
+      Future<void> enroll(Map<String, DateTime?> modules) => profiles.enroll(
+        account: other,
+        userId: 'other-admin',
+        pin: '12345678',
+        planEnd: null,
+        modules: modules,
+        isCurrent: () => true,
+      );
+
+      await store.setPreferredLocation(other, DataStorageLocation.local);
+      await enroll({
+        OfflineProfile.familyHandbook: null,
+        OfflineProfile.familyHandbookOnly: null,
+      });
+      expect(await profiles.available(), isEmpty);
+      expect(await profiles.unlock(other, '12345678'), isNull);
+
+      await enroll({OfflineProfile.familyHandbook: null, 'game': null});
+      final profile = await profiles.unlock(other, '12345678');
+      expect(profile, isNotNull);
+      expect(profile!.allowsModule(OfflineProfile.familyHandbook), isFalse);
+      expect(profile.allowsModule('game'), isTrue);
+      expect(profile.allowsResource('calendar_events'), isTrue);
     },
   );
 }

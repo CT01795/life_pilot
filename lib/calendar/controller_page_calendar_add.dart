@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:life_pilot/event/event_date_range.dart';
+import 'package:life_pilot/event/model_event_editor_draft.dart';
+import 'package:life_pilot/event/controller_event_place_link_draft.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/calendar/model_calendar_schedule_conflict.dart';
@@ -93,7 +95,26 @@ class ControllerPageCalendarAdd extends ControllerSpeechInput {
   List<EventItem> subEvents = [];
   String? masterUrl;
   String? account = '';
-  CalendarRepeatRule repeatOptions = CalendarRepeatRule.once;
+  CalendarRepeatRule _repeatOptions = CalendarRepeatRule.once;
+  CalendarRepeatRule get repeatOptions => _repeatOptions;
+
+  // Shared calendar editors can change the schedule, not the owner's
+  // recurrence or notification settings.
+  bool get canEditRepeat {
+    final original = existingEvent;
+    final owner = original?.account;
+    return original?.isHoliday != true &&
+        (owner?.isNotEmpty != true ||
+            owner!.toLowerCase() == _currentAccount?.toLowerCase());
+  }
+
+  void setDraftRepeatRule(CalendarRepeatRule rule) {
+    if (notifierDisposed || !canEditRepeat || _repeatOptions == rule) return;
+    _repeatOptions = rule;
+    onContentChanged?.call();
+    notifyListeners();
+  }
+
   List<CalendarReminderOption> reminderOptions = const [
     CalendarReminderOption.dayBefore8am,
   ];
@@ -120,7 +141,27 @@ class ControllerPageCalendarAdd extends ControllerSpeechInput {
              auth?.preferredStorage == DataStorageLocation.local,
        ) {
     _init();
+    _initialDraft = _draftSnapshot();
   }
+
+  late final EventEditorDraftSnapshot _initialDraft;
+
+  bool get hasDraftChanges => _draftSnapshot().differsFrom(_initialDraft);
+
+  EventEditorDraftSnapshot _draftSnapshot() => EventEditorDraftSnapshot(
+    fields: controllerMap.entries.map(
+      (entry) => MapEntry(entry.key, entry.value.text),
+    ),
+    schedule: (
+      startDate: startDate,
+      endDate: endDate,
+      startTime: startTime,
+      endTime: endTime,
+    ),
+    subEvents: subEvents,
+    repeat: repeatOptions,
+    reminders: reminderOptions,
+  );
 
   // 初始化欄位與控制器
   void _init() {
@@ -143,7 +184,7 @@ class ControllerPageCalendarAdd extends ControllerSpeechInput {
     account = e?.account ?? _currentAccount;
     reminderOptions =
         e?.reminderOptions ?? const [CalendarReminderOption.dayBefore8am];
-    repeatOptions = e?.repeatOptions ?? CalendarRepeatRule.once;
+    _repeatOptions = e?.repeatOptions ?? CalendarRepeatRule.once;
     final fields = {
       EventFields.country: country,
       EventFields.city: city,
@@ -200,6 +241,14 @@ class ControllerPageCalendarAdd extends ControllerSpeechInput {
     return controllerMap[key] ?? initController(key: key, initialValue: '');
   }
 
+  EventPlaceLinkDraft placeLinkDraft({String? subEventId}) =>
+      EventPlaceLinkDraft(
+        controllerFor: getController,
+        speech: this,
+        updateField: updateField,
+        subEventId: subEventId,
+      );
+
   // 更新欄位（主事件 / 子事件）
   void updateField(String key, String value, bool check) {
     final controller = controllerMap[key];
@@ -218,6 +267,11 @@ class ControllerPageCalendarAdd extends ControllerSpeechInput {
         );
         _updateSubEvent(key, sub, field, value, check);
         onContentChanged?.call();
+        if (field == EventFields.name ||
+            field == EventFields.city ||
+            field == EventFields.location) {
+          notifyListeners();
+        }
         return;
       }
     }
@@ -318,7 +372,7 @@ class ControllerPageCalendarAdd extends ControllerSpeechInput {
           newType: getText(EventFields.type),
           newDescription: getText(EventFields.description),
           newAccount: _currentAccount,
-          newRepeatOptions: existingEvent?.repeatOptions ?? repeatOptions,
+          newRepeatOptions: repeatOptions,
           newReminderOptions: existingEvent?.reminderOptions ?? reminderOptions,
         )
         ..mapLat = subAddressUnchanged ? sub.mapLat : null
@@ -339,13 +393,13 @@ class ControllerPageCalendarAdd extends ControllerSpeechInput {
       ..type = type
       ..description = description
       ..account = _currentAccount
-      ..repeatOptions = existingEvent?.repeatOptions ?? repeatOptions
+      ..repeatOptions = repeatOptions
       ..reminderOptions = existingEvent?.reminderOptions ?? reminderOptions
       ..mapLat = addressUnchanged ? existingEvent?.mapLat : null
       ..mapLng = addressUnchanged ? existingEvent?.mapLng : null;
   }
 
-  void addSubEvent() {
+  String addSubEvent() {
     final newSub = EventItem(id: uuid.v4())
       ..startDate = startDate
       ..endDate = endDate
@@ -360,6 +414,7 @@ class ControllerPageCalendarAdd extends ControllerSpeechInput {
 
     onContentChanged?.call();
     notifyListeners();
+    return newSub.id;
   }
 
   void _initSubControllers(EventItem newSub) {
@@ -377,12 +432,16 @@ class ControllerPageCalendarAdd extends ControllerSpeechInput {
     });
   }
 
-  Future<void> removeSubEvent(int index) async {
+  int indexOfSubEvent(String id) =>
+      subEvents.indexWhere((event) => event.id == id);
+
+  void removeSubEvent(String id) {
+    final index = indexOfSubEvent(id);
+    if (index < 0) return;
     final removed = subEvents.removeAt(index);
 
-    // 🔥 清掉該 sub 的 controller
     controllerMap.removeWhere((key, controller) {
-      final shouldRemove = key.contains('_sub_${removed.id}');
+      final shouldRemove = key.endsWith('_sub_${removed.id}');
       if (shouldRemove) controller.dispose();
       return shouldRemove;
     });
@@ -410,34 +469,32 @@ class ControllerPageCalendarAdd extends ControllerSpeechInput {
         );
 
   bool get hasInvalidDates =>
-      hasInvalidDateRange() ||
-      subEvents.any(
-        (event) => eventEndBeforeStart(event.startDate, event.endDate),
-      );
+      hasInvalidDateRange() || firstInvalidDateSubEvent != null;
 
-  void setTime(TimeOfDay picked, {required bool isStart, int? index}) {
+  EventItem? get firstInvalidDateSubEvent => subEvents
+      .where((event) => eventEndBeforeStart(event.startDate, event.endDate))
+      .firstOrNull;
+
+  TimeOfDay? setTime(TimeOfDay picked, {required bool isStart, int? index}) {
+    final sub = index == null ? null : subEvents[index];
+    final change = eventDraftTimeChange(
+      startDate: sub == null ? startDate : sub.startDate,
+      endDate: sub == null ? endDate : sub.endDate,
+      startTime: sub == null ? startTime : sub.startTime,
+      endTime: sub == null ? endTime : sub.endTime,
+      picked: picked,
+      isStart: isStart,
+    );
     if (index == null) {
-      isStart ? startTime = picked : endTime = picked;
-      if (startDate == endDate &&
-          startTime != null &&
-          endTime != null &&
-          startTime!.isAfter(endTime!)) {
-        endTime = startTime;
-      }
+      startTime = change.start;
+      endTime = change.end;
     } else {
-      isStart
-          ? subEvents[index].startTime = picked
-          : subEvents[index].endTime = picked;
-
-      if (subEvents[index].startDate == subEvents[index].endDate &&
-          subEvents[index].startTime != null &&
-          subEvents[index].endTime != null &&
-          subEvents[index].startTime!.isAfter(subEvents[index].endTime!)) {
-        subEvents[index].endTime = subEvents[index].startTime;
-      }
+      sub!.startTime = change.start;
+      sub.endTime = change.end;
     }
     onContentChanged?.call();
     notifyListeners();
+    return change.adjustedEndFrom;
   }
 
   @override

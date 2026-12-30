@@ -1,6 +1,7 @@
 import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 import 'package:life_pilot/event/controller_appbar_actions.dart';
 import 'package:life_pilot/apps/controller_page_main.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
@@ -31,6 +32,7 @@ class GenericEventPage extends StatefulWidget {
   final Widget? contentHeader;
   final bool Function(EventItem event)? eventPredicate;
   final Object? eventPredicateKey;
+  final VoidCallback? onClearPredicate;
   final bool autoRefreshPublicEvents;
 
   const GenericEventPage({
@@ -42,6 +44,7 @@ class GenericEventPage extends StatefulWidget {
     this.contentHeader,
     this.eventPredicate,
     this.eventPredicateKey,
+    this.onClearPredicate,
     this.autoRefreshPublicEvents = false,
   });
 
@@ -205,6 +208,7 @@ class _GenericEventPageState extends State<GenericEventPage> {
       appBar: widgetsWhiteAppBar(
         titleWidget: widget.headerBuilder(context),
         enableUpload: widget.auth.isSysAdmin,
+        showSearchAction: false,
         onRefresh: pageState.canRefresh
             ? () async {
                 final succeeded = await _controller.refreshPublicEvents();
@@ -261,10 +265,7 @@ class _GenericEventPageState extends State<GenericEventPage> {
                   Text(loc.dashboardLoadFailed),
                   Gaps.h16,
                   FilledButton.icon(
-                    onPressed: () async {
-                      _hasLoaded = false;
-                      await _safeLoadEvents();
-                    },
+                    onPressed: () => _controller.loadEvents(force: true),
                     icon: const Icon(Icons.refresh),
                     label: Text(loc.retry),
                   ),
@@ -276,101 +277,108 @@ class _GenericEventPageState extends State<GenericEventPage> {
                 if (widget.contentHeader != null) widget.contentHeader!,
                 if (pageState.loading) const LinearProgressIndicator(),
                 if (pageState.error) _buildBackgroundLoadError(loc),
-                AnimatedBuilder(
-                  animation: _appBarHandler,
-                  builder: (_, _) => Selector<ControllerEvent, int>(
-                    selector: (_, controller) => controller.filterRevision,
-                    builder: (_, _, _) => _buildSearchPanel(loc),
-                  ),
-                ),
                 Expanded(
                   // ✅ 讓 ListView 可以使用剩餘高度
-                  child: Selector<ControllerEvent, (List<EventItem>, bool, bool)>(
-                    selector: (_, c) => (
-                      c.getFilteredEvents(loc),
-                      c.hasMoreEvents,
-                      c.isLoadingMoreEvents,
-                    ),
-                    builder: (_, state, _) {
-                      final filteredEvents = state.$1;
-                      final pageEvents = _projection.select(
-                        events: filteredEvents,
-                        predicate: widget.eventPredicate,
-                        cacheKey: widget.eventPredicateKey,
-                      );
-                      final regionData = _regions.select(pageEvents);
-                      final cityCounts = regionData.counts;
-                      // A city may exist on a page that has not been fetched yet.
-                      final effectiveCity = _selectedCity;
-                      final displayedCities = regionData.regionsWithFirst(
-                        effectiveCity,
-                      );
-                      final visibleEvents = effectiveCity == null
-                          ? pageEvents
-                          : regionData.eventsFor(effectiveCity);
-                      return Column(
-                        children: [
-                          if (displayedCities.isNotEmpty)
-                            SizedBox(
-                              height: kIsWeb ? 58 : 54,
-                              child: _buildCityScroller(
-                                children: [
-                                  _cityChip(
-                                    label:
-                                        '${loc.allCities} (${pageEvents.length})',
-                                    selected: effectiveCity == null,
-                                    onSelected: () => _showCityList(null),
-                                  ),
-                                  ...displayedCities.map(
-                                    (city) => _cityChip(
-                                      label: '$city (${cityCounts[city] ?? 0})',
-                                      selected: effectiveCity == city,
-                                      onSelected: () => _showCityList(city),
-                                    ),
-                                  ),
-                                ],
+                  child:
+                      Selector<
+                        ControllerEvent,
+                        (List<EventItem>, bool, bool, bool, bool, int, int)
+                      >(
+                        selector: (_, c) => (
+                          c.getFilteredEvents(loc),
+                          c.hasMoreEvents,
+                          c.isLoadingMoreEvents,
+                          c.recommendedPageFailed,
+                          c.isLoadingEvents,
+                          c.filterRevision,
+                          c.recommendedLoadedCount,
+                        ),
+                        builder: (_, state, _) {
+                          final filteredEvents = state.$1;
+                          final pageEvents = _projection.select(
+                            events: filteredEvents,
+                            predicate: widget.eventPredicate,
+                            cacheKey: widget.eventPredicateKey,
+                          );
+                          final regionData = _regions.select(pageEvents);
+                          final cityCounts = regionData.counts;
+                          // A city may exist on a page that has not been fetched yet.
+                          final effectiveCity = _selectedCity;
+                          final displayedCities = regionData.regionsWithFirst(
+                            effectiveCity,
+                          );
+                          final visibleEvents = effectiveCity == null
+                              ? pageEvents
+                              : regionData.eventsFor(effectiveCity);
+                          return Column(
+                            children: [
+                              _filterSheet(
+                                loc,
+                                pageState.loading,
+                                cities: displayedCities.isEmpty
+                                    ? null
+                                    : SizedBox(
+                                        height: kIsWeb ? 58 : 54,
+                                        child: _buildCityScroller(
+                                          children: [
+                                            _cityChip(
+                                              label:
+                                                  '${loc.allCities} (${pageEvents.length})',
+                                              selected: effectiveCity == null,
+                                              onSelected: () =>
+                                                  _showCityList(null),
+                                            ),
+                                            ...displayedCities.map(
+                                              (city) => _cityChip(
+                                                label:
+                                                    '$city (${cityCounts[city] ?? 0})',
+                                                selected: effectiveCity == city,
+                                                onSelected: () =>
+                                                    _showCityList(city),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
                               ),
-                            ),
-                          Expanded(
-                            child: AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 180),
-                              switchInCurve: Curves.easeOut,
-                              switchOutCurve: Curves.easeOut,
-                              child: visibleEvents.isEmpty
-                                  ? KeyedSubtree(
-                                      key: const ValueKey('empty'),
-                                      child: _buildEmptyState(),
-                                    )
-                                  : _showMap
-                                  ? KeyedSubtree(
-                                      key: const ValueKey('map'),
-                                      child: WidgetsEventMap(
-                                        counts: regionData.counts,
-                                        onCitySelected: _showCityList,
-                                      ),
-                                    )
-                                  : KeyedSubtree(
-                                      key: const ValueKey('list'),
-                                      child: PaginationScope(
-                                        value: (
-                                          _selectedCity,
-                                          widget.eventPredicateKey,
+                              Expanded(
+                                child: AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 180),
+                                  switchInCurve: Curves.easeOut,
+                                  switchOutCurve: Curves.easeOut,
+                                  child: _showMap && visibleEvents.isNotEmpty
+                                      ? KeyedSubtree(
+                                          key: const ValueKey('map'),
+                                          child: WidgetsEventMap(
+                                            counts: regionData.counts,
+                                            onCitySelected: _showCityList,
+                                          ),
+                                        )
+                                      : KeyedSubtree(
+                                          key: const ValueKey('list'),
+                                          child: PaginationScope(
+                                            value: (
+                                              _selectedCity,
+                                              widget.eventPredicateKey,
+                                            ),
+                                            child: WidgetsEventList(
+                                              filteredEvents: visibleEvents,
+                                              scrollController:
+                                                  _controller.scrollController,
+                                              controllerEvent: _controller,
+                                              auth: widget.auth,
+                                              emptyState: visibleEvents.isEmpty
+                                                  ? _buildEmptyState(loc)
+                                                  : null,
+                                            ),
+                                          ),
                                         ),
-                                        child: WidgetsEventList(
-                                          filteredEvents: visibleEvents,
-                                          scrollController:
-                                              _controller.scrollController,
-                                          controllerEvent: _controller,
-                                          auth: widget.auth,
-                                        ),
-                                      ),
-                                    ),
-                            ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
                 ),
               ],
             ),
@@ -401,6 +409,7 @@ class _GenericEventPageState extends State<GenericEventPage> {
     required bool selected,
     required VoidCallback onSelected,
   }) {
+    final chrome = NotebookChrome.of(context);
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: ChoiceChip(
@@ -409,24 +418,97 @@ class _GenericEventPageState extends State<GenericEventPage> {
         avatar: selected ? const Icon(Icons.place_rounded, size: 16) : null,
         label: Text(label),
         showCheckmark: false,
-        selectedColor: const Color(0xFFD9F3EE),
+        selectedColor: chrome.selected,
         side: BorderSide(
-          color: selected ? const Color(0xFF16877B) : const Color(0xFFDDE5E8),
+          color: selected
+              ? chrome.selectedInk.withValues(alpha: .5)
+              : chrome.line,
         ),
         labelStyle: TextStyle(
-          color: selected ? const Color(0xFF086A60) : const Color(0xFF526168),
+          color: selected ? chrome.selectedInk : chrome.mutedInk,
           fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
         ),
       ),
     );
   }
 
-  Widget _buildEmptyState() => WidgetsEventEmptyState(
-    message: widget.emptyText,
-    onClear: _controller.hasActiveSearchFilters
-        ? _controller.clearSearchFilters
-        : null,
-  );
+  Widget _filterSheet(
+    AppLocalizations loc,
+    bool loading, {
+    required Widget? cities,
+  }) {
+    final chrome = NotebookChrome.of(context);
+    return Card(
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      color: notebookPaper(context),
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: chrome.line),
+      ),
+      child: AnimatedBuilder(
+        animation: _appBarHandler,
+        builder: (_, _) => Column(
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: ListTile(
+                    dense: true,
+                    leading: Icon(
+                      Icons.manage_search_rounded,
+                      color: chrome.selectedInk,
+                    ),
+                    title: Text(loc.search),
+                    trailing: Icon(
+                      _controller.showSearchPanel
+                          ? Icons.expand_less
+                          : Icons.expand_more,
+                    ),
+                    onTap: _appBarHandler.toggleSearchPanel,
+                  ),
+                ),
+                IconButton(
+                  tooltip: MaterialLocalizations.of(
+                    context,
+                  ).refreshIndicatorSemanticLabel,
+                  onPressed: loading
+                      ? null
+                      : () => _controller.loadEvents(force: true),
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
+                const SizedBox(width: 6),
+              ],
+            ),
+            _buildSearchPanel(loc),
+            ?cities,
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyState(AppLocalizations loc) {
+    final canClear =
+        _controller.hasActiveSearchFilters ||
+        _selectedCity != null ||
+        widget.onClearPredicate != null;
+    return WidgetsEventEmptyState(
+      message: canClear || widget.eventPredicate != null
+          ? loc.recommendationNoMatches
+          : widget.emptyText,
+      onClear: canClear
+          ? () {
+              if (_selectedCity != null) _showCityList(null);
+              if (_controller.hasActiveSearchFilters) {
+                _controller.clearSearchFilters();
+              }
+              widget.onClearPredicate?.call();
+            }
+          : null,
+    );
+  }
 
   Widget _buildBackgroundLoadError(AppLocalizations loc) {
     return Material(
@@ -434,7 +516,7 @@ class _GenericEventPageState extends State<GenericEventPage> {
       child: ListTile(
         dense: true,
         leading: const Icon(Icons.cloud_off_outlined),
-        title: Text(loc.dashboardLoadFailed),
+        title: Text(loc.editorSavedRefreshFailed),
         trailing: IconButton(
           tooltip: loc.retry,
           onPressed: () => _controller.loadEvents(force: true),

@@ -5,6 +5,7 @@ import 'package:life_pilot/calendar/model_calendar_schedule_conflict.dart';
 import 'package:life_pilot/calendar/page_calendar_add.dart';
 import 'package:life_pilot/calendar/widgets_calendar.dart';
 import 'package:life_pilot/calendar/widgets_calendar_editor_flow.dart';
+import 'package:life_pilot/calendar/widgets_calendar_sub_event_timeline.dart';
 import 'package:life_pilot/calendar/widgets_calendar_conflict_dialog.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
@@ -52,6 +53,188 @@ void main() {
       ));
     },
   );
+
+  for (final lock in [false, true]) {
+    testWidgets('sub-event timeline edits only the draft (lock=$lock)', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 760));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final day = DateTime(2026, 12, 9);
+      final original = EventItem(
+        id: 'parent',
+        name: 'Day out',
+        startDate: day,
+        subEvents: lock
+            ? []
+            : [
+                EventItem(
+                  id: 'lunch',
+                  name: 'Lunch',
+                  location: 'Market',
+                  startDate: day,
+                  startTime: const TimeOfDay(hour: 12, minute: 0),
+                ),
+                EventItem(
+                  id: 'coffee',
+                  name: 'Coffee',
+                  location: 'Station',
+                  startDate: day,
+                  startTime: const TimeOfDay(hour: 8, minute: 0),
+                ),
+              ],
+      );
+      final current = ValueNotifier(true);
+      addTearDown(current.dispose);
+      final writes = <EventItem>[];
+      var reads = 0;
+      final loc = lookupAppLocalizations(const Locale('en'));
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push<EventItem>(
+                MaterialPageRoute(
+                  builder: (_) => WidgetsRouteScope(
+                    changes: current,
+                    isCurrent: () => current.value,
+                    child: PageCalendarAdd.offline(
+                      offlineAccount: 'local@example.test',
+                      existingEvent: original,
+                      loadOfflineEventsOfDay: (_) async {
+                        reads++;
+                        return [];
+                      },
+                      saveOffline: (event, {required isNew}) async {
+                        writes.add(event);
+                        if (writes.length == 1) {
+                          throw StateError('write failed');
+                        }
+                        return const EditorSaveResult();
+                      },
+                    ),
+                  ),
+                ),
+              ),
+              child: const Text('Open timeline'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open timeline'));
+      await tester.pumpAndSettle();
+      final add = find.text(loc.calendarAddSubEvent);
+      await tester.scrollUntilVisible(
+        add,
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      final timeline = find.byType(CalendarSubEventTimeline);
+      Finder within(Finder finder) =>
+          find.descendant(of: timeline, matching: finder);
+      final remove = within(find.text(loc.calendarRemoveSubEvent));
+      Future<void> reveal(Finder target) async {
+        await Scrollable.ensureVisible(tester.element(target), alignment: .45);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> openRemoval() async {
+        await reveal(remove);
+        await tester.tap(remove);
+        await tester.pumpAndSettle();
+      }
+
+      if (lock) {
+        expect(within(find.text(loc.calendarSubEvents)), findsNothing);
+        expect(within(find.byType(TextFormField)), findsNothing);
+        await reveal(add);
+        await tester.tap(add);
+        await tester.pumpAndSettle();
+        expect(within(find.text(loc.calendarUntitledSubEvent)), findsOneWidget);
+        expect(within(find.byType(TextFormField)), findsWidgets);
+        await openRemoval();
+        await tester.tap(find.widgetWithText(TextButton, loc.cancel));
+        await tester.pumpAndSettle();
+        expect(within(find.text(loc.calendarUntitledSubEvent)), findsOneWidget);
+        await openRemoval();
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.text(loc.calendarRemoveSubEvent),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(within(find.text(loc.calendarSubEvents)), findsNothing);
+        await reveal(add);
+        await tester.tap(add);
+        await tester.pumpAndSettle();
+        await openRemoval();
+        current.value = false;
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(timeline, findsNothing);
+        expect(original.subEvents, isEmpty);
+        expect(reads, 0);
+        expect(writes, isEmpty);
+        return;
+      }
+
+      final lunch = within(find.widgetWithText(ListTile, 'Lunch'));
+      final coffee = within(find.widgetWithText(ListTile, 'Coffee'));
+      expect(
+        tester.getTopLeft(lunch).dy,
+        lessThan(tester.getTopLeft(coffee).dy),
+      );
+      expect(within(find.textContaining('12:00')), findsOneWidget);
+      expect(within(find.textContaining('Market')), findsOneWidget);
+      expect(within(find.byType(TextFormField)), findsNothing);
+      await reveal(lunch);
+      await tester.tap(lunch);
+      await tester.pumpAndSettle();
+      final name = within(find.widgetWithText(TextFormField, loc.activityName));
+      await reveal(name);
+      await tester.enterText(name, 'Updated lunch');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      final edited = within(find.widgetWithText(ListTile, 'Updated lunch'));
+      expect(edited, findsOneWidget);
+      await reveal(edited);
+      await tester.tap(edited);
+      await tester.pumpAndSettle();
+      expect(within(find.byType(TextFormField)), findsNothing);
+      await reveal(edited);
+      await tester.tap(edited);
+      await tester.pumpAndSettle();
+      expect(
+        within(find.widgetWithText(TextFormField, 'Updated lunch')),
+        findsOneWidget,
+      );
+      expect(reads, 0);
+      expect(writes, isEmpty);
+      expect(original.subEvents.first.name, 'Lunch');
+
+      final save = find.widgetWithText(FilledButton, loc.save);
+      final scroll = tester
+          .widget<ListView>(find.byType(ListView).first)
+          .controller!;
+      final offset = scroll.offset;
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(reads, 1);
+      expect(writes.single.subEvents.map((row) => row.id), ['coffee', 'lunch']);
+      expect(
+        within(find.widgetWithText(TextFormField, 'Updated lunch')),
+        findsOneWidget,
+      );
+      expect(scroll.offset, offset);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(timeline, findsNothing);
+      expect(reads, 2);
+      expect(writes.last.subEvents.last.name, 'Updated lunch');
+    });
+  }
 
   testWidgets('notebook editor keeps the draft after a failed save', (
     tester,
@@ -166,6 +349,136 @@ void main() {
       expect(controller.subEvents.single.startDate, edited);
     },
   );
+
+  test('another owner’s recurrence stays read-only in the calendar editor', () {
+    final existing = EventItem(
+      id: 'shared',
+      account: 'owner@example.test',
+      repeatOptions: CalendarRepeatRule.everyWeek,
+    )..sharedCalendarEditable = true;
+    final editor = ControllerPageCalendarAdd(
+      offlineAccount: 'editor@example.test',
+      tableName: 'calendar_events',
+      existingEvent: existing,
+    );
+    addTearDown(editor.dispose);
+    expect(editor.canEditRepeat, isFalse);
+    editor.setDraftRepeatRule(CalendarRepeatRule.everyMonth);
+    expect(editor.toEventItem().repeatOptions, CalendarRepeatRule.everyWeek);
+  });
+
+  for (final lock in [false, true]) {
+    testWidgets('repeat changes only save with the event (lock=$lock)', (
+      tester,
+    ) async {
+      final active = ValueNotifier(true);
+      addTearDown(active.dispose);
+      final writes = <EventItem>[];
+      var reads = 0;
+      final original = EventItem(
+        id: 'local-event',
+        name: 'Walk',
+        startDate: DateTime(2026, 12, 9),
+        repeatOptions: CalendarRepeatRule.everyWeek,
+      );
+      final loc = lookupAppLocalizations(const Locale('en'));
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => WidgetsRouteScope(
+                    changes: active,
+                    isCurrent: () => active.value,
+                    child: PageCalendarAdd.offline(
+                      offlineAccount: 'local@example.test',
+                      existingEvent: original,
+                      loadOfflineEventsOfDay: (_) async {
+                        reads++;
+                        return [];
+                      },
+                      saveOffline: (event, {required isNew}) async {
+                        expect(isNew, isFalse);
+                        writes.add(event);
+                        return const EditorSaveResult();
+                      },
+                    ),
+                  ),
+                ),
+              ),
+              child: const Text('Open calendar form'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open calendar form'));
+      await tester.pumpAndSettle();
+      final preview = find.byKey(const ValueKey('calendar-repeat-preview'));
+      Future<void> openRepeat() async {
+        await tester.tap(find.text(loc.calendarRepeatSettings));
+        await tester.pumpAndSettle();
+      }
+
+      await openRepeat();
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.textContaining('December 9, 2026'),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.widget<Text>(preview).data, loc.repeatOptionsEveryWeek);
+      expect(find.text(loc.calendarRepeatNone), findsOneWidget);
+      expect(find.text(loc.repeatOptionsEveryTwoWeeks), findsNothing);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text(loc.calendarEditorAdvanced),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final biweekly = find.widgetWithText(
+        ListTile,
+        loc.repeatOptionsEveryTwoWeeks,
+      );
+      await tester.ensureVisible(biweekly);
+      await tester.tap(biweekly);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(preview).data, loc.repeatOptionsEveryTwoWeeks);
+
+      if (lock) {
+        active.value = false;
+        await tester.pumpAndSettle();
+        expect(preview, findsNothing);
+        expect(find.byType(PageCalendarAdd), findsNothing);
+        expect(original.repeatOptions, CalendarRepeatRule.everyWeek);
+        expect(writes, isEmpty);
+        expect(reads, 0);
+        return;
+      }
+
+      await tester.tap(find.widgetWithText(TextButton, loc.cancel));
+      await tester.pumpAndSettle();
+      await openRepeat();
+      expect(tester.widget<Text>(preview).data, loc.repeatOptionsEveryWeek);
+      await tester.tap(find.widgetWithText(ListTile, loc.calendarRepeatNone));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(preview).data, loc.calendarRepeatNone);
+      await tester.tap(find.widgetWithText(FilledButton, loc.confirm));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(original.repeatOptions, CalendarRepeatRule.everyWeek);
+      expect(writes, isEmpty);
+      expect(reads, 0);
+      await tester.tap(find.widgetWithText(FilledButton, loc.save));
+      await tester.pumpAndSettle();
+      expect(reads, 1);
+      expect(writes.single.repeatOptions, CalendarRepeatRule.once);
+    });
+  }
 
   for (final removeDay in [false, true]) {
     testWidgets('calendar editor follows its source day (removed=$removeDay)', (

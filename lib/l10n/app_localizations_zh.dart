@@ -758,6 +758,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String get go => '前往';
 
   @override
+  String get calendarChooseMonth => '選擇年月';
+
+  @override
+  String get calendarPreviousYear => '上一年';
+
+  @override
+  String get calendarNextYear => '下一年';
+
+  @override
+  String get calendarBrowsingMonth => '目前瀏覽';
+
+  @override
+  String get calendarThisMonth => '本月';
+
+  @override
+  String get calendarBackToThisMonth => '回到本月';
+
+  @override
   String get hint => '提示';
 
   @override
@@ -789,6 +807,24 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get masterUrl => '連結';
+
+  @override
+  String get eventPlaceLink => '地點與連結';
+
+  @override
+  String get eventPlaceLinkAdd => '新增地點或連結';
+
+  @override
+  String get eventPlaceLinkSet => '已填連結';
+
+  @override
+  String get eventPlaceLinkClearAddress => '清除地址';
+
+  @override
+  String get eventPlaceLinkClearLink => '清除連結';
+
+  @override
+  String get eventPlaceLinkUnrecognized => '無法識別連結格式，原文仍會保留。';
 
   @override
   String get month => '月';
@@ -926,6 +962,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get repeatOptionsOnce => '僅一次';
+
+  @override
+  String get calendarRepeatSettings => '重複行程';
+
+  @override
+  String get calendarRepeatNone => '不重複';
 
   @override
   String get replacePhoto => '更換';
@@ -1177,6 +1219,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get unsavedChangesPrompt => '變更尚未儲存，確定要捨棄嗎？';
+
+  @override
+  String get eventDraftLeaveTitle => '變更尚未儲存';
+
+  @override
+  String get eventDraftLeaveHint => '放棄只會丟棄這次草稿，不會更動原紀錄。';
+
+  @override
+  String get eventDraftKeepEditing => '繼續編輯';
+
+  @override
+  String get eventDraftDiscard => '放棄變更';
 
   @override
   String get uploadExcel => '上傳 Csv';
@@ -2545,6 +2599,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get eventAddSub => '新增細項';
 
   @override
+  String get calendarSubEvents => '子行程';
+
+  @override
+  String get calendarAddSubEvent => '新增子行程';
+
+  @override
+  String get calendarUntitledSubEvent => '未命名子行程';
+
+  @override
+  String get calendarRemoveSubEvent => '移除子行程';
+
+  @override
   String get eventAlreadyExists => '此活動已存在';
 
   @override
@@ -3134,6 +3200,27 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get memoryNoPhoto => '沒有附照片';
+
+  @override
+  String get memoryPhotoAdd => '新增照片';
+
+  @override
+  String get memoryPhotoReplace => '換圖';
+
+  @override
+  String get memoryPhotoRemove => '移除照片';
+
+  @override
+  String get memoryPhotoPreviewTitle => '預覽新照片';
+
+  @override
+  String get memoryPhotoUse => '使用這張照片';
+
+  @override
+  String get memoryPhotoReadFailed => '無法讀取這張照片。';
+
+  @override
+  String get memoryPhotoMissingOriginal => '原始照片尚未載入。請重新開啟回憶再儲存，以保留原圖。';
 
   @override
   String get accountAlreadyExists => '帳戶已存在';
@@ -4018,6 +4105,20 @@ class AppLocalizationsZh extends AppLocalizations {
   String get invalidEventDateRange => '結束日期不得早於開始日期。';
 
   @override
+  String get eventScheduleDateUnset => '未設定日期';
+
+  @override
+  String get eventScheduleTimeUnset => '未設定時間';
+
+  @override
+  String get eventScheduleCrossDay => '跨日';
+
+  @override
+  String eventScheduleTimeAligned(String time) {
+    return '原結束時間 $time 早於開始時間，已對齊為開始時間。';
+  }
+
+  @override
   String get activityPerformance => '活動成效';
 
   @override
@@ -4213,4 +4314,16 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get copyrightContact => '著作權通知與回復窗口';
+
+  @override
+  String get darkNotebookMode => '深色手帳模式';
+
+  @override
+  String get recommendationNoMatches => '沒有符合目前篩選的推薦。';
+
+  @override
+  String get recommendationFavorite => '收藏';
+
+  @override
+  String get recommendationOpenSource => '開啟原站';
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:life_pilot/accounting/controller_accounting_list.dart';
 import 'package:life_pilot/accounting/service_accounting.dart';
 import 'package:life_pilot/apps/app_view.dart';
+import 'package:life_pilot/apps/controller_appearance.dart';
 import 'package:life_pilot/apps/config_app.dart';
 import 'package:life_pilot/app_initializer.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
@@ -38,6 +39,7 @@ void main() async {
   }
 
   await AppInitializer.init();
+  final appearance = await ControllerAppearance.load();
 
   // 只呼叫一次 NotificationService 的初始化
   final notificationService = getNotificationService();
@@ -45,6 +47,7 @@ void main() async {
   runApp(
     MultiProvider(
       providers: [
+        ChangeNotifierProvider(create: (_) => appearance),
         Provider<ControllerNotification>(
           create: (_) => ControllerNotification(service: notificationService),
         ),

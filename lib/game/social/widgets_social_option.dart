@@ -28,23 +28,21 @@ class WidgetsSocialOption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
-    final (background, border, iconColor, icon) = switch (feedback) {
+    final colors = Theme.of(context).colorScheme;
+    final (background, ink, icon) = switch (feedback) {
       SocialOptionFeedback.neutral => (
-        const Color(0xFFE3F2FD),
-        const Color(0xFF1976D2),
-        const Color(0xFF1976D2),
+        colors.secondaryContainer,
+        colors.onSecondaryContainer,
         null,
       ),
       SocialOptionFeedback.correct => (
-        const Color(0xFFC8E6C9),
-        const Color(0xFF388E3C),
-        const Color(0xFF2E7D32),
+        colors.primaryContainer,
+        colors.onPrimaryContainer,
         Icons.check_rounded,
       ),
       SocialOptionFeedback.incorrect => (
-        const Color(0xFFFFCDD2),
-        const Color(0xFFD32F2F),
-        const Color(0xFFD32F2F),
+        colors.errorContainer,
+        colors.onErrorContainer,
         Icons.clear_rounded,
       ),
     };
@@ -54,7 +52,10 @@ class WidgetsSocialOption extends StatelessWidget {
         width: double.infinity,
         child: GameSpeechTooltip(
           child: ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: background),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: background,
+              disabledBackgroundColor: background,
+            ),
             onPressed: onSpeak,
             child: Row(
               children: [
@@ -66,13 +67,13 @@ class WidgetsSocialOption extends StatelessWidget {
                       width: 60,
                       height: 60,
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: background,
                         borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: border),
+                        border: Border.all(color: ink),
                       ),
                       child: Center(
                         child: selected
-                            ? Icon(Icons.check, color: border, size: 48)
+                            ? Icon(Icons.check, color: ink, size: 48)
                             : const SizedBox.shrink(),
                       ),
                     ),
@@ -82,16 +83,13 @@ class WidgetsSocialOption extends StatelessWidget {
                 Expanded(
                   child: Text(
                     option,
-                    style: TextStyle(
-                      fontSize: fontSize,
-                      color: const Color(0xFF212121),
-                    ),
+                    style: TextStyle(fontSize: fontSize, color: ink),
                     softWrap: true,
                     textAlign: TextAlign.start,
                   ),
                 ),
                 Gaps.w8,
-                if (icon != null) Icon(icon, color: iconColor, size: 32),
+                if (icon != null) Icon(icon, color: ink, size: 32),
               ],
             ),
           ),

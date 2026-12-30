@@ -31,8 +31,8 @@ class RecommendationModerationButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
     return PopupMenuButton<String>(
-      icon: const Icon(Icons.flag_outlined),
-      tooltip: loc.recommendationReport,
+      icon: const Icon(Icons.more_horiz_rounded),
+      tooltip: loc.moreActions,
       onSelected: (action) => _submit(context, action),
       itemBuilder: (_) => [
         for (final action in ['copyright', 'inappropriate', 'block'])

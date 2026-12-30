@@ -151,6 +151,9 @@ class _RecommendedContentPageState extends State<RecommendedContentPage> {
         ),
         autoRefreshPublicEvents: widget.kind.autoRefreshPublicEvents,
         eventPredicateKey: (isVendor, _showOnlyMySubmissions, currentAccount),
+        onClearPredicate: !isVendor && _showOnlyMySubmissions
+            ? () => setState(() => _showOnlyMySubmissions = false)
+            : null,
         eventPredicate: isVendor || _showOnlyMySubmissions
             ? (event) => shouldShowSubmission(
                 isVendor: isVendor,

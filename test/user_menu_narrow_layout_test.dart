@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/auth/model_auth_view.dart';
+import 'package:life_pilot/auth/model_family_handbook_access.dart';
+import 'package:life_pilot/family_handbook/model_family_handbook.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/pages/home/widgets/user_menu_button.dart';
@@ -11,14 +13,16 @@ const _account = 'a.very.long.account.name.for.a.narrow.menu@example.test';
 
 class _Auth extends ControllerAuth {
   DataStorageLocation storage = DataStorageLocation.cloud;
+  String email = _account;
+  bool admin = false;
   @override
   bool get isLoggedIn => true;
   @override
   bool get accountVerificationBlocked => false;
   @override
-  String get currentAccount => _account;
+  String get currentAccount => email;
   @override
-  bool get isSysAdmin => false;
+  bool get isSysAdmin => admin;
   @override
   bool get isVendor => false;
   @override
@@ -26,6 +30,57 @@ class _Auth extends ControllerAuth {
 }
 
 void main() {
+  for (final offline in [false, true]) {
+    for (final owner in [false, true]) {
+      testWidgets(
+        'handbook menu requires its account (PIN=$offline, owner=$owner)',
+        (tester) async {
+          final email = owner
+              ? FamilyHandbookAccess.account
+              : 'other-admin@example.test';
+          final auth = _Auth()
+            ..email = email
+            ..admin = true;
+          final view = ModelAuthView(auth);
+          addTearDown(view.dispose);
+          addTearDown(auth.dispose);
+          await tester.pumpWidget(
+            MultiProvider(
+              providers: [
+                ChangeNotifierProvider<ControllerAuth>.value(value: auth),
+                ChangeNotifierProvider<ModelAuthView>.value(value: view),
+              ],
+              child: MaterialApp(
+                localizationsDelegates: AppLocalizations.localizationsDelegates,
+                home: Scaffold(
+                  appBar: AppBar(
+                    actions: [
+                      if (offline)
+                        UserMenuButton(
+                          offlineAccount: email,
+                          offlineLock: () {},
+                          offlineFamilyHandbook: () {},
+                        )
+                      else
+                        const UserMenuButton(),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+          final loc = lookupAppLocalizations(const Locale('en'));
+          await tester.tap(find.byTooltip(loc.userMenuButton));
+          await tester.pumpAndSettle();
+          expect(
+            find.text(familyHandbookTitle),
+            owner ? findsOneWidget : findsNothing,
+          );
+        },
+      );
+    }
+  }
+
   testWidgets('signed-in device mode shows the local export option', (
     tester,
   ) async {

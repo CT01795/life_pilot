@@ -24,6 +24,7 @@ import 'package:http/http.dart' as http;
 import 'package:life_pilot/apps/config_app.dart';
 import 'package:life_pilot/auth/controller_offline_access.dart';
 import 'package:life_pilot/auth/model_offline_profile.dart';
+import 'package:life_pilot/auth/model_family_handbook_access.dart';
 import 'package:life_pilot/auth/repository_offline_profiles.dart';
 import 'package:life_pilot/auth/offline_network_boundary.dart';
 
@@ -120,10 +121,10 @@ class ControllerAuth extends SafeChangeNotifier {
       (hasLocalFreePlan || hasActiveLocalSubscription);
 
   bool get canUseOfflinePin =>
-      canEnrollOffline || (canConfigureOfflinePin && isSysAdmin);
+      canEnrollOffline || (canConfigureOfflinePin && canOpenFamilyHandbook);
 
   DateTime? _offlinePinExpiry() =>
-      !canEnrollOffline && isSysAdmin ? null : _offlinePlanEnd();
+      !canEnrollOffline && canOpenFamilyHandbook ? null : _offlinePlanEnd();
 
   Future<void> enrollOffline(String pin) async {
     final user = supabase.auth.currentUser;
@@ -170,11 +171,12 @@ class ControllerAuth extends SafeChangeNotifier {
   Future<Map<String, DateTime?>> _loadOfflineGrants(String actor) async =>
       isSysAdmin
       ? {
-          OfflineProfile.familyHandbook: null,
+          if (FamilyHandbookAccess.matchesAccount(actor))
+            OfflineProfile.familyHandbook: null,
           if (canEnrollOffline) ...{
             'pointsRecord': null,
             'game': null,
-          } else
+          } else if (FamilyHandbookAccess.matchesAccount(actor))
             OfflineProfile.familyHandbookOnly: null,
         }
       : ServiceModule().loadOfflineGrants(
@@ -447,6 +449,12 @@ class ControllerAuth extends SafeChangeNotifier {
       dateCleanupRevisionFor(module);
   bool get isSysAdmin =>
       supabase.auth.currentUser?.appMetadata['role'] == AuthConstants.adminRole;
+  bool get canOpenFamilyHandbook =>
+      FamilyHandbookAccess.matchesAccount(currentAccount) &&
+      isLoggedIn &&
+      isSysAdmin &&
+      !isAnonymous &&
+      !accountVerificationBlocked;
   AuthPage get currentPage => _currentPage;
 
   Future<void> refreshSubscriptionUsage({bool notify = true}) async {
