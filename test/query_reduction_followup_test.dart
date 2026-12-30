@@ -46,7 +46,11 @@ void main() {
     ).readAsStringSync();
 
     expect(game, contains("'get_admin_question_hint'"));
-    expect(publicEvents, contains("'get_missing_public_event_sources'"));
+    expect(
+      publicEvents,
+      contains("'get_approved_missing_public_event_sources'"),
+    );
+    expect(publicEvents, isNot(contains("'get_missing_public_event_sources'")));
     expect(publicEvents, isNot(contains('checkIfUrlExists')));
     expect(home, isNot(contains('searchQuery: accountName')));
     expect(home, isNot(contains('service.fetchAccounts')));
