@@ -26,6 +26,7 @@ import 'package:life_pilot/point_record/page_point_record_detail.dart';
 import 'package:life_pilot/point_record/point_record_account_navigation.dart';
 import 'package:life_pilot/point_record/service_point_record.dart';
 import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
+import 'package:life_pilot/record_statistics/model_linked_entry_draft.dart';
 import 'package:life_pilot/utils/enum.dart';
 import 'package:life_pilot/utils/model_personal_data_scope.dart';
 import 'package:life_pilot/utils/safe_change_notifier.dart';
@@ -424,7 +425,11 @@ void main() {
                         body: TextButton(
                           onPressed: () => controller.handleAccounting(
                             context: context,
-                            eventId: 'event',
+                            source: const ModelLinkedEntryDraft(
+                              id: 'event',
+                              name: 'Trip',
+                              kind: LinkedLedgerSourceKind.schedule,
+                            ),
                             sourceScope: (
                               changes: auth,
                               isCurrent: () => context.mounted,
@@ -520,8 +525,11 @@ void main() {
                         body: TextButton(
                           onPressed: () => openAuthorizedLinkedPointRecord(
                             context,
-                            eventId: 'event',
-                            eventName: 'trip',
+                            source: const ModelLinkedEntryDraft(
+                              id: 'event',
+                              name: 'trip',
+                              kind: LinkedLedgerSourceKind.memory,
+                            ),
                             sourceScope: (
                               changes: auth,
                               isCurrent: () => context.mounted,
@@ -966,8 +974,12 @@ void main() {
                     builder: (context) => TextButton(
                       onPressed: () => controller.handleAccounting(
                         context: context,
-                        eventId: 'event',
-                        eventName: 'Trip to Taipei',
+                        source: ModelLinkedEntryDraft(
+                          id: 'event',
+                          name: 'Trip to Taipei',
+                          kind: LinkedLedgerSourceKind.schedule,
+                          date: DateTime(2026, 5, 28),
+                        ),
                         sourceScope: (
                           changes: auth,
                           isCurrent: () => context.mounted,
@@ -1005,8 +1017,12 @@ void main() {
                     builder: (context) => TextButton(
                       onPressed: () => openAuthorizedLinkedPointRecord(
                         context,
-                        eventId: 'event',
-                        eventName: 'Trip to Taipei',
+                        source: ModelLinkedEntryDraft(
+                          id: 'event',
+                          name: 'Trip to Taipei',
+                          kind: LinkedLedgerSourceKind.memory,
+                          date: DateTime(2026, 5, 28),
+                        ),
                         sourceScope: (
                           changes: auth,
                           isCurrent: () => context.mounted,
@@ -1079,6 +1095,9 @@ void main() {
             ('New account', 'project', accounting ? 'JPY' : null),
           ]);
           expect(h.ids(), ['personal account']);
+          expect(find.text('Trip to Taipei'), findsOneWidget);
+          expect(find.text('May 28, 2026'), findsOneWidget);
+          expect(find.text(loc.ledgerAllAccountEntries), findsOneWidget);
           if (accounting) {
             final detail = tester.widget<PageAccountingDetail>(
               find.byType(PageAccountingDetail),

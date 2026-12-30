@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/event/widgets_event_weather.dart';
-import 'package:life_pilot/event/widgets_offline_event_reference.dart';
+import 'package:life_pilot/event/widgets_event_reference_details.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
@@ -14,8 +14,7 @@ class WidgetsCalendarCard extends StatelessWidget {
   final VoidCallback? onAccounting;
   final VoidCallback? onPoints;
   final VoidCallback? onCopy;
-  final VoidCallback? onOpenMap;
-  final VoidCallback? onOpenLink;
+  final Future<bool> Function()? onOpenMap, onOpenLink;
   final ValueChanged<EventViewModel>? onOpenSubLink;
   final Widget? trailing;
   final bool offline;
@@ -118,16 +117,14 @@ class WidgetsCalendarCard extends StatelessWidget {
             ),
           if (eventViewModel.tags.isNotEmpty)
             _tags(context: context, typeList: eventViewModel.tags),
-          if (eventViewModel.hasLocation) Text(eventViewModel.locationDisplay),
-          if (offline)
-            WidgetsOfflineEventReference(event: eventViewModel)
-          else
-            WidgetsEventReferenceActions(
-              onAddress: eventViewModel.hasLocation ? onOpenMap : null,
-              onLink: eventViewModel.masterUrl?.trim().isNotEmpty == true
-                  ? onOpenLink
-                  : null,
-            ),
+          WidgetsEventReferenceDetails(
+            city: eventViewModel.event.city,
+            location: eventViewModel.event.location,
+            url: eventViewModel.masterUrl,
+            deviceOnly: offline,
+            onOpenMap: onOpenMap,
+            onOpenLink: onOpenLink,
+          ),
           if (eventViewModel.description.isNotEmpty)
             Text(eventViewModel.description),
           if (eventViewModel.subEvents.isNotEmpty)

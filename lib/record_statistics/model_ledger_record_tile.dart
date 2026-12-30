@@ -21,6 +21,7 @@ class LedgerRecordTileData {
     required this.value,
     required this.points,
     this.currency,
+    this.secondaryCategory,
   });
 
   final String id, description, primaryCategory;
@@ -28,6 +29,7 @@ class LedgerRecordTileData {
   final num? value;
   final bool points;
   final String? currency;
+  final String? secondaryCategory;
 
   LedgerRecordDayGroup get dayGroup =>
       ledgerRecordDayGroup(date, primaryCategory);

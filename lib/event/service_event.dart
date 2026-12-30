@@ -7,6 +7,7 @@ import 'package:life_pilot/event/event_delete_exception.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/model_recommendation_review.dart';
 import 'package:life_pilot/event/repository_recommendation_review.dart';
+import 'package:life_pilot/event/repository_recommendation_publication.dart';
 import 'package:life_pilot/calendar/model_calendar_reminder_settings.dart';
 import 'package:life_pilot/event/model_memory_browser_page.dart';
 import 'package:life_pilot/event/service_memory_thumbnail.dart';
@@ -941,6 +942,16 @@ class ServiceEvent {
     TableNames.recommendPlaces => 'place',
     _ => throw ArgumentError.value(tableName, 'tableName'),
   };
+
+  Future<void> unpublishOwnRecommendation({
+    required String tableName,
+    required String eventId,
+    required String account,
+  }) => RepositoryRecommendationPublication(supabase).unpublish(
+    kind: _recommendationKind(tableName),
+    id: eventId,
+    account: account,
+  );
 
   Future<RecommendationReportDetail?> readApprovalMaterials({
     required String eventId,

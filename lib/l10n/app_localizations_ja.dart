@@ -33,6 +33,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get offlineReferenceCopied => 'クリップボードにコピーしました';
 
   @override
+  String get eventReferenceCopied => 'コピーしました';
+
+  @override
   String get offlineUseDevice => 'この端末をオフラインで使う';
 
   @override
@@ -1522,6 +1525,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get dashboardLoadFailed => '情報を読み込めませんでした。しばらくしてからもう一度お試しください';
 
   @override
+  String get dashboardUpdatingCard => '更新中…';
+
+  @override
+  String get dashboardShowingPrevious => '更新できなかったため、前回のデータを表示しています。';
+
+  @override
   String get dashboardSettingSaveFailed => '設定を保存できませんでした。しばらくしてからもう一度お試しください';
 
   @override
@@ -1885,6 +1894,24 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get storageSettingsExportDescription => 'コピーをエクスポートします。元のデータは移動も削除もされません。';
+
+  @override
+  String get storageExportScope => 'エクスポート対象';
+
+  @override
+  String get dataExportCalendar => 'カレンダー';
+
+  @override
+  String get dataExportAccounting => '家計簿の口座と明細';
+
+  @override
+  String get dataExportPoints => 'ポイントの口座と明細';
+
+  @override
+  String get storageExportEmpty => 'この範囲にエクスポートできるデータはありません。';
+
+  @override
+  String get storageExportWorking => 'エクスポート中…';
 
   @override
   String get storageSettingsDeviceExportOnly => 'この画面では、この端末に保存されたデータのみエクスポートできます。';
@@ -4220,6 +4247,21 @@ class AppLocalizationsJa extends AppLocalizations {
   String get recommendationUnpublishExplanation => 'この投稿を公開リストから非表示にしますか？';
 
   @override
+  String get recommendationAuthorUnpublish => '非公開にする';
+
+  @override
+  String get recommendationAuthorUnpublishHint => '投稿は削除されず、公開おすすめ一覧から外れます。再公開には管理者の再審査が必要です。';
+
+  @override
+  String get recommendationAuthorUnpublished => '投稿を非公開にしました。';
+
+  @override
+  String get recommendationAuthorUnpublishFailed => '投稿を非公開にできませんでした。もう一度お試しください。';
+
+  @override
+  String get recommendationPrivateSubmissionHint => 'この投稿は一般には公開されていません。';
+
+  @override
   String get recommendationDismissReport => '報告を閉じる';
 
   @override
@@ -4331,6 +4373,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get ledgerCurrentFilters => '現在の絞り込み';
 
   @override
+  String get ledgerSourceSchedule => '予定';
+
+  @override
+  String get ledgerAllAccountEntries => '口座のすべての明細';
+
+  @override
+  String get ledgerAccountFilteredEntries => '口座の明細 · 現在の絞り込み';
+
+  @override
   String get ledgerAllDates => 'すべての日付';
 
   @override
@@ -4353,6 +4404,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get ledgerMainCurrencyUnavailable => '取得できません';
+
+  @override
+  String get ledgerNewMainCurrency => '新しいメイン通貨';
 
   @override
   String get ledgerCurrencyCodeSearch => '通貨コードを検索';

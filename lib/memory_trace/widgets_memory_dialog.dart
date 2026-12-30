@@ -5,7 +5,7 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/widgets_event_image.dart';
 import 'package:life_pilot/event/widgets_event_utils.dart';
 import 'package:life_pilot/event/widgets_event_weather.dart';
-import 'package:life_pilot/event/widgets_offline_event_reference.dart';
+import 'package:life_pilot/event/widgets_event_reference_details.dart';
 import 'package:life_pilot/event/widgets_sub_event_card.dart';
 import 'package:life_pilot/memory_trace/controller_memory_opening.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
@@ -42,7 +42,7 @@ class WidgetsMemoryDialog extends StatelessWidget {
   final VoidCallback? onPoints;
   final VoidCallback? onCopy;
   final VoidCallback? onEdit, onDelete;
-  final VoidCallback? onOpenLink, onOpenMap;
+  final Future<bool> Function()? onOpenLink, onOpenMap;
   final ValueChanged<EventViewModel>? onOpenSubLink;
   const WidgetsMemoryDialog({
     super.key,
@@ -63,7 +63,6 @@ class WidgetsMemoryDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final ink = DashboardNotebookTone.clay.accent(context);
     final scope = WidgetsRouteScope.maybeOf(context);
     bool current() => context.mounted && (scope?.isCurrent() ?? true);
     VoidCallback? scoped(VoidCallback? action) => action == null
@@ -73,7 +72,6 @@ class WidgetsMemoryDialog extends StatelessWidget {
           };
     final view = eventViewModel;
     final event = view.event;
-    final address = event.location.trim();
     final hasLink = view.masterUrl?.trim().isNotEmpty == true;
     final hasPhoto =
         view.masterGraphUrl?.trim().isNotEmpty == true ||
@@ -164,11 +162,6 @@ class WidgetsMemoryDialog extends StatelessWidget {
             ],
             if (view.hasLocation || hasLink || view.subEvents.isNotEmpty) ...[
               const Divider(height: 28),
-              if (address.isNotEmpty)
-                Text(
-                  address,
-                  style: theme.textTheme.titleSmall?.copyWith(color: ink),
-                ),
               if (weather case final source? when !offline)
                 Align(
                   alignment: AlignmentDirectional.centerStart,
@@ -179,18 +172,14 @@ class WidgetsMemoryDialog extends StatelessWidget {
                     scope: scope,
                   ),
                 ),
-              if (offline)
-                WidgetsOfflineEventReference.schedule(
-                  city: event.city,
-                  location: address,
-                  url: view.masterUrl,
-                  isCurrent: current,
-                )
-              else
-                WidgetsEventReferenceActions(
-                  onAddress: view.hasLocation ? scoped(onOpenMap) : null,
-                  onLink: hasLink ? scoped(onOpenLink) : null,
-                ),
+              WidgetsEventReferenceDetails(
+                city: event.city,
+                location: event.location,
+                url: view.masterUrl,
+                deviceOnly: offline,
+                onOpenMap: onOpenMap,
+                onOpenLink: onOpenLink,
+              ),
               for (final sub in view.subEvents)
                 WidgetsSubEventCard(
                   key: ValueKey(sub.id),

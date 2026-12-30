@@ -14,12 +14,14 @@ import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/widgets_event_sub_card.dart';
 import 'package:life_pilot/event/widgets_event_image.dart';
 import 'package:life_pilot/event/widgets_recommendation_detail.dart';
+import 'package:life_pilot/event/widgets_recommendation_unpublish.dart';
 import 'package:life_pilot/utils/weather_localization.dart';
 import 'package:life_pilot/utils/model_event_weather.dart';
 import 'package:provider/provider.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/utils/text_normalization.dart';
 import 'package:life_pilot/utils/widgets/notebook_palette.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 class WidgetsEventCard extends StatelessWidget {
   final ControllerEvent controllerEvent;
@@ -236,6 +238,18 @@ class _WidgetsEventCardBodyState extends State<_WidgetsEventCardBody> {
     final showPublicationStatus =
         isRecommendedSubmission &&
         (isOwnSubmission || (isAdmin && !isApproved));
+    final canUnpublish =
+        isRecommendedSubmission &&
+        isOwnSubmission &&
+        isApproved &&
+        widget.controllerEvent.canUnpublishSubmission(
+          widget.eventViewModel.event,
+        );
+    final unpublishing =
+        canUnpublish &&
+        context.select<ControllerEvent, bool>(
+          (c) => c.isUnpublishingSubmission(widget.eventViewModel.event.id),
+        );
     final canModerate =
         isRecommendedSubmission &&
         currentAccount.isNotEmpty &&
@@ -574,22 +588,56 @@ class _WidgetsEventCardBodyState extends State<_WidgetsEventCardBody> {
         if (showPublicationStatus)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Tooltip(
-              message: isApproved
-                  ? loc.publishedSubmissionTooltip
-                  : loc.unpublishedSubmissionTooltip,
-              child: Chip(
-                avatar: Icon(
-                  isApproved ? Icons.public : Icons.visibility_off_outlined,
-                  size: 16,
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              children: [
+                Tooltip(
+                  message: isApproved
+                      ? loc.publishedSubmissionTooltip
+                      : loc.recommendationPrivateSubmissionHint,
+                  child: Chip(
+                    avatar: Icon(
+                      isApproved ? Icons.public : Icons.visibility_off_outlined,
+                      size: 16,
+                    ),
+                    label: Text(
+                      isApproved
+                          ? loc.publishedSubmission
+                          : loc.unpublishedSubmission,
+                    ),
+                    visualDensity: VisualDensity.compact,
+                  ),
                 ),
-                label: Text(
-                  isApproved
-                      ? loc.publishedSubmission
-                      : loc.unpublishedSubmission,
-                ),
-                visualDensity: VisualDensity.compact,
-              ),
+                if (canUnpublish)
+                  TextButton.icon(
+                    icon: const Icon(Icons.visibility_off_outlined, size: 18),
+                    label: Text(loc.recommendationAuthorUnpublish),
+                    onPressed: unpublishing
+                        ? null
+                        : () async {
+                            final controller = widget.controllerEvent;
+                            final event = widget.eventViewModel.event;
+                            final current = controller.captureDataScope();
+                            final scope = inheritRouteViewScope(context, (
+                              changes: Listenable.merge([
+                                controller,
+                                controller.auth,
+                              ]),
+                              isCurrent: () =>
+                                  current() &&
+                                  !controller.auth.isOfflineUnlocked,
+                            ));
+                            await confirmRecommendationUnpublish(
+                              context,
+                              title: event.name,
+                              scope: scope,
+                              unpublish: () =>
+                                  controller.unpublishSubmission(event),
+                            );
+                          },
+                  ),
+              ],
             ),
           ),
       ],

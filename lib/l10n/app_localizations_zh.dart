@@ -33,6 +33,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get offlineReferenceCopied => '已複製到剪貼簿';
 
   @override
+  String get eventReferenceCopied => '已複製';
+
+  @override
   String get offlineUseDevice => '離線使用此裝置';
 
   @override
@@ -523,7 +526,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ledgerIdentityRefreshFailed => '帳戶已儲存，但清單未能更新。請重試讀取。';
 
   @override
-  String get ledgerAccountCurrencyHistory => '變更主幣別不會換算舊明細的金額或幣別。';
+  String get ledgerAccountCurrencyHistory => '變更主幣別不會換算舊明細的金額，也不會改寫原幣別。';
 
   @override
   String get dataCleanupRefreshFailed => '資料已清理，但相關畫面未能更新。';
@@ -1522,6 +1525,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get dashboardLoadFailed => '資料載入失敗，請稍後再試';
 
   @override
+  String get dashboardUpdatingCard => '正在更新…';
+
+  @override
+  String get dashboardShowingPrevious => '更新失敗，顯示上次資料。';
+
+  @override
   String get dashboardSettingSaveFailed => '設定儲存失敗，請稍後再試';
 
   @override
@@ -1885,6 +1894,24 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get storageSettingsExportDescription => '匯出是一份副本，不會移轉或刪除原始資料。';
+
+  @override
+  String get storageExportScope => '匯出範圍';
+
+  @override
+  String get dataExportCalendar => '行事曆';
+
+  @override
+  String get dataExportAccounting => '記帳帳戶與明細';
+
+  @override
+  String get dataExportPoints => '積分帳戶與明細';
+
+  @override
+  String get storageExportEmpty => '此範圍沒有可匯出的資料。';
+
+  @override
+  String get storageExportWorking => '正在匯出…';
 
   @override
   String get storageSettingsDeviceExportOnly => '此頁只提供此裝置的資料匯出。';
@@ -4220,6 +4247,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recommendationUnpublishExplanation => '要將這筆內容從公開列表下架嗎？';
 
   @override
+  String get recommendationAuthorUnpublish => '改為未公開';
+
+  @override
+  String get recommendationAuthorUnpublishHint => '這會將投稿從公開推薦下架，但不會刪除內容。若要再次公開，須由管理員重新審核。';
+
+  @override
+  String get recommendationAuthorUnpublished => '已將投稿改為未公開。';
+
+  @override
+  String get recommendationAuthorUnpublishFailed => '目前無法將投稿改為未公開，請稍後再試。';
+
+  @override
+  String get recommendationPrivateSubmissionHint => '這筆投稿目前不對外公開。';
+
+  @override
   String get recommendationDismissReport => '結案';
 
   @override
@@ -4331,6 +4373,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ledgerCurrentFilters => '目前篩選';
 
   @override
+  String get ledgerSourceSchedule => '行程';
+
+  @override
+  String get ledgerAllAccountEntries => '帳戶全部明細';
+
+  @override
+  String get ledgerAccountFilteredEntries => '帳戶明細 · 依目前篩選';
+
+  @override
   String get ledgerAllDates => '所有日期';
 
   @override
@@ -4353,6 +4404,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get ledgerMainCurrencyUnavailable => '未取得';
+
+  @override
+  String get ledgerNewMainCurrency => '新主幣別';
 
   @override
   String get ledgerCurrencyCodeSearch => '搜尋幣別代碼';

@@ -14,6 +14,7 @@ import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/event_copy_flow.dart';
+import 'package:life_pilot/record_statistics/model_linked_entry_draft.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_card.dart';
 import 'package:life_pilot/memory_trace/model_memory_timeline.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_dialog.dart';
@@ -87,8 +88,11 @@ class WidgetsMemoryList extends StatelessWidget {
           onAccounting: () =>
               context.read<ControllerAccountingList>().handleAccounting(
                 context: context,
-                eventId: eventViewModel.id,
-                eventName: event.name,
+                source: ModelLinkedEntryDraft.fromEvent(
+                  event,
+                  LinkedLedgerSourceKind.memory,
+                  id: eventViewModel.id,
+                ),
                 sourceScope: (
                   changes: Listenable.merge([auth, controllerEvent]),
                   isCurrent: current,
@@ -126,8 +130,10 @@ class WidgetsMemoryList extends StatelessWidget {
     bool Function() isCurrent,
   ) => openAuthorizedLinkedPointRecord(
     context,
-    eventId: event.id,
-    eventName: event.name,
+    source: ModelLinkedEntryDraft.fromEvent(
+      event,
+      LinkedLedgerSourceKind.memory,
+    ),
     sourceScope: (
       changes: Listenable.merge([auth, controllerEvent]),
       isCurrent: () => isCurrent() && auth.currentAccount != null,
@@ -246,9 +252,9 @@ class WidgetsMemoryList extends StatelessWidget {
             eventViewModel: eventViewModel,
             onOpenLink: deviceOnly
                 ? null
-                : () {
-                    if (current()) controllerEvent.onOpenLink(eventViewModel);
-                  },
+                : () async =>
+                      current() &&
+                      await controllerEvent.onOpenLink(eventViewModel),
             onOpenSubLink: deviceOnly
                 ? null
                 : (sub) {
@@ -256,9 +262,9 @@ class WidgetsMemoryList extends StatelessWidget {
                   },
             onOpenMap: deviceOnly
                 ? null
-                : () {
-                    if (current()) controllerEvent.onOpenMap(eventViewModel);
-                  },
+                : () async =>
+                      current() &&
+                      await controllerEvent.onOpenMap(eventViewModel),
             onEdit: canModify()
                 ? () {
                     if (!canModify()) return;
@@ -295,8 +301,11 @@ class WidgetsMemoryList extends StatelessWidget {
             onAccounting: () =>
                 context.read<ControllerAccountingList>().handleAccounting(
                   context: dialog,
-                  eventId: eventViewModel.id,
-                  eventName: event.name,
+                  source: ModelLinkedEntryDraft.fromEvent(
+                    event,
+                    LinkedLedgerSourceKind.memory,
+                    id: eventViewModel.id,
+                  ),
                   sourceScope: (
                     changes: Listenable.merge([auth, controllerEvent]),
                     isCurrent: current,

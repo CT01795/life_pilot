@@ -151,40 +151,168 @@ Future<bool> runLedgerRecordDeletion(
 }
 
 Future<String?> _chooseLedgerAccountCurrency(
-  BuildContext context,
-  RouteViewScope scope,
-) {
-  final loc = AppLocalizations.of(context)!;
-  return showProtectedDialog<String>(
-    context: context,
-    scope: scope,
-    builder: (dialog) => SimpleDialog(
+  BuildContext context, {
+  required RouteViewScope scope,
+  required String accountName,
+  required String? currentCurrency,
+}) => showProtectedDialog<String>(
+  context: context,
+  scope: scope,
+  builder: (_) => _LedgerMainCurrencyPicker(
+    accountName: accountName,
+    currentCurrency: currentCurrency,
+  ),
+);
+
+class _LedgerMainCurrencyPicker extends StatefulWidget {
+  const _LedgerMainCurrencyPicker({
+    required this.accountName,
+    required this.currentCurrency,
+  });
+
+  final String accountName;
+  final String? currentCurrency;
+
+  @override
+  State<_LedgerMainCurrencyPicker> createState() =>
+      _LedgerMainCurrencyPickerState();
+}
+
+class _LedgerMainCurrencyPickerState extends State<_LedgerMainCurrencyPicker> {
+  late final _current = widget.currentCurrency?.trim().toUpperCase();
+  late String? _selected = _current;
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final sage = DashboardNotebookTone.sage;
+    final options = currencyList.where((code) => code.contains(_query));
+    final canConfirm =
+        _selected != _current && currencyList.contains(_selected);
+    return AlertDialog(
+      backgroundColor: notebookPaper(context),
+      icon: Icon(Icons.currency_exchange, color: sage.accent(context)),
       title: Text(loc.accountSwitchCurrency),
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 4, 24, 10),
-          child: Text(loc.ledgerAccountCurrencyHistory),
+      scrollable: true,
+      content: SizedBox(
+        width: 400,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(widget.accountName, style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _currencyNote(
+                    loc.ledgerAccountMainCurrency,
+                    _current == null || _current.isEmpty
+                        ? loc.ledgerMainCurrencyUnavailable
+                        : _current,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _currencyNote(
+                    loc.ledgerNewMainCurrency,
+                    canConfirm ? _selected! : '—',
+                    selected: canConfirm,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(loc.ledgerAccountCurrencyHistory),
+            const SizedBox(height: 12),
+            TextField(
+              decoration: InputDecoration(
+                labelText: loc.ledgerCurrencyCodeSearch,
+                prefixIcon: const Icon(Icons.search),
+              ),
+              autocorrect: false,
+              enableSuggestions: false,
+              onChanged: (text) =>
+                  setState(() => _query = text.trim().toUpperCase()),
+            ),
+            if (options.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Text(loc.ledgerCurrencyNoMatches),
+              ),
+            for (final code in options)
+              ListTile(
+                dense: true,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                title: Text(code),
+                selected: code == _selected,
+                selectedColor: sage.accent(context),
+                selectedTileColor: sage.paperTint(context),
+                trailing: code == _selected
+                    ? const Icon(Icons.check_circle_outline)
+                    : null,
+                onTap: () => setState(() => _selected = code),
+              ),
+          ],
         ),
-        for (final currency in currencyList)
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(dialog, currency),
-            child: Text(currency),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(loc.cancel),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: sage.accent(context),
+            foregroundColor: notebookPaper(context),
           ),
+          onPressed: canConfirm
+              ? () => Navigator.pop(context, _selected)
+              : null,
+          child: Text(loc.confirm),
+        ),
       ],
-    ),
-  );
+    );
+  }
+
+  Widget _currencyNote(String label, String code, {bool selected = false}) {
+    final chrome = NotebookChrome.of(context);
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: chrome.line),
+        color: selected ? DashboardNotebookTone.sage.paperTint(context) : null,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.labelMedium),
+          Text(code, style: Theme.of(context).textTheme.titleMedium),
+        ],
+      ),
+    );
+  }
 }
 
 /// Keeps the picker and write scoped to the account displayed by this card.
 class LedgerCurrencyActionButton extends StatefulWidget {
   const LedgerCurrencyActionButton({
     super.key,
+    required this.accountName,
+    required this.currentCurrency,
     required this.save,
     required this.refresh,
     required this.scope,
   });
 
   final Future<bool> Function(String) save;
+  final String accountName;
+  final String? currentCurrency;
   final Future<void> Function() refresh;
   final RouteViewScope scope;
 
@@ -208,7 +336,9 @@ class _LedgerCurrencyActionButtonState
     try {
       final currency = await _chooseLedgerAccountCurrency(
         context,
-        action.scope,
+        scope: action.scope,
+        accountName: action.accountName,
+        currentCurrency: action.currentCurrency,
       );
       if (currency == null || !mounted || !action.scope.isCurrent()) {
         return;

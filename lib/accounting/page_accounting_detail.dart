@@ -244,6 +244,13 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
         slivers: [
           SliverToBoxAdapter(
             child: WidgetsLedgerDetailHeader(
+              linkedSource: switch (widget.linkedEvent) {
+                final event? => (
+                  event: event,
+                  accountName: account.accountName,
+                ),
+                null => null,
+              },
               usage: const SubscriptionUsageBanner(
                 resource: 'accounting_detail',
               ),
@@ -316,21 +323,23 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
     ControllerAccountingDetail controller,
     List<ModelAccountingDetail> visibleRecords,
   ) {
-    return buildLedgerRecordSliver(
+    return WidgetsLedgerRecordSliver(
       recordCount: visibleRecords.length,
+      recordIdAt: (index) => visibleRecords[index].id,
       groupAt: (index) {
         final record = visibleRecords[index];
         return ledgerRecordDayGroup(record.date, record.primaryCategory);
       },
       footer: controller.pageFooter,
       onLoadMore: controller.loadMore,
-      recordBuilder: (context, index) {
+      recordBuilder: (context, index, expanded, toggle) {
         final record = visibleRecords[index];
         final display = LedgerRecordTileData(
           id: record.id,
           description: record.description,
           date: record.date,
           primaryCategory: record.primaryCategory,
+          secondaryCategory: record.secondaryCategory,
           value: record.value,
           points: false,
           currency: record.currency,
@@ -338,6 +347,8 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
         return WidgetsLedgerRecordTile.fromData(
           key: ValueKey(record.id),
           data: display,
+          expanded: expanded,
+          onToggle: toggle,
           onDelete: () => _deleteRecord(controller, display),
           onEdit: () async {
             final isCurrent = controller.captureWriteScope();

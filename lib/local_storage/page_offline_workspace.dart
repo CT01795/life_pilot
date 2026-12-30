@@ -46,6 +46,7 @@ import 'package:life_pilot/local_storage/model_offline_ledger_entry.dart';
 import 'package:life_pilot/local_storage/model_offline_records.dart';
 import 'package:life_pilot/local_storage/widgets_data_storage_settings.dart';
 import 'package:life_pilot/local_storage/widgets_device_data_export_button.dart';
+import 'package:life_pilot/local_storage/widgets_device_data_export_dialog.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_card.dart';
 import 'package:life_pilot/memory_trace/widgets_memory_dialog.dart';
 import 'package:life_pilot/event/widgets_event_editor_flow.dart';
@@ -101,7 +102,6 @@ import 'package:life_pilot/utils/widgets/widgets_account_search_field.dart';
 import 'package:life_pilot/utils/widgets/widgets_record_explorer.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/utils/service/export/service_export_platform.dart';
-import 'package:life_pilot/utils/widgets/widgets_export_feedback.dart';
 import 'package:provider/provider.dart';
 
 typedef _LinkedOfflineEntry = ({
@@ -468,7 +468,11 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
             hasSnapshot: overview.scheduleReady,
             isLoading: _home.loading(OfflineHomeSection.schedule),
             hasLoadFailed: _home.failed(OfflineHomeSection.schedule),
-            onRetry: () => _home.refresh(OfflineHomeSection.schedule),
+            onRetry: () async {
+              if (_hasCurrentHomeView()) {
+                await _home.refresh(OfflineHomeSection.schedule);
+              }
+            },
             accountingAvailable:
                 _home.ledgerTarget(OfflineHomeSection.accounting) != null,
             pointsAvailable:
@@ -573,8 +577,16 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               }
             },
       onQuickAdd: switching ? null : () => unawaited(_quickAdd(kind)),
-      onRetrySummary: () => _home.refresh(section),
-      onRetryPreview: () => _home.retryLedgerPreview(section),
+      onRetrySummary: () async {
+        if (_hasCurrentHomeView() && _home.ledgerTarget(section)?.id == id) {
+          await _home.refresh(section);
+        }
+      },
+      onRetryPreview: () async {
+        if (_hasCurrentHomeView() && _home.ledgerTarget(section)?.id == id) {
+          await _home.retryLedgerPreview(section);
+        }
+      },
       totals: id == null || state.summaryRevision == null
           ? null
           : WidgetsRecordTotals(
@@ -897,9 +909,11 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     final loc = AppLocalizations.of(source)!;
     final exporter = context.read<ServiceExportPlatform>();
     final scope = _ledgerRouteScope();
-    return runExportWithRouteFeedback(
+    return showDeviceDataExport(
       source,
-      isCurrent: scope.isCurrent,
+      scope: scope,
+      selection: _deviceExport.deviceExcelScope,
+      controller: _deviceExport,
       export: () => _deviceExport.export(exporter: exporter, loc: loc),
     );
   }
@@ -1441,6 +1455,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
             event.id,
             OfflineRecordKind.accounting,
             eventName: event.name,
+            eventDate: event.startDate,
             sourceScope: scope,
           ),
         );
@@ -1453,6 +1468,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                   event.id,
                   OfflineRecordKind.points,
                   eventName: event.name,
+                  eventDate: event.startDate,
                   sourceScope: scope,
                 ),
               );
@@ -1562,6 +1578,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     String eventId,
     OfflineRecordKind ledger, {
     required String eventName,
+    required DateTime? eventDate,
     required RouteViewScope sourceScope,
     BuildContext? sourceDialog,
   }) async {
@@ -1633,6 +1650,10 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                         event: ModelLinkedEntryDraft(
                           id: eventId,
                           name: eventName,
+                          date: eventDate,
+                          kind: sourceKind == OfflineRecordKind.memories
+                              ? LinkedLedgerSourceKind.memory
+                              : LinkedLedgerSourceKind.schedule,
                         ),
                         onChanged: markChanged,
                       ),
@@ -1676,6 +1697,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               id,
               kind,
               eventName: event.name,
+              eventDate: event.startDate,
               sourceScope: scope,
               sourceDialog: dialog,
             ),
@@ -1730,11 +1752,17 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     );
   }
 
-  Widget _ledgerEntryTile(OfflineLedgerPageRow row) {
+  Widget _ledgerEntryTile(
+    OfflineLedgerPageRow row,
+    bool expanded,
+    VoidCallback toggle,
+  ) {
     final display = row.display!;
     return WidgetsLedgerRecordTile.fromData(
       key: ValueKey(display.id),
       data: display,
+      expanded: expanded,
+      onToggle: toggle,
       onEdit: () => _openLedgerEntryEditor(row.source),
       onDelete: () => _deleteLedgerEntry(display),
     );
@@ -1869,6 +1897,10 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       actions: [
         if (kind.needsCurrency)
           LedgerCurrencyActionButton(
+            accountName: name == widget.profile.account
+                ? loc.accountDefault
+                : name,
+            currentCurrency: parseOptionalStringValue(row['main_currency']),
             scope: scope,
             save: (currency) =>
                 _controller.switchAccountingCurrency(id, currency),
@@ -2033,6 +2065,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                     event.id,
                     OfflineRecordKind.accounting,
                     eventName: event.name,
+                    eventDate: event.startDate,
                     sourceScope:
                         WidgetsRouteScope.maybeOf(dialog) ??
                         _ledgerRouteScope(
@@ -2046,6 +2079,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                           event.id,
                           OfflineRecordKind.points,
                           eventName: event.name,
+                          eventDate: event.startDate,
                           sourceScope:
                               WidgetsRouteScope.maybeOf(dialog) ??
                               _ledgerRouteScope(
@@ -2095,7 +2129,20 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                     }
                     final entryKind = _kind;
                     final entryAccount = _parent;
+                    final linked = widget._linkedEntry;
                     final header = WidgetsLedgerDetailHeader(
+                      linkedSource: linked == null
+                          ? null
+                          : (
+                              event: linked.event,
+                              accountName:
+                                  _homeAccountName(
+                                    parseOptionalStringValue(
+                                      entryAccount?['account'],
+                                    ),
+                                  ) ??
+                                  '',
+                            ),
                       periodSummary: WidgetsLedgerPeriodSummary(
                         points: !entryKind.needsCurrency,
                         totals: page?.totals,
@@ -2146,11 +2193,12 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                       key: viewportKey,
                       slivers: [
                         SliverToBoxAdapter(child: header),
-                        buildLedgerRecordSliver(
+                        WidgetsLedgerRecordSliver(
                           recordCount: rows.length,
+                          recordIdAt: (index) => rows[index].display!.id,
                           groupAt: (index) => rows[index].display!.dayGroup,
-                          recordBuilder: (_, index) =>
-                              _ledgerEntryTile(rows[index]),
+                          recordBuilder: (_, index, expanded, toggle) =>
+                              _ledgerEntryTile(rows[index], expanded, toggle),
                           footer: footer,
                           onLoadMore: _ledgerPages.loadMore,
                         ),

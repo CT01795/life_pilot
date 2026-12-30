@@ -4,8 +4,7 @@ import 'package:life_pilot/pages/home/model/event/calendar_event.dart';
 import 'package:life_pilot/pages/home/model/dashboard/model_dashboard_schedule_query.dart';
 import 'package:life_pilot/event/widgets_offline_event_reference.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/async_action_checkbox.dart';
-import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_load_failure.dart';
-import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_section_loading.dart';
+import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_card_read_status.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_card_header.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_header_summary.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_notebook_card.dart';
@@ -73,12 +72,10 @@ class TodayScheduleCard extends StatelessWidget {
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (!isExpanded &&
-                      (hasSnapshot || isLoading && !hasLoadFailed))
+                  if (!isExpanded && hasSnapshot)
                     DashboardHeaderSummary(
                       value: events.length.toString(),
                       tooltip: loc.upcomingSchedule,
-                      isLoading: isLoading && events.isEmpty,
                     ),
                   IconButton(
                     tooltip: isExpanded
@@ -94,8 +91,12 @@ class TodayScheduleCard extends StatelessWidget {
                 ],
               ),
             ),
-            if (hasLoadFailed && onRetry != null)
-              DashboardLoadFailure(onRetry: onRetry!),
+            DashboardCardReadStatus(
+              loading: isLoading,
+              failed: hasLoadFailed,
+              hasSnapshot: hasSnapshot,
+              onRetry: onRetry,
+            ),
             if (isExpanded) ...[
               if (events.any((event) => !event.isShared) &&
                   complete != null &&
@@ -146,11 +147,7 @@ class TodayScheduleCard extends StatelessWidget {
                 ),
               ],
               Gaps.h16,
-              if (isLoading && events.isNotEmpty)
-                const LinearProgressIndicator(),
-              if (isLoading && events.isEmpty && !hasLoadFailed)
-                const DashboardSectionLoading()
-              else if (hasSnapshot && events.isEmpty && !hasLoadFailed)
+              if (hasSnapshot && events.isEmpty)
                 ListTile(
                   leading: Icon(Icons.wb_sunny_outlined, color: accent),
                   title: Text(loc.noInfoAvailable),

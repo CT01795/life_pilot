@@ -30,7 +30,7 @@ class CalendarDayActions {
   final String? sharedBy;
   final Future<EventDeletionResult> Function()? delete;
   final VoidCallback? onAccounting, onPoints, onCopy, alarm, edit;
-  final ValueChanged<EventViewModel>? onOpenMap, onOpenLink;
+  final Future<bool> Function(EventViewModel)? onOpenMap, onOpenLink;
   final Future<bool> Function()? saveMemory;
 }
 

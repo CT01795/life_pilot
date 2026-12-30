@@ -507,6 +507,7 @@ final class ControllerOfflineRecords {
           row['primary_category'],
           fallback: RecordCategories.uncategorized,
         ),
+        secondaryCategory: parseOptionalStringValue(row['group']),
         value: tryParseNumValue(row['value']),
         points: kind == OfflineRecordKind.pointsEntry,
         currency: parseOptionalStringValue(row['currency']),

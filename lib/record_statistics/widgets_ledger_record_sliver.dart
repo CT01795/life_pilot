@@ -6,31 +6,87 @@ import 'package:life_pilot/record_statistics/model_ledger_record_tile.dart';
 import 'package:life_pilot/record_statistics/widgets_ledger_page_footer.dart';
 import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 
-Widget buildLedgerRecordSliver({
-  required int recordCount,
-  required IndexedWidgetBuilder recordBuilder,
-  required LedgerRecordDayGroup Function(int index) groupAt,
-  required LedgerAccountFooter footer,
-  required VoidCallback onLoadMore,
-}) => SliverList.builder(
-  addAutomaticKeepAlives: false,
-  itemCount: recordCount + (footer == LedgerAccountFooter.hidden ? 0 : 1),
-  itemBuilder: (context, index) {
-    if (index == recordCount) {
-      return WidgetsLedgerPageFooter(state: footer, onLoadMore: onLoadMore);
-    }
-    final record = recordBuilder(context, index);
-    final group = groupAt(index);
-    if (index > 0 && groupAt(index - 1) == group) return record;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _LedgerDayHeading(group: group),
-        record,
-      ],
+typedef LedgerRecordBuilder =
+    Widget Function(
+      BuildContext context,
+      int index,
+      bool expanded,
+      VoidCallback toggle,
     );
-  },
-);
+
+/// Expansion belongs to the current viewport, not to individual lazy rows.
+/// The parent replaces the viewport on changes to the filter or account scope.
+class WidgetsLedgerRecordSliver extends StatefulWidget {
+  const WidgetsLedgerRecordSliver({
+    super.key,
+    required this.recordCount,
+    required this.recordIdAt,
+    required this.recordBuilder,
+    required this.groupAt,
+    required this.footer,
+    required this.onLoadMore,
+  });
+
+  final int recordCount;
+  final String Function(int) recordIdAt;
+  final LedgerRecordBuilder recordBuilder;
+  final LedgerRecordDayGroup Function(int) groupAt;
+  final LedgerAccountFooter footer;
+  final VoidCallback onLoadMore;
+
+  @override
+  State<WidgetsLedgerRecordSliver> createState() =>
+      _WidgetsLedgerRecordSliverState();
+}
+
+class _WidgetsLedgerRecordSliverState extends State<WidgetsLedgerRecordSliver> {
+  final _expanded = <String>{};
+
+  void _toggle(String id) => setState(() {
+    if (!_expanded.add(id)) _expanded.remove(id);
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final indices = {
+      for (var index = 0; index < widget.recordCount; index++)
+        widget.recordIdAt(index): index,
+    };
+    _expanded.retainWhere(indices.containsKey);
+    return SliverList.builder(
+      addAutomaticKeepAlives: false,
+      findChildIndexCallback: (key) =>
+          key is ValueKey<String> ? indices[key.value] : null,
+      itemCount:
+          widget.recordCount +
+          (widget.footer == LedgerAccountFooter.hidden ? 0 : 1),
+      itemBuilder: (context, index) {
+        if (index == widget.recordCount) {
+          return WidgetsLedgerPageFooter(
+            state: widget.footer,
+            onLoadMore: widget.onLoadMore,
+          );
+        }
+        final id = widget.recordIdAt(index);
+        final group = widget.groupAt(index);
+        return Column(
+          key: ValueKey(id),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (index == 0 || widget.groupAt(index - 1) != group)
+              _LedgerDayHeading(group: group),
+            widget.recordBuilder(
+              context,
+              index,
+              _expanded.contains(id),
+              () => _toggle(id),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
 
 class _LedgerDayHeading extends StatelessWidget {
   const _LedgerDayHeading({required this.group});

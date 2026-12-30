@@ -33,6 +33,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get offlineReferenceCopied => '클립보드에 복사했습니다';
 
   @override
+  String get eventReferenceCopied => '복사됨';
+
+  @override
   String get offlineUseDevice => '이 기기에서 오프라인으로 사용';
 
   @override
@@ -1522,6 +1525,12 @@ class AppLocalizationsKo extends AppLocalizations {
   String get dashboardLoadFailed => '정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요';
 
   @override
+  String get dashboardUpdatingCard => '업데이트 중…';
+
+  @override
+  String get dashboardShowingPrevious => '업데이트에 실패해 이전 데이터를 표시합니다.';
+
+  @override
   String get dashboardSettingSaveFailed => '설정을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요';
 
   @override
@@ -1885,6 +1894,24 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get storageSettingsExportDescription => '원본을 이동하거나 삭제하지 않고 사본을 내보냅니다.';
+
+  @override
+  String get storageExportScope => '내보내기 범위';
+
+  @override
+  String get dataExportCalendar => '캘린더';
+
+  @override
+  String get dataExportAccounting => '가계부 계정과 내역';
+
+  @override
+  String get dataExportPoints => '포인트 계정과 내역';
+
+  @override
+  String get storageExportEmpty => '이 범위에 내보낼 데이터가 없습니다.';
+
+  @override
+  String get storageExportWorking => '내보내는 중…';
 
   @override
   String get storageSettingsDeviceExportOnly => '이 화면에서는 이 기기에 저장된 데이터만 내보낼 수 있습니다.';
@@ -4220,6 +4247,21 @@ class AppLocalizationsKo extends AppLocalizations {
   String get recommendationUnpublishExplanation => '공개 목록에서 이 콘텐츠를 내릴까요?';
 
   @override
+  String get recommendationAuthorUnpublish => '비공개로 전환';
+
+  @override
+  String get recommendationAuthorUnpublishHint => '게시물은 삭제되지 않으며 공개 추천 목록에서만 내려갑니다. 다시 공개하려면 관리자 검토가 필요합니다.';
+
+  @override
+  String get recommendationAuthorUnpublished => '게시물을 비공개로 전환했습니다.';
+
+  @override
+  String get recommendationAuthorUnpublishFailed => '게시물을 비공개로 전환하지 못했습니다. 다시 시도하세요.';
+
+  @override
+  String get recommendationPrivateSubmissionHint => '이 게시물은 일반 사용자에게 공개되지 않습니다.';
+
+  @override
   String get recommendationDismissReport => '신고 종결';
 
   @override
@@ -4331,6 +4373,15 @@ class AppLocalizationsKo extends AppLocalizations {
   String get ledgerCurrentFilters => '현재 필터';
 
   @override
+  String get ledgerSourceSchedule => '일정';
+
+  @override
+  String get ledgerAllAccountEntries => '계정의 모든 내역';
+
+  @override
+  String get ledgerAccountFilteredEntries => '계정 내역 · 현재 필터';
+
+  @override
   String get ledgerAllDates => '모든 날짜';
 
   @override
@@ -4353,6 +4404,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get ledgerMainCurrencyUnavailable => '확인할 수 없음';
+
+  @override
+  String get ledgerNewMainCurrency => '새 기본 통화';
 
   @override
   String get ledgerCurrencyCodeSearch => '통화 코드 검색';

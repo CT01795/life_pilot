@@ -8,6 +8,7 @@ import 'package:life_pilot/accounting/controller_accounting_list.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/controller_calendar_ui.dart';
 import 'package:life_pilot/event/event_copy_flow.dart';
+import 'package:life_pilot/record_statistics/model_linked_entry_draft.dart';
 import 'package:life_pilot/utils/date_time.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:provider/provider.dart';
@@ -82,16 +83,20 @@ class _CalendarEventsDialogState extends State<CalendarEventsDialog> {
           onAccounting: isOwnEvent
               ? () => context.read<ControllerAccountingList>().handleAccounting(
                   context: context,
-                  eventId: event.id,
-                  eventName: event.name,
+                  source: ModelLinkedEntryDraft.fromEvent(
+                    event,
+                    LinkedLedgerSourceKind.schedule,
+                  ),
                   sourceScope: _routeScope,
                 )
               : null,
           onPoints: isOwnEvent && !event.isHoliday && pointsAllowed
               ? () => openAuthorizedLinkedPointRecord(
                   context,
-                  eventId: event.id,
-                  eventName: event.name,
+                  source: ModelLinkedEntryDraft.fromEvent(
+                    event,
+                    LinkedLedgerSourceKind.schedule,
+                  ),
                   sourceScope: (
                     changes: _routeScope.changes,
                     isCurrent: () =>

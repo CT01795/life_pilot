@@ -292,6 +292,10 @@ class _AccountCard extends StatelessWidget {
                     auth.dataScope == scope &&
                     routeScope.isCurrent();
                 return LedgerCurrencyActionButton(
+                  accountName: account.accountName == auth.account
+                      ? loc.accountDefault
+                      : account.accountName,
+                  currentCurrency: account.currency,
                   scope: (changes: routeScope.changes, isCurrent: current),
                   save: (selected) => controller.changeMainCurrency(
                     accountId: account.id,

@@ -64,16 +64,14 @@ class SharedLedgerOverview extends StatefulWidget {
 class SharedLedgerHomePreview extends StatefulWidget {
   const SharedLedgerHomePreview({
     required this.kind,
-    required this.id,
-    required this.name,
-    required this.snapshot,
+    required this.totals,
+    required this.entries,
     required this.onRefresh,
     super.key,
   });
   final LedgerKind kind;
-  final String id;
-  final String name;
-  final Future<SharedLedgerHomeSnapshot>? snapshot;
+  final Map<String, dynamic>? totals;
+  final List<Map<String, dynamic>>? entries;
   final VoidCallback onRefresh;
 
   @override
@@ -83,30 +81,12 @@ class SharedLedgerHomePreview extends StatefulWidget {
 
 class _SharedLedgerHomePreviewState extends State<SharedLedgerHomePreview>
     with WidgetsBindingObserver {
-  late Future<Map<String, dynamic>> _summary;
-  late Future<List<Map<String, dynamic>>> _entries;
   bool? _routeCurrent;
-
-  void _load() {
-    final snapshot = widget.snapshot;
-    if (snapshot == null) return;
-    _summary = snapshot.then((data) => data.totals);
-    _entries = snapshot.then((data) => data.entries);
-  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _load();
-  }
-
-  @override
-  void didUpdateWidget(covariant SharedLedgerHomePreview oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.snapshot != widget.snapshot || oldWidget.id != widget.id) {
-      _load();
-    }
   }
 
   void _refresh() {
@@ -140,7 +120,6 @@ class _SharedLedgerHomePreviewState extends State<SharedLedgerHomePreview>
 
   @override
   Widget build(BuildContext context) {
-    if (widget.snapshot == null) return const LinearProgressIndicator();
     final loc = AppLocalizations.of(context)!;
     final accounting = widget.kind == LedgerKind.accounting;
     final formatter = NumberFormat(
@@ -148,68 +127,62 @@ class _SharedLedgerHomePreviewState extends State<SharedLedgerHomePreview>
       loc.localeName,
     );
     final theme = Theme.of(context);
+    final totals = widget.totals;
+    final rows = widget.entries;
+    num? number(String key) => num.tryParse(totals?[key]?.toString() ?? '');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 16),
-        _SharedLedgerTotals(id: widget.id, kind: widget.kind, source: _summary),
-        const Divider(),
-        FutureBuilder<List<Map<String, dynamic>>>(
-          future: _entries,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) {
-              return const LinearProgressIndicator();
-            }
-            if (snapshot.hasError) {
-              return WidgetsLoadError(onRetry: _refresh);
-            }
-            final rows = snapshot.data ?? [];
-            return Column(
-              children: [
-                if (rows.isEmpty)
-                  ListTile(
-                    leading: const Icon(Icons.info_outline),
-                    title: Text(loc.noInfoAvailable),
-                  ),
-                for (final row in rows)
-                  if (row['entry'] case final Map entry)
-                    Builder(
-                      builder: (context) {
-                        final amount = num.tryParse(
-                          entry['value']?.toString() ?? '',
-                        );
-                        final currency = accounting
-                            ? entry['currency']?.toString() ?? ''
-                            : '';
-                        return ListTile(
-                          dense: true,
-                          title: Text(
-                            entry['description']?.toString() ?? '',
-                            style: theme.textTheme.titleMedium,
-                          ),
-                          subtitle: Text(
-                            entry['secondary_category']?.toString() ?? '',
-                            style: theme.textTheme.titleMedium,
-                          ),
-                          trailing: Text(
-                            amount == null
-                                ? '—'
-                                : '${formatter.format(amount)} $currency'
-                                      .trim(),
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              color: amount != null && amount < 0
-                                  ? theme.colorScheme.error
-                                  : theme.colorScheme.onSurface,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        );
-                      },
+        if (totals != null) ...[
+          const SizedBox(height: 16),
+          RecordTotalsDisplay(
+            points: !accounting,
+            currency: totals['currency']?.toString(),
+            total: number('total'),
+            month: number('month'),
+            today: number('today'),
+          ),
+        ],
+        if (rows != null) ...[
+          const Divider(),
+          if (rows.isEmpty)
+            ListTile(
+              leading: const Icon(Icons.info_outline),
+              title: Text(loc.noInfoAvailable),
+            ),
+          for (final row in rows)
+            if (row['entry'] case final Map entry)
+              Builder(
+                builder: (context) {
+                  final amount = num.tryParse(entry['value']?.toString() ?? '');
+                  final currency = accounting
+                      ? entry['currency']?.toString() ?? ''
+                      : '';
+                  return ListTile(
+                    dense: true,
+                    title: Text(
+                      entry['description']?.toString() ?? '',
+                      style: theme.textTheme.titleMedium,
                     ),
-              ],
-            );
-          },
-        ),
+                    subtitle: Text(
+                      entry['secondary_category']?.toString() ?? '',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    trailing: Text(
+                      amount == null
+                          ? '—'
+                          : '${formatter.format(amount)} $currency'.trim(),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: amount != null && amount < 0
+                            ? theme.colorScheme.error
+                            : theme.colorScheme.onSurface,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  );
+                },
+              ),
+        ],
       ],
     );
   }

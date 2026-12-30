@@ -297,10 +297,10 @@ void main() {
       );
       expect(
         tester.getTopLeft(find.text(event.name)).dy,
-        lessThan(tester.getTopLeft(find.text(event.city)).dy),
+        lessThan(tester.getTopLeft(find.text(event.city).first).dy),
       );
       expect(
-        tester.getTopLeft(find.text(event.city)).dy,
+        tester.getTopLeft(find.text(event.city).first).dy,
         lessThan(tester.getTopLeft(photoStatus).dy),
       );
       expect(
@@ -312,6 +312,8 @@ void main() {
         lessThan(tester.getTopLeft(find.text(event.location)).dy),
       );
       expect(find.text(loc.offlineCopyLink), findsOneWidget);
+      expect(find.text(event.city), findsNWidgets(2));
+      expect(find.text('example.test'), findsOneWidget);
       expect(find.byType(Image), findsNothing);
       expect(find.byTooltip(loc.moreActions), findsNothing);
     }

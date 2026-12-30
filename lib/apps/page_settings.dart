@@ -10,9 +10,9 @@ import 'package:life_pilot/local_storage/service_local_data_transfer.dart';
 import 'package:life_pilot/local_storage/widgets_data_storage_choice.dart';
 import 'package:life_pilot/local_storage/widgets_data_storage_settings.dart';
 import 'package:life_pilot/local_storage/widgets_device_data_export_button.dart';
+import 'package:life_pilot/local_storage/widgets_device_data_export_dialog.dart';
 import 'package:life_pilot/pages/home/controller_personal_export.dart';
 import 'package:life_pilot/utils/service/export/service_export_platform.dart';
-import 'package:life_pilot/utils/widgets/widgets_export_feedback.dart';
 import 'package:life_pilot/utils/app_navigator.dart';
 import 'package:provider/provider.dart';
 import 'package:life_pilot/subscription/widgets_subscription_cleanup.dart';
@@ -61,14 +61,20 @@ class _PageSettingsState extends State<PageSettings> {
     }
     final loc = AppLocalizations.of(context)!;
     final exporter = context.read<ServiceExportPlatform>();
-    await runExportWithRouteFeedback(
+    await showDeviceDataExport(
       context,
-      isCurrent: () => ControllerPersonalExport.canExport(auth, scope),
+      scope: (
+        changes: auth,
+        isCurrent: () => ControllerPersonalExport.canExport(auth, scope),
+      ),
+      selection: _export.deviceExcelScope,
+      controller: _export,
       export: () => _export.export(
         auth: auth,
         scope: scope,
         exporter: exporter,
         loc: loc,
+        skipEmptyDeviceFile: true,
       ),
     );
   }

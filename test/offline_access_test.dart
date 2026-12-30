@@ -540,6 +540,11 @@ void main() {
 
       await pickWallet();
       expect(find.byType(WidgetsLedgerDetailAppBar), findsOneWidget);
+      final loc = lookupAppLocalizations(const Locale('en'));
+      expect(find.text('A private memory'), findsOneWidget);
+      expect(find.text('Dec 1, 2026'), findsOneWidget);
+      expect(find.text('${loc.accountName} · Wallet'), findsOneWidget);
+      expect(find.text(loc.ledgerAllAccountEntries), findsOneWidget);
       await tester.binding.handlePopRoute();
       await settle();
       expect(ModalRoute.of(tester.element(detailFinder)), same(sourceRoute));
@@ -1197,6 +1202,10 @@ void main() {
               'date': ?date,
               'primary_category': reserved ? reservedRecordCategory : 'normal',
               'value': reserved ? -5 : 1,
+              if (reserved) ...{
+                'description': 'Adjustment\nFull local notes',
+                'group': 'Opening balance',
+              },
             },
           );
       final dated = List.generate(
@@ -1229,6 +1238,12 @@ void main() {
       ]);
       expect(first.rows.first.display!.primaryCategory, reservedRecordCategory);
       expect(first.rows.first.display!.value, -5);
+      expect(
+        first.rows.first.display!.description,
+        'Adjustment\nFull local notes',
+      );
+      expect(first.rows.first.display!.secondaryCategory, 'Opening balance');
+      expect(next.rows.last.display!.secondaryCategory, isNull);
       expect(
         first.rows.first.display!.points,
         kind == OfflineRecordKind.pointsEntry,

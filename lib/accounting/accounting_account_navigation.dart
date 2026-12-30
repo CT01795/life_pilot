@@ -17,10 +17,10 @@ extension AccountingAccountNavigation on ControllerAccountingList {
   /*先找帳戶是否存在, 如果存在進入明細; 如果不存在, 就要先選擇帳戶*/
   Future<void> handleAccounting({
     required BuildContext context,
-    required String eventId,
+    required ModelLinkedEntryDraft source,
     required RouteViewScope sourceScope,
-    String eventName = '',
   }) async {
+    final eventId = source.id;
     final accountService = context.read<ServiceAccounting>();
     final scope = (
       auth?.currentAccount,
@@ -70,7 +70,7 @@ extension AccountingAccountNavigation on ControllerAccountingList {
             service: accountService,
             account: account,
             onRecordsChanged: markChanged,
-            linkedEvent: ModelLinkedEntryDraft(id: eventId, name: eventName),
+            linkedEvent: source,
           ),
         );
         if (changed == null || !context.mounted || !routeScope.isCurrent()) {

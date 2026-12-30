@@ -53,6 +53,7 @@ class OnlineTodayScheduleCard extends StatelessWidget {
         context.read<ModelAuthView>().dataScope == scope;
 
     return TodayScheduleCard(
+      key: ValueKey(state.scope),
       isExpanded: isExpanded,
       onExpansionChanged: onExpansionChanged,
       events: state.events,

@@ -30,7 +30,7 @@ class CalendarDayCard extends StatelessWidget {
   final Color ownerColor;
   final String? sharedBy;
   final VoidCallback? onDelete, onAccounting, onPoints, onCopy;
-  final ValueChanged<EventViewModel>? onOpenMap, onOpenLink;
+  final Future<bool> Function(EventViewModel)? onOpenMap, onOpenLink;
   final Widget? trailing;
 
   @override

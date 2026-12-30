@@ -163,6 +163,7 @@ void main() {
 
       var standaloneReads = 0;
       var previewReads = 0;
+      int? previewError;
       Map<String, Object> event(String id) => {
         'id': id,
         'name': id,
@@ -211,6 +212,17 @@ void main() {
             '/get_my_shared_ledger_home_preview',
           )) {
             previewReads++;
+            if (previewError case final status?) {
+              return http.Response(
+                jsonEncode({
+                  'message': 'Cannot read shared preview',
+                  'code': status == 403 ? '42501' : 'XX000',
+                }),
+                status,
+                headers: {'content-type': 'application/json'},
+                request: request,
+              );
+            }
             body = {
               'totals': {'total': 3},
               'entries': [
@@ -292,6 +304,19 @@ void main() {
       final expanded = await controller.sharedSummary(points: false);
       expect(expanded?.entries, hasLength(1));
       expect(previewReads, 1);
+      previewError = 500;
+      await controller.refreshSharedSummary(points: false);
+      expect(controller.sharedHomeCard(points: false).failed, isTrue);
+      expect(controller.sharedHomeCard(points: false).entries, hasLength(1));
+      expect(controller.sharedToday(points: false)?['total'], 3);
+      expect(controller.state.todayEvents.single.id, 'direct');
+      expect(standaloneReads, 1);
+      previewError = 403;
+      await controller.refreshSharedSummary(points: false);
+      expect(controller.sharedHomeCard(points: false).entries, isNull);
+      expect(controller.sharedToday(points: false), isNull);
+      controller.switchAccount(null);
+      expect(controller.sharedHomeCard(points: false).failed, isFalse);
     },
   );
 

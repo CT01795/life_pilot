@@ -1448,18 +1448,18 @@ class ControllerCalendar extends SafeChangeNotifier {
   }
 
   // 開啟活動連結
-  Future<void> onOpenLink(EventViewModel event) async {
-    if (notifierDisposed || usesDeviceStorage) return;
-    await _tracking.openEventLink(
+  Future<bool> onOpenLink(EventViewModel event) async {
+    if (notifierDisposed || usesDeviceStorage) return false;
+    return _tracking.openEventLink(
       eventId: event.id,
       eventName: event.name,
       url: event.masterUrl,
     );
   }
 
-  Future<void> onOpenMap(EventViewModel event) async {
-    if (notifierDisposed || usesDeviceStorage) return;
-    await _tracking.openEventMap(
+  Future<bool> onOpenMap(EventViewModel event) async {
+    if (notifierDisposed || usesDeviceStorage) return false;
+    return _tracking.openEventMap(
       eventId: event.id,
       eventName: event.name,
       city: event.event.city,

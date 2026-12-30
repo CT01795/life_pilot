@@ -5,8 +5,7 @@ import 'package:life_pilot/pages/home/model/dashboard/model_dashboard_ledger_car
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_card_header.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_header_summary.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_notebook_card.dart';
-import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_load_failure.dart';
-import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_section_loading.dart';
+import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_card_read_status.dart';
 import 'package:life_pilot/utils/const.dart';
 
 /// Shared layout. Data access, account selection and navigation are inputs.
@@ -24,6 +23,7 @@ class DashboardLedgerCard extends StatelessWidget {
     required this.onRetryPreview,
     this.totals,
     this.sharedPreview,
+    this.sharedStatus,
   });
 
   final bool points, isExpanded;
@@ -32,7 +32,7 @@ class DashboardLedgerCard extends StatelessWidget {
   final Widget selector;
   final VoidCallback? onQuickAdd, onOpen;
   final Future<void> Function() onRetrySummary, onRetryPreview;
-  final Widget? totals, sharedPreview;
+  final Widget? totals, sharedPreview, sharedStatus;
   static final _formatters = <(String, bool), NumberFormat>{};
 
   @override
@@ -86,11 +86,10 @@ class DashboardLedgerCard extends StatelessWidget {
                     Expanded(child: selector),
                   ] else if (sharedPreview != null)
                     Text(loc.ledgerSharedAccount)
-                  else if (today != null || state.summary.loading)
+                  else if (today != null)
                     DashboardHeaderSummary(
-                      value: today == null ? '' : amount(today),
+                      value: amount(today),
                       tooltip: todayLabel,
-                      isLoading: state.summary.loading,
                     ),
                   IconButton(
                     tooltip: isExpanded
@@ -106,29 +105,29 @@ class DashboardLedgerCard extends StatelessWidget {
                 ],
               ),
             ),
-            if (sharedPreview == null && state.summary.failed)
-              DashboardLoadFailure(
+            if (sharedPreview == null)
+              DashboardCardReadStatus(
                 sectionLabel: todayLabel,
+                loading: state.summary.loading,
+                failed: state.summary.failed,
+                hasSnapshot: today != null,
                 onRetry: onRetrySummary,
               ),
+            ?sharedStatus,
             if (isExpanded) ...[
               if (sharedPreview case final shared?)
                 shared
-              else if (today == null) ...[
-                if (state.summary.loading) const DashboardSectionLoading(),
-              ] else if (state.accountId == null) ...[
-                if (state.summary.loading)
-                  const DashboardSectionLoading()
-                else if (!state.summary.failed)
+              else if (today != null && state.accountId == null) ...[
+                if (!state.summary.failed)
                   ListTile(
                     leading: const Icon(Icons.info_outline),
                     title: Text(loc.selectAccount),
                   ),
-              ] else ...[
+              ] else if (today != null) ...[
                 Gaps.h16,
                 ?totals,
                 const Divider(),
-                if (!state.preview.failed)
+                if (!state.preview.failed && !state.preview.loading)
                   Align(
                     alignment: Alignment.centerRight,
                     child: IconButton(
@@ -137,15 +136,13 @@ class DashboardLedgerCard extends StatelessWidget {
                       icon: const Icon(Icons.refresh),
                     ),
                   ),
-                if (state.preview.loading && state.rows.isNotEmpty)
-                  const LinearProgressIndicator(),
-                if (state.preview.failed)
-                  DashboardLoadFailure(onRetry: onRetryPreview),
-                if (state.preview.loading && state.rows.isEmpty)
-                  const DashboardSectionLoading()
-                else if (!state.preview.failed &&
-                    !state.summary.failed &&
-                    state.rows.isEmpty)
+                DashboardCardReadStatus(
+                  loading: state.preview.loading,
+                  failed: state.preview.failed,
+                  hasSnapshot: state.previewReady,
+                  onRetry: onRetryPreview,
+                ),
+                if (state.previewReady && state.rows.isEmpty)
                   ListTile(
                     leading: const Icon(Icons.info_outline),
                     title: Text(loc.noInfoAvailable),

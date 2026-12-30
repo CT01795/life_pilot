@@ -11,5 +11,6 @@ typedef DashboardLedgerCardState = ({
   Object? summaryRevision,
   DashboardLedgerStatus summary,
   DashboardLedgerStatus preview,
+  bool previewReady,
   List<DashboardLedgerRow> rows,
 });

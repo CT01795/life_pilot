@@ -8,6 +8,7 @@ import 'package:life_pilot/auth/model_auth_view.dart';
 import 'package:life_pilot/pages/home/controller_dashboard.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/account_selector_button.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_ledger_card.dart';
+import 'package:life_pilot/pages/home/widgets/dashboard/dashboard_card_read_status.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/home_quick_record_navigation.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/point_selector_button.dart';
 import 'package:life_pilot/record_statistics/model_record_statistics.dart';
@@ -33,7 +34,7 @@ class OnlineDashboardLedgerCard extends StatelessWidget {
       (ControllerDashboard c) => (
         state: c.ledgerCard(points: points),
         shared: c.sharedLedger(points: points),
-        sharedSummary: c.sharedSummary(points: points),
+        sharedCard: c.sharedHomeCard(points: points),
         switching: c.quickEntry.switchingLedger(points: points),
       ),
     );
@@ -51,8 +52,15 @@ class OnlineDashboardLedgerCard extends StatelessWidget {
       ),
       isSessionCurrent: current,
     );
+    Future<void> refreshShared() async {
+      if (current() &&
+          controller.sharedLedger(points: points)?.id == sharedId) {
+        await controller.refreshSharedSummary(points: points);
+      }
+    }
 
     return DashboardLedgerCard(
+      key: ValueKey((scope, accountId, sharedId)),
       points: points,
       state: state,
       isExpanded: isExpanded,
@@ -87,7 +95,10 @@ class OnlineDashboardLedgerCard extends StatelessWidget {
               }
             },
       onRetrySummary: () async {
-        if (!current()) return;
+        if (!current() ||
+            controller.ledgerCard(points: points).accountId != accountId) {
+          return;
+        }
         final account = context.read<ModelAuthView>().account;
         if (account != null) {
           await controller.retrySection(
@@ -99,7 +110,10 @@ class OnlineDashboardLedgerCard extends StatelessWidget {
         }
       },
       onRetryPreview: () async {
-        if (current()) await controller.retryLedgerPreview(points: points);
+        if (current() &&
+            controller.ledgerCard(points: points).accountId == accountId) {
+          await controller.retryLedgerPreview(points: points);
+        }
       },
       totals: state.accountId == null
           ? null
@@ -113,19 +127,23 @@ class OnlineDashboardLedgerCard extends StatelessWidget {
               revision: state.summaryRevision,
               showStatistics: false,
             ),
+      sharedStatus: shared == null
+          ? null
+          : DashboardCardReadStatus(
+              key: ValueKey((scope, shared.id)),
+              loading: data.sharedCard.loading,
+              failed: data.sharedCard.failed,
+              hasSnapshot: data.sharedCard.totals != null,
+              onRetry: refreshShared,
+            ),
       sharedPreview: shared == null
           ? null
           : SharedLedgerHomePreview(
-              key: ValueKey(shared.id),
+              key: ValueKey((scope, shared.id)),
               kind: points ? LedgerKind.points : LedgerKind.accounting,
-              id: shared.id,
-              name: shared.name,
-              snapshot: data.sharedSummary,
-              onRefresh: () async {
-                if (current()) {
-                  await controller.refreshSharedSummary(points: points);
-                }
-              },
+              totals: data.sharedCard.totals,
+              entries: data.sharedCard.entries,
+              onRefresh: refreshShared,
             ),
     );
   }

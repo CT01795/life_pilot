@@ -17,16 +17,22 @@ class WidgetsLedgerRecordTile extends StatelessWidget {
     this.onEdit,
     this.onDelete,
     super.key,
-  }) : _grouped = false;
+  }) : _grouped = false,
+       secondaryCategory = null,
+       expanded = false,
+       onToggle = null;
 
   WidgetsLedgerRecordTile.fromData({
     required LedgerRecordTileData data,
     super.key,
     this.onEdit,
     this.onDelete,
+    required this.expanded,
+    required this.onToggle,
   }) : description = data.description,
        date = data.date,
        primaryCategory = data.primaryCategory,
+       secondaryCategory = data.secondaryCategory,
        value = data.value,
        points = data.points,
        currency = data.currency,
@@ -35,9 +41,12 @@ class WidgetsLedgerRecordTile extends StatelessWidget {
   final String description;
   final DateTime? date;
   final String primaryCategory;
+  final String? secondaryCategory;
   final num? value;
   final bool points;
   final bool _grouped;
+  final bool expanded;
+  final VoidCallback? onToggle;
   static final _formatters = <(String, bool), NumberFormat>{};
   final String? currency;
   final VoidCallback? onEdit;
@@ -51,10 +60,10 @@ class WidgetsLedgerRecordTile extends StatelessWidget {
       points,
     ), () => NumberFormat(points ? '#,##0' : '#,##0.####', loc.localeName));
     final amount = value;
+    final unit = _grouped && points ? loc.pointsUnit : currency ?? '';
     final formatted = amount == null
         ? '—'
-        : '${amount > 0 ? '+' : ''}${formatter.format(amount)} ${currency ?? ''}'
-              .trim();
+        : '${amount > 0 ? '+' : ''}${formatter.format(amount)} $unit'.trim();
     final time = _grouped
         ? (date == null
               ? ''
@@ -67,6 +76,9 @@ class WidgetsLedgerRecordTile extends StatelessWidget {
         ? DashboardNotebookTone.lilac
         : DashboardNotebookTone.honey;
     final ink = accent.accent(context);
+    if (_grouped) {
+      return _buildGrouped(context, loc, formatted, time, category, ink);
+    }
     final amountColor = switch (amount) {
       final number? when number < 0 => colors.error,
       final number? when number > 0 => DashboardNotebookTone.sage.accent(
@@ -133,6 +145,157 @@ class WidgetsLedgerRecordTile extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildGrouped(
+    BuildContext context,
+    AppLocalizations loc,
+    String formatted,
+    String time,
+    String category,
+    Color ink,
+  ) {
+    final theme = Theme.of(context);
+    final notes = description.trim();
+    final secondary = secondaryCategory?.trim() ?? '';
+    final toggle = notes.isNotEmpty || secondary.isNotEmpty ? onToggle : null;
+    final open = expanded && toggle != null;
+    final lineBreak = notes.indexOf(RegExp(r'[\r\n]'));
+    final summary = lineBreak < 0 ? notes : notes.substring(0, lineBreak);
+    final tone = switch (value) {
+      final amount? when amount > 0 => DashboardNotebookTone.sage,
+      final amount? when amount < 0 => DashboardNotebookTone.clay,
+      _ => null,
+    };
+    final amountInk =
+        tone?.accent(context) ?? theme.colorScheme.onSurfaceVariant;
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      color: notebookPaper(context),
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: NotebookChrome.of(context).line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Semantics(
+                  expanded: toggle == null ? null : open,
+                  child: InkWell(
+                    onTap: toggle,
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        12,
+                        9,
+                        4,
+                        9,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (summary.isNotEmpty && !open) ...[
+                            Text(
+                              summary,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                          ],
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                time.isEmpty ? category : '$time · $category',
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: ink,
+                                ),
+                              ),
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color:
+                                      tone?.paperTint(context) ??
+                                      theme.colorScheme.surfaceContainerHigh,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  child: Text(
+                                    formatted,
+                                    style: theme.textTheme.labelLarge?.copyWith(
+                                      color: amountInk,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (toggle != null)
+                                Tooltip(
+                                  message: open
+                                      ? loc.collapseSection
+                                      : loc.expandSection,
+                                  child: Icon(
+                                    open
+                                        ? Icons.expand_less
+                                        : Icons.expand_more,
+                                    size: 20,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (onEdit != null)
+                IconButton(
+                  tooltip: loc.edit,
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: onEdit,
+                ),
+              if (onDelete != null)
+                IconButton(
+                  tooltip: loc.delete,
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: onDelete,
+                ),
+            ],
+          ),
+          if (open)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Divider(height: 10),
+                  if (notes.isNotEmpty)
+                    SelectableText(
+                      description,
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  if (secondary.isNotEmpty)
+                    Text('${loc.secondaryCategoryLabel} · $secondary'),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }

@@ -989,6 +989,7 @@ void main() {
       await show(ready: false, failed: true, expanded: false);
       await tester.pumpAndSettle();
       expect(find.text(loc.upcomingSchedule), findsOneWidget);
+      expect(find.text(loc.dashboardShowingPrevious), findsNothing);
       expect(find.text('0'), findsNothing);
       expect(find.text(loc.noInfoAvailable), findsNothing);
       await tester.tap(find.text(loc.retry));
@@ -1032,6 +1033,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('Cached schedule'), findsOneWidget);
+    expect(find.text(loc.dashboardShowingPrevious), findsOneWidget);
     await tester.tap(find.text(loc.retry));
     expect(retries, 1);
     expect(find.textContaining('Cached schedule'), findsOneWidget);

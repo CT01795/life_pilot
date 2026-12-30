@@ -24,6 +24,7 @@ void main() {
               summaryRevision: null,
               summary: (loading: false, failed: !loaded),
               preview: (loading: false, failed: false),
+              previewReady: false,
               rows: const [],
             ),
             isExpanded: true,
@@ -61,6 +62,69 @@ void main() {
 
   for (final points in [false, true]) {
     testWidgets(
+      'collapsed card keeps the last amount and local retry (points=$points)',
+      (tester) async {
+        final loc = lookupAppLocalizations(const Locale('en'));
+        var retries = 0;
+        Future<void> show({
+          required bool loading,
+          required bool failed,
+          num? today,
+        }) => tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: DashboardLedgerCard(
+                points: points,
+                state: (
+                  accountId: today == null ? null : 'account',
+                  currency: points ? '' : 'TWD',
+                  today: today,
+                  total: today,
+                  summaryRevision: null,
+                  summary: (loading: loading, failed: failed),
+                  preview: (loading: false, failed: false),
+                  previewReady: false,
+                  rows: const [],
+                ),
+                isExpanded: false,
+                onExpansionChanged: (_) {},
+                selector: const SizedBox.shrink(),
+                onQuickAdd: null,
+                onOpen: null,
+                onRetrySummary: () async {
+                  retries++;
+                },
+                onRetryPreview: () async => fail('Preview should not retry'),
+              ),
+            ),
+          ),
+        );
+        final amount = find.text(points ? '50' : '50 TWD');
+        await show(loading: true, failed: false);
+        expect(find.textContaining(loc.loading), findsOneWidget);
+        expect(find.text('0'), findsNothing);
+        expect(find.text(loc.noInfoAvailable), findsNothing);
+        await show(loading: true, failed: false, today: 50);
+        expect(amount, findsOneWidget);
+        expect(find.textContaining(loc.dashboardUpdatingCard), findsOneWidget);
+        await show(loading: false, failed: true, today: 50);
+        expect(amount, findsOneWidget);
+        expect(
+          find.textContaining(loc.dashboardShowingPrevious),
+          findsOneWidget,
+        );
+        await tester.tap(find.text(loc.retry));
+        expect(retries, 1);
+        await show(loading: false, failed: false);
+        expect(amount, findsNothing);
+        expect(find.text(loc.retry), findsNothing);
+      },
+    );
+
+    testWidgets(
       'a paused details action stays visible but disabled (points=$points)',
       (tester) async {
         final loc = lookupAppLocalizations(const Locale('en'));
@@ -80,6 +144,7 @@ void main() {
                 summaryRevision: null,
                 summary: (loading: false, failed: false),
                 preview: (loading: false, failed: false),
+                previewReady: false,
                 rows: const [],
               ),
               isExpanded: true,
@@ -122,6 +187,7 @@ void main() {
                 summaryRevision: null,
                 summary: (loading: false, failed: false),
                 preview: (loading: false, failed: true),
+                previewReady: true,
                 rows: const [
                   (description: 'Retained record', group: null, value: 10),
                 ],
@@ -144,6 +210,10 @@ void main() {
       );
       expect(find.text('Retained totals'), findsOneWidget);
       expect(find.text('Retained record'), findsOneWidget);
+      expect(
+        find.text('Update failed. Showing previous data.'),
+        findsOneWidget,
+      );
       await tester.tap(find.text('Retry'));
       expect(previewRetries, 1);
       expect(summaryRetries, 0);

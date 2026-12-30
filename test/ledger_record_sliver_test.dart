@@ -5,6 +5,7 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/record_statistics/model_ledger_account_footer.dart';
 import 'package:life_pilot/record_statistics/model_ledger_record_tile.dart';
 import 'package:life_pilot/record_statistics/widgets_ledger_record_sliver.dart';
+import 'package:life_pilot/utils/widgets/widgets_ledger_record_tile.dart';
 
 void main() {
   testWidgets(
@@ -28,11 +29,12 @@ void main() {
         home: Scaffold(
           body: CustomScrollView(
             slivers: [
-              buildLedgerRecordSliver(
+              WidgetsLedgerRecordSliver(
                 recordCount: count,
+                recordIdAt: (i) => '$i',
                 groupAt: (i) =>
                     ledgerRecordDayGroup(rows[i].date, rows[i].category),
-                recordBuilder: (_, i) => Text('record $i'),
+                recordBuilder: (_, i, _, _) => Text('record $i'),
                 footer: LedgerAccountFooter.more,
                 onLoadMore: () {},
               ),
@@ -78,12 +80,13 @@ void main() {
             body: CustomScrollView(
               controller: scroll,
               slivers: [
-                buildLedgerRecordSliver(
+                WidgetsLedgerRecordSliver(
                   recordCount: 300,
+                  recordIdAt: (i) => '$i',
                   groupAt: (_) => (day: null, reserved: false),
                   footer: LedgerAccountFooter.more,
                   onLoadMore: () => pageRequests++,
-                  recordBuilder: (_, index) {
+                  recordBuilder: (_, index, _, _) {
                     built.add(index);
                     return SizedBox(height: 40, child: Text('record $index'));
                   },
@@ -107,4 +110,99 @@ void main() {
       expect(pageRequests, 1);
     },
   );
+
+  testWidgets('read-only expansion follows surviving IDs and resets by scope', (
+    tester,
+  ) async {
+    final loc = lookupAppLocalizations(const Locale('en'));
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    var edits = 0;
+    var deletes = 0;
+    final remaining = List.generate(50, (i) => 'row $i');
+    final original = ['Train', 'Bonus', ...remaining];
+    const notes = 'Train\nFull notes from the original entry.';
+    Future<void> show(List<String> ids, {int scope = 0}) => tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: CustomScrollView(
+            key: ValueKey(scope),
+            controller: scroll,
+            slivers: [
+              WidgetsLedgerRecordSliver(
+                recordCount: ids.length,
+                recordIdAt: (i) => ids[i],
+                groupAt: (_) => (day: null, reserved: false),
+                footer: LedgerAccountFooter.hidden,
+                onLoadMore: () => fail('Expanding a row must not load a page'),
+                recordBuilder: (_, i, expanded, toggle) {
+                  final id = ids[i];
+                  final points = id == 'Bonus';
+                  return WidgetsLedgerRecordTile.fromData(
+                    data: LedgerRecordTileData(
+                      id: id,
+                      description: id == 'Train' ? notes : id,
+                      date: DateTime(2026, 5, 28, 9, 30),
+                      primaryCategory: 'uncategorized',
+                      secondaryCategory: id == 'Train' ? 'Local transit' : null,
+                      value: points ? 2 : -10.25,
+                      points: points,
+                      currency: points ? null : 'TWD',
+                    ),
+                    expanded: expanded,
+                    onToggle: toggle,
+                    onEdit: () => edits++,
+                    onDelete: () => deletes++,
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final fullNotes = find.byWidgetPredicate(
+      (w) => w is SelectableText && w.data == notes,
+    );
+    final secondary = find.text(
+      '${loc.secondaryCategoryLabel} · Local transit',
+    );
+    await show(original);
+    expect(find.text('Train'), findsOneWidget);
+    expect(find.text('-10.25 TWD'), findsWidgets);
+    expect(find.text('+2 ${loc.pointsUnit}'), findsOneWidget);
+    expect(fullNotes, findsNothing);
+    expect(secondary, findsNothing);
+    await tester.tap(find.text('Train'));
+    await tester.pumpAndSettle();
+    expect(fullNotes, findsOneWidget);
+    expect(secondary, findsOneWidget);
+    expect(edits, 0);
+    expect(deletes, 0);
+
+    scroll.jumpTo(320);
+    await tester.pumpAndSettle();
+    await show(original);
+    expect(scroll.offset, 320);
+    scroll.jumpTo(1600);
+    await tester.pumpAndSettle();
+    expect(fullNotes, findsNothing);
+    scroll.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(fullNotes, findsOneWidget);
+    await show(['Bonus', 'Train', ...remaining]);
+    expect(fullNotes, findsOneWidget);
+
+    await show(['Bonus', ...remaining]);
+    await show(original);
+    expect(fullNotes, findsNothing);
+    await tester.tap(find.text('Train'));
+    await tester.pumpAndSettle();
+    expect(fullNotes, findsOneWidget);
+    await show(original, scope: 1);
+    expect(fullNotes, findsNothing);
+  });
 }

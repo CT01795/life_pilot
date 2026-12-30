@@ -11,6 +11,7 @@ import 'package:life_pilot/event/widgets_event_card.dart';
 import 'package:life_pilot/event/widgets_event_dialog.dart';
 import 'package:life_pilot/event/widgets_event_trailing.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 class WidgetsEventList extends StatelessWidget {
   final ControllerAuth auth;
@@ -137,10 +138,13 @@ class WidgetsEventList extends StatelessWidget {
     required EventViewModel eventViewModel,
     required String tableName,
   }) {
-    showDialog(
+    final current = controllerEvent.captureDataScope();
+    showProtectedDialog<void>(
       context: context,
-      barrierDismissible: true,
-      barrierColor: const Color.fromARGB(200, 128, 128, 128),
+      scope: (
+        changes: Listenable.merge([auth, controllerEvent]),
+        isCurrent: current,
+      ),
       builder: (_) => WidgetsEventDialog(
         controllerEvent: controllerEvent,
         eventViewModel: eventViewModel,

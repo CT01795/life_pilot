@@ -33,6 +33,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get offlineReferenceCopied => 'Copied to clipboard';
 
   @override
+  String get eventReferenceCopied => 'Copied';
+
+  @override
   String get offlineUseDevice => 'Use this device offline';
 
   @override
@@ -523,7 +526,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ledgerIdentityRefreshFailed => 'Account saved, but the list could not be refreshed. Please retry loading it.';
 
   @override
-  String get ledgerAccountCurrencyHistory => 'Changing the main currency does not convert existing entries.';
+  String get ledgerAccountCurrencyHistory => 'Changing the main currency does not convert amounts or change currencies on existing entries.';
 
   @override
   String get dataCleanupRefreshFailed => 'Data was deleted, but the affected views could not be refreshed.';
@@ -1522,6 +1525,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dashboardLoadFailed => 'Could not load this information. Please try again later';
 
   @override
+  String get dashboardUpdatingCard => 'Updating…';
+
+  @override
+  String get dashboardShowingPrevious => 'Update failed. Showing previous data.';
+
+  @override
   String get dashboardSettingSaveFailed => 'Could not save the setting. Please try again later';
 
   @override
@@ -1885,6 +1894,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get storageSettingsExportDescription => 'Export a copy without moving or deleting the original data.';
+
+  @override
+  String get storageExportScope => 'Included data';
+
+  @override
+  String get dataExportCalendar => 'Calendar';
+
+  @override
+  String get dataExportAccounting => 'Accounting accounts and entries';
+
+  @override
+  String get dataExportPoints => 'Points accounts and entries';
+
+  @override
+  String get storageExportEmpty => 'No data to export in this scope.';
+
+  @override
+  String get storageExportWorking => 'Exporting…';
 
   @override
   String get storageSettingsDeviceExportOnly => 'This screen exports data stored on this device only.';
@@ -4220,6 +4247,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recommendationUnpublishExplanation => 'Take this item out of public listings?';
 
   @override
+  String get recommendationAuthorUnpublish => 'Make unpublished';
+
+  @override
+  String get recommendationAuthorUnpublishHint => 'This removes the submission from public recommendations without deleting it. An administrator must review it again before it can go public.';
+
+  @override
+  String get recommendationAuthorUnpublished => 'Submission is now unpublished.';
+
+  @override
+  String get recommendationAuthorUnpublishFailed => 'Could not make the submission unpublished. Please try again.';
+
+  @override
+  String get recommendationPrivateSubmissionHint => 'This submission is not visible to the public.';
+
+  @override
   String get recommendationDismissReport => 'Dismiss report';
 
   @override
@@ -4331,6 +4373,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ledgerCurrentFilters => 'Current filters';
 
   @override
+  String get ledgerSourceSchedule => 'Schedule';
+
+  @override
+  String get ledgerAllAccountEntries => 'All account entries';
+
+  @override
+  String get ledgerAccountFilteredEntries => 'Account entries · Current filters';
+
+  @override
   String get ledgerAllDates => 'All dates';
 
   @override
@@ -4353,6 +4404,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ledgerMainCurrencyUnavailable => 'Unavailable';
+
+  @override
+  String get ledgerNewMainCurrency => 'New main currency';
 
   @override
   String get ledgerCurrencyCodeSearch => 'Search currency code';

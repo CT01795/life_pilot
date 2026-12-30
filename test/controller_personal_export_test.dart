@@ -66,6 +66,31 @@ class _WaitingStore extends LocalDataStore {
 
 void main() {
   final loc = lookupAppLocalizations(const Locale('en'));
+  test(
+    'empty settings export does not create a summary-only workbook',
+    () async {
+      final db = await databaseFactoryMemory.openDatabase(
+        'empty-device-export',
+      );
+      addTearDown(db.close);
+      final auth = _Auth();
+      final controller = ControllerPersonalExport(
+        store: LocalDataStore.withDatabase(db),
+      );
+      addTearDown(auth.dispose);
+      addTearDown(controller.dispose);
+      final exporter = _Exporter();
+      final result = await controller.export(
+        auth: auth,
+        scope: ControllerPersonalExport.scopeOf(auth),
+        exporter: exporter,
+        loc: loc,
+        skipEmptyDeviceFile: true,
+      );
+      expect(result.status, FileExportStatus.empty);
+      expect(exporter.filename, isNull);
+    },
+  );
   test('signed-in local export pages over only the selected owner', () async {
     final db = await databaseFactoryMemory.openDatabase('signed-device-export');
     addTearDown(db.close);

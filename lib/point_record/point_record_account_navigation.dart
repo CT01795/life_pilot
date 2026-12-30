@@ -19,8 +19,7 @@ bool canLinkPointRecord(ControllerPageMain? modules) =>
 /// Recheck the grant both on tap and throughout the asynchronous picker flow.
 Future<void> openAuthorizedLinkedPointRecord(
   BuildContext context, {
-  required String eventId,
-  required String eventName,
+  required ModelLinkedEntryDraft source,
   required RouteViewScope sourceScope,
 }) async {
   final modules = context.read<ControllerPageMain?>();
@@ -33,8 +32,7 @@ Future<void> openAuthorizedLinkedPointRecord(
   if (!allowed()) return;
   await context.read<ControllerPointRecordList>()._openPointRecord(
     context: context,
-    eventId: eventId,
-    eventName: eventName,
+    source: source,
     isAllowed: allowed,
     changes: Listenable.merge([modules, sourceScope.changes]),
   );
@@ -44,11 +42,11 @@ Future<void> openAuthorizedLinkedPointRecord(
 extension _PointRecordAccountNavigation on ControllerPointRecordList {
   Future<void> _openPointRecord({
     required BuildContext context,
-    required String eventId,
-    required String eventName,
+    required ModelLinkedEntryDraft source,
     required bool Function() isAllowed,
     required Listenable changes,
   }) async {
+    final eventId = source.id;
     final scope = (
       auth?.currentAccount,
       auth?.preferredStorage,
@@ -93,7 +91,7 @@ extension _PointRecordAccountNavigation on ControllerPointRecordList {
             service: accountService,
             account: account,
             onRecordsChanged: markChanged,
-            linkedEvent: ModelLinkedEntryDraft(id: eventId, name: eventName),
+            linkedEvent: source,
           ),
         );
         if (changed == null || !context.mounted || !routeScope.isCurrent()) {

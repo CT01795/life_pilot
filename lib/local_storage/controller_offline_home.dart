@@ -125,6 +125,7 @@ class ControllerOfflineHome extends SafeChangeNotifier {
           int? revision,
           Object token,
           DashboardLedgerStatus status,
+          bool ready,
           List<DashboardLedgerRow> rows,
         })
       >{};
@@ -181,6 +182,7 @@ class ControllerOfflineHome extends SafeChangeNotifier {
       summaryRevision: revision,
       summary: (loading: loading(section), failed: failed(section)),
       preview: preview?.status ?? (loading: false, failed: false),
+      previewReady: preview?.ready == true,
       rows: preview?.rows ?? const [],
     );
   }
@@ -241,11 +243,13 @@ class ControllerOfflineHome extends SafeChangeNotifier {
         ? previous!.rows
         : <DashboardLedgerRow>[];
     var failed = false;
+    final ready = previous?.scope == scope && previous?.ready == true;
     _previews[section] = (
       scope: scope,
       revision: revision,
       token: token,
       status: (loading: true, failed: false),
+      ready: ready,
       rows: rows,
     );
     bool current() =>
@@ -265,6 +269,7 @@ class ControllerOfflineHome extends SafeChangeNotifier {
           revision: revision,
           token: token,
           status: (loading: false, failed: failed),
+          ready: !failed || ready,
           rows: rows,
         );
         notifyListeners();

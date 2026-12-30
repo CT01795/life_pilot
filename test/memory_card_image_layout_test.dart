@@ -21,11 +21,15 @@ class _EventController extends ChangeNotifier implements ControllerEvent {
   String? openedSource;
 
   @override
-  Future<void> onOpenLink(
+  bool canUnpublishSubmission(EventItem event) => false;
+
+  @override
+  Future<bool> onOpenLink(
     EventViewModel event, {
     EventViewModel? source,
   }) async {
     openedSource = (source ?? event).masterUrl;
+    return true;
   }
 
   @override

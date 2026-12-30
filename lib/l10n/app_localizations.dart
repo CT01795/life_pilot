@@ -147,6 +147,12 @@ abstract class AppLocalizations {
   /// **'Copied to clipboard'**
   String get offlineReferenceCopied;
 
+  /// Short in-place feedback after copying an event address or link
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get eventReferenceCopied;
+
   /// Label for offline use of this device
   ///
   /// In en, this message translates to:
@@ -1104,7 +1110,7 @@ abstract class AppLocalizations {
   /// Explains that the overview currency setting does not convert existing entries
   ///
   /// In en, this message translates to:
-  /// **'Changing the main currency does not convert existing entries.'**
+  /// **'Changing the main currency does not convert amounts or change currencies on existing entries.'**
   String get ledgerAccountCurrencyHistory;
 
   /// Label for dataCleanupRefreshFailed
@@ -3051,6 +3057,18 @@ abstract class AppLocalizations {
   /// **'Could not load this information. Please try again later'**
   String get dashboardLoadFailed;
 
+  /// A dashboard card is refreshing while keeping its previous data
+  ///
+  /// In en, this message translates to:
+  /// **'Updating…'**
+  String get dashboardUpdatingCard;
+
+  /// A dashboard card retains previous data after a refresh failure
+  ///
+  /// In en, this message translates to:
+  /// **'Update failed. Showing previous data.'**
+  String get dashboardShowingPrevious;
+
   /// Shown when a dashboard selection cannot be saved
   ///
   /// In en, this message translates to:
@@ -3734,6 +3752,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Export a copy without moving or deleting the original data.'**
   String get storageSettingsExportDescription;
+
+  /// Data storage settings Excel export confirmation or result
+  ///
+  /// In en, this message translates to:
+  /// **'Included data'**
+  String get storageExportScope;
+
+  /// Data storage settings Excel export confirmation or result
+  ///
+  /// In en, this message translates to:
+  /// **'Calendar'**
+  String get dataExportCalendar;
+
+  /// Data storage settings Excel export confirmation or result
+  ///
+  /// In en, this message translates to:
+  /// **'Accounting accounts and entries'**
+  String get dataExportAccounting;
+
+  /// Data storage settings Excel export confirmation or result
+  ///
+  /// In en, this message translates to:
+  /// **'Points accounts and entries'**
+  String get dataExportPoints;
+
+  /// Data storage settings Excel export confirmation or result
+  ///
+  /// In en, this message translates to:
+  /// **'No data to export in this scope.'**
+  String get storageExportEmpty;
+
+  /// Data storage settings Excel export confirmation or result
+  ///
+  /// In en, this message translates to:
+  /// **'Exporting…'**
+  String get storageExportWorking;
 
   /// Label for storageSettingsDeviceExportOnly
   ///
@@ -8019,6 +8073,36 @@ abstract class AppLocalizations {
   /// **'Take this item out of public listings?'**
   String get recommendationUnpublishExplanation;
 
+  /// Author action or status for an unpublished recommendation
+  ///
+  /// In en, this message translates to:
+  /// **'Make unpublished'**
+  String get recommendationAuthorUnpublish;
+
+  /// Author action or status for an unpublished recommendation
+  ///
+  /// In en, this message translates to:
+  /// **'This removes the submission from public recommendations without deleting it. An administrator must review it again before it can go public.'**
+  String get recommendationAuthorUnpublishHint;
+
+  /// Author action or status for an unpublished recommendation
+  ///
+  /// In en, this message translates to:
+  /// **'Submission is now unpublished.'**
+  String get recommendationAuthorUnpublished;
+
+  /// Author action or status for an unpublished recommendation
+  ///
+  /// In en, this message translates to:
+  /// **'Could not make the submission unpublished. Please try again.'**
+  String get recommendationAuthorUnpublishFailed;
+
+  /// Author action or status for an unpublished recommendation
+  ///
+  /// In en, this message translates to:
+  /// **'This submission is not visible to the public.'**
+  String get recommendationPrivateSubmissionHint;
+
   /// Label for recommendationDismissReport
   ///
   /// In en, this message translates to:
@@ -8241,6 +8325,24 @@ abstract class AppLocalizations {
   /// **'Current filters'**
   String get ledgerCurrentFilters;
 
+  /// Schedule label on the ledger detail source card
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule'**
+  String get ledgerSourceSchedule;
+
+  /// The source card explains that the account list is not filtered to the originating event
+  ///
+  /// In en, this message translates to:
+  /// **'All account entries'**
+  String get ledgerAllAccountEntries;
+
+  /// The account entry list uses the current filters, not the originating event
+  ///
+  /// In en, this message translates to:
+  /// **'Account entries · Current filters'**
+  String get ledgerAccountFilteredEntries;
+
   /// Ledger detail filters and results
   ///
   /// In en, this message translates to:
@@ -8288,6 +8390,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unavailable'**
   String get ledgerMainCurrencyUnavailable;
+
+  /// Label for the proposed main currency in the account currency picker
+  ///
+  /// In en, this message translates to:
+  /// **'New main currency'**
+  String get ledgerNewMainCurrency;
 
   /// Ledger entry currency picker
   ///

@@ -190,7 +190,8 @@ class ControllerEvent extends SafeChangeNotifier {
 
   String get _currentDataScopeKey =>
       '${auth.currentAccount ?? ''}|${auth.preferredStorage.name}|'
-      '${auth.accountScopeRevision}|${auth.accountVerificationBlocked}';
+      '${auth.accountScopeRevision}|${auth.accountVerificationBlocked}|'
+      '${auth.isOfflineUnlocked}';
 
   void _handleAuthChange() {
     final nextKey = _currentDataScopeKey;
@@ -443,6 +444,70 @@ class ControllerEvent extends SafeChangeNotifier {
     event.isApproved = true;
     _invalidateViewModel(event.id);
     if (!_disposed) notifyListeners();
+  }
+
+  bool canUnpublishSubmission(EventItem event) {
+    final account = auth.currentAccount?.trim().toLowerCase();
+    final row = findEventById(event.id) ?? event;
+    return !_disposed &&
+        _isRecommendedContent &&
+        auth.isLoggedIn &&
+        !auth.isAnonymous &&
+        !auth.isOfflineUnlocked &&
+        !auth.accountVerificationBlocked &&
+        account != null &&
+        account.isNotEmpty &&
+        account == row.account?.trim().toLowerCase() &&
+        row.isApproved;
+  }
+
+  final _unpublishing = <(int, String)>{};
+  bool isUnpublishingSubmission(String id) =>
+      _unpublishing.contains((_dataScopeGeneration, id));
+
+  Future<bool> unpublishSubmission(EventItem event) async {
+    _handleAuthChange();
+    if (!canUnpublishSubmission(event)) return false;
+    final generation = _dataScopeGeneration;
+    final key = (generation, event.id);
+    if (!_unpublishing.add(key)) return false;
+    try {
+      notifyListeners();
+      if (!_isCurrentDataScope(generation) || !canUnpublishSubmission(event)) {
+        return false;
+      }
+      await _serviceEvent.unpublishOwnRecommendation(
+        tableName: _tableName,
+        eventId: event.id,
+        account: auth.currentAccount!,
+      );
+      if (!_isCurrentDataScope(generation)) return false;
+      // A page read started before the mutation must not restore the badge.
+      _eventLoadRevision++;
+      _eventLoads = RefreshRequestCoordinator();
+      _isLoadingEvents = _isLoadingMoreEvents = false;
+      final row = findEventById(event.id) ?? event;
+      final previous = row.copyWith();
+      row
+        ..isApproved = false
+        ..reviewedCover = false;
+      event
+        ..isApproved = false
+        ..reviewedCover = false;
+      _invalidateViewModel(event.id);
+      notifyListeners();
+      if (_isCurrentDataScope(generation)) {
+        onSubmissionSaved?.call(
+          previous: previous,
+          current: row,
+          attraction: _tableName == TableNames.recommendPlaces,
+        );
+      }
+      return true;
+    } finally {
+      _unpublishing.remove(key);
+      if (_isCurrentDataScope(generation)) notifyListeners();
+    }
   }
 
   void _invalidateViewModelCache() {
@@ -1097,21 +1162,21 @@ class ControllerEvent extends SafeChangeNotifier {
     return _serviceWeather.getForecast(locationDisplay: locationDisplay);
   }
 
-  Future<void> onOpenLink(
+  Future<bool> onOpenLink(
     EventViewModel event, {
     EventViewModel? source,
   }) async {
-    if (notifierDisposed || usesDeviceMemories) return;
-    await tracking.openEventLink(
+    if (notifierDisposed || usesDeviceMemories) return false;
+    return tracking.openEventLink(
       eventId: event.id,
       eventName: event.name,
       url: (source ?? event).masterUrl,
     );
   }
 
-  Future<void> onOpenMap(EventViewModel event) async {
-    if (notifierDisposed || usesDeviceMemories) return;
-    await tracking.openEventMap(
+  Future<bool> onOpenMap(EventViewModel event) async {
+    if (notifierDisposed || usesDeviceMemories) return false;
+    return tracking.openEventMap(
       eventId: event.id,
       eventName: event.name,
       city: event.event.city,

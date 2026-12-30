@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:life_pilot/accounting/service_ledger_sharing.dart';
 
 import 'package:life_pilot/apps/config_app.dart';
@@ -68,6 +69,7 @@ class ControllerDashboard extends SafeChangeNotifier {
           int request,
           Object token,
           DashboardLedgerStatus status,
+          bool ready,
           List<DashboardLedgerRow> rows,
         })
       >{};
@@ -145,6 +147,21 @@ class ControllerDashboard extends SafeChangeNotifier {
   final _sharedReads = <bool, RefreshRequestCoordinator>{};
   final _sharedReadRevisions = <bool, int>{};
   final _sharedToday = <bool, Map<String, dynamic>>{};
+  final _sharedHomeEntries = <bool, List<Map<String, dynamic>>>{};
+  final _sharedHomeLoading = <bool>{};
+  final _sharedHomeFailed = <bool>{};
+  ({
+    Map<String, dynamic>? totals,
+    List<Map<String, dynamic>>? entries,
+    bool loading,
+    bool failed,
+  })
+  sharedHomeCard({required bool points}) => (
+    totals: _sharedToday[points],
+    entries: _sharedHomeEntries[points],
+    loading: _sharedHomeLoading.contains(points),
+    failed: _sharedHomeFailed.contains(points),
+  );
   Map<String, dynamic>? sharedToday({required bool points}) =>
       _sharedToday[points];
   final _sharing = ServiceLedgerSharing();
@@ -202,6 +219,8 @@ class ControllerDashboard extends SafeChangeNotifier {
           : _sharing.homeTotals(id),
     );
     _sharedSummaries[points] = future;
+    _sharedHomeLoading.add(points);
+    _sharedHomeFailed.remove(points);
     bool current() =>
         !notifierDisposed &&
         revision == _sharedReadRevisions[points] &&
@@ -209,14 +228,31 @@ class ControllerDashboard extends SafeChangeNotifier {
     notifyListeners();
     try {
       final snapshot = await future;
-      if (current()) _sharedToday[points] = snapshot.totals;
-    } catch (_) {
       if (current()) {
-        _sharedToday.remove(points);
+        _sharedToday[points] = snapshot.totals;
+        if (expanded) _sharedHomeEntries[points] = snapshot.entries;
+      }
+    } catch (error) {
+      if (current()) {
+        if (error is StateError ||
+            (error is PostgrestException &&
+                const {
+                  '42501',
+                  'PGRST301',
+                  'PGRST302',
+                  'PGRST303',
+                }.contains(error.code))) {
+          _sharedToday.remove(points);
+          _sharedHomeEntries.remove(points);
+        }
+        _sharedHomeFailed.add(points);
         _sharedPreviewScopes.remove(points);
       }
     }
-    if (current()) notifyListeners();
+    if (current()) {
+      _sharedHomeLoading.remove(points);
+      notifyListeners();
+    }
   }
 
   ({String id, String name})? sharedLedger({required bool points}) =>
@@ -243,6 +279,9 @@ class ControllerDashboard extends SafeChangeNotifier {
     _sharedReads.remove(points);
     _sharedReadRevisions.remove(points);
     _sharedToday.remove(points);
+    _sharedHomeEntries.remove(points);
+    _sharedHomeLoading.remove(points);
+    _sharedHomeFailed.remove(points);
     _sharedPreviewScopes.remove(points);
     _sharedSummaries.remove(points);
     _ledgerPreviews.remove(points);
@@ -304,6 +343,8 @@ class ControllerDashboard extends SafeChangeNotifier {
     _sharedPreviewScopes.remove(points);
     _sharedSummaries[points] = Future.value(snapshot);
     _sharedToday[points] = snapshot.totals;
+    _sharedHomeLoading.remove(points);
+    _sharedHomeFailed.remove(points);
   }
 
   List<DashboardCity> _eventCities = [];
@@ -326,6 +367,9 @@ class ControllerDashboard extends SafeChangeNotifier {
     _sharedReads.clear();
     _sharedReadRevisions.clear();
     _sharedToday.clear();
+    _sharedHomeEntries.clear();
+    _sharedHomeLoading.clear();
+    _sharedHomeFailed.clear();
     _sharedRestored = false;
     _sharedRestore = null;
     _sharedSelectionRevision++;
@@ -928,6 +972,7 @@ class ControllerDashboard extends SafeChangeNotifier {
             preview?.status.loading == true,
         failed: preview?.status.failed == true,
       ),
+      previewReady: preview?.ready == true,
       rows: preview?.rows ?? const [],
     );
   }
@@ -1040,6 +1085,7 @@ class ControllerDashboard extends SafeChangeNotifier {
       request: request,
       token: token,
       status: (loading: true, failed: false),
+      ready: sameScope && previous?.ready == true,
       rows: rows,
     );
     _ledgerPreviews[points] = pending;
@@ -1095,6 +1141,7 @@ class ControllerDashboard extends SafeChangeNotifier {
           request: request,
           token: token,
           status: (loading: false, failed: failed),
+          ready: !failed || pending.ready,
           rows: rows,
         );
         notifyListeners();
