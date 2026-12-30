@@ -1,4 +1,18 @@
 {
+  "terminal.integrated.profiles.windows": {
+    "Life Pilot PowerShell": {
+      "source": "PowerShell",
+      "args": [
+        "-NoExit",
+        "-Command",
+        "function flutter { $flutterArgs = $args; if ($PWD.Path -eq $env:LIFE_PILOT_WORKSPACE_ROOT -and $flutterArgs.Count -eq 2 -and $flutterArgs[0] -eq 'run' -and $flutterArgs[1] -in @('--debug', '--release')) { $flutterArgs += '--dart-define=STOCK_ADMIN_API_BASE_URL=http://100.76.202.70:8000' }; & flutter.bat @flutterArgs }"
+      ],
+      "env": {
+        "LIFE_PILOT_WORKSPACE_ROOT": "${workspaceFolder}"
+      }
+    }
+  },
+  "terminal.integrated.defaultProfile.windows": "Life Pilot PowerShell",
   "python.defaultInterpreterPath": "${workspaceFolder}/venv/bin/python",
   "[typescript]": {
     "editor.defaultFormatter": "denoland.vscode-deno"
