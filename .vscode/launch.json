@@ -18,6 +18,16 @@
             "toolArgs": [
                 "--dart-define=STOCK_ADMIN_API_BASE_URL=http://100.76.202.70:8000"
             ]
+        },
+        {
+            "name": "Life Pilot Android 股票內部版 (Release)",
+            "request": "launch",
+            "type": "dart",
+            "program": "lib/main.dart",
+            "flutterMode": "release",
+            "toolArgs": [
+                "--dart-define=STOCK_ADMIN_API_BASE_URL=http://100.76.202.70:8000"
+            ]
         }
     ]
 }
