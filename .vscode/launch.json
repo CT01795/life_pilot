@@ -8,6 +8,16 @@
             "name": "Flutter Chrome Debug",
             "request": "launch",
             "type": "dart"
+        },
+        {
+            "name": "Life Pilot Android 股票內部版 (Debug)",
+            "request": "launch",
+            "type": "dart",
+            "program": "lib/main.dart",
+            "flutterMode": "debug",
+            "toolArgs": [
+                "--dart-define=STOCK_ADMIN_API_BASE_URL=http://100.76.202.70:8000"
+            ]
         }
     ]
 }
