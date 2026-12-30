@@ -4,7 +4,7 @@ import 'package:life_pilot/accounting/model_accounting_preview.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/decimal_input_formatter.dart';
 import 'package:life_pilot/utils/record_categories.dart';
-import 'package:life_pilot/utils/value_parser.dart';
+import 'package:life_pilot/utils/model_ledger_amount.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_record_editor.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
@@ -14,6 +14,7 @@ Future<AccountingPreview?> showAccountingRecordDialog(
   bool isNew = false,
   bool proposal = false,
   String? defaultCurrency,
+  String? accountCurrency,
   Future<void> Function(AccountingPreview record)? onSave,
   RouteViewScope? scope,
 }) {
@@ -42,6 +43,7 @@ Future<AccountingPreview?> showAccountingRecordDialog(
                 : currencyList.first),
     ),
     points: false,
+    accountCurrency: accountCurrency ?? defaultCurrency,
     isNew: isNew,
     proposal: proposal,
     categories: categories,
@@ -52,8 +54,8 @@ Future<AccountingPreview?> showAccountingRecordDialog(
         : RecordCategories.uncategorized,
     inputFormatters: const [DecimalInputFormatter()],
     buildDraft: (input) {
-      final value = tryParseNumValue(input.value.replaceAll(',', ''));
-      if (value == null || !value.isFinite || value <= 0) return null;
+      final value = ModelLedgerAmount.accounting(input.value);
+      if (value == null) return null;
       return record.copyWith(
         value: input.positive ? value : -value,
         description: input.description,

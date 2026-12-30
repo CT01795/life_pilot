@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_card.dart';
 import 'package:flutter/material.dart';
@@ -986,6 +988,7 @@ class _SharedLedgerEntriesPageState extends State<_SharedLedgerEntriesPage> {
   Future<List<Map<String, dynamic>>>? _firstEntries;
   final _entriesKey = GlobalKey<_LedgerPagesState>();
   bool _sending = false;
+  String? _accountCurrency;
 
   @override
   void initState() {
@@ -1012,6 +1015,20 @@ class _SharedLedgerEntriesPageState extends State<_SharedLedgerEntriesPage> {
     final reads = widget.service.detailFirstPage(widget.shareId, fresh: fresh);
     _capability = reads.canPropose;
     _summary = reads.totals;
+    _accountCurrency = null;
+    final currentSummary = _summary;
+    unawaited(
+      currentSummary.then<void>(
+        (totals) {
+          if (mounted && identical(_summary, currentSummary)) {
+            _accountCurrency = totals['currency']?.toString();
+          }
+        },
+        onError: (Object _, StackTrace _) {
+          // The existing summary view handles read failures.
+        },
+      ),
+    );
     _firstEntries = reads.entries;
   }
 
@@ -1046,6 +1063,7 @@ class _SharedLedgerEntriesPageState extends State<_SharedLedgerEntriesPage> {
         ),
         isNew: isNew,
         proposal: true,
+        accountCurrency: _accountCurrency,
       );
       if (record == null) return null;
       return {

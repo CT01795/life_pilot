@@ -3375,7 +3375,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ledgerSummaryTitle => 'Period summary';
 
   @override
-  String get ledgerSummaryScope => 'All dates · Current filters';
+  String get ledgerSummaryScope => 'Totals include all matching records, not just the loaded page.';
 
   @override
   String get ledgerUndated => 'No date';
@@ -4326,4 +4326,52 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get recommendationOpenSource => 'Open original site';
+
+  @override
+  String get ledgerCurrentFilters => 'Current filters';
+
+  @override
+  String get ledgerAllDates => 'All dates';
+
+  @override
+  String get ledgerFilterDates => 'Filter by date';
+
+  @override
+  String get ledgerClearFilters => 'Clear filters';
+
+  @override
+  String get ledgerNoRecords => 'No records yet';
+
+  @override
+  String get ledgerNoFilterMatches => 'No records match these filters';
+
+  @override
+  String get ledgerEntryCurrency => 'Entry currency';
+
+  @override
+  String get ledgerAccountMainCurrency => 'Account main currency';
+
+  @override
+  String get ledgerMainCurrencyUnavailable => 'Unavailable';
+
+  @override
+  String get ledgerCurrencyCodeSearch => 'Search currency code';
+
+  @override
+  String get ledgerCurrencyNoMatches => 'No matching currency';
+
+  @override
+  String get ledgerRecordBackToToday => 'Back to today';
+
+  @override
+  String get ledgerDiscardUnsentProposal => 'Discard unsent proposal';
+
+  @override
+  String get ledgerAmountInvalid => 'Enter an amount greater than zero.';
+
+  @override
+  String get ledgerPointsInvalid => 'Enter a whole number greater than zero.';
+
+  @override
+  String get ledgerPointsProposalLimit => 'This value exceeds the proposal limit.';
 }

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:life_pilot/event/widgets_event_editor_pop_guard.dart';
+import 'package:life_pilot/utils/widgets/widgets_editor_pop_guard.dart';
 import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/event/controller_page_event_add.dart';
 import 'package:life_pilot/event/event_save_exception.dart';
@@ -228,7 +228,7 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
     final clay = DashboardNotebookTone.clay.accent(context);
     return ChangeNotifierProvider.value(
       value: controllerAdd,
-      child: EventEditorPopGuard(
+      child: WidgetsEditorPopGuard(
         hasChanges: _hasUnsavedChanges,
         notebook: true,
         captureScope: _captureEditorScope,

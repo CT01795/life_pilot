@@ -9,6 +9,138 @@ import 'package:life_pilot/point_record/model_point_record_preview.dart';
 import 'package:life_pilot/point_record/widgets_point_record_record_dialog.dart';
 
 void main() {
+  for (final isNew in [true, false]) {
+    testWidgets('currency picker changes only the entry draft (new=$isNew)', (
+      tester,
+    ) async {
+      final loc = lookupAppLocalizations(const Locale('en'));
+      final saved = <AccountingPreview>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showAccountingRecordDialog(
+                  context,
+                  AccountingPreview(
+                    description: 'Coffee',
+                    value: -12.3456,
+                    currency: 'USD',
+                    exchangeRate: null,
+                  ),
+                  isNew: isNew,
+                  defaultCurrency: 'TWD',
+                  onSave: (row) async => saved.add(row),
+                ),
+                child: const Text('Open entry'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open entry'));
+      await tester.pumpAndSettle();
+      final entryCurrency = find.text(loc.ledgerEntryCurrency);
+      final picker = find.byWidgetPredicate(
+        (widget) =>
+            widget is AlertDialog &&
+            widget.title is Text &&
+            (widget.title! as Text).data == loc.ledgerEntryCurrency,
+      );
+      final mainCurrency = find.text(loc.ledgerAccountMainCurrency);
+      final amount = find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField &&
+            widget.decoration?.labelText == loc.recordValue,
+      );
+      if (isNew) await tester.enterText(amount, '12.3456');
+      InputDecoration amountDecoration() =>
+          tester.widget<TextField>(amount).decoration!;
+      expect(
+        find.descendant(of: amount, matching: find.text('USD')),
+        findsOneWidget,
+      );
+      await tester.enterText(amount, '0');
+      await tester.pumpAndSettle();
+      expect(amountDecoration().errorText, loc.ledgerAmountInvalid);
+      await tester.enterText(amount, '12.3456');
+      await tester.pumpAndSettle();
+      for (final label in [loc.eventIncome, loc.eventExpense]) {
+        await tester.ensureVisible(find.widgetWithText(ChoiceChip, label));
+        await tester.tap(find.widgetWithText(ChoiceChip, label));
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextField>(amount).controller!.text, '12.3456');
+      }
+      Future<void> openPicker() async {
+        await tester.ensureVisible(entryCurrency);
+        await tester.tap(entryCurrency);
+        await tester.pumpAndSettle();
+        expect(picker, findsOneWidget);
+      }
+
+      expect(find.text('TWD'), findsOneWidget);
+      expect(
+        tester.getTopLeft(entryCurrency).dy,
+        tester.getTopLeft(mainCurrency).dy,
+      );
+      await tester.tap(mainCurrency);
+      await tester.pumpAndSettle();
+      expect(picker, findsNothing);
+      await openPicker();
+      final usd = find.descendant(
+        of: picker,
+        matching: find.widgetWithText(ListTile, 'USD'),
+      );
+      expect(tester.widget<ListTile>(usd).selected, isTrue);
+      final search = find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField &&
+            widget.decoration?.labelText == loc.ledgerCurrencyCodeSearch,
+      );
+      await tester.enterText(search, 'zzz');
+      await tester.pumpAndSettle();
+      expect(find.text(loc.ledgerCurrencyNoMatches), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: picker,
+          matching: find.widgetWithText(TextButton, loc.cancel),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: amount, matching: find.text('USD')),
+        findsOneWidget,
+      );
+      expect(saved, isEmpty);
+      await openPicker();
+      await tester.enterText(search, ' jpy ');
+      await tester.pumpAndSettle();
+      expect(usd, findsNothing);
+      await tester.tap(
+        find.descendant(
+          of: picker,
+          matching: find.widgetWithText(ListTile, 'JPY'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(saved, isEmpty);
+      expect(
+        find.descendant(of: amount, matching: find.text('JPY')),
+        findsOneWidget,
+      );
+      expect(find.text('TWD'), findsOneWidget);
+      final amountText = tester.widget<TextField>(amount).controller!.text;
+      expect(amountText, '12.3456');
+      await tester.tap(find.widgetWithText(ElevatedButton, loc.save));
+      await tester.pumpAndSettle();
+      expect(saved.single.currency, 'JPY');
+      expect(saved.single.value, -12.3456);
+    });
+  }
+
   testWidgets('shared points editor keeps the proposal bounds and wording', (
     tester,
   ) async {
@@ -38,6 +170,8 @@ void main() {
     );
     await tester.tap(find.text('Open proposal'));
     await tester.pumpAndSettle();
+    expect(find.text(loc.ledgerEntryCurrency), findsNothing);
+    expect(find.text(loc.ledgerAccountMainCurrency), findsNothing);
     final amount = find.byWidgetPredicate(
       (widget) =>
           widget is TextField &&
@@ -47,12 +181,32 @@ void main() {
       ElevatedButton,
       loc.ledgerSubmitProposal,
     );
-    await tester.enterText(amount, '2147483649');
+    expect(
+      find.descendant(of: amount, matching: find.text(loc.pointsUnit)),
+      findsOneWidget,
+    );
+    await tester.enterText(amount, '1.5');
+    await tester.pumpAndSettle();
+    expect(find.text(loc.ledgerPointsInvalid), findsOneWidget);
+    expect(tester.widget<TextField>(amount).controller!.text, '1.5');
+    await tester.enterText(amount, '2147483648');
+    final addPoints = find.widgetWithText(ChoiceChip, loc.eventPointIncrease);
+    await tester.ensureVisible(addPoints);
+    await tester.tap(addPoints);
+    await tester.pumpAndSettle();
     await tester.tap(submit);
     await tester.pumpAndSettle();
-    expect(find.text(loc.recordInputInvalid), findsOneWidget);
+    expect(find.text(loc.ledgerPointsProposalLimit), findsOneWidget);
     expect(proposed, isNull);
-    await tester.enterText(amount, '2147483648');
+    final deductPoints = find.widgetWithText(
+      ChoiceChip,
+      loc.eventPointDecrease,
+    );
+    await tester.ensureVisible(deductPoints);
+    await tester.tap(deductPoints);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(amount).controller!.text, '2147483648');
+    expect(find.text(loc.ledgerPointsProposalLimit), findsNothing);
     await tester.tap(submit);
     await tester.pumpAndSettle();
     expect(proposed?.value, -2147483648);
@@ -144,81 +298,229 @@ void main() {
 
   for (final isAccounting in [true, false]) {
     testWidgets(
-      'ledger form closes its date picker on scope change (accounting=$isAccounting)',
+      'category picker edits only the current draft (accounting=$isAccounting)',
       (tester) async {
-        final active = ValueNotifier(true);
-        addTearDown(active.dispose);
-        final nav = GlobalKey<NavigatorState>();
-        final date = DateTime(2026, 12, 1);
-        Object? result;
-        var closed = false;
+        final loc = lookupAppLocalizations(const Locale('en'));
+        final saved = <(String, String?)>[];
         await tester.pumpWidget(
           MaterialApp(
-            navigatorKey: nav,
+            locale: const Locale('en'),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            locale: const Locale('en'),
             home: Scaffold(
               body: Builder(
                 builder: (context) => TextButton(
-                  onPressed: () async {
-                    final scope = (
-                      changes: active,
-                      isCurrent: () => active.value,
-                    );
-                    result = isAccounting
-                        ? await showAccountingRecordDialog(
-                            context,
-                            AccountingPreview(
-                              description: 'Old account draft',
-                              value: -1,
-                              currency: 'TWD',
-                              exchangeRate: null,
-                              date: date,
-                            ),
-                            scope: scope,
-                          )
-                        : await showPointRecordDialog(
-                            context,
-                            PointRecordPreview(
-                              description: 'Old account draft',
-                              value: 1,
-                              date: date,
-                            ),
-                            scope: scope,
-                          );
-                    closed = true;
+                  onPressed: () {
+                    if (isAccounting) {
+                      showAccountingRecordDialog(
+                        context,
+                        AccountingPreview(
+                          description: 'Category draft',
+                          value: -10,
+                          currency: 'TWD',
+                          primaryCategory: 'food',
+                          secondaryCategory: 'Coffee',
+                          exchangeRate: null,
+                        ),
+                        proposal: true,
+                        onSave: (row) async => saved.add((
+                          row.primaryCategory,
+                          row.secondaryCategory,
+                        )),
+                      );
+                    } else {
+                      showPointRecordDialog(
+                        context,
+                        PointRecordPreview(
+                          description: 'Category draft',
+                          value: -10,
+                          primaryCategory: 'arts',
+                          secondaryCategory: 'Coffee',
+                        ),
+                        onSave: (row) async => saved.add((
+                          row.primaryCategory,
+                          row.secondaryCategory,
+                        )),
+                      );
+                    }
                   },
-                  child: const Text('Open'),
+                  child: const Text('Open category draft'),
                 ),
               ),
             ),
           ),
         );
-        await tester.tap(find.text('Open'));
+        await tester.tap(find.text('Open category draft'));
         await tester.pumpAndSettle();
-        final loc = lookupAppLocalizations(const Locale('en'));
-        final dateField = find.text(loc.recordDate);
-        await tester.ensureVisible(dateField);
-        await tester.tap(dateField);
-        await tester.pumpAndSettle();
-        final picker = find.byType(DatePickerDialog, skipOffstage: false);
-        expect(picker, findsOneWidget);
-        nav.currentState!.push<void>(
-          MaterialPageRoute(
-            builder: (_) => const Scaffold(body: Text('Sign in')),
+        final categoryField = find.widgetWithText(
+          ListTile,
+          loc.recordPrimaryCategory,
+        );
+        final oldLabel = isAccounting
+            ? loc.recordCategoryFood
+            : loc.recordCategoryArts;
+        final picker = find.byWidgetPredicate(
+          (widget) =>
+              widget is AlertDialog &&
+              widget.title is Text &&
+              (widget.title! as Text).data == loc.recordPrimaryCategory,
+        );
+        Future<void> openCategory() async {
+          await tester.ensureVisible(categoryField);
+          await tester.tap(categoryField);
+          await tester.pumpAndSettle();
+          expect(picker, findsOneWidget);
+        }
+
+        Finder row(String title) => find.descendant(
+          of: picker,
+          matching: find.widgetWithText(ListTile, title),
+        );
+        await openCategory();
+        expect(
+          find.descendant(
+            of: picker,
+            matching: find.text(
+              isAccounting ? loc.eventExpense : loc.eventPointDecrease,
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(tester.widget<ListTile>(row(oldLabel)).selected, isTrue);
+        expect(row(loc.recordCategoryUncategorized), findsOneWidget);
+        if (isAccounting) {
+          expect(row(loc.recordCategorySalary), findsNothing);
+          expect(row(loc.recordCategoryReserved), findsNothing);
+        }
+        await tester.tap(
+          find.descendant(
+            of: picker,
+            matching: find.widgetWithText(TextButton, loc.cancel),
           ),
         );
         await tester.pumpAndSettle();
-        active.value = false;
+        expect(find.widgetWithText(ListTile, oldLabel), findsOneWidget);
+        expect(saved, isEmpty);
+
+        final positive = find.widgetWithText(
+          ChoiceChip,
+          isAccounting ? loc.eventIncome : loc.eventPointIncrease,
+        );
+        await tester.ensureVisible(positive);
+        await tester.tap(positive);
         await tester.pumpAndSettle();
-        expect(picker, findsNothing);
-        expect(find.byType(AlertDialog, skipOffstage: false), findsNothing);
-        expect(find.text('Sign in'), findsOneWidget);
-        expect(closed, isTrue);
-        expect(result, isNull);
+        await openCategory();
+        expect(
+          find.descendant(
+            of: picker,
+            matching: find.text(
+              isAccounting ? loc.eventIncome : loc.eventPointIncrease,
+            ),
+          ),
+          findsOneWidget,
+        );
+        final choice = row(
+          isAccounting ? loc.recordCategorySalary : loc.recordCategoryFitness,
+        );
+        if (isAccounting) expect(row(loc.recordCategoryFood), findsNothing);
+        await tester.ensureVisible(choice);
+        await tester.tap(choice);
+        await tester.pumpAndSettle();
+        expect(saved, isEmpty);
+        await tester.tap(
+          find.widgetWithText(
+            ElevatedButton,
+            isAccounting ? loc.ledgerSubmitProposal : loc.save,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(saved, [(isAccounting ? 'salary' : 'fitness', 'Coffee')]);
       },
     );
+
+    for (final pickingTime in [false, true]) {
+      testWidgets(
+        'ledger form closes its picker on scope change (accounting=$isAccounting, time=$pickingTime)',
+        (tester) async {
+          final active = ValueNotifier(true);
+          addTearDown(active.dispose);
+          final nav = GlobalKey<NavigatorState>();
+          final date = DateTime(2026, 12, 1);
+          Object? result;
+          var closed = false;
+          await tester.pumpWidget(
+            MaterialApp(
+              navigatorKey: nav,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              locale: const Locale('en'),
+              home: Scaffold(
+                body: Builder(
+                  builder: (context) => TextButton(
+                    onPressed: () async {
+                      final scope = (
+                        changes: active,
+                        isCurrent: () => active.value,
+                      );
+                      result = isAccounting
+                          ? await showAccountingRecordDialog(
+                              context,
+                              AccountingPreview(
+                                description: 'Old account draft',
+                                value: -1,
+                                currency: 'TWD',
+                                exchangeRate: null,
+                                date: date,
+                              ),
+                              scope: scope,
+                            )
+                          : await showPointRecordDialog(
+                              context,
+                              PointRecordPreview(
+                                description: 'Old account draft',
+                                value: 1,
+                                date: date,
+                              ),
+                              scope: scope,
+                            );
+                      closed = true;
+                    },
+                    child: const Text('Open'),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.tap(find.text('Open'));
+          await tester.pumpAndSettle();
+          final loc = lookupAppLocalizations(const Locale('en'));
+          final dateField = find.text(
+            pickingTime ? loc.recordTime : loc.recordDate,
+          );
+          await tester.ensureVisible(dateField);
+          await tester.tap(dateField);
+          await tester.pumpAndSettle();
+          final picker = find.byType(
+            pickingTime ? TimePickerDialog : DatePickerDialog,
+            skipOffstage: false,
+          );
+          expect(picker, findsOneWidget);
+          nav.currentState!.push<void>(
+            MaterialPageRoute(
+              builder: (_) => const Scaffold(body: Text('Sign in')),
+            ),
+          );
+          await tester.pumpAndSettle();
+          active.value = false;
+          await tester.pumpAndSettle();
+          expect(picker, findsNothing);
+          expect(find.byType(AlertDialog, skipOffstage: false), findsNothing);
+          expect(find.text('Sign in'), findsOneWidget);
+          expect(closed, isTrue);
+          expect(result, isNull);
+        },
+      );
+    }
 
     testWidgets('shared ledger form validates, retains inputs on failure '
         'and retries (accounting=$isAccounting)', (tester) async {

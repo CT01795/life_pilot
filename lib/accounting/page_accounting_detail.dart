@@ -584,6 +584,9 @@ class _PageAccountingDetailViewState extends State<_PageAccountingDetailView> {
       record,
       isNew: isNew,
       defaultCurrency: widget.account.currency,
+      accountCurrency:
+          context.read<ControllerAccountingDetail>().currentCurrency ??
+          widget.account.currency,
       scope: scope,
       onSave: onSave == null
           ? null

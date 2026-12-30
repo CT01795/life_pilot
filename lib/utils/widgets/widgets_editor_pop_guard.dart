@@ -4,26 +4,32 @@ import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 import 'package:life_pilot/utils/widgets/widgets_confirmation_dialog.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
-class EventEditorPopGuard extends StatefulWidget {
-  const EventEditorPopGuard({
+class WidgetsEditorPopGuard extends StatefulWidget {
+  const WidgetsEditorPopGuard({
     super.key,
     required this.hasChanges,
     required this.allowExit,
     required this.saving,
     required this.child,
     this.notebook = false,
+    this.proposal = false,
+    this.unfocusBeforeConfirm = false,
+    this.editorScrollController,
     this.captureScope,
   });
   final bool hasChanges, allowExit, saving;
   final bool notebook;
+  final bool proposal;
+  final bool unfocusBeforeConfirm;
+  final ScrollController? editorScrollController;
   final RouteViewScope Function()? captureScope;
   final Widget child;
 
   @override
-  State<EventEditorPopGuard> createState() => _EventEditorPopGuardState();
+  State<WidgetsEditorPopGuard> createState() => _WidgetsEditorPopGuardState();
 }
 
-class _EventEditorPopGuardState extends State<EventEditorPopGuard> {
+class _WidgetsEditorPopGuardState extends State<WidgetsEditorPopGuard> {
   bool _confirming = false;
 
   Future<void> _confirmDiscard() async {
@@ -35,6 +41,9 @@ class _EventEditorPopGuardState extends State<EventEditorPopGuard> {
     }
     final source = ModalRoute.of(context);
     if (source?.isCurrent != true) return;
+    final scroll = widget.editorScrollController;
+    final offset = scroll?.hasClients == true ? scroll!.offset : null;
+    if (widget.unfocusBeforeConfirm) FocusScope.of(context).unfocus();
     final loc = AppLocalizations.of(context)!;
     final scopes = [
       ?WidgetsRouteScope.maybeOf(context),
@@ -47,19 +56,38 @@ class _EventEditorPopGuardState extends State<EventEditorPopGuard> {
     _confirming = true;
     try {
       await runWithSourceRouteScope(context, scope, (active) async {
-        final discard = widget.notebook
-            ? await showProtectedDialog<bool>(
-                context: context,
-                scope: active,
-                builder: (_) => const _NotebookDiscardDialog(),
-              )
-            : await showConfirmationDialog(
-                context: context,
-                scope: active,
-                content: loc.unsavedChangesPrompt,
-                confirmText: loc.discardChanges,
-                cancelText: loc.cancel,
-              );
+        final bool? discard;
+        if (widget.notebook) {
+          final route = protectedDialogRoute<bool>(
+            context: context,
+            scope: active,
+            builder: (_) => _NotebookDiscardDialog(proposal: widget.proposal),
+          );
+          discard = await Navigator.of(
+            context,
+            rootNavigator: true,
+          ).push(route);
+          await route.completed;
+        } else {
+          discard = await showConfirmationDialog(
+            context: context,
+            scope: active,
+            content: loc.unsavedChangesPrompt,
+            confirmText: loc.discardChanges,
+            cancelText: loc.cancel,
+          );
+        }
+        if (discard != true &&
+            offset != null &&
+            mounted &&
+            active.isCurrent() &&
+            source?.isCurrent == true &&
+            scroll?.hasClients == true) {
+          final position = scroll!.position;
+          position.jumpTo(
+            offset.clamp(position.minScrollExtent, position.maxScrollExtent),
+          );
+        }
         if (discard == true &&
             mounted &&
             active.isCurrent() &&
@@ -86,7 +114,9 @@ class _EventEditorPopGuardState extends State<EventEditorPopGuard> {
 }
 
 class _NotebookDiscardDialog extends StatelessWidget {
-  const _NotebookDiscardDialog();
+  const _NotebookDiscardDialog({required this.proposal});
+
+  final bool proposal;
 
   @override
   Widget build(BuildContext context) {
@@ -120,7 +150,9 @@ class _NotebookDiscardDialog extends StatelessWidget {
             foregroundColor: Theme.of(context).colorScheme.error,
           ),
           onPressed: () => Navigator.pop(context, true),
-          child: Text(loc.eventDraftDiscard),
+          child: Text(
+            proposal ? loc.ledgerDiscardUnsentProposal : loc.eventDraftDiscard,
+          ),
         ),
         FilledButton(
           autofocus: true,

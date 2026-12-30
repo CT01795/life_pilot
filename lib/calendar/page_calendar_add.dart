@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:life_pilot/event/widgets_event_editor_pop_guard.dart';
+import 'package:life_pilot/utils/widgets/widgets_editor_pop_guard.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/controller_page_calendar_add.dart';
 import 'package:life_pilot/calendar/widgets_calendar_conflict_dialog.dart';
@@ -318,7 +318,7 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
     final ink = DashboardNotebookTone.sage.accent(context);
     return ChangeNotifierProvider.value(
       value: controllerAdd,
-      child: EventEditorPopGuard(
+      child: WidgetsEditorPopGuard(
         hasChanges: _hasUnsavedChanges,
         notebook: true,
         captureScope: _captureEditorScope,

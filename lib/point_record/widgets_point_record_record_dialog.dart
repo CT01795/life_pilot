@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/point_record/model_point_record_preview.dart';
 import 'package:life_pilot/utils/record_categories.dart';
-import 'package:life_pilot/utils/value_parser.dart';
+import 'package:life_pilot/utils/model_ledger_amount.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_record_editor.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
@@ -28,10 +28,13 @@ Future<PointRecordPreview?> showPointRecordDialog(
   proposal: proposal,
   categories: (_) => RecordCategories.points,
   buildDraft: (input) {
-    final value = tryParseIntValue(input.value);
+    final value = ModelLedgerAmount.points(input.value);
     if (value == null ||
-        value <= 0 ||
-        (proposal && value > (input.positive ? 2147483647 : 2147483648))) {
+        (proposal &&
+            ModelLedgerAmount.exceedsPointsProposalLimit(
+              value,
+              input.positive,
+            ))) {
       return null;
     }
     return record.copyWith(

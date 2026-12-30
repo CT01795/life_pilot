@@ -6414,7 +6414,7 @@ abstract class AppLocalizations {
   /// Label for ledgerSummaryScope
   ///
   /// In en, this message translates to:
-  /// **'All dates · Current filters'**
+  /// **'Totals include all matching records, not just the loaded page.'**
   String get ledgerSummaryScope;
 
   /// Label for ledgerUndated
@@ -8234,6 +8234,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open original site'**
   String get recommendationOpenSource;
+
+  /// Ledger detail filters and results
+  ///
+  /// In en, this message translates to:
+  /// **'Current filters'**
+  String get ledgerCurrentFilters;
+
+  /// Ledger detail filters and results
+  ///
+  /// In en, this message translates to:
+  /// **'All dates'**
+  String get ledgerAllDates;
+
+  /// Ledger detail filters and results
+  ///
+  /// In en, this message translates to:
+  /// **'Filter by date'**
+  String get ledgerFilterDates;
+
+  /// Ledger detail filters and results
+  ///
+  /// In en, this message translates to:
+  /// **'Clear filters'**
+  String get ledgerClearFilters;
+
+  /// Ledger detail filters and results
+  ///
+  /// In en, this message translates to:
+  /// **'No records yet'**
+  String get ledgerNoRecords;
+
+  /// Ledger detail filters and results
+  ///
+  /// In en, this message translates to:
+  /// **'No records match these filters'**
+  String get ledgerNoFilterMatches;
+
+  /// Ledger entry currency picker
+  ///
+  /// In en, this message translates to:
+  /// **'Entry currency'**
+  String get ledgerEntryCurrency;
+
+  /// Ledger entry currency picker
+  ///
+  /// In en, this message translates to:
+  /// **'Account main currency'**
+  String get ledgerAccountMainCurrency;
+
+  /// Ledger entry currency picker
+  ///
+  /// In en, this message translates to:
+  /// **'Unavailable'**
+  String get ledgerMainCurrencyUnavailable;
+
+  /// Ledger entry currency picker
+  ///
+  /// In en, this message translates to:
+  /// **'Search currency code'**
+  String get ledgerCurrencyCodeSearch;
+
+  /// Ledger entry currency picker
+  ///
+  /// In en, this message translates to:
+  /// **'No matching currency'**
+  String get ledgerCurrencyNoMatches;
+
+  /// Set only the draft ledger entry date to today, keeping its time
+  ///
+  /// In en, this message translates to:
+  /// **'Back to today'**
+  String get ledgerRecordBackToToday;
+
+  /// Discards a shared ledger proposal before submission
+  ///
+  /// In en, this message translates to:
+  /// **'Discard unsent proposal'**
+  String get ledgerDiscardUnsentProposal;
+
+  /// Inline validation for the accounting amount field
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an amount greater than zero.'**
+  String get ledgerAmountInvalid;
+
+  /// Inline validation for the whole-number points field
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a whole number greater than zero.'**
+  String get ledgerPointsInvalid;
+
+  /// Inline validation for the points proposal's direction-specific limit
+  ///
+  /// In en, this message translates to:
+  /// **'This value exceeds the proposal limit.'**
+  String get ledgerPointsProposalLimit;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -3375,7 +3375,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get ledgerSummaryTitle => '기간 요약';
 
   @override
-  String get ledgerSummaryScope => '전체 기간 · 현재 필터 기준';
+  String get ledgerSummaryScope => '소계는 불러온 페이지뿐 아니라 조건에 맞는 모든 기록을 포함합니다.';
 
   @override
   String get ledgerUndated => '날짜 없음';
@@ -4326,4 +4326,52 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get recommendationOpenSource => '원본 사이트 열기';
+
+  @override
+  String get ledgerCurrentFilters => '현재 필터';
+
+  @override
+  String get ledgerAllDates => '모든 날짜';
+
+  @override
+  String get ledgerFilterDates => '날짜로 필터링';
+
+  @override
+  String get ledgerClearFilters => '필터 모두 지우기';
+
+  @override
+  String get ledgerNoRecords => '아직 기록이 없어요';
+
+  @override
+  String get ledgerNoFilterMatches => '현재 필터에 맞는 기록이 없어요';
+
+  @override
+  String get ledgerEntryCurrency => '이 기록의 통화';
+
+  @override
+  String get ledgerAccountMainCurrency => '계정 기본 통화';
+
+  @override
+  String get ledgerMainCurrencyUnavailable => '확인할 수 없음';
+
+  @override
+  String get ledgerCurrencyCodeSearch => '통화 코드 검색';
+
+  @override
+  String get ledgerCurrencyNoMatches => '일치하는 통화가 없어요';
+
+  @override
+  String get ledgerRecordBackToToday => '오늘로 돌아가기';
+
+  @override
+  String get ledgerDiscardUnsentProposal => '보내지 않은 제안 삭제';
+
+  @override
+  String get ledgerAmountInvalid => '0보다 큰 금액을 입력하세요.';
+
+  @override
+  String get ledgerPointsInvalid => '0보다 큰 정수 포인트를 입력하세요.';
+
+  @override
+  String get ledgerPointsProposalLimit => '이 방향의 제안 포인트 한도를 초과했습니다.';
 }

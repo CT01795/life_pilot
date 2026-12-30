@@ -3375,7 +3375,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ledgerSummaryTitle => '期間小結';
 
   @override
-  String get ledgerSummaryScope => '所有日期 · 依目前篩選計算';
+  String get ledgerSummaryScope => '小計依完整篩選結果計算，不限已載入的明細。';
 
   @override
   String get ledgerUndated => '未填日期';
@@ -4326,4 +4326,52 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get recommendationOpenSource => '開啟原站';
+
+  @override
+  String get ledgerCurrentFilters => '目前篩選';
+
+  @override
+  String get ledgerAllDates => '所有日期';
+
+  @override
+  String get ledgerFilterDates => '篩選日期';
+
+  @override
+  String get ledgerClearFilters => '清除全部篩選';
+
+  @override
+  String get ledgerNoRecords => '還沒有紀錄';
+
+  @override
+  String get ledgerNoFilterMatches => '沒有符合目前篩選的紀錄';
+
+  @override
+  String get ledgerEntryCurrency => '本筆幣別';
+
+  @override
+  String get ledgerAccountMainCurrency => '帳戶主幣別';
+
+  @override
+  String get ledgerMainCurrencyUnavailable => '未取得';
+
+  @override
+  String get ledgerCurrencyCodeSearch => '搜尋幣別代碼';
+
+  @override
+  String get ledgerCurrencyNoMatches => '沒有符合的幣別';
+
+  @override
+  String get ledgerRecordBackToToday => '回到今天';
+
+  @override
+  String get ledgerDiscardUnsentProposal => '放棄未送出的提案';
+
+  @override
+  String get ledgerAmountInvalid => '請輸入大於 0 的金額。';
+
+  @override
+  String get ledgerPointsInvalid => '請輸入大於 0 的整數點數。';
+
+  @override
+  String get ledgerPointsProposalLimit => '點數超過這個方向的提案上限。';
 }

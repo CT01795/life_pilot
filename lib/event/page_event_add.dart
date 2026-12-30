@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/event/model_recommendation_review.dart';
-import 'package:life_pilot/event/widgets_event_editor_pop_guard.dart';
+import 'package:life_pilot/utils/widgets/widgets_editor_pop_guard.dart';
 import 'package:life_pilot/event/widgets_event_date_alert.dart';
 import 'package:flutter/services.dart';
 import 'package:life_pilot/event/widgets_event_cover_picker.dart';
@@ -267,7 +267,7 @@ class _PageEventAddState extends State<PageEventAdd> {
                 : loc.eventAddEdit,
           ),
           actions: [
-            EventEditorPopGuard(
+            WidgetsEditorPopGuard(
               hasChanges: _hasUnsavedChanges,
               allowExit: _allowPop,
               saving: _isSaving,

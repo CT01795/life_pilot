@@ -3375,7 +3375,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get ledgerSummaryTitle => '期間のまとめ';
 
   @override
-  String get ledgerSummaryScope => '全期間 · 現在の絞り込み条件';
+  String get ledgerSummaryScope => '小計は表示中のページだけでなく、条件に一致するすべての記録を集計します。';
 
   @override
   String get ledgerUndated => '日付なし';
@@ -4326,4 +4326,52 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get recommendationOpenSource => '元のサイトを開く';
+
+  @override
+  String get ledgerCurrentFilters => '現在の絞り込み';
+
+  @override
+  String get ledgerAllDates => 'すべての日付';
+
+  @override
+  String get ledgerFilterDates => '日付で絞り込む';
+
+  @override
+  String get ledgerClearFilters => '絞り込みをすべて解除';
+
+  @override
+  String get ledgerNoRecords => '記録はまだありません';
+
+  @override
+  String get ledgerNoFilterMatches => '条件に一致する記録がありません';
+
+  @override
+  String get ledgerEntryCurrency => 'この記録の通貨';
+
+  @override
+  String get ledgerAccountMainCurrency => '口座の基本通貨';
+
+  @override
+  String get ledgerMainCurrencyUnavailable => '取得できません';
+
+  @override
+  String get ledgerCurrencyCodeSearch => '通貨コードを検索';
+
+  @override
+  String get ledgerCurrencyNoMatches => '一致する通貨がありません';
+
+  @override
+  String get ledgerRecordBackToToday => '今日に戻る';
+
+  @override
+  String get ledgerDiscardUnsentProposal => '未送信の提案を破棄';
+
+  @override
+  String get ledgerAmountInvalid => '0より大きい金額を入力してください。';
+
+  @override
+  String get ledgerPointsInvalid => '0より大きい整数のポイントを入力してください。';
+
+  @override
+  String get ledgerPointsProposalLimit => 'この方向の提案で許可されるポイントの上限を超えています。';
 }
