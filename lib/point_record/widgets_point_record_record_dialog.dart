@@ -10,6 +10,7 @@ Future<PointRecordPreview?> showPointRecordDialog(
   PointRecordPreview record, {
   bool isNew = false,
   bool proposal = false,
+  LedgerQuickEntryTarget? quickEntry,
   Future<void> Function(PointRecordPreview record)? onSave,
   RouteViewScope? scope,
 }) => showLedgerRecordEditor<PointRecordPreview>(
@@ -26,6 +27,7 @@ Future<PointRecordPreview?> showPointRecordDialog(
   points: true,
   isNew: isNew,
   proposal: proposal,
+  quickEntry: quickEntry,
   categories: (_) => RecordCategories.points,
   buildDraft: (input) {
     final value = ModelLedgerAmount.points(input.value);

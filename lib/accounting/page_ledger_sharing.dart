@@ -5,6 +5,7 @@ import 'package:life_pilot/accounting/widgets_ledger_account_card.dart';
 import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:intl/intl.dart';
@@ -33,17 +34,24 @@ Future<void> openSharedLedger(
   required String shareId,
   required String name,
   bool proposeOnOpen = false,
-}) => Navigator.of(context).push<void>(
-  MaterialPageRoute(
-    builder: (_) => _SharedLedgerEntriesPage(
-      service: ServiceLedgerSharing(),
-      kind: kind,
-      shareId: shareId,
-      name: name,
-      proposeOnOpen: proposeOnOpen,
+  bool temporaryProposalTarget = false,
+}) {
+  final auth = proposeOnOpen ? context.read<ControllerAuth?>() : null;
+  final scope = auth == null ? null : capturePersonalDataRouteScope(auth);
+  return Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => _SharedLedgerEntriesPage(
+        service: ServiceLedgerSharing(),
+        kind: kind,
+        shareId: shareId,
+        name: name,
+        proposeOnOpen: proposeOnOpen,
+        temporaryProposalTarget: temporaryProposalTarget,
+        entryScope: scope,
+      ),
     ),
-  ),
-);
+  );
+}
 
 class SharedLedgerOverview extends StatefulWidget {
   const SharedLedgerOverview({required this.kind, super.key});
@@ -970,12 +978,16 @@ class _SharedLedgerEntriesPage extends StatefulWidget {
     required this.name,
     required this.kind,
     this.proposeOnOpen = false,
+    this.temporaryProposalTarget = false,
+    this.entryScope,
   });
   final ServiceLedgerSharing service;
   final String shareId;
   final String name;
   final LedgerKind kind;
   final bool proposeOnOpen;
+  final bool temporaryProposalTarget;
+  final RouteViewScope? entryScope;
 
   @override
   State<_SharedLedgerEntriesPage> createState() =>
@@ -1041,7 +1053,12 @@ class _SharedLedgerEntriesPageState extends State<_SharedLedgerEntriesPage> {
     return widget.service.entries(widget.shareId, offset);
   }
 
-  Future<Map<String, Object?>?> _editProposal(bool isNew, Map? entry) async {
+  Future<bool> _editProposal(
+    bool isNew,
+    Map? entry, {
+    required RouteViewScope? scope,
+    required Future<void> Function(Map<String, Object?>) submit,
+  }) async {
     final date = DateTime.tryParse(entry?['date']?.toString() ?? '')?.toLocal();
     final description = entry?['description']?.toString() ?? '';
     final primary =
@@ -1049,6 +1066,9 @@ class _SharedLedgerEntriesPageState extends State<_SharedLedgerEntriesPage> {
         RecordCategories.uncategorized;
     final secondary = entry?['secondary_category']?.toString();
     final value = entry?['value']?.toString() ?? '';
+    final target = isNew && widget.proposeOnOpen
+        ? (account: widget.name, temporary: widget.temporaryProposalTarget)
+        : null;
     if (widget.kind == LedgerKind.accounting) {
       final record = await showAccountingRecordDialog(
         context,
@@ -1064,17 +1084,19 @@ class _SharedLedgerEntriesPageState extends State<_SharedLedgerEntriesPage> {
         isNew: isNew,
         proposal: true,
         accountCurrency: _accountCurrency,
+        quickEntry: target,
+        scope: scope,
+        onSave: (record) => submit({
+          'description': record.description,
+          'value': record.value,
+          'date': record.date?.toUtc().toIso8601String(),
+          'primary_category': record.primaryCategory,
+          'group': record.secondaryCategory,
+          'currency': record.currency,
+          if (isNew) 'type': 'balance',
+        }),
       );
-      if (record == null) return null;
-      return {
-        'description': record.description,
-        'value': record.value,
-        'date': record.date?.toUtc().toIso8601String(),
-        'primary_category': record.primaryCategory,
-        'group': record.secondaryCategory,
-        'currency': record.currency,
-        if (isNew) 'type': 'balance',
-      };
+      return record != null;
     }
     final record = await showPointRecordDialog(
       context,
@@ -1087,51 +1109,74 @@ class _SharedLedgerEntriesPageState extends State<_SharedLedgerEntriesPage> {
       ),
       isNew: isNew,
       proposal: true,
+      quickEntry: target,
+      scope: scope,
+      onSave: (record) => submit({
+        'description': record.description,
+        'value': record.value,
+        'date': record.date?.toUtc().toIso8601String(),
+        'primary_category': record.primaryCategory,
+        'group': record.secondaryCategory,
+        if (isNew) 'type': 'points',
+      }),
     );
-    if (record == null) return null;
-    return {
-      'description': record.description,
-      'value': record.value,
-      'date': record.date?.toUtc().toIso8601String(),
-      'primary_category': record.primaryCategory,
-      'group': record.secondaryCategory,
-      if (isNew) 'type': 'points',
-    };
+    return record != null;
   }
 
   Future<void> _propose(String operation, [Map? entry]) async {
     if (_sending) return;
+    final auth = context.read<ControllerAuth?>();
+    final scope =
+        widget.entryScope ??
+        (auth == null ? null : capturePersonalDataRouteScope(auth));
+    bool current() => mounted && scope?.isCurrent() != false;
+    if (!current()) return;
     final loc = AppLocalizations.of(context)!;
     var permissionDenied = false;
+    Future<void> submit(Map<String, Object?> changes) async {
+      if (!current()) throw StateError('Account scope changed');
+      try {
+        await widget.service.submitProposal(
+          widget.shareId,
+          operation,
+          entry?['id']?.toString(),
+          changes,
+        );
+      } catch (error) {
+        permissionDenied = error is PostgrestException && error.code == '42501';
+        rethrow;
+      }
+    }
+
     setState(() => _sending = true);
     try {
-      Map<String, Object?>? changes;
       if (operation == 'delete') {
-        if (await _confirmLedgerAction(
-          context,
-          loc.ledgerSubmitProposal,
-          details: Text('${loc.delete}: ${entry?['description'] ?? ''}'),
-        )) {
-          changes = {};
+        if (!await _confirmLedgerAction(
+              context,
+              loc.ledgerSubmitProposal,
+              details: Text('${loc.delete}: ${entry?['description'] ?? ''}'),
+            ) ||
+            !current()) {
+          return;
         }
+        await submit({});
       } else {
-        changes = await _editProposal(operation == 'insert', entry);
+        if (!await _editProposal(
+          operation == 'insert',
+          entry,
+          scope: scope,
+          submit: submit,
+        )) {
+          return;
+        }
       }
-      if (!mounted || changes == null) return;
-      await widget.service.submitProposal(
-        widget.shareId,
-        operation,
-        entry?['id']?.toString(),
-        changes,
-      );
-      if (mounted) {
+      if (current()) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(loc.ledgerProposalSent)));
       }
     } catch (error) {
-      permissionDenied = error is PostgrestException && error.code == '42501';
-      if (mounted) {
+      if (current()) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(loc.adminSubscriptionSaveFailed(error.toString())),
@@ -1144,7 +1189,7 @@ class _SharedLedgerEntriesPageState extends State<_SharedLedgerEntriesPage> {
           _sending = false;
           // The server already validates permission on submission. A
           // successful proposal or a dismissed form does not change it.
-          if (permissionDenied) _capability = _loadCapability();
+          if (permissionDenied && current()) _capability = _loadCapability();
         });
       }
     }

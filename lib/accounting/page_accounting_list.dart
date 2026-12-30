@@ -328,6 +328,11 @@ class _AccountCard extends StatelessWidget {
                 await runLedgerAccountDeletion(
                   context,
                   name: account.accountName,
+                  category: ModelLedgerAccountCategory.normalize(
+                    account.category,
+                  ),
+                  deviceOnly: scope.storage.name != 'cloud',
+                  currency: account.currency,
                   scope: (
                     changes: Listenable.merge([auth, routeScope.changes]),
                     isCurrent: () =>

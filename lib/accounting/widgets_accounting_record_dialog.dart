@@ -13,6 +13,7 @@ Future<AccountingPreview?> showAccountingRecordDialog(
   AccountingPreview record, {
   bool isNew = false,
   bool proposal = false,
+  LedgerQuickEntryTarget? quickEntry,
   String? defaultCurrency,
   String? accountCurrency,
   Future<void> Function(AccountingPreview record)? onSave,
@@ -46,6 +47,7 @@ Future<AccountingPreview?> showAccountingRecordDialog(
     accountCurrency: accountCurrency ?? defaultCurrency,
     isNew: isNew,
     proposal: proposal,
+    quickEntry: quickEntry,
     categories: categories,
     categoryOnDirectionChange: (positive, category) =>
         category == RecordCategories.reserved ||

@@ -31,6 +31,8 @@ class _Auth extends ControllerAuth {
   DataStorageLocation get preferredStorage => storage;
   @override
   int get personalDataRevision => revision;
+
+  void publishScopeChange() => notifyListeners();
 }
 
 class _Accounting extends ServiceAccounting {
@@ -406,7 +408,11 @@ void main() {
             await _fillQuickRecord(tester);
             await tester.tap(find.text(loc.cancel));
             await tester.pumpAndSettle();
+            expect(find.text(loc.eventDraftLeaveTitle), findsOneWidget);
+            await tester.tap(find.text(loc.eventDraftDiscard));
+            await tester.pumpAndSettle();
           }
+          expect(find.byType(AlertDialog), findsNothing);
           await f.operation;
           expect(f.writes, 0);
           await tester.pumpWidget(const SizedBox());
@@ -573,8 +579,11 @@ void main() {
         await tester.pumpAndSettle();
         expect(f.writes, 0);
         expect(find.byType(AlertDialog), findsOneWidget);
-        await tester.tap(find.text(loc.cancel));
+        // Publish the scope change as the real auth controller does. The
+        // stale editor should close without asking to discard its draft.
+        f.auth.publishScopeChange();
         await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
         await f.operation;
         expect(f.dashboard.refreshed, 0);
         await tester.pumpWidget(const SizedBox());

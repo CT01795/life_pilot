@@ -5,6 +5,7 @@ import 'package:life_pilot/record_statistics/model_ledger_record_tile.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/record_categories.dart';
 import 'package:life_pilot/accounting/model_ledger_account_category.dart';
+import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_account_form.dart';
 import 'package:life_pilot/utils/widgets/widgets_record_deletion_confirmation.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
@@ -261,27 +262,80 @@ class _LedgerCurrencyActionButtonState
 }
 
 Future<bool> _confirmLedgerAccountDeletion(
-  BuildContext context,
-  String name,
-  RouteViewScope scope,
-) async {
-  final loc = AppLocalizations.of(context)!;
+  BuildContext context, {
+  required String name,
+  required AccountCategory category,
+  required bool deviceOnly,
+  String? currency,
+  required RouteViewScope scope,
+}) async {
   return await showProtectedDialog<bool>(
         context: context,
         scope: scope,
-        builder: (dialog) => AlertDialog(
-          content: Text(loc.accountDeleteConfirmation(name)),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog, false),
-              child: Text(loc.cancel),
+        builder: (dialog) {
+          final loc = AppLocalizations.of(dialog)!;
+          final theme = Theme.of(dialog);
+          final colors = theme.colorScheme;
+          final warning = DashboardNotebookTone.clay;
+          final safe = DashboardNotebookTone.sage;
+          final unit = currency?.trim();
+          final categoryLabel = switch (category) {
+            AccountCategory.personal => loc.accountPersonal,
+            AccountCategory.project => loc.accountProject,
+            AccountCategory.master => loc.accountMaster,
+          };
+          return AlertDialog(
+            backgroundColor: notebookPaper(dialog),
+            icon: Icon(Icons.delete_outline, color: colors.error),
+            title: Text(loc.ledgerDeleteEntireAccount),
+            scrollable: true,
+            content: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: warning.paperTint(dialog),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: NotebookChrome.of(dialog).line),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(name, style: theme.textTheme.titleMedium),
+                        const SizedBox(height: 4),
+                        Text(categoryLabel),
+                        if (unit != null && unit.isNotEmpty)
+                          Text('${loc.ledgerAccountMainCurrency} · $unit'),
+                        if (deviceOnly) Text(loc.ledgerAccountDeviceOnly),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(loc.ledgerDeleteAccountImpact),
+              ],
             ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialog, true),
-              child: Text(loc.delete),
-            ),
-          ],
-        ),
+            actions: [
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(foregroundColor: colors.error),
+                onPressed: () => Navigator.pop(dialog, true),
+                child: Text(loc.delete),
+              ),
+              FilledButton(
+                autofocus: true,
+                style: FilledButton.styleFrom(
+                  backgroundColor: safe.paperTint(dialog),
+                  foregroundColor: safe.accent(dialog),
+                ),
+                onPressed: () => Navigator.pop(dialog, false),
+                child: Text(loc.ledgerKeepAccount),
+              ),
+            ],
+          );
+        },
       ) ==
       true;
 }
@@ -291,12 +345,22 @@ Future<bool> _confirmLedgerAccountDeletion(
 Future<bool> runLedgerAccountDeletion(
   BuildContext context, {
   required String name,
+  required AccountCategory category,
+  required bool deviceOnly,
+  String? currency,
   required Future<void> Function() remove,
   required RouteViewScope scope,
 }) async {
   bool current() => context.mounted && scope.isCurrent();
   if (!current() ||
-      !await _confirmLedgerAccountDeletion(context, name, scope)) {
+      !await _confirmLedgerAccountDeletion(
+        context,
+        name: name,
+        category: category,
+        deviceOnly: deviceOnly,
+        currency: currency,
+        scope: scope,
+      )) {
     return false;
   }
   if (!current()) return false;

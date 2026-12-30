@@ -8330,6 +8330,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This value exceeds the proposal limit.'**
   String get ledgerPointsProposalLimit;
+
+  /// Title for the entire ledger account deletion confirmation
+  ///
+  /// In en, this message translates to:
+  /// **'Delete the entire account?'**
+  String get ledgerDeleteEntireAccount;
+
+  /// Primary safe action in the ledger account deletion confirmation
+  ///
+  /// In en, this message translates to:
+  /// **'Keep account'**
+  String get ledgerKeepAccount;
+
+  /// Sharing status for a local-only ledger account
+  ///
+  /// In en, this message translates to:
+  /// **'This device only · Not shared'**
+  String get ledgerAccountDeviceOnly;
+
+  /// Explains that removing a ledger account disables it without erasing its entries
+  ///
+  /// In en, this message translates to:
+  /// **'The account will be disabled and removed from the overview. Its existing entries will not be erased.'**
+  String get ledgerDeleteAccountImpact;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

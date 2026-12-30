@@ -11,6 +11,7 @@ import 'package:life_pilot/pages/home/controller_home_quick_entry.dart';
 import 'package:life_pilot/pages/home/widgets/dashboard/home_quick_account_lookup.dart';
 import 'package:life_pilot/utils/widgets/widgets_record_input.dart';
 import 'package:life_pilot/utils/widgets/widgets_ledger_list_viewport.dart';
+import 'package:life_pilot/accounting/model_ledger_account_category.dart';
 import 'package:life_pilot/accounting/widgets_ledger_account_actions.dart';
 import 'package:life_pilot/accounting/widgets_linked_ledger_picker.dart';
 import 'package:life_pilot/accounting/model_linked_ledger_picker_account.dart';
@@ -800,6 +801,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         if (selection == null || !isCurrent()) return;
         if (selection.id != id) id = null;
       }
+      final temporary = id == null;
       if (id == null) {
         final choice = await pickDashboardAccountForEntry(
           context,
@@ -824,6 +826,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         targetId,
         null,
         homeScope: scope,
+        temporaryHomeAccount: temporary,
       );
     } catch (_) {
       if (isCurrent()) {
@@ -1182,6 +1185,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     String accountId,
     String? id, {
     RouteViewScope? homeScope,
+    bool temporaryHomeAccount = false,
     Map<String, dynamic>? visibleRow,
   }) async {
     final fromHome = homeScope != null;
@@ -1247,6 +1251,12 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       }
 
       final currency = parseOptionalStringValue(parent['main_currency']);
+      final quickEntry = fromHome && id == null
+          ? (
+              account: parseStringValue(parent['account']),
+              temporary: temporaryHomeAccount,
+            )
+          : null;
       final saved = switch (kind) {
         OfflineRecordKind.accountingEntry => await showAccountingRecordDialog(
           context,
@@ -1271,6 +1281,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                 ),
           defaultCurrency: currency,
           isNew: id == null,
+          quickEntry: quickEntry,
           scope: scope,
           onSave: (value) =>
               save(ModelOfflineLedgerEntry.accountingFields(value)),
@@ -1286,6 +1297,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               ? ModelOfflineLedgerEntry.newPoints(draft, date: now)
               : ModelOfflineLedgerEntry.points(draft, now: now),
           isNew: id == null,
+          quickEntry: quickEntry,
           scope: scope,
           onSave: (value) => save(ModelOfflineLedgerEntry.pointsFields(value)),
         ),
@@ -1333,12 +1345,20 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
     }
   }
 
-  Future<void> _deleteAccount(String id, String name) async {
+  Future<void> _deleteAccount(
+    String id,
+    String name, {
+    required AccountCategory category,
+    String? currency,
+  }) async {
     final kind = _kind;
     final scope = _ledgerRouteScope(() => !_atHome && _kind == kind);
     final deleted = await runLedgerAccountDeletion(
       context,
       name: name,
+      category: category,
+      deviceOnly: true,
+      currency: currency,
       scope: scope,
       remove: () => _controller.delete(kind, id),
     );
@@ -1873,7 +1893,14 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
             Icons.delete_outline,
             color: Theme.of(context).colorScheme.error,
           ),
-          onTap: () => _deleteAccount(id, name),
+          onTap: () => _deleteAccount(
+            id,
+            name == widget.profile.account ? loc.accountDefault : name,
+            category: ModelLedgerAccountCategory.normalize(row['category']),
+            currency: kind.needsCurrency
+                ? parseOptionalStringValue(row['main_currency'])
+                : null,
+          ),
         ),
       ],
     );

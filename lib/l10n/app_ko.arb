@@ -2743,5 +2743,13 @@
   "ledgerPointsInvalid": "0보다 큰 정수 포인트를 입력하세요.",
   "@ledgerPointsInvalid": {"description": "Inline validation for the whole-number points field"},
   "ledgerPointsProposalLimit": "이 방향의 제안 포인트 한도를 초과했습니다.",
-  "@ledgerPointsProposalLimit": {"description": "Inline validation for the points proposal's direction-specific limit"}
+  "@ledgerPointsProposalLimit": {"description": "Inline validation for the points proposal's direction-specific limit"},
+  "ledgerDeleteEntireAccount": "계정 전체를 삭제할까요?",
+  "@ledgerDeleteEntireAccount": {"description": "Title for the entire ledger account deletion confirmation"},
+  "ledgerKeepAccount": "계정 유지",
+  "@ledgerKeepAccount": {"description": "Primary safe action in the ledger account deletion confirmation"},
+  "ledgerAccountDeviceOnly": "이 기기에서만 사용 · 공유 안 함",
+  "@ledgerAccountDeviceOnly": {"description": "Sharing status for a local-only ledger account"},
+  "ledgerDeleteAccountImpact": "계정이 비활성화되어 목록에서 사라집니다. 기존 내역은 삭제되지 않습니다.",
+  "@ledgerDeleteAccountImpact": {"description": "Explains that removing a ledger account disables it without erasing its entries"}
 }

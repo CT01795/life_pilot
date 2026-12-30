@@ -19,6 +19,8 @@ import 'package:life_pilot/utils/widgets/widgets_editor_pop_guard.dart';
 export 'package:life_pilot/utils/controller_ledger_record_draft.dart'
     show LedgerRecordEditorInput;
 
+typedef LedgerQuickEntryTarget = ({String account, bool temporary});
+
 /// Shared presentation. Callers supply their own parsing and persistence.
 Future<T?> showLedgerRecordEditor<T>(
   BuildContext context, {
@@ -26,6 +28,7 @@ Future<T?> showLedgerRecordEditor<T>(
   required bool points,
   required bool isNew,
   required bool proposal,
+  LedgerQuickEntryTarget? quickEntry,
   String? accountCurrency,
   required List<String> Function(bool positive) categories,
   String Function(bool positive, String current)? categoryOnDirectionChange,
@@ -43,6 +46,7 @@ Future<T?> showLedgerRecordEditor<T>(
       points: points,
       isNew: isNew,
       proposal: proposal,
+      quickEntry: quickEntry,
       accountCurrency: accountCurrency,
       categories: categories,
       categoryOnDirectionChange: categoryOnDirectionChange,
@@ -62,6 +66,7 @@ class _LedgerRecordEditor<T> extends StatefulWidget {
     required this.points,
     required this.isNew,
     required this.proposal,
+    required this.quickEntry,
     required this.accountCurrency,
     required this.categories,
     required this.categoryOnDirectionChange,
@@ -72,6 +77,7 @@ class _LedgerRecordEditor<T> extends StatefulWidget {
 
   final LedgerRecordEditorInput initial;
   final bool points, isNew, proposal;
+  final LedgerQuickEntryTarget? quickEntry;
   final String? accountCurrency;
   final List<String> Function(bool) categories;
   final String Function(bool, String)? categoryOnDirectionChange;
@@ -311,6 +317,35 @@ class _LedgerRecordEditorState<T> extends State<_LedgerRecordEditor<T>> {
         ? loc.manualEntry
         : loc.editRecord;
     final primaryAction = widget.proposal ? loc.ledgerSubmitProposal : loc.save;
+    final buttons = [
+      TextButton(
+        onPressed: _saving ? null : () => Navigator.maybePop(context),
+        child: Text(loc.cancel),
+      ),
+      ElevatedButton(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: ink,
+          foregroundColor: notebookPaper(context),
+        ),
+        onPressed: _saving ? null : _submit,
+        child: _saving
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox.square(
+                    dimension: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      semanticsLabel: loc.loading,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(child: Text(primaryAction)),
+                ],
+              )
+            : Text(primaryAction),
+      ),
+    ];
     return ListenableBuilder(
       listenable: _draftTextChanges,
       builder: (context, child) => WidgetsEditorPopGuard(
@@ -427,34 +462,77 @@ class _LedgerRecordEditorState<T> extends State<_LedgerRecordEditor<T>> {
             ),
           ),
           actions: [
-            if (_error case final message?) WidgetsEditorSaveError(message),
-            TextButton(
-              onPressed: _saving ? null : () => Navigator.maybePop(context),
-              child: Text(loc.cancel),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: ink,
-                foregroundColor: notebookPaper(context),
-              ),
-              onPressed: _saving ? null : _submit,
-              child: _saving
-                  ? Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SizedBox.square(
-                          dimension: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            semanticsLabel: loc.loading,
-                          ),
+            if (widget.quickEntry case final target?)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_error case final message?)
+                    WidgetsEditorSaveError(message),
+                  ValueListenableBuilder(
+                    valueListenable: _value,
+                    builder: (context, value, _) {
+                      final positive = _classification.positive;
+                      final tone = positive
+                          ? DashboardNotebookTone.sage
+                          : DashboardNotebookTone.clay;
+                      final unit = widget.points
+                          ? loc.pointsUnit
+                          : _currency.currency;
+                      final amount = _amountIssue(value.text) == null
+                          ? value.text.trim()
+                          : '—';
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
                         ),
-                        const SizedBox(width: 8),
-                        Flexible(child: Text(primaryAction)),
-                      ],
-                    )
-                  : Text(primaryAction),
-            ),
+                        decoration: BoxDecoration(
+                          color: tone.paperTint(context),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          key: const ValueKey('ledger-quick-entry-summary'),
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              target.account,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                            Text(
+                              [
+                                _directionLabel(loc, positive),
+                                [amount, ?unit].join(' '),
+                              ].join(' · '),
+                              style: TextStyle(color: tone.accent(context)),
+                            ),
+                            if (target.temporary || widget.proposal)
+                              Text(
+                                [
+                                  if (target.temporary)
+                                    loc.dashboardAccountOneEntry,
+                                  if (widget.proposal) loc.ledgerSharedAccount,
+                                ].join(' · '),
+                              ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 4),
+                  OverflowBar(
+                    alignment: MainAxisAlignment.end,
+                    spacing: 8,
+                    children: buttons,
+                  ),
+                ],
+              )
+            else ...[
+              if (_error case final message?) WidgetsEditorSaveError(message),
+              ...buttons,
+            ],
           ],
         ),
       ),

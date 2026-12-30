@@ -2743,5 +2743,13 @@
   "ledgerPointsInvalid": "0より大きい整数のポイントを入力してください。",
   "@ledgerPointsInvalid": {"description": "Inline validation for the whole-number points field"},
   "ledgerPointsProposalLimit": "この方向の提案で許可されるポイントの上限を超えています。",
-  "@ledgerPointsProposalLimit": {"description": "Inline validation for the points proposal's direction-specific limit"}
+  "@ledgerPointsProposalLimit": {"description": "Inline validation for the points proposal's direction-specific limit"},
+  "ledgerDeleteEntireAccount": "口座全体を削除しますか？",
+  "@ledgerDeleteEntireAccount": {"description": "Title for the entire ledger account deletion confirmation"},
+  "ledgerKeepAccount": "口座を残す",
+  "@ledgerKeepAccount": {"description": "Primary safe action in the ledger account deletion confirmation"},
+  "ledgerAccountDeviceOnly": "この端末のみ · 共有なし",
+  "@ledgerAccountDeviceOnly": {"description": "Sharing status for a local-only ledger account"},
+  "ledgerDeleteAccountImpact": "口座は無効になり、一覧から消えます。既存の明細は削除されません。",
+  "@ledgerDeleteAccountImpact": {"description": "Explains that removing a ledger account disables it without erasing its entries"}
 }

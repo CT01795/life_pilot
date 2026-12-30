@@ -288,6 +288,9 @@ void main() {
           onPressed: () => runLedgerAccountDeletion(
             context,
             name: 'Personal',
+            category: AccountCategory.project,
+            deviceOnly: true,
+            currency: 'TWD',
             scope: (changes: active, isCurrent: () => active.value),
             remove: () async {
               writes++;
@@ -300,7 +303,18 @@ void main() {
     );
     await tester.tap(find.text('Delete account'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, loc.delete));
+    expect(find.text(loc.ledgerDeleteEntireAccount), findsOneWidget);
+    expect(find.text('Personal'), findsOneWidget);
+    expect(find.text(loc.accountProject), findsOneWidget);
+    expect(find.text('${loc.ledgerAccountMainCurrency} · TWD'), findsOneWidget);
+    expect(find.text(loc.ledgerAccountDeviceOnly), findsOneWidget);
+    expect(find.text(loc.ledgerDeleteAccountImpact), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, loc.ledgerKeepAccount));
+    await tester.pumpAndSettle();
+    expect(writes, 0);
+    await tester.tap(find.text('Delete account'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, loc.delete));
     await tester.pumpAndSettle();
     expect(find.text(loc.deleteError), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
@@ -308,7 +322,7 @@ void main() {
     reject = false;
     await tester.tap(find.text('Delete account'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, loc.delete));
+    await tester.tap(find.widgetWithText(OutlinedButton, loc.delete));
     await tester.pumpAndSettle();
     expect(find.text(loc.deleteError), findsNothing);
     expect(writes, 2);
@@ -345,6 +359,8 @@ void main() {
                     await runLedgerAccountDeletion(
                       context,
                       name: 'Private wallet',
+                      category: AccountCategory.personal,
+                      deviceOnly: false,
                       scope: scope,
                       remove: () async {
                         writes++;
@@ -371,6 +387,13 @@ void main() {
         await tester.tap(button);
         await tester.pumpAndSettle();
         expect(find.byType(AlertDialog), findsOneWidget);
+        if (action == 'delete account') {
+          expect(find.text(loc.ledgerAccountDeviceOnly), findsNothing);
+          expect(
+            find.textContaining(loc.ledgerAccountMainCurrency),
+            findsNothing,
+          );
+        }
         navigator.push(
           MaterialPageRoute<void>(
             builder: (_) => const Scaffold(body: Text('Sign-in prompt')),

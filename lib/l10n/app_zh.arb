@@ -2743,5 +2743,13 @@
   "ledgerPointsInvalid": "請輸入大於 0 的整數點數。",
   "@ledgerPointsInvalid": {"description": "Inline validation for the whole-number points field"},
   "ledgerPointsProposalLimit": "點數超過這個方向的提案上限。",
-  "@ledgerPointsProposalLimit": {"description": "Inline validation for the points proposal's direction-specific limit"}
+  "@ledgerPointsProposalLimit": {"description": "Inline validation for the points proposal's direction-specific limit"},
+  "ledgerDeleteEntireAccount": "刪除整個帳戶？",
+  "@ledgerDeleteEntireAccount": {"description": "Title for the entire ledger account deletion confirmation"},
+  "ledgerKeepAccount": "保留帳戶",
+  "@ledgerKeepAccount": {"description": "Primary safe action in the ledger account deletion confirmation"},
+  "ledgerAccountDeviceOnly": "僅此裝置 · 未共享",
+  "@ledgerAccountDeviceOnly": {"description": "Sharing status for a local-only ledger account"},
+  "ledgerDeleteAccountImpact": "帳戶將停用並從總覽移除，原有明細不會被刪除。",
+  "@ledgerDeleteAccountImpact": {"description": "Explains that removing a ledger account disables it without erasing its entries"}
 }

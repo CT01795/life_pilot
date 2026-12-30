@@ -4374,4 +4374,16 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get ledgerPointsProposalLimit => '點數超過這個方向的提案上限。';
+
+  @override
+  String get ledgerDeleteEntireAccount => '刪除整個帳戶？';
+
+  @override
+  String get ledgerKeepAccount => '保留帳戶';
+
+  @override
+  String get ledgerAccountDeviceOnly => '僅此裝置 · 未共享';
+
+  @override
+  String get ledgerDeleteAccountImpact => '帳戶將停用並從總覽移除，原有明細不會被刪除。';
 }

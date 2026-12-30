@@ -4374,4 +4374,16 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get ledgerPointsProposalLimit => 'この方向の提案で許可されるポイントの上限を超えています。';
+
+  @override
+  String get ledgerDeleteEntireAccount => '口座全体を削除しますか？';
+
+  @override
+  String get ledgerKeepAccount => '口座を残す';
+
+  @override
+  String get ledgerAccountDeviceOnly => 'この端末のみ · 共有なし';
+
+  @override
+  String get ledgerDeleteAccountImpact => '口座は無効になり、一覧から消えます。既存の明細は削除されません。';
 }

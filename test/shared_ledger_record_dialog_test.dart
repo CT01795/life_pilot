@@ -33,6 +33,7 @@ void main() {
                   ),
                   isNew: isNew,
                   defaultCurrency: 'TWD',
+                  quickEntry: (account: 'Travel wallet', temporary: true),
                   onSave: (row) async => saved.add(row),
                 ),
                 child: const Text('Open entry'),
@@ -57,6 +58,13 @@ void main() {
             widget.decoration?.labelText == loc.recordValue,
       );
       if (isNew) await tester.enterText(amount, '12.3456');
+      final summary = find.byKey(const ValueKey('ledger-quick-entry-summary'));
+      Finder summaryText(String text) =>
+          find.descendant(of: summary, matching: find.text(text));
+      await tester.pumpAndSettle();
+      expect(summaryText('Travel wallet'), findsOneWidget);
+      expect(summaryText(loc.dashboardAccountOneEntry), findsOneWidget);
+      expect(summaryText('${loc.eventExpense} · 12.3456 USD'), findsOneWidget);
       InputDecoration amountDecoration() =>
           tester.widget<TextField>(amount).decoration!;
       expect(
@@ -73,6 +81,7 @@ void main() {
         await tester.tap(find.widgetWithText(ChoiceChip, label));
         await tester.pumpAndSettle();
         expect(tester.widget<TextField>(amount).controller!.text, '12.3456');
+        expect(summaryText('$label · 12.3456 USD'), findsOneWidget);
       }
       Future<void> openPicker() async {
         await tester.ensureVisible(entryCurrency);
@@ -134,6 +143,7 @@ void main() {
       expect(find.text('TWD'), findsOneWidget);
       final amountText = tester.widget<TextField>(amount).controller!.text;
       expect(amountText, '12.3456');
+      expect(summaryText('${loc.eventExpense} · 12.3456 JPY'), findsOneWidget);
       await tester.tap(find.widgetWithText(ElevatedButton, loc.save));
       await tester.pumpAndSettle();
       expect(saved.single.currency, 'JPY');
@@ -145,6 +155,7 @@ void main() {
     tester,
   ) async {
     PointRecordPreview? proposed;
+    var attempts = 0;
     final loc = lookupAppLocalizations(const Locale('en'));
     await tester.pumpWidget(
       MaterialApp(
@@ -160,6 +171,10 @@ void main() {
                   PointRecordPreview(description: 'Shared points', value: -1),
                   isNew: true,
                   proposal: true,
+                  quickEntry: (account: 'Shared trip', temporary: false),
+                  onSave: (_) async {
+                    if (++attempts == 1) throw StateError('try again');
+                  },
                 );
               },
               child: const Text('Open proposal'),
@@ -198,6 +213,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(loc.ledgerPointsProposalLimit), findsOneWidget);
     expect(proposed, isNull);
+    expect(attempts, 0);
     final deductPoints = find.widgetWithText(
       ChoiceChip,
       loc.eventPointDecrease,
@@ -207,9 +223,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(amount).controller!.text, '2147483648');
     expect(find.text(loc.ledgerPointsProposalLimit), findsNothing);
+    expect(find.text('Shared trip'), findsOneWidget);
+    expect(find.text(loc.ledgerSharedAccount), findsOneWidget);
+    expect(
+      find.text('${loc.eventPointDecrease} · 2147483648 ${loc.pointsUnit}'),
+      findsOneWidget,
+    );
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(proposed, isNull);
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(tester.widget<TextField>(amount).controller!.text, '2147483648');
     await tester.tap(submit);
     await tester.pumpAndSettle();
     expect(proposed?.value, -2147483648);
+    expect(attempts, 2);
     expect(find.byType(AlertDialog), findsNothing);
   });
 
@@ -245,6 +273,7 @@ void main() {
                         exchangeRate: null,
                         secondaryCategory: 'Coffee',
                       ),
+                      quickEntry: (account: 'Taipei wallet', temporary: true),
                       onSave: (record) {
                         received.add(record);
                         return write.future;
@@ -280,6 +309,10 @@ void main() {
       await tester.pumpAndSettle();
       final save = find.widgetWithText(ElevatedButton, loc.save);
       expect(tester.getBottomRight(save).dy, lessThan(350));
+      expect(
+        tester.getBottomRight(find.text('Taipei wallet')).dy,
+        lessThan(tester.getTopLeft(save).dy),
+      );
       await tester.tap(save);
       await tester.tap(save);
       await tester.pump();

@@ -4374,4 +4374,16 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get ledgerPointsProposalLimit => '이 방향의 제안 포인트 한도를 초과했습니다.';
+
+  @override
+  String get ledgerDeleteEntireAccount => '계정 전체를 삭제할까요?';
+
+  @override
+  String get ledgerKeepAccount => '계정 유지';
+
+  @override
+  String get ledgerAccountDeviceOnly => '이 기기에서만 사용 · 공유 안 함';
+
+  @override
+  String get ledgerDeleteAccountImpact => '계정이 비활성화되어 목록에서 사라집니다. 기존 내역은 삭제되지 않습니다.';
 }

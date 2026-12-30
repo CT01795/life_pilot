@@ -2743,5 +2743,13 @@
   "ledgerPointsInvalid": "Enter a whole number greater than zero.",
   "@ledgerPointsInvalid": {"description": "Inline validation for the whole-number points field"},
   "ledgerPointsProposalLimit": "This value exceeds the proposal limit.",
-  "@ledgerPointsProposalLimit": {"description": "Inline validation for the points proposal's direction-specific limit"}
+  "@ledgerPointsProposalLimit": {"description": "Inline validation for the points proposal's direction-specific limit"},
+  "ledgerDeleteEntireAccount": "Delete the entire account?",
+  "@ledgerDeleteEntireAccount": {"description": "Title for the entire ledger account deletion confirmation"},
+  "ledgerKeepAccount": "Keep account",
+  "@ledgerKeepAccount": {"description": "Primary safe action in the ledger account deletion confirmation"},
+  "ledgerAccountDeviceOnly": "This device only · Not shared",
+  "@ledgerAccountDeviceOnly": {"description": "Sharing status for a local-only ledger account"},
+  "ledgerDeleteAccountImpact": "The account will be disabled and removed from the overview. Its existing entries will not be erased.",
+  "@ledgerDeleteAccountImpact": {"description": "Explains that removing a ledger account disables it without erasing its entries"}
 }

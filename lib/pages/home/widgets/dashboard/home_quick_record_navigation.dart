@@ -157,6 +157,7 @@ Future<void> _openHomeAccountingQuickAdd(BuildContext context) async {
       shareId: choice!.id,
       name: choice.name,
       proposeOnOpen: true,
+      temporaryProposalTarget: true,
     );
     return;
   }
@@ -193,6 +194,7 @@ Future<void> _openHomeAccountingQuickAdd(BuildContext context) async {
       ),
       defaultCurrency: account.currency,
       isNew: true,
+      quickEntry: (account: account.accountName, temporary: selectedId == null),
       scope: scope.routeScope,
       onSave: (record) {
         if (!context.mounted || !scope.isCurrent) {
@@ -315,6 +317,7 @@ Future<void> _openHomePointQuickAdd(BuildContext context) async {
       shareId: choice!.id,
       name: choice.name,
       proposeOnOpen: true,
+      temporaryProposalTarget: true,
     );
     return;
   }
@@ -345,6 +348,7 @@ Future<void> _openHomePointQuickAdd(BuildContext context) async {
       context,
       ModelRecordEntryDefaults.homePointsDraft(defaults, date: DateTime.now()),
       isNew: true,
+      quickEntry: (account: account.accountName, temporary: selectedId == null),
       scope: scope.routeScope,
       onSave: (record) {
         if (!context.mounted || !scope.isCurrent) {

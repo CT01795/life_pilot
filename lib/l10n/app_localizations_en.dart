@@ -4374,4 +4374,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ledgerPointsProposalLimit => 'This value exceeds the proposal limit.';
+
+  @override
+  String get ledgerDeleteEntireAccount => 'Delete the entire account?';
+
+  @override
+  String get ledgerKeepAccount => 'Keep account';
+
+  @override
+  String get ledgerAccountDeviceOnly => 'This device only · Not shared';
+
+  @override
+  String get ledgerDeleteAccountImpact => 'The account will be disabled and removed from the overview. Its existing entries will not be erased.';
 }
