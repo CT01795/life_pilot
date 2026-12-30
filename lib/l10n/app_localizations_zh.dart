@@ -1218,9 +1218,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get unpublishedSubmission => '尚未公開';
 
   @override
-  String get unpublishedSubmissionTooltip => '此資訊正在等待審核，目前只有你與管理者可以閱覽。';
-
-  @override
   String get unsavedChangesPrompt => '變更尚未儲存，確定要捨棄嗎？';
 
   @override
@@ -4241,10 +4238,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recommendationBlockedAuthors => '已封鎖的投稿者';
 
   @override
-  String get recommendationUnpublish => '下架';
-
-  @override
-  String get recommendationUnpublishExplanation => '要將這筆內容從公開列表下架嗎？';
+  String get recommendationSubmissionRightsReminder => '正文、封面與子活動素材請使用原創或已獲准公開使用的內容。署名或附上原站連結不能取代授權。審核只確認投稿資料是否完整，不代表已確認授權。';
 
   @override
   String get recommendationAuthorUnpublish => '改為未公開';
@@ -4340,7 +4334,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recommendationReviewVersionChanged => '內容已變更，檢舉仍待審。請重新查看最新內容，再確認是否公開。';
 
   @override
-  String get recommendationMaterialsReviewHint => '確認各項沒有素材，或素材可在本服務公開使用，再發布。';
+  String get recommendationMaterialsReviewHint => '請核對正文、封面及子活動資料是否完整，沒有素材也可如實確認。這不是授權認證；如需再利用授權，發布前仍須有相應依據。';
 
   @override
   String get recommendationReviewBody => '已核對正文';

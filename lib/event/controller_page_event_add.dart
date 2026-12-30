@@ -58,6 +58,10 @@ class ControllerPageEventAdd extends ControllerSpeechInput {
   String? get _currentOwner => offlineOwner ?? auth?.currentAccount;
 
   final String tableName;
+
+  bool get isRecommendationSubmission =>
+      tableName == TableNames.recommendEvents ||
+      tableName == TableNames.recommendPlaces;
   final Uuid uuid = const Uuid();
 
   EventItem? existingEvent;

@@ -46,7 +46,6 @@ class Source {
   static const accupass = "www.accupass.com";
   static const paperwindmill = "www.paperwindmill.com.tw";
   static const mocGov = "event.moc.gov.tw";
-  static const taiwanNet = "www.taiwan.net.tw";
   static const ntpc = "ntpc";
   static const taipeiOpenData = "cultureexpress.taipei/OpenData/Event/C000003";
 }

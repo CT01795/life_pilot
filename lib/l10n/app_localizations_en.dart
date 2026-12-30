@@ -1218,9 +1218,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get unpublishedSubmission => 'Not public yet';
 
   @override
-  String get unpublishedSubmissionTooltip => 'This information is awaiting review and is currently visible only to you and administrators.';
-
-  @override
   String get unsavedChangesPrompt => 'Your changes have not been saved. Discard them?';
 
   @override
@@ -4241,10 +4238,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recommendationBlockedAuthors => 'Blocked authors';
 
   @override
-  String get recommendationUnpublish => 'Unpublish';
-
-  @override
-  String get recommendationUnpublishExplanation => 'Take this item out of public listings?';
+  String get recommendationSubmissionRightsReminder => 'Only submit text, covers and sub-event materials you created or have permission to share publicly. Credit or a source link does not replace permission. Review checks whether your submission is complete; it does not verify permission.';
 
   @override
   String get recommendationAuthorUnpublish => 'Make unpublished';
@@ -4340,7 +4334,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recommendationReviewVersionChanged => 'The content has changed. The report is still pending. Review the latest version before confirming publication.';
 
   @override
-  String get recommendationMaterialsReviewHint => 'Before publishing, confirm each item is absent or cleared for public use in this service.';
+  String get recommendationMaterialsReviewHint => 'Check that the body, cover and sub-event information is complete. This review does not certify rights. Any required reuse permission must already be documented before publication.';
 
   @override
   String get recommendationReviewBody => 'Main text checked';

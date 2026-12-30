@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:life_pilot/event/event_http_requester.dart';
+import 'package:life_pilot/event/model_tourism_open_events.dart';
 import 'package:life_pilot/event/public_event_refresh.dart';
 import 'package:life_pilot/event/service_event_public.dart';
 import 'package:life_pilot/utils/repository_cloud_gateway.dart';
@@ -14,7 +15,12 @@ class _Gateway extends RepositoryCloudGateway {
     Map<String, dynamic> params = const {},
   }) async {
     if (function == 'get_approved_missing_public_event_sources') {
-      expect(params['p_urls'], isNotEmpty);
+      final urls = params['p_urls'] as List;
+      expect(
+        urls.where((url) => url == TourismOpenEvents.feedUrl),
+        hasLength(1),
+      );
+      expect(urls.where((url) => '$url'.contains('sNo=0001019')), isEmpty);
       calls.add('approved sources');
       return <String>[];
     }

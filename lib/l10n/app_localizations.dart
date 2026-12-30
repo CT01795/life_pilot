@@ -2463,12 +2463,6 @@ abstract class AppLocalizations {
   /// **'Not public yet'**
   String get unpublishedSubmission;
 
-  /// Label for unpublished submission tooltip
-  ///
-  /// In en, this message translates to:
-  /// **'This information is awaiting review and is currently visible only to you and administrators.'**
-  String get unpublishedSubmissionTooltip;
-
   /// Confirmation shown before leaving an edited form
   ///
   /// In en, this message translates to:
@@ -8061,17 +8055,11 @@ abstract class AppLocalizations {
   /// **'Blocked authors'**
   String get recommendationBlockedAuthors;
 
-  /// Label for recommendationUnpublish
+  /// Rights reminder on the event and place submission form
   ///
   /// In en, this message translates to:
-  /// **'Unpublish'**
-  String get recommendationUnpublish;
-
-  /// Label for recommendationUnpublishExplanation
-  ///
-  /// In en, this message translates to:
-  /// **'Take this item out of public listings?'**
-  String get recommendationUnpublishExplanation;
+  /// **'Only submit text, covers and sub-event materials you created or have permission to share publicly. Credit or a source link does not replace permission. Review checks whether your submission is complete; it does not verify permission.'**
+  String get recommendationSubmissionRightsReminder;
 
   /// Author action or status for an unpublished recommendation
   ///
@@ -8262,7 +8250,7 @@ abstract class AppLocalizations {
   /// Moderator checklist guidance
   ///
   /// In en, this message translates to:
-  /// **'Before publishing, confirm each item is absent or cleared for public use in this service.'**
+  /// **'Check that the body, cover and sub-event information is complete. This review does not certify rights. Any required reuse permission must already be documented before publication.'**
   String get recommendationMaterialsReviewHint;
 
   /// Moderator checkbox for the main text

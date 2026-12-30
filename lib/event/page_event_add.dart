@@ -58,9 +58,7 @@ class _PageEventAddState extends State<PageEventAdd> {
   bool _addToCalendar = false;
 
   bool get _canAddToCalendar =>
-      widget.existingEvent == null &&
-      (controllerAdd.tableName == TableNames.recommendEvents ||
-          controllerAdd.tableName == TableNames.recommendPlaces);
+      widget.existingEvent == null && controllerAdd.isRecommendationSubmission;
 
   @override
   void initState() {
@@ -297,18 +295,17 @@ class _PageEventAddState extends State<PageEventAdd> {
               controller: _scrollController,
               padding: Insets.directionalL4R4T4B8,
               children: [
-                if (widget.existingEvent == null &&
-                    {
-                      TableNames.recommendEvents,
-                      TableNames.recommendPlaces,
-                    }.contains(controllerAdd.tableName))
+                if (controllerAdd.isRecommendationSubmission)
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.info_outline),
+                      title: Text(loc.recommendationSubmissionRightsReminder),
+                    ),
+                  ),
+                if (_canAddToCalendar) ...[
                   _buildVendorSubmissionGuide(loc),
-                if (widget.existingEvent == null &&
-                    {
-                      TableNames.recommendEvents,
-                      TableNames.recommendPlaces,
-                    }.contains(controllerAdd.tableName))
                   _buildSubmissionQuality(loc),
+                ],
                 Card(
                   color: Colors.yellow[50],
                   child: Padding(

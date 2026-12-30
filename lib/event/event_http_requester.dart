@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -26,6 +27,22 @@ class EventHttpRequester {
           ? _client.get(uri, headers: headers)
           : _sendWithoutRedirects('GET', uri, headers: headers),
     );
+  }
+
+  Future<http.Response> getBounded(Uri uri, {required int maxBytes}) {
+    return _send(() async {
+      final request = http.Request('GET', uri)..followRedirects = false;
+      final response = await _client.send(request);
+      final bytes = BytesBuilder(copy: false);
+      await for (final chunk in response.stream.timeout(timeout)) {
+        if ((response.contentLength ?? 0) > maxBytes ||
+            bytes.length + chunk.length > maxBytes) {
+          throw const FormatException('Public event feed exceeds size limit');
+        }
+        bytes.add(chunk);
+      }
+      return http.Response.bytes(bytes.takeBytes(), response.statusCode);
+    });
   }
 
   Future<http.Response> post(

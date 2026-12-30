@@ -1218,9 +1218,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get unpublishedSubmission => '아직 공개되지 않음';
 
   @override
-  String get unpublishedSubmissionTooltip => '이 정보는 검토 대기 중이며 현재 본인과 관리자만 볼 수 있습니다.';
-
-  @override
   String get unsavedChangesPrompt => '변경 사항이 저장되지 않았습니다. 취소하시겠습니까?';
 
   @override
@@ -4241,10 +4238,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get recommendationBlockedAuthors => '차단한 작성자';
 
   @override
-  String get recommendationUnpublish => '게시 중단';
-
-  @override
-  String get recommendationUnpublishExplanation => '공개 목록에서 이 콘텐츠를 내릴까요?';
+  String get recommendationSubmissionRightsReminder => '본문, 표지 및 하위 행사에는 직접 만들었거나 공개 사용 허락을 받은 자료만 사용하세요. 출처 표기나 원본 링크가 허락을 대신하지는 않습니다. 심사는 제출 정보가 갖춰졌는지 확인하며, 사용 허락을 확인하는 절차는 아닙니다.';
 
   @override
   String get recommendationAuthorUnpublish => '비공개로 전환';
@@ -4340,7 +4334,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get recommendationReviewVersionChanged => '내용이 변경되었습니다. 신고는 검토 대기 상태입니다. 최신 내용을 확인한 뒤 공개 여부를 결정해 주세요.';
 
   @override
-  String get recommendationMaterialsReviewHint => '각 항목에 자료가 없거나 이 서비스에서 공개할 권한이 있는지 확인한 뒤 게시하세요.';
+  String get recommendationMaterialsReviewHint => '본문, 표지, 하위 행사 정보가 갖춰졌는지 확인하세요. 심사는 권리 인증이 아니며, 재이용 허락이 필요한 경우 게시 전에 근거를 기록해야 합니다.';
 
   @override
   String get recommendationReviewBody => '본문 확인 완료';

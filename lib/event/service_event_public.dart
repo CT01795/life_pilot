@@ -13,8 +13,8 @@ import 'package:life_pilot/event/repository_import_deletion_keys.dart';
 import 'package:life_pilot/event/event_import_validator.dart';
 import 'package:life_pilot/event/event_http_requester.dart';
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/event/model_tourism_open_events.dart';
 import 'package:life_pilot/event/public_event_refresh.dart';
-import 'package:life_pilot/utils/api.dart';
 import 'package:life_pilot/utils/supabase.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/event_latln.dart';
@@ -197,8 +197,9 @@ class ServiceEventPublic {
     RepositoryImportDeletionKeys importKeys,
     Set<String> dbNameDateSet,
     String url,
-    DateTime checkedAt,
-  ) async {
+    DateTime checkedAt, {
+    bool resolveCoordinates = true,
+  }) async {
     final List<EventItem> newEvents = [];
     final rejectionCounts = <String, int>{};
 
@@ -259,9 +260,9 @@ class ServiceEventPublic {
 
     if (newEvents.isNotEmpty) {
       try {
-        final resolvedEvents = await ClusterItem.getLatLngFromAddressItems(
-          newEvents,
-        );
+        final resolvedEvents = resolveCoordinates
+            ? await ClusterItem.getLatLngFromAddressItems(newEvents)
+            : newEvents;
         final rows = resolvedEvents.map(_thirdPartyEventFacts).toList();
         var insertedRows = 0;
         var duplicateRows = 0;
@@ -662,8 +663,6 @@ class ServiceEventPublic {
         'https://cloud.culture.tw/frontsite/trans/SearchShowAction.do?method=doFindTypeJ&category=$category';
     String paperWindmillUrl(int page) =>
         'https://www.paperwindmill.com.tw/zh-tw/paper/schedule?page=$page';
-    String taiwanNetUrl(int page) =>
-        'https://www.taiwan.net.tw/m1.aspx?sNo=0001019&page=$page';
     String mocUrl(String type) =>
         'https://event.moc.gov.tw/sp.asp?xdurl=ccEvent2016/eventSearchList.asp&ev_char1=$type&ev_start=$formatToday&action=query&ctNode=676&mp=1&pageSize=100';
     final sourceUrls = <String>{
@@ -673,7 +672,7 @@ class ServiceEventPublic {
         cloudCultureUrl(category),
       accupassUrl,
       for (var page = 1; page <= 2; page++) paperWindmillUrl(page),
-      for (var page = 1; page <= 100; page++) taiwanNetUrl(page),
+      TourismOpenEvents.feedUrl,
       ntpcUrl,
       taipeiOpenDataUrl,
       for (final type in mocTypes) mocUrl(type),
@@ -816,38 +815,33 @@ class ServiceEventPublic {
       }
     }
 
-    //==================================== 取得交通部觀光署-觀光資訊網活動 ====================================
-    bool isBreakTime = false;
-    int pageIndex = 1;
-    while (!isBreakTime) {
-      final sourceUrl = taiwanNetUrl(pageIndex);
-
-      if (await _shouldRefreshSource(sourceUrl, today, sourceDecisions)) {
-        try {
-          List<EventItem> taiwanNetList =
-              await fetchPageEventsTaiwanNet(
-                sourceUrl,
-                today,
-                Source.taiwanNet,
-              ) ??
-              [];
-
-          dbNameDateSet = await _insertIfNotExists(
-            taiwanNetList,
-            importKeys,
-            dbNameDateSet,
-            sourceUrl,
-            today,
+    // Dataset 7778 is a single official download, not a page crawl.
+    const tourismFeed = TourismOpenEvents.feedUrl;
+    if (await _shouldRefreshSource(tourismFeed, today, sourceDecisions)) {
+      try {
+        final response = await _http.getBounded(
+          Uri.parse(tourismFeed),
+          maxBytes: TourismOpenEvents.maxZipBytes,
+        );
+        if (response.statusCode != 200) {
+          throw StateError(
+            'Tourism event feed returned ${response.statusCode}',
           );
-          pageIndex = pageIndex + 1;
-          isBreakTime = taiwanNetList.isEmpty && pageIndex >= 15;
-        } catch (ex) {
-          _recordSourceFailure(sourceUrl, ex);
-          isBreakTime = true;
         }
-      } else {
-        pageIndex = pageIndex + 1;
-        isBreakTime = pageIndex >= 15;
+        final imported = TourismOpenEvents.decode(
+          response.bodyBytes,
+          now: DateTime.now(),
+        );
+        dbNameDateSet = await _insertIfNotExists(
+          imported,
+          importKeys,
+          dbNameDateSet,
+          tourismFeed,
+          today,
+          resolveCoordinates: false,
+        );
+      } catch (ex) {
+        _recordSourceFailure(tourismFeed, ex);
       }
     }
     //==================================== 取得新北市政府活動 ====================================
@@ -1209,169 +1203,6 @@ class ServiceEventPublic {
       } catch (e) {
         logger.e("解析 Moc 活動列錯誤: $e");
       }
-    }
-
-    return events;
-  }
-
-  //==================================== 取得外部資源事件 www.taiwan.net.tw ====================================
-  Future<List<EventItem>?> fetchPageEventsTaiwanNet(
-    String url,
-    DateTime today,
-    String source,
-  ) async {
-    final res = await apiCloud.post('event/get_public_event_url_data', {
-      'url': url,
-      'method': 'GET',
-    });
-    if (res['status'] != 'ok') {
-      return [];
-    }
-
-    final document = parse(res['data']); //res.body
-    final events = <EventItem>[];
-    final uuid = const Uuid();
-
-    // 取得所有 li 活動項目
-    final items = document.querySelectorAll("li");
-    for (var li in items) {
-      final infoDiv = li.querySelector(".columnBlock-info");
-      if (infoDiv == null) continue;
-
-      // 活動名稱
-      final titleEl = infoDiv.querySelector(".columnBlock-title");
-      final title = titleEl?.attributes['title']?.trim() ?? "台灣活動";
-      String masterUrl = titleEl?.attributes['href']?.trim() ?? "";
-      if (masterUrl.isNotEmpty) {
-        masterUrl = "https://www.taiwan.net.tw/$masterUrl";
-      }
-
-      // 日期文字
-      String dateText = infoDiv.querySelector(".date")?.text.trim() ?? "";
-
-      // 簡單解析日期（範例: "每年3、12月" 或 "3/28–3/29"）
-      DateTime? startDate;
-      final dateMatch0 = RegExp(
-        r'(\d{4})/(\d{1,2})/(\d{1,2})',
-      ).firstMatch(dateText);
-      if (dateMatch0 != null) {
-        int year = parseIntValue(dateMatch0.group(1));
-        int month = parseIntValue(dateMatch0.group(2));
-        int day = parseIntValue(dateMatch0.group(3));
-        startDate = DateTime(year, month, day);
-      }
-      final dateMatch1 = RegExp(r'(\d{1,2})/(\d{1,2})').firstMatch(dateText);
-      if (startDate == null && dateMatch1 != null) {
-        int month = parseIntValue(dateMatch1.group(1));
-        int day = parseIntValue(dateMatch1.group(2));
-        startDate = DateTime(today.year, month, day);
-      }
-      final dateMatch2 = RegExp(
-        r'(\d{4})-(\d{1,2})-(\d{1,2})',
-      ).firstMatch(dateText);
-      if (startDate == null && dateMatch2 != null) {
-        int year = parseIntValue(dateMatch2.group(1));
-        int month = parseIntValue(dateMatch2.group(2));
-        int day = parseIntValue(dateMatch2.group(3));
-        startDate = DateTime(year, month, day);
-      } else {
-        continue; // 無法解析時
-      }
-      final leftDateText = dateText.split("~");
-      DateTime? endDate;
-      if (leftDateText.length > 1) {
-        final endDateMatch0 = RegExp(
-          r'(\d{4})/(\d{1,2})/(\d{1,2})',
-        ).firstMatch(leftDateText[1]);
-        if (endDateMatch0 != null) {
-          int year = parseIntValue(endDateMatch0.group(1));
-          int month = parseIntValue(endDateMatch0.group(2));
-          int day = parseIntValue(endDateMatch0.group(3));
-          endDate = DateTime(year, month, day);
-        }
-        final endDateMatch1 = RegExp(
-          r'(\d{1,2})/(\d{1,2})',
-        ).firstMatch(leftDateText[1]);
-        if (endDate == null && endDateMatch1 != null) {
-          int month = parseIntValue(endDateMatch1.group(1));
-          int day = parseIntValue(endDateMatch1.group(2));
-          endDate = DateTime(today.year, month, day);
-        }
-        final endDateMatch2 = RegExp(
-          r'(\d{4})-(\d{1,2})-(\d{1,2})',
-        ).firstMatch(leftDateText[1]);
-        if (endDate == null && endDateMatch2 != null) {
-          int year = parseIntValue(endDateMatch2.group(1));
-          int month = parseIntValue(endDateMatch2.group(2));
-          int day = parseIntValue(endDateMatch2.group(3));
-          endDate = DateTime(year, month, day);
-        }
-      }
-      endDate = endDate ?? startDate;
-      if (endDate.isBefore(today)) continue;
-
-      // 活動簡介
-      final description = "${infoDiv.querySelector("p")?.text.trim() ?? ""}\n";
-
-      // ⚡ 抓詳細頁資訊
-      String city = "";
-      String location = "";
-      String? organizer;
-      try {
-        if (masterUrl.isNotEmpty) {
-          final detailRes = await apiCloud.post(
-            'event/get_public_event_url_data',
-            {'url': masterUrl, 'method': 'GET'},
-          );
-          if (detailRes['status'] == 'ok') {
-            final detailDoc = parse(detailRes['data']);
-            final infoTable = detailDoc.querySelector("dl.info-table");
-            if (infoTable != null) {
-              // 取所有 dt 元素
-              final dtList = infoTable.querySelectorAll("dt");
-              for (var dt in dtList) {
-                final dtText = dt.text.trim();
-                final dd = dt.nextElementSibling; // dt + dd
-                if (dd == null) continue;
-
-                if (dtText.contains("主辦單位")) {
-                  organizer = dd.text.trim();
-                } else if (dtText.contains("地址")) {
-                  final addr = dd.querySelector("a span")?.text.trim();
-                  if (addr != null) {
-                    city = safeCity(addr);
-                    location = safeAddress(addr);
-                  }
-                } else if (dtText.contains("網站連結")) {
-                  final webUrl = dd
-                      .querySelector("a")
-                      ?.attributes['href']
-                      ?.trim();
-                  if (webUrl != null && webUrl.isNotEmpty) masterUrl = webUrl;
-                }
-              }
-            }
-          }
-        }
-      } catch (e) {
-        logger.e("抓取詳細頁錯誤: $e");
-      }
-
-      events.add(
-        EventItem(
-          id: uuid.v4(),
-          masterUrl: masterUrl,
-          startDate: startDate,
-          endDate: endDate,
-          city: city,
-          location: location,
-          name: title,
-          account: AuthConstants.systemEventOwnerEmail,
-          description: description,
-          unit: parseStringValue(organizer),
-          source: source,
-        ),
-      );
     }
 
     return events;

@@ -1218,9 +1218,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get unpublishedSubmission => '未公開';
 
   @override
-  String get unpublishedSubmissionTooltip => 'この情報は審査待ちのため、現在は本人と管理者のみ閲覧できます。';
-
-  @override
   String get unsavedChangesPrompt => '変更が保存されていません。破棄しますか？';
 
   @override
@@ -4241,10 +4238,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get recommendationBlockedAuthors => 'ブロックした投稿者';
 
   @override
-  String get recommendationUnpublish => '非公開にする';
-
-  @override
-  String get recommendationUnpublishExplanation => 'この投稿を公開リストから非表示にしますか？';
+  String get recommendationSubmissionRightsReminder => '本文、カバー画像、関連イベントの素材は、自作か、公開の許可を得たものを使用してください。出典の明記やリンクでは許可の代わりになりません。 審査では投稿情報が揃っているかを確認します。公開許可を確認するものではありません。';
 
   @override
   String get recommendationAuthorUnpublish => '非公開にする';
@@ -4340,7 +4334,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get recommendationReviewVersionChanged => '内容が変更されました。通報は審査待ちのままです。最新の内容を確認してから、公開するかどうかを決めてください。';
 
   @override
-  String get recommendationMaterialsReviewHint => '各項目に素材がないか、本サービスでの公開利用が認められていることを確認してから公開してください。';
+  String get recommendationMaterialsReviewHint => '本文、カバー、関連イベントの情報が揃っているか確認してください。審査は権利の認証ではありません。再利用許可が必要な場合は、根拠を記録してから公開してください。';
 
   @override
   String get recommendationReviewBody => '本文を確認済み';

@@ -113,6 +113,71 @@ void main() {
     expect(find.text(loc.exportFailed), findsNothing);
   });
 
+  testWidgets(
+    'leaving settings does not display the completed export on home',
+    (tester) async {
+      final export = ControllerFileExport();
+      addTearDown(export.dispose);
+      final file = Completer<String?>();
+      final active = ValueNotifier(true);
+      addTearDown(active.dispose);
+      late Route<void> settingsRoute;
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  settingsRoute = MaterialPageRoute<void>(
+                    builder: (settings) => Scaffold(
+                      body: TextButton(
+                        onPressed: () => showDeviceDataExport(
+                          settings,
+                          scope: (
+                            changes: active,
+                            isCurrent: () => active.value,
+                          ),
+                          selection: PersonalExcelScope(
+                            DataStorageLocation.local,
+                            const [TableNames.calendarEvents],
+                          ),
+                          controller: export,
+                          export: () => export.run(() => file.future),
+                        ),
+                        child: const Text('Start export'),
+                      ),
+                    ),
+                  ),
+                ),
+                child: const Text('Open settings'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open settings'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Start export'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, loc.exportExcel));
+      await tester.pump();
+      expect(export.running, isTrue);
+      settingsRoute.navigator!.removeRoute(settingsRoute);
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(export.running, isTrue);
+      file.complete('device.xlsx');
+      await tester.pumpAndSettle();
+      expect(export.running, isFalse);
+      expect(find.textContaining(loc.exportSuccess), findsNothing);
+      expect(find.text('device.xlsx'), findsNothing);
+      expect(find.text('Open settings'), findsOneWidget);
+    },
+  );
+
   for (final lock in [false, true]) {
     testWidgets('late results stay hidden after closing (scope lost: $lock)', (
       tester,
