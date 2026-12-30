@@ -51,7 +51,9 @@ class RepositoryLedgerExplorer {
       return localPage(rows, filter: filter, offset: offset);
     }
     final data = await client.rpc(
-      'get_my_ledger_explorer_page_v2',
+      filter.hasDates
+          ? 'get_my_ledger_explorer_page_v3'
+          : 'get_my_ledger_explorer_page_v2',
       params: {
         'p_kind': points ? 'points' : 'accounting',
         'p_account_id': accountId,
@@ -63,6 +65,10 @@ class RepositoryLedgerExplorer {
         'p_offset': offset,
         'p_limit': pageSize,
         'p_positive': filter.positive,
+        if (filter.hasDates) ...{
+          'p_from_inclusive': filter.fromDay?.toUtc().toIso8601String(),
+          'p_before_exclusive': filter.beforeDay?.toUtc().toIso8601String(),
+        },
       },
     );
     current();

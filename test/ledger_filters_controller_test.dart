@@ -2,6 +2,25 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:life_pilot/record_statistics/controller_ledger_filters.dart';
 
 void main() {
+  testWidgets('clear all applies one query and cancels a pending keyword', (
+    tester,
+  ) async {
+    final state = ControllerLedgerFilters();
+    var changes = 0;
+    void apply() => changes++;
+    state.selectDates(DateTime(2026, 12, 3, 8), DateTime(2026, 12, 4), apply);
+    state.selectDates(DateTime(2026, 12, 3, 14), DateTime(2026, 12, 4), apply);
+    expect(changes, 1);
+    state.selectCategory('food', apply);
+    state.selectDirection(false, apply);
+    state.debounce('pending', apply);
+    state.clearAll(apply);
+    state.clearAll(apply);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(changes, 4);
+    expect(state.hasFilters, isFalse);
+    expect(state.query(categories: [], label: (key) => key).hasDates, isFalse);
+  });
   testWidgets(
     'filters debounce typing, clear immediately, and reset together',
     (tester) async {

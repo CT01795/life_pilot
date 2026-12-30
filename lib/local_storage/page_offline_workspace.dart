@@ -229,6 +229,8 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       filter.category,
       filter.currency,
       filter.positive,
+      filter.fromDay,
+      filter.throughDay,
       (filter.categoryKeys.toList()..sort()).join(','),
     );
     return _ledgerPages.start(
@@ -840,11 +842,21 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
 
   Widget _recordExplorer() {
     final points = !_kind.needsCurrency;
+    final kind = _kind;
+    final parentId = _parent?['id'];
+    void apply() => unawaited(_loadLedger());
     return WidgetsLedgerRecordFilters(
       searchController: _ledgerSearch,
       points: points,
       category: _filters.category,
       direction: _filters.positive,
+      fromDay: _filters.fromDay,
+      throughDay: _filters.throughDay,
+      onDatesSelected: (start, end) => _filters.selectDates(start, end, apply),
+      onClearAll: () => _filters.clearAll(apply),
+      captureScope: () => _ledgerRouteScope(
+        () => !_atHome && _kind == kind && _parent?['id'] == parentId,
+      ),
       onDirectionSelected: (value) =>
           _filters.selectDirection(value, () => unawaited(_loadLedger())),
       onSearchChanged: _searchLedger,
@@ -2100,6 +2112,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                       loading: waiting,
                       failed: failed,
                       empty: rows.isEmpty,
+                      filtered: _filters.hasFilters,
                       onRetry: _ledgerPages.retry,
                     );
                     return WidgetsLedgerListViewport(

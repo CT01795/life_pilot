@@ -212,7 +212,12 @@ void main() {
       expect(find.byTooltip(loc.eventCompleted), findsNothing);
       await tester.tap(find.byTooltip(loc.setAlarm));
       await tester.pumpAndSettle();
-      expect(find.text(loc.repeatOptions), findsOneWidget);
+      final reminder = find.widgetWithText(
+        AlertDialog,
+        loc.alarmDialogTitle,
+        skipOffstage: false,
+      );
+      expect(reminder, findsOneWidget);
       unawaited(
         Navigator.of(context).push<void>(
           DialogRoute(
@@ -226,7 +231,7 @@ void main() {
       auth.notifyListeners();
       await tester.pumpAndSettle();
       expect(find.byType(CalendarDayView, skipOffstage: false), findsNothing);
-      expect(find.text(loc.repeatOptions, skipOffstage: false), findsNothing);
+      expect(reminder, findsNothing);
       expect(find.text('Sign-in prompt'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     },

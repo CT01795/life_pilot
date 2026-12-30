@@ -5,6 +5,7 @@ import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/record_categories.dart';
 import 'package:life_pilot/utils/widgets/notebook_palette.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 /// Shared ledger presentation; querying and paging stay with the caller.
 class WidgetsLedgerRecordFilters extends StatelessWidget {
@@ -17,6 +18,11 @@ class WidgetsLedgerRecordFilters extends StatelessWidget {
     required this.onSearchChanged,
     required this.onCategorySelected,
     required this.onDirectionSelected,
+    required this.fromDay,
+    required this.throughDay,
+    required this.onDatesSelected,
+    required this.onClearAll,
+    this.captureScope,
   });
 
   final TextEditingController searchController;
@@ -26,11 +32,50 @@ class WidgetsLedgerRecordFilters extends StatelessWidget {
   final ValueChanged<String> onSearchChanged;
   final ValueChanged<String?> onCategorySelected;
   final ValueChanged<bool?> onDirectionSelected;
+  final DateTime? fromDay, throughDay;
+  final void Function(DateTime?, DateTime?) onDatesSelected;
+  final VoidCallback onClearAll;
+  final RouteViewScope Function()? captureScope;
+
+  Future<void> _pickDates(BuildContext context) async {
+    final scope = captureScope?.call() ?? WidgetsRouteScope.maybeOf(context);
+    if (scope?.isCurrent() == false) return;
+    final now = DateTime.now();
+    final selection = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(1900),
+      lastDate: DateTime(now.year + 100, 12, 31),
+      initialDateRange: fromDay == null || throughDay == null
+          ? null
+          : DateTimeRange(start: fromDay!, end: throughDay!),
+      builder: (context, child) => scope == null
+          ? child!
+          : WidgetsRouteScope(
+              changes: scope.changes,
+              isCurrent: scope.isCurrent,
+              child: child!,
+            ),
+    );
+    if (context.mounted && scope?.isCurrent() != false && selection != null) {
+      onDatesSelected(selection.start, selection.end);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
-    return WidgetsRecordExplorer(
+    final chrome = NotebookChrome.of(context);
+    final dates = MaterialLocalizations.of(context);
+    final dateLabel = [
+      fromDay,
+      throughDay,
+    ].whereType<DateTime>().map(dates.formatCompactDate).join(' – ');
+    void clearKeyword() {
+      searchController.clear();
+      onSearchChanged('');
+    }
+
+    final fields = WidgetsRecordExplorer(
       searchController: searchController,
       searchHint: loc.recordSearchHint,
       clearTooltip: loc.clear,
@@ -51,6 +96,98 @@ class WidgetsLedgerRecordFilters extends StatelessWidget {
       onCategorySelected: onCategorySelected,
       onDirectionSelected: onDirectionSelected,
       metrics: const [],
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: Material(
+        color: notebookPaper(context),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: chrome.line),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: ValueListenableBuilder(
+          valueListenable: searchController,
+          builder: (context, value, _) {
+            final keyword = value.text.trim();
+            final chips = <(String, VoidCallback)>[
+              if (dateLabel.isNotEmpty)
+                (dateLabel, () => onDatesSelected(null, null)),
+              if (keyword.isNotEmpty) (keyword, clearKeyword),
+              if (category case final key?)
+                (
+                  RecordCategories.label(loc, key),
+                  () => onCategorySelected(null),
+                ),
+              if (direction case final positive?)
+                (
+                  positive
+                      ? (points ? loc.eventPointIncrease : loc.eventIncome)
+                      : (points ? loc.eventPointDecrease : loc.eventExpense),
+                  () => onDirectionSelected(null),
+                ),
+            ];
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ExpansionTile(
+                  key: PageStorageKey(searchController),
+                  maintainState: true,
+                  shape: const Border(),
+                  collapsedShape: const Border(),
+                  leading: Icon(Icons.tune_rounded, color: chrome.selectedInk),
+                  title: Text(loc.ledgerCurrentFilters),
+                  subtitle: dateLabel.isEmpty ? Text(loc.ledgerAllDates) : null,
+                  children: [
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: OutlinedButton.icon(
+                          onPressed: () => _pickDates(context),
+                          icon: const Icon(Icons.date_range_outlined),
+                          label: Text(loc.ledgerFilterDates),
+                        ),
+                      ),
+                    ),
+                    fields,
+                  ],
+                ),
+                if (chips.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                    child: Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        for (final (label, remove) in chips)
+                          InputChip(
+                            label: Text(
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            backgroundColor: chrome.selected,
+                            labelStyle: TextStyle(color: chrome.selectedInk),
+                            deleteIconColor: chrome.selectedInk,
+                            deleteButtonTooltipMessage: '${loc.clear}: $label',
+                            onDeleted: remove,
+                          ),
+                        TextButton(
+                          onPressed: () {
+                            searchController.clear();
+                            onClearAll();
+                          },
+                          child: Text(loc.ledgerClearFilters),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      ),
     );
   }
 }

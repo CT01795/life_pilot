@@ -326,6 +326,7 @@ final class ControllerOfflineRecords {
     bool? positiveEntry,
     String? primaryCategory,
     Set<String> categorySearchKeys = const {},
+    bool Function(Object?)? matchesDate,
     int limit = pageSize + 1,
     void Function(Map row)? onMatch,
   }) async {
@@ -363,6 +364,7 @@ final class ControllerOfflineRecords {
               ModelLedgerAccountCategory.normalize(row['category']) ==
                   accountCategory) &&
           (!kind.isEntry || row['account_id'] == parentId) &&
+          (matchesDate?.call(row['date']) ?? true) &&
           (!kind.isEntry ||
               primaryCategory == null ||
               parseStringValue(
@@ -412,6 +414,7 @@ final class ControllerOfflineRecords {
     required bool? positiveEntry,
     required String? primaryCategory,
     required Set<String> categorySearchKeys,
+    bool Function(Object?)? matchesDate,
     String? currency,
   }) async {
     num positive = 0, negative = 0;
@@ -422,6 +425,7 @@ final class ControllerOfflineRecords {
       positiveEntry: positiveEntry,
       primaryCategory: primaryCategory,
       categorySearchKeys: categorySearchKeys,
+      matchesDate: matchesDate,
       onMatch: (row) {
         if (currency != null && row['currency'] != currency) return;
         final value = parseNumValue(row['value']);
@@ -449,6 +453,7 @@ final class ControllerOfflineRecords {
         positiveEntry: filter.positive,
         primaryCategory: filter.category,
         categorySearchKeys: filter.categoryKeys,
+        matchesDate: filter.hasDates ? filter.prepareDateMatcher() : null,
         currency: filter.currency,
       );
       rows = first.rows;
@@ -463,6 +468,7 @@ final class ControllerOfflineRecords {
         positiveEntry: filter.positive,
         primaryCategory: filter.category,
         categorySearchKeys: filter.categoryKeys,
+        matchesDate: filter.hasDates ? filter.prepareDateMatcher() : null,
       );
     }
     return LedgerExplorerPage(

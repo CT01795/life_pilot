@@ -3,6 +3,36 @@ import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 import 'package:life_pilot/record_statistics/repository_ledger_explorer.dart';
 
 void main() {
+  test(
+    'selected local dates filter all matching rows and totals before paging',
+    () {
+      final start = DateTime(2026, 12, 3);
+      final end = DateTime(2026, 12, 4);
+      final filter = LedgerExplorerFilter(fromDay: start, throughDay: start);
+      final page = RepositoryLedgerExplorer.localPage(
+        [
+          for (var i = 0; i < 41; i++)
+            {'id': '$i', 'date': start.toUtc().toIso8601String(), 'value': 2},
+          {
+            'id': 'before',
+            'date': start
+                .subtract(const Duration(seconds: 1))
+                .toUtc()
+                .toIso8601String(),
+            'value': 100,
+          },
+          {'id': 'after', 'date': end.toUtc().toIso8601String(), 'value': 100},
+          {'id': 'undated', 'value': 100},
+        ],
+        filter: filter,
+        offset: 0,
+      );
+      expect(page.rows, hasLength(40));
+      expect(page.nextOffset, 40);
+      expect(page.totals, (positive: 82, negative: 0));
+      expect(page.accountTotal, 382);
+    },
+  );
   test('local ordering compares date offsets as instants', () {
     final result = RepositoryLedgerExplorer.localPage(
       [

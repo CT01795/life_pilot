@@ -30,6 +30,10 @@ void main() {
                     points: points,
                     category: null,
                     direction: null,
+                    fromDay: null,
+                    throughDay: null,
+                    onDatesSelected: (_, _) {},
+                    onClearAll: () {},
                     onSearchChanged: (_) {},
                     onCategorySelected: (_) {},
                     onDirectionSelected: choices.add,
@@ -42,6 +46,9 @@ void main() {
         final positive = points ? loc.eventPointIncrease : loc.eventIncome;
         final negative = points ? loc.eventPointDecrease : loc.eventExpense;
         expect(find.text(loc.ledgerSummaryScope), findsOneWidget);
+        expect(find.byType(TextField), findsNothing);
+        await tester.tap(find.text(loc.ledgerCurrentFilters));
+        await tester.pumpAndSettle();
         expect(
           tester.getTopLeft(find.text(loc.ledgerSummaryTitle)).dy,
           lessThan(tester.getTopLeft(find.byType(TextField)).dy),

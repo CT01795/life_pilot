@@ -9,21 +9,30 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart';
 import 'package:life_pilot/local_storage/repository_cloud_transfer_export.dart';
 import 'package:life_pilot/local_storage/service_local_data_transfer.dart';
+import 'package:life_pilot/auth/controller_offline_access.dart';
+import 'package:life_pilot/auth/model_family_handbook_access.dart';
+import 'package:life_pilot/auth/model_offline_profile.dart';
+import 'package:life_pilot/auth/repository_offline_profiles.dart';
+import 'package:life_pilot/family_handbook/repository_family_device.dart';
+import 'package:life_pilot/family_handbook/repository_family_vault.dart';
+import 'package:life_pilot/local_storage/controller_offline_records.dart';
+import 'package:life_pilot/local_storage/model_offline_records.dart';
 
-Future<void> login(SupabaseClient c, String email) => c.auth.setInitialSession(
-  jsonEncode({
-    'access_token': 'token-$email',
-    'token_type': 'bearer',
-    'user': {
-      'id': email,
-      'email': email,
-      'app_metadata': {},
-      'user_metadata': {},
-      'aud': 'authenticated',
-      'created_at': '2026-01-01T00:00:00Z',
-    },
-  }),
-);
+Future<void> login(SupabaseClient c, String email, {bool admin = false}) =>
+    c.auth.setInitialSession(
+      jsonEncode({
+        'access_token': 'token-$email',
+        'token_type': 'bearer',
+        'user': {
+          'id': email,
+          'email': email,
+          'app_metadata': {if (admin) 'role': 'admin'},
+          'user_metadata': {},
+          'aud': 'authenticated',
+          'created_at': '2026-01-01T00:00:00Z',
+        },
+      }),
+    );
 Map<String, dynamic> record(int i, {String table = 'memory_trace'}) => {
   'table_name': table,
   'record': {
@@ -51,6 +60,7 @@ void main() {
   List<dynamic>? deletedPayload;
   String? catalogVersion;
   bool restoreEnabled = false;
+  bool trackCloudState = false;
   List<dynamic>? restoredPayload;
   setUp(() async {
     requests = [];
@@ -63,6 +73,7 @@ void main() {
     deletedPayload = null;
     catalogVersion = '1';
     restoreEnabled = false;
+    trackCloudState = false;
     restoredPayload = null;
     db = await databaseFactoryMemory.openDatabase('transfer-$sequence');
     sequence++;
@@ -97,13 +108,16 @@ void main() {
                     },
                   ],
             'dashboard_setting': {
-              'account': 'one@example.com',
+              'account': client.auth.currentUser?.email,
               'language': 'en',
             },
           };
         } else if (restoreEnabled &&
             path.endsWith('/restore_local_personal_records_with_retention')) {
           restoredPayload = jsonDecode(request.body)['p_records'] as List;
+          if (trackCloudState) {
+            rows.addAll(restoredPayload!.cast<Map<String, dynamic>>());
+          }
           body = {
             'restored_count': restoredPayload!.length,
             'input_count': restoredPayload!.length,
@@ -149,6 +163,15 @@ void main() {
         )) {
           deletedPayload = jsonDecode(request.body)['p_records'] as List;
           if (deleteLost) throw TimeoutException('response lost after commit');
+          if (trackCloudState) {
+            rows.removeWhere(
+              (row) => deletedPayload!.any(
+                (item) =>
+                    item['table_name'] == row['table_name'] &&
+                    item['id'] == row['record']['id'],
+              ),
+            );
+          }
           body = deletedPayload!.length - (deleteMismatch ? 1 : 0);
         } else {
           throw StateError('Unexpected request: $path');
@@ -172,6 +195,166 @@ void main() {
   Future<List<Map<String, dynamic>>> local([
     String owner = 'one@example.com',
   ]) => store.list(owner: owner, resource: 'memory_trace');
+
+  for (final handbookLocation in FamilyStorage.values) {
+    test(
+      'owner ordinary data round-trip and PIN leave handbook in $handbookLocation',
+      () async {
+        const owner = FamilyHandbookAccess.account;
+        const pin = '12345678';
+        const cloudMemory = 'synthetic-memory';
+        const cloudEvent = 'synthetic-event';
+        rows = [
+          {
+            'table_name': 'calendar_events',
+            'record': {
+              'id': cloudEvent,
+              'account': owner,
+              'name': 'Synthetic calendar event',
+              'start_date': '2026-12-30',
+              'country': 'TW',
+            },
+          },
+          {
+            'table_name': 'memory_trace',
+            'record': {
+              'id': cloudMemory,
+              'account': owner,
+              'name': 'Synthetic memory',
+              'description': 'Synthetic body',
+              'country': 'TW',
+            },
+          },
+        ];
+        restoreEnabled = true;
+        trackCloudState = true;
+        await login(client, owner, admin: true);
+        requests.clear();
+
+        final deviceHandbook = RepositoryFamilyDevice(
+          Future.value(db),
+          'synthetic-handbook-device',
+        );
+        final cloudDb = await newDatabaseFactoryMemory().openDatabase(
+          'handbook-cloud',
+        );
+        addTearDown(cloudDb.close);
+        final cloudHandbook = RepositoryFamilyDevice(
+          Future.value(cloudDb),
+          'synthetic-handbook-cloud',
+        );
+        final activeHandbook = handbookLocation == FamilyStorage.device
+            ? deviceHandbook
+            : cloudHandbook;
+        final otherHandbook = handbookLocation == FamilyStorage.device
+            ? cloudHandbook
+            : deviceHandbook;
+        final envelope = <String, dynamic>{
+          'header': {
+            'vault': 'synthetic-vault',
+            'version': 'v1',
+            'salt': 'fixture',
+            'proof': 'fixture',
+          },
+          'entries': [
+            {
+              'id': 'handbook-entry',
+              'version': 'entry-v1',
+              'index': 'fixture-index',
+              'body': 'fixture-body',
+            },
+          ],
+        };
+        expect(await activeHandbook.replace(null, envelope, () {}), isTrue);
+        await deviceHandbook.write(handbookLocation, () {});
+        final preference = await deviceHandbook.read();
+        Future<void> expectHandbookUntouched() async {
+          expect(await deviceHandbook.read(), preference);
+          expect(await activeHandbook.snapshot(), envelope);
+          expect(await otherHandbook.snapshot(), isNull);
+          expect(
+            requests.map((r) => r.url.path),
+            everyElement(isNot(contains('family_handbook'))),
+          );
+        }
+
+        await store.setPreferredLocation(owner, DataStorageLocation.cloud);
+        final downloaded = await service().moveCloudToLocal(owner);
+        expect(downloaded.succeeded, isTrue, reason: downloaded.failureReason);
+        expect(downloaded.moved, 2);
+        expect(rows, isEmpty);
+        expect(deletedPayload, [
+          {'table_name': 'calendar_events', 'id': cloudEvent},
+          {'table_name': 'memory_trace', 'id': cloudMemory},
+        ]);
+        expect((await local(owner)).single['description'], 'Synthetic body');
+        await expectHandbookUntouched();
+
+        // Same preference change and grants as the eligible personal workspace.
+        await store.setPreferredLocation(owner, DataStorageLocation.local);
+        final profiles = RepositoryOfflineProfiles(store);
+        final access = ControllerOfflineAccess(profiles);
+        addTearDown(access.dispose);
+        await profiles.enroll(
+          account: owner,
+          userId: owner,
+          pin: pin,
+          planEnd: null,
+          modules: {
+            OfflineProfile.familyHandbook: null,
+            'pointsRecord': null,
+            'game': null,
+          },
+          isCurrent: () => true,
+        );
+        final beforeOffline = requests.length;
+        expect(await access.unlock(owner, pin), isTrue);
+        final profile = access.active!;
+        expect(profile.isFamilyHandbookOnly, isFalse);
+        expect(profile.allowsModule(OfflineProfile.familyHandbook), isTrue);
+        final offline = ControllerOfflineRecords(access, profile);
+        addTearDown(offline.dispose);
+        final memory = await offline.readEventDetail(
+          OfflineRecordKind.memories,
+          cloudMemory,
+        );
+        expect(memory.name, 'Synthetic memory');
+        expect(memory.description, 'Synthetic body');
+        final event = await offline.readEventDetail(
+          OfflineRecordKind.calendar,
+          cloudEvent,
+        );
+        expect(event.name, 'Synthetic calendar event');
+        expect(requests, hasLength(beforeOffline));
+        await expectHandbookUntouched();
+        access.lock();
+
+        final uploaded = await service().uploadLocalToCloud(owner);
+        expect(uploaded.succeeded, isTrue, reason: uploaded.failureReason);
+        expect(uploaded.moved, 2);
+        expect(await local(owner), isEmpty);
+        expect(
+          await store.list(owner: owner, resource: 'calendar_events'),
+          isEmpty,
+        );
+        final cloudById = {for (final row in rows) row['record']['id']: row};
+        expect(cloudById.keys, unorderedEquals([cloudEvent, cloudMemory]));
+        expect(cloudById[cloudEvent]!['table_name'], 'calendar_events');
+        expect(
+          cloudById[cloudEvent]!['record']['name'],
+          'Synthetic calendar event',
+        );
+        expect(cloudById[cloudMemory]!['table_name'], 'memory_trace');
+        expect(
+          cloudById[cloudMemory]!['record']['description'],
+          'Synthetic body',
+        );
+        expect(restoredPayload, hasLength(2));
+        await store.setPreferredLocation(owner, DataStorageLocation.cloud);
+        await expectHandbookUntouched();
+      },
+    );
+  }
   test(
     'uploads ledger accounts under canonical categories, without changing IDs or archives',
     () async {

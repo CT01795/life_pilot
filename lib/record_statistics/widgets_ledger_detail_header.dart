@@ -17,6 +17,7 @@ class WidgetsLedgerDetailHeader extends StatelessWidget {
     required this.loading,
     required this.failed,
     required this.empty,
+    this.filtered = false,
     required this.onRetry,
   });
 
@@ -25,7 +26,7 @@ class WidgetsLedgerDetailHeader extends StatelessWidget {
   final VoidCallback? onManualEntry;
   final bool openingManualEntry;
   final VoidCallback onRetry;
-  final bool loading, failed, empty;
+  final bool loading, failed, empty, filtered;
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +58,9 @@ class WidgetsLedgerDetailHeader extends StatelessWidget {
           failed: failed,
           empty: empty,
           retryLabel: loc.retry,
-          emptyLabel: loc.noData,
+          emptyLabel: filtered
+              ? loc.ledgerNoFilterMatches
+              : loc.ledgerNoRecords,
           onRetry: onRetry,
         ),
         const Divider(),

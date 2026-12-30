@@ -352,6 +352,7 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
     return EditorSaveResult(
       isCurrent: current,
       outsideFilter: !filter.prepareMatcher()({
+        'date': preview.date ?? DateTime.now(),
         'value': preview.value,
         'description': preview.description,
         'group': preview.secondaryCategory?.trim() ?? '',
@@ -375,6 +376,7 @@ class ControllerPointRecordDetail extends SafeChangeNotifier {
     final matches = _explorerFilter.prepareMatcher();
     final group = preview.secondaryCategory?.trim() ?? '';
     final visible = matches({
+      'date': date,
       'value': preview.value,
       'description': preview.description,
       'group': group,

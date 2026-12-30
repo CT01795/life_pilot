@@ -263,6 +263,7 @@ class _PagePointRecordDetailViewState
               loading: controller.isLoading,
               failed: controller.explorerError != null,
               empty: visibleRecords.isEmpty,
+              filtered: _filters.hasFilters,
               onRetry: controller.retryExplorer,
             ),
           ),
@@ -278,6 +279,13 @@ class _PagePointRecordDetailViewState
       points: true,
       category: _filters.category,
       direction: _filters.positive,
+      fromDay: _filters.fromDay,
+      throughDay: _filters.throughDay,
+      onDatesSelected: (start, end) =>
+          _filters.selectDates(start, end, _applyExplorer),
+      onClearAll: () => _filters.clearAll(_applyExplorer),
+      captureScope: () =>
+          capturePersonalDataRouteScope(context.read<ControllerAuth>()),
       onDirectionSelected: (value) =>
           _filters.selectDirection(value, _applyExplorer),
       onSearchChanged: _changeExplorerKeyword,

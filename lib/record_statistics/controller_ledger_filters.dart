@@ -13,6 +13,26 @@ class ControllerLedgerFilters {
   String? get category => _category;
   bool? _positive;
   bool? get positive => _positive;
+  DateTime? _fromDay, _throughDay;
+  DateTime? get fromDay => _fromDay;
+  DateTime? get throughDay => _throughDay;
+  bool get hasFilters =>
+      _keyword.isNotEmpty ||
+      _category != null ||
+      _positive != null ||
+      _fromDay != null ||
+      _throughDay != null;
+
+  void selectDates(DateTime? start, DateTime? end, void Function() apply) {
+    DateTime? day(DateTime? value) =>
+        value == null ? null : DateTime(value.year, value.month, value.day);
+    final from = day(start);
+    final through = day(end);
+    if (_fromDay == from && _throughDay == through) return;
+    _fromDay = from;
+    _throughDay = through;
+    apply();
+  }
 
   void selectCategory(String? value, void Function() apply) {
     if (_category == value) return;
@@ -35,6 +55,14 @@ class ControllerLedgerFilters {
     applyKeyword('');
     _category = null;
     _positive = null;
+    _fromDay = null;
+    _throughDay = null;
+  }
+
+  void clearAll(void Function() apply) {
+    final changed = hasFilters;
+    reset();
+    if (changed) apply();
   }
 
   void debounce(String text, void Function() apply) {
@@ -68,6 +96,8 @@ class ControllerLedgerFilters {
     category: category,
     positive: positive,
     currency: currency,
+    fromDay: _fromDay,
+    throughDay: _throughDay,
     categoryKeys: {
       if (_keyword.isNotEmpty)
         for (final key in categories)

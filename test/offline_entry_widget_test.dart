@@ -840,15 +840,25 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip(loc.setAlarm).first);
       await tester.pumpAndSettle();
-      expect(find.text(loc.repeatOptions), findsOneWidget);
-      await tester.tap(find.widgetWithText(FilledButton, loc.confirm));
+      final reminder = find.widgetWithText(
+        AlertDialog,
+        loc.alarmDialogTitle,
+        skipOffstage: false,
+      );
+      expect(reminder, findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: reminder,
+          matching: find.widgetWithText(FilledButton, loc.confirm),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(dayDialog, findsOneWidget);
       expect(find.text(loc.alarmSettingsSavedDeviceNotUpdated), findsOneWidget);
       expect(find.byTooltip(loc.addToMemoryHint), findsOneWidget);
       await tester.tap(find.byTooltip(loc.setAlarm).first);
       await tester.pumpAndSettle();
-      expect(find.text(loc.repeatOptions), findsOneWidget);
+      expect(reminder, findsOneWidget);
       final dayContext = tester.element(dayDialog);
       final navigator = Navigator.of(dayContext);
       unawaited(
@@ -863,7 +873,7 @@ void main() {
       access.lock();
       await tester.pumpAndSettle();
       expect(find.byType(CalendarDayView, skipOffstage: false), findsNothing);
-      expect(find.text(loc.repeatOptions, skipOffstage: false), findsNothing);
+      expect(reminder, findsNothing);
       expect(find.text('Sign-in prompt'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());

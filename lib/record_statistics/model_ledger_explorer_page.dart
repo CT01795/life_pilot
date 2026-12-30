@@ -9,12 +9,20 @@ class LedgerExplorerFilter {
     this.categoryKeys = const {},
     this.currency,
     this.positive,
+    this.fromDay,
+    this.throughDay,
   });
   final String keyword;
   final String? category;
   final Set<String> categoryKeys;
   final String? currency;
   final bool? positive;
+  final DateTime? fromDay, throughDay;
+  bool get hasDates => fromDay != null || throughDay != null;
+  DateTime? get beforeDay => switch (throughDay) {
+    final day? => DateTime(day.year, day.month, day.day + 1),
+    null => null,
+  };
   String get normalizedKeyword => normalizeStringValue(keyword);
 
   bool sameQueryAs(LedgerExplorerFilter other) =>
@@ -22,13 +30,17 @@ class LedgerExplorerFilter {
       category == other.category &&
       currency == other.currency &&
       positive == other.positive &&
+      fromDay == other.fromDay &&
+      throughDay == other.throughDay &&
       categoryKeys.length == other.categoryKeys.length &&
       categoryKeys.containsAll(other.categoryKeys);
 
   /// Builds the normalized predicate once for an account scan.
   bool Function(Map) prepareMatcher() {
     final query = normalizedKeyword;
-    return (row) => _matches(query, row);
+    final dateMatches = hasDates ? prepareDateMatcher() : null;
+    return (row) =>
+        (dateMatches?.call(row['date']) ?? true) && _matches(query, row);
   }
 
   bool _matches(String query, Map row) {
@@ -48,6 +60,18 @@ class LedgerExplorerFilter {
           row['group'],
           primary,
         ].any((value) => parseStringValue(value).toLowerCase().contains(query));
+  }
+
+  bool Function(Object?) prepareDateMatcher() {
+    final start = fromDay;
+    final before = beforeDay;
+    return (value) {
+      if (start == null && before == null) return true;
+      final date = tryParseDateTimeValue(value);
+      if (date == null) return false;
+      return !(start?.isAfter(date) ?? false) &&
+          (before?.isAfter(date) ?? true);
+    };
   }
 }
 
