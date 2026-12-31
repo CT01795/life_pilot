@@ -24,6 +24,37 @@ class WidgetsRecommendationMaterials extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (detail.account case final String account) Text(account),
+        if (detail.hasSourceReview) ...[
+          Text(
+            loc.recommendationReviewSource(
+              detail.importSource ?? loc.recommendationReviewNoImportSource,
+            ),
+          ),
+          if (detail.importSource != null) ...[
+            Text(
+              loc.recommendationReviewAcquisition(
+                switch (detail.acquisitionStatus) {
+                  RecommendationAcquisitionStatus.verified =>
+                    loc.recommendationReviewAcquisitionVerified,
+                  RecommendationAcquisitionStatus.provisionalUnverified =>
+                    loc.recommendationReviewAcquisitionProvisional,
+                  RecommendationAcquisitionStatus.notAllowed =>
+                    loc.recommendationReviewAcquisitionNotAllowed,
+                  RecommendationAcquisitionStatus.unknown =>
+                    loc.recommendationReviewAcquisitionUnknown,
+                },
+              ),
+            ),
+            Text(
+              loc.recommendationReviewCredit(
+                detail.reuseCredit ?? loc.recommendationReviewCreditMissing,
+              ),
+            ),
+            Text(loc.recommendationReviewSourceHint),
+          ],
+          const Divider(),
+        ] else
+          Text(loc.recommendationReviewSourceUnavailable),
         if (detail.description case final String description) Text(description),
         if (recommendationInlineCover(detail.cover) case final String cover
             when cover.isNotEmpty)

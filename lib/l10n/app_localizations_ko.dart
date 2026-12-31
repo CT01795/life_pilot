@@ -4337,6 +4337,88 @@ class AppLocalizationsKo extends AppLocalizations {
   String get recommendationMaterialsReviewHint => '본문, 표지, 하위 행사 정보가 갖춰졌는지 확인하세요. 심사는 권리 인증이 아니며, 재이용 허락이 필요한 경우 게시 전에 근거를 기록해야 합니다.';
 
   @override
+  String recommendationReviewSource(String value) {
+    return '출처: $value';
+  }
+
+  @override
+  String get recommendationReviewNoImportSource => '가져온 콘텐츠로 표시되지 않음';
+
+  @override
+  String recommendationReviewCredit(String value) {
+    return '공개 출처 표기: $value';
+  }
+
+  @override
+  String get recommendationReviewCreditMissing => '기록 없음';
+
+  @override
+  String get recommendationReviewSourceHint => '게시 전에 출처와 표기가 일치하는지 확인하세요. 출처 표기는 허락을 대신하지 않습니다.';
+
+  @override
+  String get recommendationReviewSourceUnavailable => '이번 심사에서는 출처와 표기 정보를 확인할 수 없습니다.';
+
+  @override
+  String recommendationReviewAcquisition(String value) {
+    return '출처 취득 상태: $value';
+  }
+
+  @override
+  String get recommendationReviewAcquisitionVerified => '취득 승인됨. 공개 재이용 허락은 아님';
+
+  @override
+  String get recommendationReviewAcquisitionProvisional => '임시 허용. 취득 및 임시 저장 근거 미확인';
+
+  @override
+  String get recommendationReviewAcquisitionNotAllowed => '현재 취득 미승인 또는 출처 비활성화';
+
+  @override
+  String get recommendationReviewAcquisitionUnknown => '상태를 확인할 수 없음';
+
+  @override
+  String get eventRefreshSourceResults => '출처별 업데이트 결과';
+
+  @override
+  String get eventRefreshSourceResultsHint => '이번에 시도한 출처입니다. 읽은 수는 분석된 일정이며, 미확인 항목이 이미 저장되었을 수도 있습니다.';
+
+  @override
+  String get eventRefreshSourceReadFailed => '읽기 실패';
+
+  @override
+  String get eventRefreshSourceWriteUnconfirmed => '처리 미완료';
+
+  @override
+  String get eventRefreshSourceEmpty => '가져올 일정 없음';
+
+  @override
+  String get eventRefreshSourceSucceeded => '읽기 완료';
+
+  @override
+  String eventRefreshSourceFetched(String value) {
+    return '읽음: $value';
+  }
+
+  @override
+  String eventRefreshSourceInserted(String value) {
+    return '추가: $value';
+  }
+
+  @override
+  String eventRefreshSourceDuplicates(String value) {
+    return '중복: $value';
+  }
+
+  @override
+  String eventRefreshSourceRejected(String value) {
+    return '건너뜀: $value';
+  }
+
+  @override
+  String eventRefreshSourceFailedCount(String value) {
+    return '실패 또는 미확인: $value';
+  }
+
+  @override
   String get recommendationReviewBody => '본문 확인 완료';
 
   @override

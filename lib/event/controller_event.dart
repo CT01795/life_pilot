@@ -206,6 +206,8 @@ class ControllerEvent extends SafeChangeNotifier {
     _hasCheckedPublicEventsUpdate = false;
     _publicEventsUpdatedToday = false;
     _publicEventsRefreshRunning = false;
+    _lastPublicEventRefreshSummary = const PublicEventRefreshSummary.empty();
+    _publicEventRefreshFeedback = const PublicEventRefreshSummary.empty();
     _isLoadingEvents = false;
     _isLoadingMoreMemory = false;
     _memoryLoadMoreError = null;
@@ -1189,8 +1191,18 @@ class ControllerEvent extends SafeChangeNotifier {
   bool _publicEventsUpdatedToday = false;
   bool _publicEventsRefreshRunning = false;
   bool get publicEventsRefreshRunning => _publicEventsRefreshRunning;
+  PublicEventRefreshSummary _lastPublicEventRefreshSummary =
+      const PublicEventRefreshSummary.empty();
+  PublicEventRefreshSummary _publicEventRefreshFeedback =
+      const PublicEventRefreshSummary.empty();
+  PublicEventRefreshSummary get publicEventRefreshFeedback =>
+      _isSignedInForPublicRefresh
+      ? _publicEventRefreshFeedback
+      : const PublicEventRefreshSummary.empty();
   PublicEventRefreshSummary get lastPublicEventRefreshSummary =>
-      _serviceEventPublic.lastRefreshSummary;
+      _isSignedInForPublicRefresh
+      ? _lastPublicEventRefreshSummary
+      : const PublicEventRefreshSummary.empty();
   bool _hasCheckedPublicEventsUpdate = false;
 
   bool get _isSignedInForPublicRefresh =>
@@ -1244,11 +1256,15 @@ class ControllerEvent extends SafeChangeNotifier {
     }
 
     _isRefreshingPublicEvents = true;
+    _publicEventRefreshFeedback = const PublicEventRefreshSummary.empty();
+    var summary = _publicEventRefreshFeedback;
     final generation = _dataScopeGeneration;
     _beginPublicEventServiceOperation();
     notifyListeners();
     try {
-      final execution = await _serviceEventPublic.fetchAndSaveAllEvents();
+      final execution = await _serviceEventPublic.fetchAndSaveAllEvents(
+        onSummary: (result) => summary = result,
+      );
       if (!_isCurrentDataScope(generation)) return false;
       if (execution == PublicEventRefreshExecution.running) {
         _publicEventsRefreshRunning = true;
@@ -1282,6 +1298,8 @@ class ControllerEvent extends SafeChangeNotifier {
     } finally {
       _endPublicEventServiceOperation();
       if (_isCurrentDataScope(generation)) {
+        _publicEventRefreshFeedback = summary;
+        if (summary.hasAttempts) _lastPublicEventRefreshSummary = summary;
         _isRefreshingPublicEvents = false;
         notifyListeners();
       }

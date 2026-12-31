@@ -8253,6 +8253,138 @@ abstract class AppLocalizations {
   /// **'Check that the body, cover and sub-event information is complete. This review does not certify rights. Any required reuse permission must already be documented before publication.'**
   String get recommendationMaterialsReviewHint;
 
+  /// recommendationReviewSource
+  ///
+  /// In en, this message translates to:
+  /// **'Source: {value}'**
+  String recommendationReviewSource(String value);
+
+  /// recommendationReviewNoImportSource
+  ///
+  /// In en, this message translates to:
+  /// **'Not marked as imported'**
+  String get recommendationReviewNoImportSource;
+
+  /// recommendationReviewCredit
+  ///
+  /// In en, this message translates to:
+  /// **'Public credit: {value}'**
+  String recommendationReviewCredit(String value);
+
+  /// recommendationReviewCreditMissing
+  ///
+  /// In en, this message translates to:
+  /// **'Not recorded'**
+  String get recommendationReviewCreditMissing;
+
+  /// recommendationReviewSourceHint
+  ///
+  /// In en, this message translates to:
+  /// **'Before publishing, check the source and credit. Credit does not replace permission.'**
+  String get recommendationReviewSourceHint;
+
+  /// recommendationReviewSourceUnavailable
+  ///
+  /// In en, this message translates to:
+  /// **'Source and credit are not available for this review.'**
+  String get recommendationReviewSourceUnavailable;
+
+  /// recommendationReviewAcquisition
+  ///
+  /// In en, this message translates to:
+  /// **'Acquisition status: {value}'**
+  String recommendationReviewAcquisition(String value);
+
+  /// recommendationReviewAcquisitionVerified
+  ///
+  /// In en, this message translates to:
+  /// **'Approved for acquisition, not for public reuse'**
+  String get recommendationReviewAcquisitionVerified;
+
+  /// recommendationReviewAcquisitionProvisional
+  ///
+  /// In en, this message translates to:
+  /// **'Provisional: acquisition and staging permission unverified'**
+  String get recommendationReviewAcquisitionProvisional;
+
+  /// recommendationReviewAcquisitionNotAllowed
+  ///
+  /// In en, this message translates to:
+  /// **'Not currently approved for acquisition or disabled'**
+  String get recommendationReviewAcquisitionNotAllowed;
+
+  /// recommendationReviewAcquisitionUnknown
+  ///
+  /// In en, this message translates to:
+  /// **'Status unavailable'**
+  String get recommendationReviewAcquisitionUnknown;
+
+  /// eventRefreshSourceResults
+  ///
+  /// In en, this message translates to:
+  /// **'Source refresh results'**
+  String get eventRefreshSourceResults;
+
+  /// eventRefreshSourceResultsHint
+  ///
+  /// In en, this message translates to:
+  /// **'Shows sources attempted in this run. Read counts are parsed events; unconfirmed rows may already have been saved.'**
+  String get eventRefreshSourceResultsHint;
+
+  /// eventRefreshSourceReadFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Read failed'**
+  String get eventRefreshSourceReadFailed;
+
+  /// eventRefreshSourceWriteUnconfirmed
+  ///
+  /// In en, this message translates to:
+  /// **'Processing incomplete'**
+  String get eventRefreshSourceWriteUnconfirmed;
+
+  /// eventRefreshSourceEmpty
+  ///
+  /// In en, this message translates to:
+  /// **'No events to import'**
+  String get eventRefreshSourceEmpty;
+
+  /// eventRefreshSourceSucceeded
+  ///
+  /// In en, this message translates to:
+  /// **'Read complete'**
+  String get eventRefreshSourceSucceeded;
+
+  /// eventRefreshSourceFetched
+  ///
+  /// In en, this message translates to:
+  /// **'Read: {value}'**
+  String eventRefreshSourceFetched(String value);
+
+  /// eventRefreshSourceInserted
+  ///
+  /// In en, this message translates to:
+  /// **'Added: {value}'**
+  String eventRefreshSourceInserted(String value);
+
+  /// eventRefreshSourceDuplicates
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicates: {value}'**
+  String eventRefreshSourceDuplicates(String value);
+
+  /// eventRefreshSourceRejected
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped: {value}'**
+  String eventRefreshSourceRejected(String value);
+
+  /// eventRefreshSourceFailedCount
+  ///
+  /// In en, this message translates to:
+  /// **'Failed or unconfirmed: {value}'**
+  String eventRefreshSourceFailedCount(String value);
+
   /// Moderator checkbox for the main text
   ///
   /// In en, this message translates to:

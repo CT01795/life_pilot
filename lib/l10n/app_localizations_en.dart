@@ -4337,6 +4337,88 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recommendationMaterialsReviewHint => 'Check that the body, cover and sub-event information is complete. This review does not certify rights. Any required reuse permission must already be documented before publication.';
 
   @override
+  String recommendationReviewSource(String value) {
+    return 'Source: $value';
+  }
+
+  @override
+  String get recommendationReviewNoImportSource => 'Not marked as imported';
+
+  @override
+  String recommendationReviewCredit(String value) {
+    return 'Public credit: $value';
+  }
+
+  @override
+  String get recommendationReviewCreditMissing => 'Not recorded';
+
+  @override
+  String get recommendationReviewSourceHint => 'Before publishing, check the source and credit. Credit does not replace permission.';
+
+  @override
+  String get recommendationReviewSourceUnavailable => 'Source and credit are not available for this review.';
+
+  @override
+  String recommendationReviewAcquisition(String value) {
+    return 'Acquisition status: $value';
+  }
+
+  @override
+  String get recommendationReviewAcquisitionVerified => 'Approved for acquisition, not for public reuse';
+
+  @override
+  String get recommendationReviewAcquisitionProvisional => 'Provisional: acquisition and staging permission unverified';
+
+  @override
+  String get recommendationReviewAcquisitionNotAllowed => 'Not currently approved for acquisition or disabled';
+
+  @override
+  String get recommendationReviewAcquisitionUnknown => 'Status unavailable';
+
+  @override
+  String get eventRefreshSourceResults => 'Source refresh results';
+
+  @override
+  String get eventRefreshSourceResultsHint => 'Shows sources attempted in this run. Read counts are parsed events; unconfirmed rows may already have been saved.';
+
+  @override
+  String get eventRefreshSourceReadFailed => 'Read failed';
+
+  @override
+  String get eventRefreshSourceWriteUnconfirmed => 'Processing incomplete';
+
+  @override
+  String get eventRefreshSourceEmpty => 'No events to import';
+
+  @override
+  String get eventRefreshSourceSucceeded => 'Read complete';
+
+  @override
+  String eventRefreshSourceFetched(String value) {
+    return 'Read: $value';
+  }
+
+  @override
+  String eventRefreshSourceInserted(String value) {
+    return 'Added: $value';
+  }
+
+  @override
+  String eventRefreshSourceDuplicates(String value) {
+    return 'Duplicates: $value';
+  }
+
+  @override
+  String eventRefreshSourceRejected(String value) {
+    return 'Skipped: $value';
+  }
+
+  @override
+  String eventRefreshSourceFailedCount(String value) {
+    return 'Failed or unconfirmed: $value';
+  }
+
+  @override
   String get recommendationReviewBody => 'Main text checked';
 
   @override

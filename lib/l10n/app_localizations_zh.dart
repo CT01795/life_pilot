@@ -4337,6 +4337,88 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recommendationMaterialsReviewHint => '請核對正文、封面及子活動資料是否完整，沒有素材也可如實確認。這不是授權認證；如需再利用授權，發布前仍須有相應依據。';
 
   @override
+  String recommendationReviewSource(String value) {
+    return '來源：$value';
+  }
+
+  @override
+  String get recommendationReviewNoImportSource => '未標記為匯入內容';
+
+  @override
+  String recommendationReviewCredit(String value) {
+    return '公開署名：$value';
+  }
+
+  @override
+  String get recommendationReviewCreditMissing => '尚未填寫';
+
+  @override
+  String get recommendationReviewSourceHint => '發布前請核對來源與署名是否相符。署名不能取代授權。';
+
+  @override
+  String get recommendationReviewSourceUnavailable => '目前無法取得來源與署名欄位。';
+
+  @override
+  String recommendationReviewAcquisition(String value) {
+    return '來源取得狀態：$value';
+  }
+
+  @override
+  String get recommendationReviewAcquisitionVerified => '目前已核准取得，不代表可公開再利用';
+
+  @override
+  String get recommendationReviewAcquisitionProvisional => '暫行開放，取得與暫存依據未確認';
+
+  @override
+  String get recommendationReviewAcquisitionNotAllowed => '目前未核准取得或來源已停用';
+
+  @override
+  String get recommendationReviewAcquisitionUnknown => '目前無法取得此狀態';
+
+  @override
+  String get eventRefreshSourceResults => '來源更新結果';
+
+  @override
+  String get eventRefreshSourceResultsHint => '顯示本次實際嘗試的來源。讀到指解析後的活動；未確認不代表一定沒寫入。';
+
+  @override
+  String get eventRefreshSourceReadFailed => '讀取失敗';
+
+  @override
+  String get eventRefreshSourceWriteUnconfirmed => '處理未完成';
+
+  @override
+  String get eventRefreshSourceEmpty => '沒有可匯入的活動';
+
+  @override
+  String get eventRefreshSourceSucceeded => '讀取完成';
+
+  @override
+  String eventRefreshSourceFetched(String value) {
+    return '讀到 $value';
+  }
+
+  @override
+  String eventRefreshSourceInserted(String value) {
+    return '新增 $value';
+  }
+
+  @override
+  String eventRefreshSourceDuplicates(String value) {
+    return '去重 $value';
+  }
+
+  @override
+  String eventRefreshSourceRejected(String value) {
+    return '略過 $value';
+  }
+
+  @override
+  String eventRefreshSourceFailedCount(String value) {
+    return '失敗或未確認 $value';
+  }
+
+  @override
   String get recommendationReviewBody => '已核對正文';
 
   @override

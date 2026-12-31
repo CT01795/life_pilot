@@ -26,24 +26,20 @@ import 'package:life_pilot/utils/repository_cloud_gateway.dart';
 import 'package:life_pilot/utils/repository_event_cloud_operations.dart';
 
 class ServiceEventPublic {
-  final Duration perEventDelay;
+  static void _requireSourceResponse(int statusCode) {
+    if (statusCode != 200) {
+      throw StateError('Public event source returned HTTP $statusCode');
+    }
+  }
+
   final EventHttpRequester _http;
   final bool _ownsHttpRequester;
   final RepositoryCloudGateway _cloudGateway;
-  int _refreshAttemptedSources = 0;
-  int _refreshSuccessfulSources = 0;
-  int _refreshFailedSources = 0;
-  int _refreshCandidateRows = 0;
-
-  PublicEventRefreshSummary get lastRefreshSummary => PublicEventRefreshSummary(
-    attempted: _refreshAttemptedSources,
-    successful: _refreshSuccessfulSources,
-    failed: _refreshFailedSources,
-  );
+  final Future<Set<int>> Function(List<EventItem>)? _duplicateIndices;
   ServiceEventPublic({
-    this.perEventDelay = const Duration(seconds: 1),
     EventHttpRequester? httpRequester,
     RepositoryCloudGateway? cloudGateway,
+    this._duplicateIndices,
   }) : _http = httpRequester ?? EventHttpRequester(followRedirects: false),
        _ownsHttpRequester = httpRequester == null,
        _cloudGateway = cloudGateway ?? RepositoryCloudGateway();
@@ -173,33 +169,36 @@ class ServiceEventPublic {
         .toSet();
   }
 
-  Future<bool> _shouldRefreshSource(
-    String url,
-    DateTime today,
-    Map<String, bool> decisions,
-  ) async {
-    var shouldRun = decisions[url];
-    if (shouldRun == null) {
-      shouldRun = (await _missingSourceUrls([url], today)).contains(url);
-      decisions[url] = shouldRun;
-    }
-    if (shouldRun) _refreshAttemptedSources++;
-    return shouldRun;
+  void _recordSourceFailure(_SourceProgress progress, Object error) {
+    progress.failed = true;
+    logger.e('Public event source failed: ${progress.url}', error: error);
+    _logSourceCounts(progress.snapshot);
   }
 
-  void _recordSourceFailure(String url, Object error) {
-    _refreshFailedSources++;
-    logger.e('Public event source failed: $url', error: error);
+  void _logSourceCounts(PublicEventSourceResult result) {
+    logger.i(
+      'Public event source counts: ${result.url}; '
+      'fetched=${result.fetched}; inserted=${result.inserted}; '
+      'duplicates=${result.duplicates}; rejected=${result.rejected}; '
+      'unconfirmed=${result.unconfirmedRows}; failed=${result.failed}',
+    );
+  }
+
+  Future<Set<int>> _findDuplicateIndices(List<EventItem> events) async {
+    if (events.isEmpty) return const {};
+    return (_duplicateIndices ??
+        RepositoryImportDeletionKeys(supabase).duplicateIndices)(events);
   }
 
   Future<Set<String>> _insertIfNotExists(
     List<EventItem> events,
-    RepositoryImportDeletionKeys importKeys,
     Set<String> dbNameDateSet,
-    String url,
+    _SourceProgress progress,
     DateTime checkedAt, {
     bool resolveCoordinates = true,
   }) async {
+    final url = progress.url;
+    progress.fetched = events.length;
     final List<EventItem> newEvents = [];
     final rejectionCounts = <String, int>{};
 
@@ -214,6 +213,7 @@ class ServiceEventPublic {
         checkedAt: checkedAt,
       );
       if (rejectionReason != null) {
+        progress.rejected++;
         recordRejection(rejectionReason);
         logger.w(
           'Skipped invalid imported event: $rejectionReason (${e.name})',
@@ -225,9 +225,10 @@ class ServiceEventPublic {
       validEvents.add(e);
     }
 
-    final duplicates = await importKeys.duplicateIndices(validEvents);
+    final duplicates = await _findDuplicateIndices(validEvents);
     for (var index = 0; index < validEvents.length; index++) {
       if (duplicates.contains(index)) {
+        progress.duplicates++;
         recordRejection('duplicate_database_record');
         continue;
       }
@@ -245,6 +246,7 @@ class ServiceEventPublic {
           ? 'duplicate_id'
           : null;
       if (duplicateReason != null) {
+        progress.duplicates++;
         recordRejection(duplicateReason);
         continue;
       }
@@ -275,6 +277,15 @@ class ServiceEventPublic {
                 sourceUrl: url,
                 events: rows.sublist(offset, end),
               );
+          if (result.inserted < 0 ||
+              result.duplicates < 0 ||
+              result.inserted + result.duplicates != end - offset) {
+            throw const FormatException(
+              'Unconfirmed public event import counts',
+            );
+          }
+          progress.inserted += result.inserted;
+          progress.duplicates += result.duplicates;
           insertedRows += result.inserted;
           duplicateRows += result.duplicates;
         }
@@ -287,8 +298,8 @@ class ServiceEventPublic {
         rethrow;
       }
     }
-    _refreshSuccessfulSources++;
-    _refreshCandidateRows += newEvents.length;
+    progress.candidates = newEvents.length;
+    _logSourceCounts(progress.snapshot);
     logger.i(
       'Public event source completed: $url; fetched=${events.length}; '
       'candidates=${newEvents.length}; rejected=$rejectionCounts',
@@ -572,11 +583,10 @@ class ServiceEventPublic {
     return "";
   }
 
-  Future<PublicEventRefreshExecution> fetchAndSaveAllEvents() async {
-    _refreshAttemptedSources = 0;
-    _refreshSuccessfulSources = 0;
-    _refreshFailedSources = 0;
-    _refreshCandidateRows = 0;
+  Future<PublicEventRefreshExecution> fetchAndSaveAllEvents({
+    void Function(PublicEventRefreshSummary)? onSummary,
+  }) async {
+    final run = _RefreshRun();
 
     // No client should contact the sources unless the shared server lock
     // grants this run, including on web and desktop.
@@ -591,17 +601,18 @@ class ServiceEventPublic {
       (_) => _heartbeatRefresh(refreshToken),
     );
     try {
-      await _fetchAndSaveAllEvents();
-      if (!lastRefreshSummary.hasAttempts) {
+      await _fetchAndSaveAllEvents(run);
+      final summary = run.snapshot;
+      if (!summary.hasAttempts) {
         await _finishRefreshReliably(refreshToken, completed: false);
         return PublicEventRefreshExecution.noEligibleSources;
       }
       logger.i(
-        'Public event refresh summary: attempted=$_refreshAttemptedSources; '
-        'successful=$_refreshSuccessfulSources; failed=$_refreshFailedSources; '
-        'candidates=$_refreshCandidateRows',
+        'Public event refresh summary: attempted=${summary.attempted}; '
+        'successful=${summary.successful}; failed=${summary.failed}; '
+        'candidates=${run.candidates}',
       );
-      if (!lastRefreshSummary.hasSufficientSuccess) {
+      if (!summary.hasSufficientSuccess) {
         throw StateError(
           'Fewer than half of the public event sources completed successfully; '
           'the daily completion marker was not written.',
@@ -627,10 +638,11 @@ class ServiceEventPublic {
       rethrow;
     } finally {
       heartbeatTimer.cancel();
+      onSummary?.call(run.snapshot);
     }
   }
 
-  Future<void> _fetchAndSaveAllEvents() async {
+  Future<void> _fetchAndSaveAllEvents(_RefreshRun run) async {
     Set<String> dbNameDateSet = <String>{};
     DateTime today = DateUtils.dateOnly(DateTime.now());
     const strolltimesWeekendUrl = 'https://strolltimes.com/weekend.json';
@@ -665,244 +677,75 @@ class ServiceEventPublic {
         'https://www.paperwindmill.com.tw/zh-tw/paper/schedule?page=$page';
     String mocUrl(String type) =>
         'https://event.moc.gov.tw/sp.asp?xdurl=ccEvent2016/eventSearchList.asp&ev_char1=$type&ev_start=$formatToday&action=query&ctNode=676&mp=1&pageSize=100';
-    final sourceUrls = <String>{
-      strolltimesWeekendUrl,
-      strolltimesEventsUrl,
+    final sources = <String, Future<List<EventItem>?> Function()>{
+      strolltimesWeekendUrl: () => fetchPageEventsStrolltimes(
+        strolltimesWeekendUrl,
+        today,
+        Source.strolltimesWeekend,
+      ),
+      strolltimesEventsUrl: () async {
+        final response = await _http.get(Uri.parse(strolltimesEventsUrl));
+        _requireSourceResponse(response.statusCode);
+        return parseStrolltimesCsv(
+          response.body,
+          today,
+          Source.strolltimesEventsData,
+        );
+      },
       for (final category in cloudCultureCategories.keys)
-        cloudCultureUrl(category),
-      accupassUrl,
-      for (var page = 1; page <= 2; page++) paperWindmillUrl(page),
-      TourismOpenEvents.feedUrl,
-      ntpcUrl,
-      taipeiOpenDataUrl,
-      for (final type in mocTypes) mocUrl(type),
-    };
-    final missingUrls = await _missingSourceUrls(sourceUrls, today);
-    if (!sourceUrls.any(missingUrls.contains)) return;
-    final importKeys = RepositoryImportDeletionKeys(supabase);
-    final sourceDecisions = <String, bool>{
-      for (final url in sourceUrls) url: missingUrls.contains(url),
-    };
-    //==================================== 取得外部資源事件 strolltimes.com/weekend ====================================
-    if (await _shouldRefreshSource(
-      strolltimesWeekendUrl,
-      today,
-      sourceDecisions,
-    )) {
-      try {
-        List<EventItem> strolltimesList =
-            await fetchPageEventsStrolltimes(
-              strolltimesWeekendUrl,
-              today,
-              Source.strolltimesWeekend,
-            ) ??
-            [];
-
-        //==================================== strolltimesList事件寫入 ====================================
-        dbNameDateSet = await _insertIfNotExists(
-          strolltimesList,
-          importKeys,
-          dbNameDateSet,
-          strolltimesWeekendUrl,
+        cloudCultureUrl(category): () => fetchPageEventsCloudCulture(
+          cloudCultureUrl(category),
           today,
-        );
-      } on Exception catch (ex) {
-        _recordSourceFailure(strolltimesWeekendUrl, ex);
-      }
-    }
-    //==================================== 取得外部資源事件 strolltimes.com/events-data ====================================
-    if (await _shouldRefreshSource(
-      strolltimesEventsUrl,
-      today,
-      sourceDecisions,
-    )) {
-      try {
-        final res = await _http.get(Uri.parse(strolltimesEventsUrl));
-        if (res.statusCode == 200) {
-          String csv = res.body; //res.bodyBytes //utf8.decode(res['data']);
-          List<EventItem> strolltimesList = parseStrolltimesCsv(
-            csv,
-            today,
-            Source.strolltimesEventsData,
-          );
-          //==================================== strolltimesList事件寫入 ====================================
-          dbNameDateSet = await _insertIfNotExists(
-            strolltimesList,
-            importKeys,
-            dbNameDateSet,
-            strolltimesEventsUrl,
-            today,
-          );
-        }
-      } on Exception catch (ex) {
-        _recordSourceFailure(strolltimesEventsUrl, ex);
-      }
-    }
-    //==================================== 取得外部資源事件 cloud.culture.tw ====================================
-    for (int i in cloudCultureCategories.keys) {
-      final sourceUrl = cloudCultureUrl(i);
-
-      if (await _shouldRefreshSource(sourceUrl, today, sourceDecisions)) {
-        try {
-          List<EventItem> cloudCultureList =
-              await fetchPageEventsCloudCulture(
-                sourceUrl,
-                today,
-                Source.cloudCulture,
-              ) ??
-              [];
-
-          //==================================== cloud.culture.tw事件寫入 ====================================
-          dbNameDateSet = await _insertIfNotExists(
-            cloudCultureList,
-            importKeys,
-            dbNameDateSet,
-            sourceUrl,
-            today,
-          );
-        } on Exception catch (ex) {
-          _recordSourceFailure(sourceUrl, ex);
-        }
-      }
-    }
-
-    //==================================== 取得 ACCUPASS 活動 ====================================
-    if (await _shouldRefreshSource(accupassUrl, today, sourceDecisions)) {
-      try {
-        List<EventItem> accupassList =
-            await fetchPageEventsAccupass(
-              accupassUrl,
-              today,
-              Source.accupass,
-            ) ??
-            [];
-
-        dbNameDateSet = await _insertIfNotExists(
-          accupassList,
-          importKeys,
-          dbNameDateSet,
-          accupassUrl,
+          Source.cloudCulture,
+        ),
+      accupassUrl: () =>
+          fetchPageEventsAccupass(accupassUrl, today, Source.accupass),
+      for (var page = 1; page <= 2; page++)
+        paperWindmillUrl(page): () => fetchPageEventsPaperWindmill(
+          paperWindmillUrl(page),
           today,
-        );
-      } catch (ex) {
-        _recordSourceFailure(accupassUrl, ex);
-      }
-    }
-
-    //==================================== 取得紙風車活動 ====================================/"https://www.paperwindmill.com.tw/paper/";
-    for (int i = 1; i <= 2; i++) {
-      final sourceUrl = paperWindmillUrl(i);
-      if (await _shouldRefreshSource(sourceUrl, today, sourceDecisions)) {
-        try {
-          List<EventItem> paperWindmillList =
-              await fetchPageEventsPaperWindmill(
-                sourceUrl,
-                today,
-                Source.paperwindmill,
-              ) ??
-              [];
-
-          dbNameDateSet = await _insertIfNotExists(
-            paperWindmillList,
-            importKeys,
-            dbNameDateSet,
-            sourceUrl,
-            today,
-          );
-        } catch (ex) {
-          _recordSourceFailure(sourceUrl, ex);
-        }
-      }
-    }
-
-    // Dataset 7778 is a single official download, not a page crawl.
-    const tourismFeed = TourismOpenEvents.feedUrl;
-    if (await _shouldRefreshSource(tourismFeed, today, sourceDecisions)) {
-      try {
+          Source.paperwindmill,
+        ),
+      TourismOpenEvents.feedUrl: () async {
         final response = await _http.getBounded(
-          Uri.parse(tourismFeed),
+          Uri.parse(TourismOpenEvents.feedUrl),
           maxBytes: TourismOpenEvents.maxZipBytes,
         );
-        if (response.statusCode != 200) {
-          throw StateError(
-            'Tourism event feed returned ${response.statusCode}',
-          );
-        }
-        final imported = TourismOpenEvents.decode(
+        _requireSourceResponse(response.statusCode);
+        return TourismOpenEvents.decode(
           response.bodyBytes,
           now: DateTime.now(),
         );
-        dbNameDateSet = await _insertIfNotExists(
-          imported,
-          importKeys,
-          dbNameDateSet,
-          tourismFeed,
-          today,
-          resolveCoordinates: false,
-        );
-      } catch (ex) {
-        _recordSourceFailure(tourismFeed, ex);
-      }
-    }
-    //==================================== 取得新北市政府活動 ====================================
-    if (await _shouldRefreshSource(ntpcUrl, today, sourceDecisions)) {
+      },
+      ntpcUrl: () => fetchPageEventsNtpc(ntpcUrl, today, Source.ntpc),
+      taipeiOpenDataUrl: () => fetchPageEventsTaipeiOpenData(
+        taipeiOpenDataUrl,
+        today,
+        Source.taipeiOpenData,
+      ),
+      for (final type in mocTypes)
+        mocUrl(type): () =>
+            fetchPageEventsMoc(mocUrl(type), today, Source.mocGov),
+    };
+    final missingUrls = await _missingSourceUrls(sources.keys, today);
+    for (final source in sources.entries) {
+      if (!missingUrls.contains(source.key)) continue;
+      final progress = _SourceProgress(source.key);
+      run.sources.add(progress);
       try {
-        List<EventItem> ntpcList =
-            await fetchPageEventsNtpc(ntpcUrl, today, Source.ntpc) ?? [];
-
-        dbNameDateSet = await _insertIfNotExists(
-          ntpcList,
-          importKeys,
-          dbNameDateSet,
-          ntpcUrl,
-          today,
-        );
-      } catch (ex) {
-        _recordSourceFailure(ntpcUrl, ex);
-      }
-    }
-
-    //==================================== 取得台北市文化快遞資訊 ====================================
-    if (await _shouldRefreshSource(taipeiOpenDataUrl, today, sourceDecisions)) {
-      try {
-        List<EventItem> taipeiOpenDataList =
-            await fetchPageEventsTaipeiOpenData(
-              taipeiOpenDataUrl,
-              today,
-              Source.taipeiOpenData,
-            ) ??
-            [];
-
-        dbNameDateSet = await _insertIfNotExists(
-          taipeiOpenDataList,
-          importKeys,
-          dbNameDateSet,
-          taipeiOpenDataUrl,
-          today,
-        );
-      } catch (ex) {
-        _recordSourceFailure(taipeiOpenDataUrl, ex);
-      }
-    }
-
-    //==================================== 取得文化部活動 ====================================
-    for (String tmpType in mocTypes) {
-      final moclUrl = mocUrl(tmpType);
-      if (await _shouldRefreshSource(moclUrl, today, sourceDecisions)) {
-        try {
-          List<EventItem> moclUrlList =
-              await fetchPageEventsMoc(moclUrl, today, Source.mocGov) ?? [];
-
-          dbNameDateSet = await _insertIfNotExists(
-            moclUrlList,
-            importKeys,
-            dbNameDateSet,
-            moclUrl,
-            today,
-          );
-        } catch (ex) {
-          _recordSourceFailure(moclUrl, ex);
+        final events = await source.value();
+        if (events == null) {
+          throw const FormatException('Missing public event source list');
         }
+        dbNameDateSet = await _insertIfNotExists(
+          events,
+          dbNameDateSet,
+          progress,
+          today,
+          resolveCoordinates: source.key != TourismOpenEvents.feedUrl,
+        );
+      } catch (error) {
+        _recordSourceFailure(progress, error);
       }
     }
   }
@@ -913,9 +756,7 @@ class ServiceEventPublic {
     String source,
   ) async {
     final res = await _http.get(Uri.parse(url));
-    if (res.statusCode != 200) {
-      return [];
-    }
+    _requireSourceResponse(res.statusCode);
 
     final List data = json.decode(res.body);
 
@@ -994,9 +835,7 @@ class ServiceEventPublic {
         "pagesize": "110",
       },
     );
-    if (res.statusCode != 200) {
-      return [];
-    }
+    _requireSourceResponse(res.statusCode);
     final document = parse(res.body); //res.body
     final items = document.querySelectorAll(".article");
 
@@ -1117,9 +956,7 @@ class ServiceEventPublic {
     String source,
   ) async {
     final res = await _http.get(Uri.parse(url));
-    if (res.statusCode != 200) {
-      return [];
-    }
+    _requireSourceResponse(res.statusCode);
     final document = parse(res.body); //res.body
     final events = <EventItem>[];
     final uuid = const Uuid();
@@ -1215,9 +1052,7 @@ class ServiceEventPublic {
     String source,
   ) async {
     final res = await _http.get(Uri.parse(url));
-    if (res.statusCode != 200) {
-      return [];
-    }
+    _requireSourceResponse(res.statusCode);
     final document = parse(res.body); //res.body
 
     final cards = document.querySelectorAll(".schedule-card");
@@ -1319,9 +1154,7 @@ class ServiceEventPublic {
     String source,
   ) async {
     final res = await _http.get(Uri.parse(inUrl));
-    if (res.statusCode != 200) {
-      return [];
-    }
+    _requireSourceResponse(res.statusCode);
     final html = res.body; //res.body
 
     // 1️⃣ 抓所有 <script> 標籤
@@ -1331,14 +1164,14 @@ class ServiceEventPublic {
         .map((m) => m.group(1)!)
         .toList();
 
-    String? targetScript;
+    var sawEventList = false;
     List<EventItem> events = [];
-    for (int i = 60; i < scripts.length; i++) {
+    for (int i = 0; i < scripts.length; i++) {
       if (events.isNotEmpty) {
         break;
       }
       if (scripts[i].contains('self.__next_f.push')) {
-        targetScript = scripts[i];
+        final targetScript = scripts[i];
         int start = targetScript.indexOf('searchedRankingEvents');
         if (start == -1) {
           continue;
@@ -1360,6 +1193,10 @@ class ServiceEventPublic {
             .replaceAll(r'\n', '');
 
         final tmpEvents = jsonDecode(jsonStr);
+        if (tmpEvents is! List) {
+          throw const FormatException('Invalid ACCUPASS event list');
+        }
+        sawEventList = true;
         for (var map in tmpEvents) {
           final sdt = DateTime.parse("${map["startDateTime"]}Z").toLocal();
           final edt = DateTime.parse("${map["endDateTime"]}Z").toLocal();
@@ -1408,6 +1245,9 @@ class ServiceEventPublic {
           );
         }
       }
+    }
+    if (!sawEventList) {
+      throw const FormatException('Missing ACCUPASS event list');
     }
     return events;
   }
@@ -1523,18 +1363,14 @@ class ServiceEventPublic {
     String source,
   ) async {
     final res = await _http.get(Uri.parse(url));
-    if (res.statusCode != 200) {
-      return [];
-    }
+    _requireSourceResponse(res.statusCode);
     final responseBody = res.body.trim();
     if (responseBody.isEmpty) {
-      logger.w('Cloud Culture returned an empty response: $url');
-      return [];
+      throw const FormatException('Cloud Culture returned an empty response');
     }
     final decoded = jsonDecode(responseBody);
     if (decoded is! List) {
-      logger.w('Cloud Culture returned a non-list response: $url');
-      return [];
+      throw const FormatException('Cloud Culture returned a non-list response');
     }
     final List<dynamic> data = decoded;
     Set<String> tmpSet = {};
@@ -1655,9 +1491,7 @@ class ServiceEventPublic {
   ) async {
     //final url = Uri.parse(inUrl);
     final res = await _http.get(Uri.parse(inUrl));
-    if (res.statusCode != 200) {
-      return [];
-    }
+    _requireSourceResponse(res.statusCode);
     final List<dynamic> data = jsonDecode(res.body); //res.body
     List<dynamic> links = data
         .take(2)
@@ -1675,9 +1509,7 @@ class ServiceEventPublic {
         continue;
       }
       final res2 = await _http.get(Uri.parse(links[i]));
-      if (res2.statusCode != 200) {
-        return [];
-      }
+      _requireSourceResponse(res2.statusCode);
       final document2 = parse(res2.body); //res2.body
 
       // 找到所有 <h2> 標題
@@ -1731,6 +1563,36 @@ class ServiceEventPublic {
     }
     return tmpList;
   }
+}
+
+class _RefreshRun {
+  final sources = <_SourceProgress>[];
+  int get candidates => sources.fold(0, (total, row) => total + row.candidates);
+
+  PublicEventRefreshSummary get snapshot => PublicEventRefreshSummary(
+    attempted: sources.length,
+    successful: sources.where((source) => !source.failed).length,
+    failed: sources.where((source) => source.failed).length,
+    sources: List.unmodifiable(sources.map((p) => p.snapshot)),
+  );
+}
+
+class _SourceProgress {
+  _SourceProgress(this.url);
+
+  final String url;
+  int? fetched;
+  int inserted = 0, duplicates = 0, rejected = 0, candidates = 0;
+  bool failed = false;
+
+  PublicEventSourceResult get snapshot => PublicEventSourceResult(
+    url: url,
+    fetched: fetched,
+    inserted: inserted,
+    duplicates: duplicates,
+    rejected: rejected,
+    failed: failed,
+  );
 }
 
 class EventRule {

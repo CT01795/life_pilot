@@ -11,7 +11,9 @@ import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/model_event_projection.dart';
 import 'package:life_pilot/event/model_event_regions.dart';
+import 'package:life_pilot/event/widgets_public_event_refresh_results.dart';
 import 'package:life_pilot/utils/widgets/widgets_search_panel.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/event/widgets_event_map.dart' show WidgetsEventMap;
 import 'package:life_pilot/event/widgets_event_empty_state.dart';
 import 'package:life_pilot/utils/app_navigator.dart';
@@ -193,6 +195,7 @@ class _GenericEventPageState extends State<GenericEventPage> {
             bool canRefresh,
             bool refreshing,
             bool running,
+            bool hasRefreshResults,
           })
         >(
           (controller) => (
@@ -201,6 +204,8 @@ class _GenericEventPageState extends State<GenericEventPage> {
             canRefresh: controller.canRefreshPublicEvents,
             refreshing: controller.isRefreshingPublicEvents,
             running: controller.publicEventsRefreshRunning,
+            hasRefreshResults:
+                controller.lastPublicEventRefreshSummary.hasAttempts,
           ),
         );
 
@@ -213,7 +218,7 @@ class _GenericEventPageState extends State<GenericEventPage> {
             ? () async {
                 final succeeded = await _controller.refreshPublicEvents();
                 if (!context.mounted) return;
-                final summary = _controller.lastPublicEventRefreshSummary;
+                final summary = _controller.publicEventRefreshFeedback;
                 final isRunning = _controller.publicEventsRefreshRunning;
                 AppNavigator.showSnackBar(
                   isRunning
@@ -240,6 +245,25 @@ class _GenericEventPageState extends State<GenericEventPage> {
         showMap: _showMap,
         onToggleMap: () => setState(() => _showMap = !_showMap),
         extraMenuActions: [
+          if (pageState.hasRefreshResults && widget.auth.isSysAdmin)
+            AppBarMenuAction(
+              icon: Icons.fact_check_outlined,
+              label: loc.eventRefreshSourceResults,
+              onPressed: () async {
+                final data = _controller.captureDataScope();
+                final summary = _controller.lastPublicEventRefreshSummary;
+                final scope = inheritRouteViewScope(context, (
+                  changes: Listenable.merge([_controller, widget.auth]),
+                  isCurrent: () => data() && widget.auth.isSysAdmin,
+                ));
+                await runWithSourceRouteScope(
+                  context,
+                  scope,
+                  (scope) =>
+                      showPublicEventRefreshResults(context, scope, summary),
+                );
+              },
+            ),
           if (widget.auth.isSysAdmin && _supportsCoordinateBackfill)
             AppBarMenuAction(
               icon: Icons.add_location_alt_outlined,

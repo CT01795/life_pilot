@@ -39,6 +39,16 @@ class RecommendationReportDetail {
       description = row['description'] as String?,
       account = row['account'] as String?,
       url = row['url'] as String?,
+      hasSourceReview = row.containsKey('import_source'),
+      importSource = row['import_source'] as String?,
+      reuseCredit = row['reuse_credit'] as String?,
+      acquisitionStatus = switch (row['acquisition_status']) {
+        'verified' => RecommendationAcquisitionStatus.verified,
+        'provisional_unverified' =>
+          RecommendationAcquisitionStatus.provisionalUnverified,
+        'not_allowed' => RecommendationAcquisitionStatus.notAllowed,
+        _ => RecommendationAcquisitionStatus.unknown,
+      },
       cover = row['cover'] as String?,
       hasRemoteCover =
           row['has_remote_cover'] == true ||
@@ -58,10 +68,20 @@ class RecommendationReportDetail {
       );
 
   final String? name, description, account, url, cover, authorId, version;
+  final String? importSource, reuseCredit;
+  final RecommendationAcquisitionStatus acquisitionStatus;
+  final bool hasSourceReview;
   final bool suspended;
   final bool hasRemoteCover;
   final List<({String name, String description, String? cover, String? url})>
   subEvents;
+}
+
+enum RecommendationAcquisitionStatus {
+  verified,
+  provisionalUnverified,
+  notAllowed,
+  unknown,
 }
 
 bool isRemoteRecommendationCover(String? value) {

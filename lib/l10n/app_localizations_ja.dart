@@ -4337,6 +4337,88 @@ class AppLocalizationsJa extends AppLocalizations {
   String get recommendationMaterialsReviewHint => '本文、カバー、関連イベントの情報が揃っているか確認してください。審査は権利の認証ではありません。再利用許可が必要な場合は、根拠を記録してから公開してください。';
 
   @override
+  String recommendationReviewSource(String value) {
+    return '出典：$value';
+  }
+
+  @override
+  String get recommendationReviewNoImportSource => 'インポート元の記録なし';
+
+  @override
+  String recommendationReviewCredit(String value) {
+    return '公開時のクレジット：$value';
+  }
+
+  @override
+  String get recommendationReviewCreditMissing => '未記入';
+
+  @override
+  String get recommendationReviewSourceHint => '公開前に出典とクレジットを照合してください。クレジットは許可の代わりにはなりません。';
+
+  @override
+  String get recommendationReviewSourceUnavailable => 'この審査では出典とクレジットを取得できません。';
+
+  @override
+  String recommendationReviewAcquisition(String value) {
+    return '取得状況：$value';
+  }
+
+  @override
+  String get recommendationReviewAcquisitionVerified => '取得を承認済み。公開利用の許可ではありません';
+
+  @override
+  String get recommendationReviewAcquisitionProvisional => '暫定有効。取得・一時保存の根拠は未確認';
+
+  @override
+  String get recommendationReviewAcquisitionNotAllowed => '現在取得未承認、または取得停止中';
+
+  @override
+  String get recommendationReviewAcquisitionUnknown => '状況を取得できません';
+
+  @override
+  String get eventRefreshSourceResults => '取得元ごとの更新結果';
+
+  @override
+  String get eventRefreshSourceResultsHint => '今回試行した取得元を表示します。読み込み数は解析後の件数です。未確認の行が保存済みの場合もあります。';
+
+  @override
+  String get eventRefreshSourceReadFailed => '読み込み失敗';
+
+  @override
+  String get eventRefreshSourceWriteUnconfirmed => '処理未完了';
+
+  @override
+  String get eventRefreshSourceEmpty => '取り込めるイベントなし';
+
+  @override
+  String get eventRefreshSourceSucceeded => '読み込み完了';
+
+  @override
+  String eventRefreshSourceFetched(String value) {
+    return '読み込み：$value';
+  }
+
+  @override
+  String eventRefreshSourceInserted(String value) {
+    return '追加：$value';
+  }
+
+  @override
+  String eventRefreshSourceDuplicates(String value) {
+    return '重複：$value';
+  }
+
+  @override
+  String eventRefreshSourceRejected(String value) {
+    return '除外：$value';
+  }
+
+  @override
+  String eventRefreshSourceFailedCount(String value) {
+    return '失敗・未確認：$value';
+  }
+
+  @override
   String get recommendationReviewBody => '本文を確認済み';
 
   @override

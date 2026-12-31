@@ -50,12 +50,15 @@ void main() {
         httpRequester: http,
       );
       addTearDown(service.close);
+      late PublicEventRefreshSummary summary;
       expect(
-        await service.fetchAndSaveAllEvents(),
+        await service.fetchAndSaveAllEvents(
+          onSummary: (value) => summary = value,
+        ),
         PublicEventRefreshExecution.noEligibleSources,
       );
       expect(gateway.calls, ['start', 'approved sources', 'abort']);
-      expect(service.lastRefreshSummary.attempted, 0);
+      expect(summary.attempted, 0);
     },
   );
 }

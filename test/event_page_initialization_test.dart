@@ -70,7 +70,9 @@ class _Public extends ServiceEventPublic {
   }
 
   @override
-  Future<PublicEventRefreshExecution> fetchAndSaveAllEvents() async {
+  Future<PublicEventRefreshExecution> fetchAndSaveAllEvents({
+    void Function(PublicEventRefreshSummary)? onSummary,
+  }) async {
     refreshCalls++;
     return execution?.future ?? PublicEventRefreshExecution.performed;
   }
