@@ -3,6 +3,7 @@ enum EventSaveError {
   duplicate,
   permissionDenied,
   postingSuspended,
+  standardReviewRequiresCleanDraft,
 }
 
 class EventSaveException implements Exception {

@@ -192,6 +192,7 @@ class _PageMemoryAddState extends State<PageMemoryAdd> {
         EventSaveError.missingName => loc.eventSaveError,
         EventSaveError.duplicate => loc.eventAlreadyExists,
         EventSaveError.permissionDenied ||
+        EventSaveError.standardReviewRequiresCleanDraft ||
         EventSaveError.postingSuspended => loc.eventSaveFailed,
       };
       setState(() => _saveFailure = message);

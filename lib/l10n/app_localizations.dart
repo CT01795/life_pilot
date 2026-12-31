@@ -8184,8 +8184,14 @@ abstract class AppLocalizations {
   /// Label for recommendationManualReviewExplanation
   ///
   /// In en, this message translates to:
-  /// **'Use standard review after removing unlicensed third-party text, images and sub-event material. Keep only independently written facts or material you may use. The saved submission stays unpublished.'**
+  /// **'Before switching to standard review, clear the description, cover, and sub-events. Keep only basic facts and the original link. The saved item remains unpublished. To retain material, keep reuse review.'**
   String get recommendationManualReviewExplanation;
+
+  /// A sourced submission with materials cannot switch to standard review
+  ///
+  /// In en, this message translates to:
+  /// **'Clear the description, cover, and sub-events before switching, or keep reuse review.'**
+  String get recommendationManualReviewCleanDraftRequired;
 
   /// Label for recommendationKeepReuseReview
   ///

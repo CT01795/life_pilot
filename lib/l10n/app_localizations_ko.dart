@@ -4301,7 +4301,10 @@ class AppLocalizationsKo extends AppLocalizations {
   String get recommendationRepublish => '다시 공개';
 
   @override
-  String get recommendationManualReviewExplanation => '허가받지 않은 타인의 글, 이미지 및 하위 행사 자료를 모두 제거하고 직접 정리한 사실이나 사용 가능한 자료만 남긴 경우 일반 심사를 선택하세요. 저장된 글은 비공개 상태입니다.';
+  String get recommendationManualReviewExplanation => '일반 심사로 전환하기 전에 본문, 표지, 하위 행사를 삭제하세요. 기본 정보와 원본 링크만 남으며 저장 후에도 비공개입니다. 자료를 유지하려면 재이용 심사를 계속하세요.';
+
+  @override
+  String get recommendationManualReviewCleanDraftRequired => '일반 심사로 전환하려면 본문, 표지, 하위 행사를 삭제하거나 재이용 심사를 계속하세요.';
 
   @override
   String get recommendationKeepReuseReview => '재사용 심사 유지';

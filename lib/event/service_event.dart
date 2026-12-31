@@ -802,9 +802,12 @@ class ServiceEvent {
               .select(Fields.id);
           if (rows.isEmpty) throw StateError('Memory unavailable');
         } else if (isRecommendedContent && _isCurrentUserAdmin) {
-          final row = await query.select(EventFields.isApproved).single();
-          // The server may unpublish an approved import after its content changes.
+          final row = await query
+              .select('${EventFields.isApproved},${EventFields.source}')
+              .single();
+          // The server may unpublish an edited item or restore provenance.
           event.isApproved = row[EventFields.isApproved] == true;
+          event.source = row[EventFields.source] as String?;
         } else {
           await query;
         }
@@ -816,6 +819,11 @@ class ServiceEvent {
       }
       if (ex.message == 'recommendation_posting_suspended') {
         throw const EventSaveException(EventSaveError.postingSuspended);
+      }
+      if (ex.message == 'recommendation_standard_review_requires_clean_draft') {
+        throw const EventSaveException(
+          EventSaveError.standardReviewRequiresCleanDraft,
+        );
       }
       if (ex.code == '42501') {
         throw const EventSaveException(EventSaveError.permissionDenied);

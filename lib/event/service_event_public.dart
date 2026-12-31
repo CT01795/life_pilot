@@ -48,14 +48,14 @@ class ServiceEventPublic {
     if (_ownsHttpRequester) _http.close();
   }
 
-  String safeCity(String location) =>
+  String _safeCity(String location) =>
       location.length >= 3 ? location.substring(0, 3) : location;
 
-  String safeCity2(String location) => location.length >= 3
+  String _safeCity2(String location) => location.length >= 3
       ? location.substring(0, location.substring(2, 3) == "縣" ? 3 : 2)
       : location;
 
-  String safeAddress(String location) =>
+  String _safeAddress(String location) =>
       location.length > 3 ? location.substring(3) : '';
 
   Future<PublicEventRefreshStatus> getRefreshStatus() async {
@@ -1130,7 +1130,7 @@ class ServiceEventPublic {
             startDate: startDate,
             startTime: startTime,
             endDate: startDate,
-            city: safeCity2(city),
+            city: _safeCity2(city),
             location: location,
             name: eventName,
             description: '$subtitle\n',
@@ -1408,7 +1408,7 @@ class ServiceEventPublic {
       final category = typeMap.containsKey(item['category'] ?? "9999")
           ? typeMap[item['category'] ?? "9999"]
           : null;
-      final isFree = EventRule.isFreeEvent(item, showInfoList);
+      final isFree = _EventRule.isFreeEvent(item, showInfoList);
       final eventHref =
           "https://cloud.culture.tw/frontsite/inquiry/eventInquiryAction.do?method=showEventDetail&uid=${item['UID']}";
       //3️⃣ 一個活動可能有多個場次
@@ -1420,7 +1420,11 @@ class ServiceEventPublic {
       }
       String location0 = parseStringValue(show0['location']);
       if (!tmpSet.contains(eventName)) {
-        List<EventItem> subEvents = getSubEvents(showInfoList, uuid, eventName);
+        List<EventItem> subEvents = _getSubEvents(
+          showInfoList,
+          uuid,
+          eventName,
+        );
         tmpList.add(
           EventItem(
             id: uuid.v4(),
@@ -1430,8 +1434,8 @@ class ServiceEventPublic {
             endDate: endDate,
             endTime: subEvents.length <= 1 ? subEvents[0].endTime : null,
             type: parseStringValue(category),
-            city: safeCity(location0),
-            location: "$locationName0(${safeAddress(location0)})",
+            city: _safeCity(location0),
+            location: "$locationName0(${_safeAddress(location0)})",
             name: eventName,
             subEvents: subEvents.length <= 1 ? [] : subEvents,
             account: AuthConstants.systemEventOwnerEmail,
@@ -1444,7 +1448,7 @@ class ServiceEventPublic {
     return tmpList;
   }
 
-  List<EventItem> getSubEvents(
+  List<EventItem> _getSubEvents(
     List<dynamic> showInfoList,
     Uuid uuid,
     String eventName,
@@ -1473,7 +1477,7 @@ class ServiceEventPublic {
           endTime: subEndDateStrSplit.length > 1
               ? EventDateTimeParser.parseTime(subEndDateStrSplit[1])
               : null,
-          city: safeCity(location),
+          city: _safeCity(location),
           location: locationName,
           name: eventName,
           account: AuthConstants.systemEventOwnerEmail,
@@ -1595,7 +1599,7 @@ class _SourceProgress {
   );
 }
 
-class EventRule {
+class _EventRule {
   static const _freeKeywords = ['免費', '自由入場', '索票'];
   static const _paidKeywords = ['付費', '售票', '購票'];
   static bool isFreeEvent(Map item, List<dynamic> showInfoList) {

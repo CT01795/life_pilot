@@ -241,6 +241,7 @@ class _PageCalendarAddState extends State<PageCalendarAdd> {
         EventSaveError.missingName => loc.eventSaveError,
         EventSaveError.duplicate => loc.eventAlreadyExists,
         EventSaveError.permissionDenied ||
+        EventSaveError.standardReviewRequiresCleanDraft ||
         EventSaveError.postingSuspended => loc.eventSaveFailed,
       };
       setState(() => _saveFailure = message);

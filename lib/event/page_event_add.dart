@@ -214,6 +214,8 @@ class _PageEventAddState extends State<PageEventAdd> {
         EventSaveError.duplicate => loc.eventAlreadyExists,
         EventSaveError.permissionDenied => loc.submissionPermissionDenied,
         EventSaveError.postingSuspended => loc.recommendationPostingSuspended,
+        EventSaveError.standardReviewRequiresCleanDraft =>
+          loc.recommendationManualReviewCleanDraftRequired,
       };
       AppNavigator.showErrorBar(message);
     } catch (error) {

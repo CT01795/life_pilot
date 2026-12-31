@@ -4301,7 +4301,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recommendationRepublish => 'Republish';
 
   @override
-  String get recommendationManualReviewExplanation => 'Use standard review after removing unlicensed third-party text, images and sub-event material. Keep only independently written facts or material you may use. The saved submission stays unpublished.';
+  String get recommendationManualReviewExplanation => 'Before switching to standard review, clear the description, cover, and sub-events. Keep only basic facts and the original link. The saved item remains unpublished. To retain material, keep reuse review.';
+
+  @override
+  String get recommendationManualReviewCleanDraftRequired => 'Clear the description, cover, and sub-events before switching, or keep reuse review.';
 
   @override
   String get recommendationKeepReuseReview => 'Keep reuse review';

@@ -4301,7 +4301,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get recommendationRepublish => '再公開';
 
   @override
-  String get recommendationManualReviewExplanation => '許可のない文章、画像、関連イベントの素材を削除し、自分でまとめた事実や利用できる素材だけを残した場合は通常審査に進めます。保存後は非公開です。';
+  String get recommendationManualReviewExplanation => '通常審査に切り替える前に、本文、カバー画像、関連イベントを削除してください。基本情報と元ページへのリンクのみが残り、保存後も非公開です。素材を残す場合は再利用審査を継続してください。';
+
+  @override
+  String get recommendationManualReviewCleanDraftRequired => '通常審査に切り替えるには本文、カバー画像、関連イベントを削除するか、再利用審査を継続してください。';
 
   @override
   String get recommendationKeepReuseReview => '再利用審査を維持';

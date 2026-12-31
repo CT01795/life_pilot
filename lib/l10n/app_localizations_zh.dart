@@ -4301,7 +4301,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recommendationRepublish => '重新公開';
 
   @override
-  String get recommendationManualReviewExplanation => '只有在你已移除未授權的第三方文字、圖片和子活動素材，並只保留自行整理的事實或可使用的內容時，才選擇一般內容審核。儲存後會先維持未公開。';
+  String get recommendationManualReviewExplanation => '轉為一般內容審核前，請清空正文、封面和子活動，只保留基本活動資料與原站連結。儲存後仍未公開。若要保留素材，請沿用再利用審核。';
+
+  @override
+  String get recommendationManualReviewCleanDraftRequired => '仍有正文、封面或子活動，無法轉為一般內容審核。請移除後重試，或沿用再利用審核。';
 
   @override
   String get recommendationKeepReuseReview => '保留再利用審核';
