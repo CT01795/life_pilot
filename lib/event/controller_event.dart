@@ -299,6 +299,12 @@ class ControllerEvent extends SafeChangeNotifier {
         visible: showSearchPanel,
         filter: _modelEvent.searchFilter,
         text: searchController,
+        captureBrowseScope: () => MemorySearchPanel.dateScope(
+          parent: parent(),
+          controller: this,
+          isCurrent: captureDataScope(),
+          isVisible: () => true,
+        ),
         captureDateScope: () => MemorySearchPanel.dateScope(
           parent: parent(),
           controller: this,

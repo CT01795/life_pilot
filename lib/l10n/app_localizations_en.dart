@@ -1024,13 +1024,41 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recommendationCollapseFilters => 'Hide filters';
 
   @override
+  String get adjustSearchFilters => 'Adjust filters';
+
+  @override
+  String activeSearchFilterCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count filters applied',
+      one: '1 filter applied',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get recommendationMoreFilters => 'More filters';
 
   @override
   String get recommendationCitySearch => 'Search cities';
 
   @override
-  String get applyEventCities => 'Apply';
+  String get applyEventCities => 'Apply: all cities';
+
+  @override
+  String applySelectedEventCities(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Apply $count cities',
+      one: 'Apply 1 city',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get eventCitiesSelectionHint => 'Select one or more cities. Apply to update the list.';
 
   @override
   String get recommendationNoMatchingCities => 'No matches in the currently loaded cities.';

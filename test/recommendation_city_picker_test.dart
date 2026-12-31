@@ -59,6 +59,9 @@ void main() {
       }
 
       await open();
+      final loc = lookupAppLocalizations(const Locale('zh'));
+      expect(find.text(loc.eventCitiesSelectionHint), findsOneWidget);
+      expect(find.text(loc.applySelectedEventCities(1)), findsOneWidget);
       expect(
         tester
             .widget<CheckboxListTile>(
@@ -70,10 +73,13 @@ void main() {
       await tester.enterText(find.byType(TextField), '臺北市');
       await tester.pumpAndSettle();
       expect(find.text('宜蘭'), findsNothing);
+      expect(find.widgetWithText(CheckboxListTile, '台中'), findsNothing);
+      expect(find.byKey(const ValueKey(('draft-city', '台中'))), findsOneWidget);
       await tester.tap(find.text('台北'));
       await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey(('draft-city', '台北'))), findsOneWidget);
       expect(changes, isEmpty);
-      await tester.tap(find.text('套用'));
+      await tester.tap(find.text(loc.applySelectedEventCities(2)));
       await tester.pumpAndSettle();
       expect(changes, [
         {'台中', '台北'},
@@ -83,10 +89,15 @@ void main() {
       await tester.enterText(find.byType(TextField), '無相符');
       await tester.pumpAndSettle();
       expect(find.text('目前載入的城市沒有符合項目。'), findsOneWidget);
+      await tester.tap(find.byTooltip('清除: 台中'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey(('draft-city', '台中'))), findsNothing);
+      expect(find.byKey(const ValueKey(('draft-city', '台北'))), findsOneWidget);
+      expect(changes, hasLength(1));
       await tester.tap(find.byType(CheckboxListTile));
       await tester.pumpAndSettle();
       expect(changes, hasLength(1));
-      await tester.tap(find.text('套用'));
+      await tester.tap(find.text(loc.applyEventCities));
       await tester.pumpAndSettle();
       expect(changes, [
         {'台中', '台北'},

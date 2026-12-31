@@ -35,9 +35,11 @@ class WidgetsMemorySearchPanel extends StatefulWidget {
 
 class _WidgetsMemorySearchPanelState extends State<WidgetsMemorySearchPanel> {
   final _customDates = ValueNotifier(false);
+  final _keywordFocus = FocusNode();
 
   @override
   void dispose() {
+    _keywordFocus.dispose();
     _customDates.dispose();
     super.dispose();
   }
@@ -50,6 +52,20 @@ class _WidgetsMemorySearchPanelState extends State<WidgetsMemorySearchPanel> {
     );
   }
 
+  void _editDates() {
+    _customDates.value = true;
+    if (!widget.state.visible) widget.onToggle();
+  }
+
+  void _openKeywords() {
+    final scope = widget.state.captureBrowseScope();
+    if (!widget.state.visible) widget.onToggle();
+    focusEventSearchKeywords(
+      _keywordFocus,
+      isCurrent: () => mounted && widget.state.visible && scope.isCurrent(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = widget.state;
@@ -58,23 +74,39 @@ class _WidgetsMemorySearchPanelState extends State<WidgetsMemorySearchPanel> {
     final filter = state.filter;
     final activeFilters = <SearchFilterChip>[
       if (filter.startDate case final date?)
-        (
+        SearchFilterChip(
           label: '${loc.startDate} · ${dates.format(date)}',
           remove: () => state.updateStart(null),
+          edit: _editDates,
         ),
       if (filter.endDate case final date?)
-        (
+        SearchFilterChip(
           label: '${loc.endDate} · ${dates.format(date)}',
           remove: () => state.updateEnd(null),
+          edit: _editDates,
         ),
       for (final city in widget.selectedCities)
-        (
+        SearchFilterChip(
           label: city,
           remove: () =>
               widget.onSelectedCities({...widget.selectedCities}..remove(city)),
+          edit: () => pickEventCities(
+            context: context,
+            sourceScope: inheritRouteViewScope(
+              context,
+              state.captureBrowseScope(),
+            ),
+            selectedCities: widget.selectedCities,
+            cities: {...widget.selectedCities, ...widget.cities}.toList(),
+            onChanged: widget.onSelectedCities,
+          ),
         ),
       if (filter.keywords.isNotEmpty)
-        (label: filter.keywords, remove: () => state.submitKeywords(null)),
+        SearchFilterChip(
+          label: filter.keywords,
+          remove: () => state.submitKeywords(null),
+          edit: _openKeywords,
+        ),
     ];
     return ValueListenableBuilder(
       valueListenable: state.text,
@@ -82,6 +114,7 @@ class _WidgetsMemorySearchPanelState extends State<WidgetsMemorySearchPanel> {
         title: loc.recommendationSearchAndFilters,
         activeFilters: activeFilters,
         expanded: state.visible,
+        onKeywordSearch: filter.keywords.isEmpty ? _openKeywords : null,
         onToggle: () {
           if (state.visible) FocusScope.of(context).unfocus();
           widget.onToggle();
@@ -109,6 +142,7 @@ class _WidgetsMemorySearchPanelState extends State<WidgetsMemorySearchPanel> {
                 captureDateScope: _captureCustomDateScope,
                 filter: filter,
                 textController: state.text,
+                keywordFocus: _keywordFocus,
                 showDate: custom,
                 compactDates: true,
                 beforeKeywords: Padding(

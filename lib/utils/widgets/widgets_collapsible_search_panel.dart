@@ -1,9 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/widgets/notebook_palette.dart';
+import 'package:life_pilot/utils/widgets/widgets_search_panel.dart'
+    show WidgetsSearchChipLabel;
 import 'package:life_pilot/utils/widgets/widgets_search_scroll.dart';
 
-typedef SearchFilterChip = ({String label, VoidCallback remove});
+class SearchFilterChip {
+  const SearchFilterChip({
+    required this.label,
+    required this.remove,
+    this.edit,
+  });
+
+  final String label;
+  final VoidCallback remove;
+  final VoidCallback? edit;
+}
 
 /// Presentation only: the caller owns the filters and their lifetime.
 class WidgetsCollapsibleSearchPanel extends StatelessWidget {
@@ -19,6 +31,7 @@ class WidgetsCollapsibleSearchPanel extends StatelessWidget {
     this.collapseHeaderLabel,
     this.collapseLabel,
     this.onClear,
+    this.onKeywordSearch,
     this.onRefresh,
     this.showRefresh = false,
   });
@@ -33,6 +46,7 @@ class WidgetsCollapsibleSearchPanel extends StatelessWidget {
   final String? collapseHeaderLabel;
   final String? collapseLabel;
   final VoidCallback? onClear;
+  final VoidCallback? onKeywordSearch;
   final VoidCallback? onRefresh;
   final bool showRefresh;
 
@@ -74,7 +88,25 @@ class WidgetsCollapsibleSearchPanel extends StatelessWidget {
                         ),
                         child: Row(
                           children: [
-                            Icon(Icons.tune_rounded, color: chrome.ink),
+                            if (activeFilters.isEmpty)
+                              Icon(Icons.tune_rounded, color: chrome.ink)
+                            else
+                              Semantics(
+                                label: loc.activeSearchFilterCount(
+                                  activeFilters.length,
+                                ),
+                                child: ExcludeSemantics(
+                                  child: Badge.count(
+                                    count: activeFilters.length,
+                                    backgroundColor: chrome.selected,
+                                    textColor: chrome.selectedInk,
+                                    child: Icon(
+                                      Icons.tune_rounded,
+                                      color: chrome.ink,
+                                    ),
+                                  ),
+                                ),
+                              ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
@@ -96,6 +128,12 @@ class WidgetsCollapsibleSearchPanel extends StatelessWidget {
                   ),
                 ),
               ),
+              if (!expanded && onKeywordSearch != null)
+                IconButton(
+                  tooltip: loc.searchKeywords,
+                  onPressed: onKeywordSearch,
+                  icon: const Icon(Icons.search_rounded),
+                ),
               if (onClear != null)
                 TextButton(onPressed: onClear, child: Text(clearLabel)),
               if (showRefresh)
@@ -111,35 +149,37 @@ class WidgetsCollapsibleSearchPanel extends StatelessWidget {
           if (!expanded && activeFilters.isNotEmpty)
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: SingleChildScrollView(
-                primary: false,
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Row(
-                  spacing: 6,
-                  children: [
-                    for (final filter in activeFilters)
-                      InputChip(
-                        label: Tooltip(
-                          message: filter.label,
-                          excludeFromSemantics: true,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 175),
-                            child: Text(
-                              filter.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maxFilterHeight),
+                child: SingleChildScrollView(
+                  primary: false,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      for (final filter in activeFilters)
+                        InputChip(
+                          tooltip:
+                              '${loc.adjustSearchFilters}: ${filter.label}',
+                          avatar: filter.edit == null
+                              ? null
+                              : Icon(
+                                  Icons.edit_outlined,
+                                  size: 16,
+                                  color: chrome.selectedInk,
+                                ),
+                          label: WidgetsSearchChipLabel(filter.label),
+                          labelStyle: TextStyle(color: chrome.selectedInk),
+                          backgroundColor: chrome.selected,
+                          deleteIconColor: chrome.selectedInk,
+                          deleteButtonTooltipMessage:
+                              '${loc.clear}: ${filter.label}',
+                          onPressed: filter.edit ?? onToggle,
+                          onDeleted: filter.remove,
                         ),
-                        labelStyle: TextStyle(color: chrome.selectedInk),
-                        backgroundColor: chrome.selected,
-                        deleteIconColor: chrome.selectedInk,
-                        deleteButtonTooltipMessage:
-                            '${loc.clear}: ${filter.label}',
-                        onDeleted: filter.remove,
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

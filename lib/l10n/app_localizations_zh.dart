@@ -1024,13 +1024,29 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recommendationCollapseFilters => '收起篩選';
 
   @override
+  String get adjustSearchFilters => '調整篩選';
+
+  @override
+  String activeSearchFilterCount(int count) {
+    return '已套用 $count 個條件';
+  }
+
+  @override
   String get recommendationMoreFilters => '更多篩選';
 
   @override
   String get recommendationCitySearch => '搜尋城市或縣市';
 
   @override
-  String get applyEventCities => '套用';
+  String get applyEventCities => '套用：全部城市';
+
+  @override
+  String applySelectedEventCities(int count) {
+    return '套用 $count 個城市';
+  }
+
+  @override
+  String get eventCitiesSelectionHint => '可勾選多個城市，按套用才更新清單。';
 
   @override
   String get recommendationNoMatchingCities => '目前載入的城市沒有符合項目。';

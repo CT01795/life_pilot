@@ -7,11 +7,29 @@ import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 import 'package:life_pilot/utils/widgets/widgets_adaptive_button.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
+/// The text field is mounted only after the collapsed panel opens.
+void focusEventSearchKeywords(
+  FocusNode focus, {
+  required bool Function() isCurrent,
+}) {
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!isCurrent()) return;
+    final context = focus.context;
+    if (context == null || !context.mounted) return;
+    Scrollable.ensureVisible(
+      context,
+      alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+    );
+    focus.requestFocus();
+  });
+}
+
 Widget buildEventSearchPanel({
   required AppLocalizations loc,
   required RouteViewScope Function() captureDateScope,
   required SearchFilter filter,
   required TextEditingController textController,
+  FocusNode? keywordFocus,
   required bool showDate,
   bool compactDates = false,
   Widget? beforeKeywords,
@@ -33,8 +51,11 @@ Widget buildEventSearchPanel({
         );
         return TextField(
           controller: textController,
+          focusNode: keywordFocus,
           textInputAction: TextInputAction.search,
           decoration: InputDecoration(
+            labelText: loc.keywords,
+            floatingLabelBehavior: FloatingLabelBehavior.always,
             hintText: loc.searchKeywords,
             hintStyle: TextStyle(color: chrome.mutedInk),
             filled: true,
@@ -64,13 +85,13 @@ Widget buildEventSearchPanel({
     if (filter.tags.isNotEmpty) ...[
       Gaps.h8,
       Align(
-        alignment: Alignment.topLeft, // 整個 Wrap 靠左上對齊
+        alignment: AlignmentDirectional.topStart,
         child: Wrap(
           spacing: 8,
           runSpacing: 8,
           children: filter.tags.map((tag) {
             return Chip(
-              label: Text(tag),
+              label: WidgetsSearchChipLabel(tag),
               onDeleted: () => onRemoveTag(tag),
               deleteIcon: const Icon(Icons.close, size: 18),
               deleteButtonTooltipMessage: loc.clear,
@@ -120,6 +141,19 @@ Widget buildEventSearchPanel({
         if (keywordsLast) ...[Gaps.h8, ...keywords],
       ],
     ),
+  );
+}
+
+/// Material chips default their labels to one line.
+class WidgetsSearchChipLabel extends StatelessWidget {
+  const WidgetsSearchChipLabel(this.label, {super.key});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => DefaultTextStyle(
+    style: DefaultTextStyle.of(context).style,
+    child: Text(label, softWrap: true),
   );
 }
 

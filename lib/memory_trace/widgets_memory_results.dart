@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/widgets/notebook_palette.dart';
+import 'package:life_pilot/utils/widgets/widgets_empty_filter_actions.dart';
 
 /// Presents the memory browser without depending on a data source.
 class WidgetsMemoryResults extends StatelessWidget {
@@ -23,6 +24,7 @@ class WidgetsMemoryResults extends StatelessWidget {
     required this.showMap,
     required this.list,
     this.onClear,
+    this.onAdjust,
     this.onAdd,
   });
 
@@ -33,7 +35,7 @@ class WidgetsMemoryResults extends StatelessWidget {
   final Object scrollScope;
   final bool hasSnapshot, loading, failed, empty, showMap;
   final VoidCallback onRetry;
-  final VoidCallback? onClear, onAdd;
+  final VoidCallback? onClear, onAdjust, onAdd;
   final Widget list;
 
   @override
@@ -71,6 +73,7 @@ class WidgetsMemoryResults extends StatelessWidget {
                 ? _MemoryEmptyState(
                     isFiltered: onClear != null,
                     onClear: onClear,
+                    onAdjust: onAdjust,
                     onAdd: onAdd,
                   )
                 : list,
@@ -253,9 +256,14 @@ class _MemoryCityFiltersState extends State<_MemoryCityFilters> {
 }
 
 class _MemoryEmptyState extends StatelessWidget {
-  const _MemoryEmptyState({required this.isFiltered, this.onClear, this.onAdd});
+  const _MemoryEmptyState({
+    required this.isFiltered,
+    this.onAdjust,
+    this.onClear,
+    this.onAdd,
+  });
   final bool isFiltered;
-  final VoidCallback? onClear, onAdd;
+  final VoidCallback? onAdjust, onClear, onAdd;
 
   @override
   Widget build(BuildContext context) {
@@ -292,12 +300,11 @@ class _MemoryEmptyState extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
-                if (isFiltered && onClear != null) ...[
+                if (isFiltered && (onClear != null || onAdjust != null)) ...[
                   Gaps.h16,
-                  OutlinedButton.icon(
-                    onPressed: onClear,
-                    icon: const Icon(Icons.filter_alt_off_rounded),
-                    label: Text(loc.clear),
+                  WidgetsEmptyFilterActions(
+                    onAdjust: onAdjust,
+                    onClear: onClear,
                   ),
                 ] else if (!isFiltered && onAdd != null) ...[
                   Gaps.h16,

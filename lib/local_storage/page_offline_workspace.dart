@@ -1834,6 +1834,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                 onRetry: _memory.refresh,
                 empty: _memory.events.isEmpty && !_memory.paging.hasMore,
                 showMap: _memoryBrowse.showMap,
+                onAdjust: _memory.openSearch,
                 onClear: _memory.hasFilters ? _memory.clear : null,
                 onAdd: _memory.loading ? null : () => _editMemory(null),
                 list: WidgetsMemoryTimelineList(

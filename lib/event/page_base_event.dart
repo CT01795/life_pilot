@@ -61,6 +61,7 @@ class _GenericEventPageState extends State<GenericEventPage> {
   Set<String> _selectedCities = const {};
   bool _showMap = false;
   final _filtersExpanded = ValueNotifier(false);
+  final _keywordFocus = FocusNode();
   bool _hasLoaded = false; // ✅ 避免重複觸發 loadEvents()
   bool _isBackfillingCoordinates = false;
   int _coordinateBackfillOffset = 0;
@@ -73,6 +74,7 @@ class _GenericEventPageState extends State<GenericEventPage> {
 
   @override
   void dispose() {
+    _keywordFocus.dispose();
     _filtersExpanded.dispose();
     _regions.clear();
     _appBarHandler.dispose();
@@ -159,6 +161,7 @@ class _GenericEventPageState extends State<GenericEventPage> {
       showDate: _supportsDateSearch && _controller.showSearchPanel,
       filter: _controller.modelEvent.searchFilter,
       textController: _controller.searchController,
+      keywordFocus: _keywordFocus,
       onChanged: _controller.updateKeywordsDebounced,
       onSubmitted: (keyword) {
         _controller.updateKeywords(keyword);
@@ -464,14 +467,27 @@ class _GenericEventPageState extends State<GenericEventPage> {
     };
     final activeFilters = <SearchFilterChip>[
       if (_supportsDateSearch && dateLabel.isNotEmpty)
-        (
+        SearchFilterChip(
           label: dateLabel,
           remove: () => _controller.updateDateRange(null, null),
+          edit: () {
+            if (!_controller.showSearchPanel) {
+              _appBarHandler.toggleSearchPanel();
+            }
+            _filtersExpanded.value = true;
+          },
         ),
       for (final city in _selectedCities)
-        (
+        SearchFilterChip(
           label: city,
           remove: () => _showCityList({..._selectedCities}..remove(city)),
+          edit: () => pickEventCities(
+            context: context,
+            sourceScope: inheritRouteViewScope(context, _cityScope()),
+            selectedCities: _selectedCities,
+            cities: {..._selectedCities, ...cities}.toList(),
+            onChanged: _showCityList,
+          ),
         ),
       for (final (kind, label) in [
         (RecommendationQuickFilter.free, loc.free),
@@ -479,20 +495,21 @@ class _GenericEventPageState extends State<GenericEventPage> {
         (RecommendationQuickFilter.outdoor, loc.outdoor),
       ])
         if (quick.includes(kind))
-          (
+          SearchFilterChip(
             label: label,
             remove: () => _controller.toggleRecommendationQuickFilter(kind),
           ),
       if (quick.age != RecommendationAgeBand.any)
-        (
+        SearchFilterChip(
           label: loc.recommendationAgeRange(quick.age.min!, quick.age.max!),
           remove: () =>
               _controller.selectRecommendationAge(RecommendationAgeBand.any),
         ),
       if (filter.keywords.isNotEmpty)
-        (
+        SearchFilterChip(
           label: filter.keywords,
           remove: () => _controller.updateKeywords(null),
+          edit: _openKeywords,
         ),
     ];
     return ListenableBuilder(
@@ -505,6 +522,7 @@ class _GenericEventPageState extends State<GenericEventPage> {
         activeFilters: activeFilters,
         expanded: _filtersExpanded.value,
         onToggle: _toggleFilters,
+        onKeywordSearch: filter.keywords.isEmpty ? _openKeywords : null,
         buildFilters: (_) => _buildFilterControls(loc, cities: cities),
         maxFilterHeight: maxFilterHeight,
         clearLabel: loc.recommendationClearDiscovery,
@@ -527,6 +545,24 @@ class _GenericEventPageState extends State<GenericEventPage> {
     _filtersExpanded.value = !_filtersExpanded.value;
   }
 
+  void _openKeywords() {
+    final current = _controller.captureDataScope();
+    _filtersExpanded.value = true;
+    focusEventSearchKeywords(
+      _keywordFocus,
+      isCurrent: () => mounted && _filtersExpanded.value && current(),
+    );
+  }
+
+  RouteViewScope _cityScope({bool panelRequired = false}) {
+    final current = _controller.captureDataScope();
+    return (
+      changes: Listenable.merge([_controller, widget.auth, _filtersExpanded]),
+      isCurrent: () =>
+          mounted && (!panelRequired || _filtersExpanded.value) && current(),
+    );
+  }
+
   Widget _buildFilterControls(
     AppLocalizations loc, {
     required List<String> cities,
@@ -541,18 +577,7 @@ class _GenericEventPageState extends State<GenericEventPage> {
             cityPicker: WidgetsEventCityPickerButton(
               selectedCities: _selectedCities,
               cities: cities,
-              captureScope: () {
-                final current = _controller.captureDataScope();
-                return (
-                  changes: Listenable.merge([
-                    _controller,
-                    widget.auth,
-                    _filtersExpanded,
-                  ]),
-                  isCurrent: () =>
-                      mounted && _filtersExpanded.value && current(),
-                );
-              },
+              captureScope: () => _cityScope(panelRequired: true),
               onChanged: _showCityList,
             ),
             quickFilters: WidgetsRecommendationFilterTray(
@@ -572,16 +597,16 @@ class _GenericEventPageState extends State<GenericEventPage> {
   }
 
   Widget _buildEmptyState(AppLocalizations loc, {required bool canBrowseMore}) {
-    final canClear =
-        _controller.hasActiveSearchFilters ||
-        _selectedCities.isNotEmpty ||
-        widget.onClearPredicate != null;
+    final hasSearch =
+        _controller.hasActiveSearchFilters || _selectedCities.isNotEmpty;
+    final canClear = hasSearch || widget.onClearPredicate != null;
     return WidgetsEventEmptyState(
       message: canBrowseMore
           ? loc.recommendationLoadedNoMatches
           : canClear || widget.eventPredicate != null
           ? loc.recommendationNoMatches
           : widget.emptyText,
+      onAdjust: hasSearch ? () => _filtersExpanded.value = true : null,
       onClear: canClear
           ? () {
               _clearDiscovery();

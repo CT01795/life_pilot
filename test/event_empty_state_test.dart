@@ -58,8 +58,11 @@ void main() {
       );
     }
   }
-  testWidgets('empty search retains its clear-filter action', (tester) async {
+  testWidgets('empty search can adjust filters without clearing them', (
+    tester,
+  ) async {
     var clears = 0;
+    var adjusts = 0;
     late AppLocalizations loc;
     await tester.pumpWidget(
       MaterialApp(
@@ -71,6 +74,7 @@ void main() {
             return Scaffold(
               body: WidgetsEventEmptyState(
                 message: loc.recommendEventZero,
+                onAdjust: () => adjusts++,
                 onClear: () => clears++,
               ),
             );
@@ -79,6 +83,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.tap(find.text(loc.adjustSearchFilters));
+    expect(adjusts, 1);
+    expect(clears, 0);
     await tester.tap(find.text(loc.clear));
     expect(clears, 1);
     expect(find.text(loc.clickHereToSeeMore), findsNothing);

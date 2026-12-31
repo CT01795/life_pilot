@@ -72,6 +72,12 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
         visible: search.showSearchPanel,
         filter: search.searchFilter,
         text: textController,
+        captureBrowseScope: () => MemorySearchPanel.dateScope(
+          parent: parent(),
+          controller: this,
+          isCurrent: captureDataScope(),
+          isVisible: () => true,
+        ),
         captureDateScope: () => MemorySearchPanel.dateScope(
           parent: parent(),
           controller: this,
@@ -111,6 +117,11 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
   void toggleSearch() {
     search.setSearchPanelVisible(!search.showSearchPanel);
     notifyListeners();
+  }
+
+  void openSearch() {
+    if (search.showSearchPanel) return;
+    toggleSearch();
   }
 
   void changeKeywords(String text) {

@@ -294,6 +294,11 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
                         onRetry: _controller.refreshMemory,
                         empty: events.isEmpty && !hasMore,
                         showMap: _memoryBrowse.showMap,
+                        onAdjust: () {
+                          if (!_controller.showSearchPanel) {
+                            _appBarHandler.toggleSearchPanel();
+                          }
+                        },
                         onClear:
                             cities.isNotEmpty ||
                                 _controller.hasActiveSearchFilters

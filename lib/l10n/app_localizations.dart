@@ -2079,6 +2079,18 @@ abstract class AppLocalizations {
   /// **'Hide filters'**
   String get recommendationCollapseFilters;
 
+  /// Reopen the search panel from an empty result without clearing filters
+  ///
+  /// In en, this message translates to:
+  /// **'Adjust filters'**
+  String get adjustSearchFilters;
+
+  /// Accessible label for the number of applied search filters, not the number of results
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 filter applied} other{{count} filters applied}}'**
+  String activeSearchFilterCount(int count);
+
   /// Expand the additional price, venue and age filters
   ///
   /// In en, this message translates to:
@@ -2094,8 +2106,20 @@ abstract class AppLocalizations {
   /// Apply the selected cities to the result list
   ///
   /// In en, this message translates to:
-  /// **'Apply'**
+  /// **'Apply: all cities'**
   String get applyEventCities;
+
+  /// Apply the chosen cities, showing how many are selected
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{Apply 1 city} other{Apply {count} cities}}'**
+  String applySelectedEventCities(int count);
+
+  /// Explain multiple city selection and explicit apply
+  ///
+  /// In en, this message translates to:
+  /// **'Select one or more cities. Apply to update the list.'**
+  String get eventCitiesSelectionHint;
 
   /// Empty result in the recommendation city picker, which searches only loaded cities
   ///

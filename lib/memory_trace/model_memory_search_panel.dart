@@ -9,6 +9,7 @@ final class MemorySearchPanel {
     required this.filter,
     required this.text,
     required this.captureDateScope,
+    required this.captureBrowseScope,
     required this.changeKeywords,
     required this.submitKeywords,
     required this.removeTag,
@@ -20,7 +21,7 @@ final class MemorySearchPanel {
   final bool visible;
   final SearchFilter filter;
   final TextEditingController text;
-  final RouteViewScope Function() captureDateScope;
+  final RouteViewScope Function() captureDateScope, captureBrowseScope;
   final ValueChanged<String> changeKeywords, removeTag;
   final ValueChanged<String?> submitKeywords;
   final ValueChanged<DateTime?> updateStart, updateEnd;

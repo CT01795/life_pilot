@@ -1024,13 +1024,29 @@ class AppLocalizationsKo extends AppLocalizations {
   String get recommendationCollapseFilters => '필터 접기';
 
   @override
+  String get adjustSearchFilters => '필터 조정';
+
+  @override
+  String activeSearchFilterCount(int count) {
+    return '적용된 필터 $count개';
+  }
+
+  @override
   String get recommendationMoreFilters => '필터 더 보기';
 
   @override
   String get recommendationCitySearch => '도시 또는 지역 검색';
 
   @override
-  String get applyEventCities => '적용';
+  String get applyEventCities => '적용: 모든 도시';
+
+  @override
+  String applySelectedEventCities(int count) {
+    return '도시 $count개 적용';
+  }
+
+  @override
+  String get eventCitiesSelectionHint => '도시를 여러 개 선택할 수 있습니다. 적용을 누르면 목록이 갱신됩니다.';
 
   @override
   String get recommendationNoMatchingCities => '불러온 도시 중 일치하는 항목이 없습니다.';

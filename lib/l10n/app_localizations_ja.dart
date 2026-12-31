@@ -1024,13 +1024,29 @@ class AppLocalizationsJa extends AppLocalizations {
   String get recommendationCollapseFilters => '絞り込みを閉じる';
 
   @override
+  String get adjustSearchFilters => '絞り込みを調整';
+
+  @override
+  String activeSearchFilterCount(int count) {
+    return '適用中の条件：$count 件';
+  }
+
+  @override
   String get recommendationMoreFilters => '詳細フィルター';
 
   @override
   String get recommendationCitySearch => '都市・地域を検索';
 
   @override
-  String get applyEventCities => '適用';
+  String get applyEventCities => '適用：すべての都市';
+
+  @override
+  String applySelectedEventCities(int count) {
+    return '$count 件の都市を適用';
+  }
+
+  @override
+  String get eventCitiesSelectionHint => '複数の都市を選べます。「適用」で一覧を更新します。';
 
   @override
   String get recommendationNoMatchingCities => '読み込んだ都市に一致する項目がありません。';

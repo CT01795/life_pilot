@@ -1,37 +1,36 @@
 import 'package:flutter/material.dart';
-import 'package:life_pilot/l10n/app_localizations.dart';
+import 'package:life_pilot/utils/widgets/notebook_palette.dart';
+import 'package:life_pilot/utils/widgets/widgets_empty_filter_actions.dart';
 
 /// An empty filtered list has no pagination controls or end-of-list notice.
 class WidgetsEventEmptyState extends StatelessWidget {
   const WidgetsEventEmptyState({
     super.key,
     required this.message,
+    this.onAdjust,
     this.onClear,
   });
   final String message;
-  final VoidCallback? onClear;
+  final VoidCallback? onAdjust, onClear;
 
   @override
   Widget build(BuildContext context) => Center(
-    child: Padding(
+    child: SingleChildScrollView(
+      primary: false,
       padding: const EdgeInsets.all(24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(
+          Icon(
             Icons.search_off_rounded,
             size: 48,
-            color: Color(0xFF829097),
+            color: NotebookChrome.of(context).mutedInk,
           ),
           const SizedBox(height: 16),
           Text(message, textAlign: TextAlign.center),
-          if (onClear != null) ...[
+          if (onAdjust != null || onClear != null) ...[
             const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: onClear,
-              icon: const Icon(Icons.filter_alt_off_rounded),
-              label: Text(AppLocalizations.of(context)!.clear),
-            ),
+            WidgetsEmptyFilterActions(onAdjust: onAdjust, onClear: onClear),
           ],
         ],
       ),

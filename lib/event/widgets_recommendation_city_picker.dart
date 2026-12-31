@@ -23,13 +23,13 @@ class WidgetsEventCityPickerButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final chrome = NotebookChrome.of(context);
     final loc = AppLocalizations.of(context)!;
+    final cityStyle = OutlinedButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      foregroundColor: selectedCities.isEmpty ? chrome.ink : chrome.selectedInk,
+      backgroundColor: selectedCities.isEmpty ? null : chrome.selected,
+    );
     return OutlinedButton(
-      style: selectedCities.isEmpty
-          ? null
-          : OutlinedButton.styleFrom(
-              foregroundColor: chrome.selectedInk,
-              backgroundColor: chrome.selected,
-            ),
+      style: cityStyle,
       onPressed: () => pickEventCities(
         context: context,
         sourceScope: inheritRouteViewScope(context, captureScope()),
@@ -42,11 +42,26 @@ class WidgetsEventCityPickerButton extends StatelessWidget {
           const Icon(Icons.place_outlined),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              selectedCities.isEmpty
-                  ? loc.allCities
-                  : selectedCities.join(' · '),
-              overflow: TextOverflow.ellipsis,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  loc.city,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: selectedCities.isEmpty
+                        ? chrome.mutedInk
+                        : chrome.selectedInk,
+                  ),
+                ),
+                Text(
+                  selectedCities.isEmpty
+                      ? loc.allCities
+                      : selectedCities.join(' · '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
             ),
           ),
           const Icon(Icons.expand_more),
@@ -87,8 +102,15 @@ class _CityPicker extends StatefulWidget {
 }
 
 class _CityPickerState extends State<_CityPicker> {
+  final _search = TextEditingController();
   String _query = '';
   late final _draft = {...widget.selectedCities};
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -146,12 +168,31 @@ class _CityPickerState extends State<_CityPicker> {
                           ),
                         ],
                       ),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          loc.eventCitiesSelectionHint,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: chrome.mutedInk),
+                        ),
+                      ),
                       const SizedBox(height: 12),
                       TextField(
+                        controller: _search,
                         onChanged: (value) => setState(() => _query = value),
                         decoration: InputDecoration(
                           labelText: loc.recommendationCitySearch,
                           prefixIcon: const Icon(Icons.search),
+                          suffixIcon: _query.isEmpty
+                              ? null
+                              : IconButton(
+                                  tooltip: loc.clear,
+                                  onPressed: () {
+                                    _search.clear();
+                                    setState(() => _query = '');
+                                  },
+                                  icon: const Icon(Icons.clear),
+                                ),
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -169,6 +210,32 @@ class _CityPickerState extends State<_CityPicker> {
                   ),
                 ),
               ),
+              if (_draft.isNotEmpty)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: SingleChildScrollView(
+                    key: const ValueKey('selected-city-draft'),
+                    primary: false,
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(
+                      spacing: 6,
+                      children: [
+                        for (final city in _draft)
+                          InputChip(
+                            key: ValueKey(('draft-city', city)),
+                            label: Text(city),
+                            labelStyle: TextStyle(color: chrome.selectedInk),
+                            backgroundColor: chrome.selected,
+                            deleteIconColor: chrome.selectedInk,
+                            deleteButtonTooltipMessage: '${loc.clear}: $city',
+                            onDeleted: () =>
+                                setState(() => _draft.remove(city)),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                 child: SizedBox(
@@ -176,7 +243,11 @@ class _CityPickerState extends State<_CityPicker> {
                   child: FilledButton(
                     onPressed: () =>
                         Navigator.of(context).pop(Set<String>.of(_draft)),
-                    child: Text(loc.applyEventCities),
+                    child: Text(
+                      _draft.isEmpty
+                          ? loc.applyEventCities
+                          : loc.applySelectedEventCities(_draft.length),
+                    ),
                   ),
                 ),
               ),
