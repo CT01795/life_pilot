@@ -193,8 +193,7 @@ class ServiceEventPublic {
   Future<Set<String>> _insertIfNotExists(
     List<EventItem> events,
     Set<String> dbNameDateSet,
-    _SourceProgress progress,
-    DateTime checkedAt, {
+    _SourceProgress progress, {
     bool resolveCoordinates = true,
   }) async {
     final url = progress.url;
@@ -208,10 +207,7 @@ class ServiceEventPublic {
 
     final validEvents = <EventItem>[];
     for (final e in events) {
-      final rejectionReason = EventImportValidator.rejectionReason(
-        event: e,
-        checkedAt: checkedAt,
-      );
+      final rejectionReason = EventImportValidator.rejectionReason(event: e);
       if (rejectionReason != null) {
         progress.rejected++;
         recordRejection(rejectionReason);
@@ -725,7 +721,7 @@ class ServiceEventPublic {
       ),
       for (final type in mocTypes)
         mocUrl(type): () =>
-            fetchPageEventsMoc(mocUrl(type), today, Source.mocGov),
+            _fetchPageEventsMoc(mocUrl(type), today, Source.mocGov),
     };
     final missingUrls = await _missingSourceUrls(sources.keys, today);
     for (final source in sources.entries) {
@@ -741,7 +737,6 @@ class ServiceEventPublic {
           events,
           dbNameDateSet,
           progress,
-          today,
           resolveCoordinates: source.key != TourismOpenEvents.feedUrl,
         );
       } catch (error) {
@@ -950,7 +945,7 @@ class ServiceEventPublic {
   }
 
   //==================================== 取得外部資源事件 文化局 ====================================
-  Future<List<EventItem>?> fetchPageEventsMoc(
+  Future<List<EventItem>?> _fetchPageEventsMoc(
     String url,
     DateTime today,
     String source,

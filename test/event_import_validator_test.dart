@@ -3,17 +3,8 @@ import 'package:life_pilot/event/event_import_validator.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 
 void main() {
-  final checkedAt = DateTime(2026, 8, 18);
-
-  EventItem buildEvent({
-    DateTime? startDate,
-    DateTime? endDate,
-  }) {
-    return EventItem(
-      name: 'event',
-      startDate: startDate,
-      endDate: endDate,
-    );
+  EventItem buildEvent({DateTime? startDate, DateTime? endDate}) {
+    return EventItem(name: 'event', startDate: startDate, endDate: endDate);
   }
 
   group('EventImportValidator', () {
@@ -21,7 +12,6 @@ void main() {
       expect(
         EventImportValidator.rejectionReason(
           event: buildEvent(endDate: DateTime(2026, 9, 26)),
-          checkedAt: checkedAt,
         ),
         'missing_start_date',
       );
@@ -31,7 +21,6 @@ void main() {
       expect(
         EventImportValidator.rejectionReason(
           event: buildEvent(startDate: DateTime(2029, 8, 18)),
-          checkedAt: checkedAt,
         ),
         isNull,
       );
@@ -44,7 +33,6 @@ void main() {
             startDate: DateTime(2026, 9, 20),
             endDate: DateTime(2026, 9, 26),
           ),
-          checkedAt: checkedAt,
         ),
         isNull,
       );
