@@ -1006,6 +1006,59 @@ class AppLocalizationsJa extends AppLocalizations {
   String get searchKeywords => 'キーワード検索（カンマ区切り）';
 
   @override
+  String get recommendationEasySearchHint => '名前やキーワードで検索';
+
+  @override
+  String get recommendationAnyDate => '日付指定なし';
+
+  @override
+  String get recommendationClearDiscovery => 'すべてクリア';
+
+  @override
+  String get recommendationSearchAndFilters => '検索と絞り込み';
+
+  @override
+  String get recommendationViewResults => '結果を見る';
+
+  @override
+  String get recommendationMoreFilters => '詳細フィルター';
+
+  @override
+  String get recommendationCitySearch => '都市・地域を検索';
+
+  @override
+  String get recommendationNoMatchingCities => '読み込んだ都市に一致する項目がありません。';
+
+  @override
+  String get recommendationUnmarkedFilterHint => '料金、会場区分、対象年齢が未記載の項目も表示されます。お出かけ前に公式サイトをご確認ください。';
+
+  @override
+  String get recommendationChooseAge => '対象年齢';
+
+  @override
+  String get recommendationAnyAge => '年齢指定なし';
+
+  @override
+  String recommendationAgeRange(int min, int max) {
+    return '$min〜$max歳';
+  }
+
+  @override
+  String get recommendationAgeUnmarked => '対象年齢の記載なし';
+
+  @override
+  String get recommendationPriceUnmarked => '料金の記載なし';
+
+  @override
+  String get recommendationVenueUnmarked => '屋内・屋外の記載なし';
+
+  @override
+  String get recommendationLoadedNoMatches => '読み込み済みのおすすめに一致するものがありません。さらに読み込むか、条件を変更してください。';
+
+  @override
+  String get recommendationCustomDates => '日付を選択';
+
+  @override
   String get secondaryCategoryLabel => 'サブ分類';
 
   @override
@@ -3943,6 +3996,21 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get vendorViewPlans => 'プランを見る';
+
+  @override
+  String get privateFeatureAccessTitle => 'プライベート機能のアクセス';
+
+  @override
+  String get privateFeatureStockForAdmins => '他の管理者にも株式機能を許可';
+
+  @override
+  String get privateFeatureHandbookForAdmins => '他の管理者にも Mina 手帳を許可';
+
+  @override
+  String get privateFeatureAccessDescription => '変更できるのはこのアカウントだけです。他の管理者は自分の手帳のみオンラインで利用できます。';
+
+  @override
+  String get privateFeatureAccessSaveFailed => '設定を保存できませんでした。もう一度お試しください。';
 
   @override
   String get stock => 'ストック';

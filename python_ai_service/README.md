@@ -32,6 +32,10 @@ $env:DB_URL = "postgresql://USER:PASSWORD@HOST:5432/DATABASE"
 App 的股票訓練請求使用 Mac 的 `/stock/...`，發布請求使用同一台 Mac
 的 `/published/stock/...`，不再呼叫 Render。
 
+新版股票服務需搭配 Supabase 遷移 `20270115000100`。兩個股票路徑都會使用
+原登入帳號向 Supabase 確認股票權限；查不到權限時不會改用管理員身分放行。
+正式啟用前須更新所有仍可連線的舊股票服務，避免它們沿用舊的管理員規則。
+
 在 `python_ai_service/.env` 設定兩個獨立連線：
 
 ```dotenv

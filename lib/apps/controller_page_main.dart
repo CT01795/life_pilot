@@ -22,6 +22,7 @@ class ControllerPageMain extends SafeChangeNotifier {
        _serviceModule = serviceModule ?? ServiceModule(),
        _accountKey = normalizeText(auth.currentAccount),
        _wasAdmin = auth.isSysAdmin,
+       _hadStockAccess = auth.canOpenStock,
        _wasVendor = auth.isVendor,
        _selectedPage = auth.isVendor
            ? PageType.vendorDashboard
@@ -58,6 +59,7 @@ class ControllerPageMain extends SafeChangeNotifier {
   final ServiceModule _serviceModule;
   String? _accountKey;
   bool _wasAdmin;
+  bool _hadStockAccess;
   bool _wasVendor;
   Set<String> _moduleKeys = const {};
   Object? modulesError;
@@ -80,7 +82,7 @@ class ControllerPageMain extends SafeChangeNotifier {
         pages.add(entry.key);
       }
     }
-    if (auth.isSysAdmin) pages.add(PageType.stock);
+    if (auth.canOpenStock) pages.add(PageType.stock);
     return pages;
   }
 
@@ -171,6 +173,11 @@ class ControllerPageMain extends SafeChangeNotifier {
           nextIsVendor != _wasVendor;
       _auth = auth;
       _syncMemoryBrowseScope();
+      if (_hadStockAccess != auth.canOpenStock) {
+        _hadStockAccess = auth.canOpenStock;
+        _validateSelectedPage();
+        changed = true;
+      }
       if (sessionChanged) {
         _moduleRequest++;
         _moduleLoads = RefreshRequestCoordinator();

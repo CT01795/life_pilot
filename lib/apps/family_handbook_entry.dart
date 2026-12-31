@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/auth/controller_offline_access.dart';
 import 'package:life_pilot/auth/model_offline_profile.dart';
-import 'package:life_pilot/auth/model_family_handbook_access.dart';
 import 'package:life_pilot/auth/service_account_security.dart';
 import 'package:life_pilot/auth/widgets_personal_data_route_scope.dart';
 import 'package:life_pilot/family_handbook/controller_family_handbook.dart';
@@ -29,12 +28,14 @@ Future<void> openFamilyHandbook(
 ) async {
   if (!auth.canOpenFamilyHandbook) return;
   final user = supabase.auth.currentUser;
-  if (user == null || !FamilyHandbookAccess.matchesAccount(user.email)) return;
+  if (user == null) return;
   final scope = captureSignedInAccountRouteScope(auth);
+  final confirmAccess = auth.privateFeatures.canManage
+      ? null
+      : auth.confirmDelegatedHandbookAccess;
   bool valid() =>
       scope.isCurrent() &&
       auth.canOpenFamilyHandbook &&
-      FamilyHandbookAccess.matchesAccount(supabase.auth.currentUser?.email) &&
       supabase.auth.currentUser?.id == user.id;
   if (!valid()) return;
   final cloud = RepositoryFamilyCloud(supabase, user.id);
@@ -47,6 +48,7 @@ Future<void> openFamilyHandbook(
           userId: user.id,
           access: auth,
           valid: valid,
+          confirmAccess: confirmAccess,
           cloud: cloud,
           online: true,
         ),

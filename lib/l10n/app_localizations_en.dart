@@ -1006,6 +1006,59 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchKeywords => 'Keyword (comma separated)';
 
   @override
+  String get recommendationEasySearchHint => 'Search by name or keyword';
+
+  @override
+  String get recommendationAnyDate => 'Any date';
+
+  @override
+  String get recommendationClearDiscovery => 'Clear all';
+
+  @override
+  String get recommendationSearchAndFilters => 'Search and filters';
+
+  @override
+  String get recommendationViewResults => 'View results';
+
+  @override
+  String get recommendationMoreFilters => 'More filters';
+
+  @override
+  String get recommendationCitySearch => 'Search cities';
+
+  @override
+  String get recommendationNoMatchingCities => 'No matches in the currently loaded cities.';
+
+  @override
+  String get recommendationUnmarkedFilterHint => 'Listings with unmarked prices, venue types, or ages still appear. Check the original site before you go.';
+
+  @override
+  String get recommendationChooseAge => 'Ages';
+
+  @override
+  String get recommendationAnyAge => 'Any age';
+
+  @override
+  String recommendationAgeRange(int min, int max) {
+    return 'Ages $min–$max';
+  }
+
+  @override
+  String get recommendationAgeUnmarked => 'Age not listed';
+
+  @override
+  String get recommendationPriceUnmarked => 'Price not listed';
+
+  @override
+  String get recommendationVenueUnmarked => 'Indoor or outdoor not listed';
+
+  @override
+  String get recommendationLoadedNoMatches => 'No matches in the recommendations loaded so far. Load more or change your filters.';
+
+  @override
+  String get recommendationCustomDates => 'Choose dates';
+
+  @override
   String get secondaryCategoryLabel => 'Subcategory';
 
   @override
@@ -3943,6 +3996,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get vendorViewPlans => 'View plans';
+
+  @override
+  String get privateFeatureAccessTitle => 'Private feature access';
+
+  @override
+  String get privateFeatureStockForAdmins => 'Also allow other administrators to use Stock';
+
+  @override
+  String get privateFeatureHandbookForAdmins => 'Also allow other administrators to use Mina Handbook';
+
+  @override
+  String get privateFeatureAccessDescription => 'Only this account can change access. Other administrators can use their own handbook online; they cannot access yours.';
+
+  @override
+  String get privateFeatureAccessSaveFailed => 'Could not save access. Please try again.';
 
   @override
   String get stock => 'Stock';

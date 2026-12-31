@@ -11,7 +11,7 @@ from stock.published_database import stock_session
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 import requests
-from security.supabase_auth import require_supabase_admin
+from security.supabase_auth import require_private_stock_access
 from sqlalchemy import Date as SQLDate
 from sqlalchemy import and_, case, cast, func, or_, select, text, type_coerce
 from sqlalchemy.dialects.postgresql import JSONB, insert
@@ -31,7 +31,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-router = APIRouter(dependencies=[Depends(require_supabase_admin)])
+router = APIRouter(dependencies=[Depends(require_private_stock_access)])
 _model_training_lock = Lock()
 _model_training_state_lock = Lock()
 _model_training_state = {

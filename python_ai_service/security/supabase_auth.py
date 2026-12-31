@@ -141,3 +141,39 @@ def require_supabase_admin(
         )
 
     return user
+
+
+async def _stock_access_granted(authorization: str | None) -> bool:
+    if authorization is None:
+        return False
+    supabase_url, supabase_anon_key = _get_supabase_config()
+    try:
+        async with httpx.AsyncClient(timeout=AUTH_TIMEOUT_SECONDS) as client:
+            response = await client.post(
+                f"{supabase_url}/rest/v1/rpc/can_access_private_stock",
+                headers={"Authorization": authorization, "apikey": supabase_anon_key},
+                json={},
+            )
+        if response.status_code in (401, 403):
+            return False
+        response.raise_for_status()
+        return response.json() is True
+    except (httpx.HTTPError, ValueError) as exception:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Stock access verification is temporarily unavailable",
+        ) from exception
+
+
+async def require_private_stock_access(
+    user: Annotated[dict[str, Any], Depends(require_supabase_user)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, Any]:
+    # Do not cache authorization: the owner can revoke the grant at any time.
+    if not await _stock_access_granted(authorization):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Stock access required",
+        )
+
+    return user

@@ -1,5 +1,6 @@
 import 'package:life_pilot/event/recommendation_moderation.dart';
 import 'package:flutter/material.dart';
+import 'package:life_pilot/auth/widgets_private_feature_settings.dart';
 import 'package:flutter/services.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/auth/controller_registration_storage.dart';
@@ -344,6 +345,7 @@ class _PageAccountSecurityState extends State<PageAccountSecurity> {
                       icon: const Icon(Icons.support_agent_outlined),
                       label: AdaptiveButtonLabel(loc.askAdministrator),
                     ),
+                    const WidgetsPrivateFeatureSettings(),
                     if (isSysAdmin) ...[
                       Gaps.h32,
                       const Divider(),

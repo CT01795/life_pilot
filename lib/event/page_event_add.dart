@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:life_pilot/event/model_recommendation_review.dart';
+import 'package:life_pilot/utils/widgets/notebook_palette.dart';
+import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 import 'package:life_pilot/utils/widgets/widgets_editor_pop_guard.dart';
 import 'package:life_pilot/event/widgets_event_date_alert.dart';
 import 'package:flutter/services.dart';
@@ -127,17 +129,15 @@ class _PageEventAddState extends State<PageEventAdd> {
       EventItem event = controllerAdd.toEventItem();
       final auth = context.read<ControllerAuth>();
       final scope = captureSignedInAccountRouteScope(auth);
-      final existing = widget.existingEvent;
       final table = widget.controllerEvent.fromTableName;
-      if (existing?.requiresReuseReview == true &&
-          (table == TableNames.recommendEvents ||
-              table == TableNames.recommendPlaces) &&
-          auth.isSysAdmin &&
+      if (_canOfferStandardReview(auth, table) &&
+          event.isFactsOnlyRecommendation &&
           scope.isCurrent()) {
-        final reclassify = await showDialog<bool>(
+        final reclassify = await showProtectedDialog<bool>(
           context: context,
+          scope: scope,
           builder: (dialog) => AlertDialog(
-            title: Text(loc.recommendationReusePermission),
+            title: Text(loc.recommendationManualReview),
             content: Text(loc.recommendationManualReviewExplanation),
             actions: [
               TextButton(
@@ -238,6 +238,12 @@ class _PageEventAddState extends State<PageEventAdd> {
     }
   }
 
+  bool _canOfferStandardReview(ControllerAuth auth, String table) =>
+      auth.isSysAdmin &&
+      widget.existingEvent?.requiresReuseReview == true &&
+      (table == TableNames.recommendEvents ||
+          table == TableNames.recommendPlaces);
+
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
@@ -302,6 +308,18 @@ class _PageEventAddState extends State<PageEventAdd> {
                     child: ListTile(
                       leading: const Icon(Icons.info_outline),
                       title: Text(loc.recommendationSubmissionRightsReminder),
+                    ),
+                  ),
+                if (_canOfferStandardReview(
+                  context.watch<ControllerAuth>(),
+                  controllerAdd.tableName,
+                ))
+                  Card(
+                    color: notebookPaper(context),
+                    child: ListTile(
+                      leading: const Icon(Icons.fact_check_outlined),
+                      title: Text(loc.recommendationManualReview),
+                      subtitle: Text(loc.recommendationManualReviewExplanation),
                     ),
                   ),
                 if (_canAddToCalendar) ...[

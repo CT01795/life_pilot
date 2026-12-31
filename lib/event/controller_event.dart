@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:life_pilot/event/model_recommendation_quick_filters.dart';
 import 'package:life_pilot/local_storage/local_data_store.dart'
     show DataStorageLocation;
 import 'package:life_pilot/memory_trace/controller_memory_opening.dart';
@@ -75,6 +76,23 @@ class ControllerEvent extends SafeChangeNotifier {
   int _publicEventServiceOperations = 0;
   bool _publicEventServiceClosed = false;
   int _filterRevision = 0;
+  RecommendationQuickFilters _quickFilters = noRecommendationQuickFilters;
+  RecommendationQuickFilters get quickFilters => _quickFilters;
+
+  void selectRecommendationAge(RecommendationAgeBand age) {
+    if (_disposed || _quickFilters.age == age) return;
+    _quickFilters = _quickFilters.withAge(age);
+    _filterRevision++;
+    notifyListeners();
+  }
+
+  void toggleRecommendationQuickFilter(RecommendationQuickFilter filter) {
+    if (_disposed) return;
+    _quickFilters = _quickFilters.toggle(filter);
+    _filterRevision++;
+    notifyListeners();
+  }
+
   Timer? _searchDebounce;
   bool _isLoadingMoreMemory = false;
   Object? _memoryLoadMoreError;
@@ -229,6 +247,7 @@ class ControllerEvent extends SafeChangeNotifier {
     _weatherPreloadQueue = Future<void>.value();
     _invalidateViewModelCache();
     _modelEvent.resetForDataScope();
+    _quickFilters = noRecommendationQuickFilters;
     _searchDebounce?.cancel();
     _searchDebounce = null;
     _searchController.clear();
@@ -289,6 +308,7 @@ class ControllerEvent extends SafeChangeNotifier {
         removeTag: removeKeywordTag,
         updateStart: updateStartDate,
         updateEnd: updateEndDate,
+        updateRange: updateDateRange,
       );
   ScrollController get scrollController => _scrollController;
   TextEditingController get searchController => _searchController;
@@ -309,6 +329,7 @@ class ControllerEvent extends SafeChangeNotifier {
   bool get hasActiveSearchFilters {
     final filter = _modelEvent.searchFilter;
     return filter.keywords.isNotEmpty ||
+        _quickFilters.isActive ||
         filter.startDate != null ||
         filter.endDate != null;
   }
@@ -739,6 +760,7 @@ class ControllerEvent extends SafeChangeNotifier {
     _searchDebounce?.cancel();
     _searchDebounce = null;
     _modelEvent.clearSearchAll();
+    _quickFilters = noRecommendationQuickFilters;
     _searchController.clear();
     _filterRevision++;
     _memoryCity = null;
@@ -752,6 +774,17 @@ class ControllerEvent extends SafeChangeNotifier {
     _filterRevision++;
     _reloadMemoryFilters();
     if (!_disposed) notifyListeners();
+  }
+
+  void updateDateRange(DateTime? start, DateTime? end) {
+    if (_disposed) return;
+    final filter = _modelEvent.searchFilter;
+    if (filter.startDate == start && filter.endDate == end) return;
+    _modelEvent.updateStartDate(start);
+    _modelEvent.updateEndDate(end);
+    _filterRevision++;
+    _reloadMemoryFilters();
+    notifyListeners();
   }
 
   void updateEndDate(DateTime? endDate) {

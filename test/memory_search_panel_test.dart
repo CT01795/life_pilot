@@ -14,6 +14,7 @@ void main() {
     addTearDown(text.dispose);
     addTearDown(changes.dispose);
     var opens = 0;
+    var clears = 0;
     await tester.pumpWidget(
       MaterialApp(
         locale: const Locale('en'),
@@ -22,6 +23,11 @@ void main() {
         home: Scaffold(
           body: WidgetsMemorySearchPanel(
             onToggle: () => opens++,
+            onClear: () => clears++,
+            maxFilterHeight: 320,
+            selectedCity: 'Taipei',
+            cities: const ['Taipei'],
+            onSelectedCity: (_) {},
             state: MemorySearchPanel(
               visible: false,
               filter: SearchFilter(
@@ -36,6 +42,7 @@ void main() {
               removeTag: (_) {},
               updateStart: (_) {},
               updateEnd: (_) {},
+              updateRange: (_, _) {},
             ),
           ),
         ),
@@ -45,8 +52,13 @@ void main() {
     expect(find.textContaining('museum'), findsOneWidget);
     expect(find.textContaining('Apr 12, 2025'), findsOneWidget);
     expect(find.textContaining('Apr 18, 2025'), findsOneWidget);
-    await tester.tap(find.byType(ListTile));
+    expect(find.textContaining('Taipei'), findsOneWidget);
+    final loc = lookupAppLocalizations(const Locale('en'));
+    await tester.tap(find.text(loc.recommendationSearchAndFilters));
     expect(opens, 1);
+    expect(clears, 0);
+    await tester.tap(find.text(loc.recommendationClearDiscovery));
+    expect(clears, 1);
   });
 
   for (final leavePage in [false, true]) {
@@ -60,6 +72,8 @@ void main() {
       addTearDown(page.dispose);
       addTearDown(data.dispose);
       var datesChanged = 0;
+      var collapses = 0;
+      final ranges = <(DateTime?, DateTime?)>[];
       final state = MemorySearchPanel(
         visible: true,
         filter: SearchFilter(),
@@ -75,24 +89,54 @@ void main() {
         removeTag: (_) {},
         updateStart: (_) => datesChanged++,
         updateEnd: (_) => datesChanged++,
+        updateRange: (start, end) => ranges.add((start, end)),
       );
       await tester.pumpWidget(
         MaterialApp(
           locale: const Locale('en'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: Scaffold(body: WidgetsMemorySearchPanel(state: state)),
+          home: Scaffold(
+            body: WidgetsMemorySearchPanel(
+              state: state,
+              onToggle: () => collapses++,
+              onClear: () {},
+              maxFilterHeight: 420,
+              selectedCity: null,
+              cities: const ['Taipei'],
+              onSelectedCity: (_) {},
+            ),
+          ),
         ),
       );
-      await tester.tap(
-        find.text(lookupAppLocalizations(const Locale('en')).startDate),
+      final loc = lookupAppLocalizations(const Locale('en'));
+      expect(
+        tester.getTopLeft(find.text(loc.today)).dy,
+        lessThan(tester.getTopLeft(find.text(loc.allCities)).dy),
       );
+      expect(
+        tester.getTopLeft(find.text(loc.allCities)).dy,
+        lessThan(tester.getTopLeft(find.byType(TextField)).dy),
+      );
+      await tester.tap(find.text(loc.today));
+      final now = DateUtils.dateOnly(DateTime.now());
+      expect(ranges, [(now, now)]);
+      await tester.tap(find.text(loc.recommendationCustomDates));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(find.text(loc.startDate)).dy,
+        lessThan(tester.getTopLeft(find.text(loc.allCities)).dy),
+      );
+      await tester.tap(find.text(loc.startDate));
       await tester.pumpAndSettle();
       expect(find.byType(DatePickerDialog), findsOneWidget);
       (leavePage ? page : data).value = false;
       await tester.pumpAndSettle();
       expect(find.byType(DatePickerDialog), findsNothing);
       expect(datesChanged, 0);
+      await tester.tap(find.text(loc.recommendationViewResults));
+      expect(collapses, 1);
+      expect(ranges, [(now, now)]);
     });
   }
 }

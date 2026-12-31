@@ -1006,6 +1006,59 @@ class AppLocalizationsKo extends AppLocalizations {
   String get searchKeywords => '키워드 검색(쉼표로 구분됨)';
 
   @override
+  String get recommendationEasySearchHint => '이름 또는 키워드 검색';
+
+  @override
+  String get recommendationAnyDate => '날짜 전체';
+
+  @override
+  String get recommendationClearDiscovery => '모두 지우기';
+
+  @override
+  String get recommendationSearchAndFilters => '검색 및 필터';
+
+  @override
+  String get recommendationViewResults => '결과 보기';
+
+  @override
+  String get recommendationMoreFilters => '필터 더 보기';
+
+  @override
+  String get recommendationCitySearch => '도시 또는 지역 검색';
+
+  @override
+  String get recommendationNoMatchingCities => '불러온 도시 중 일치하는 항목이 없습니다.';
+
+  @override
+  String get recommendationUnmarkedFilterHint => '요금, 장소 유형 또는 연령이 표시되지 않은 항목도 보여요. 방문 전에 원본 사이트에서 확인하세요.';
+
+  @override
+  String get recommendationChooseAge => '추천 연령';
+
+  @override
+  String get recommendationAnyAge => '연령 전체';
+
+  @override
+  String recommendationAgeRange(int min, int max) {
+    return '$min~$max세';
+  }
+
+  @override
+  String get recommendationAgeUnmarked => '연령 정보 없음';
+
+  @override
+  String get recommendationPriceUnmarked => '요금 정보 없음';
+
+  @override
+  String get recommendationVenueUnmarked => '실내·실외 정보 없음';
+
+  @override
+  String get recommendationLoadedNoMatches => '현재 불러온 추천 항목에 일치하는 결과가 없어요. 더 불러오거나 필터를 변경해 보세요.';
+
+  @override
+  String get recommendationCustomDates => '날짜 선택';
+
+  @override
   String get secondaryCategoryLabel => '하위 분류';
 
   @override
@@ -3943,6 +3996,21 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get vendorViewPlans => '요금제 보기';
+
+  @override
+  String get privateFeatureAccessTitle => '개인 기능 접근 권한';
+
+  @override
+  String get privateFeatureStockForAdmins => '다른 관리자에게도 주식 기능 허용';
+
+  @override
+  String get privateFeatureHandbookForAdmins => '다른 관리자에게도 Mina 수첩 허용';
+
+  @override
+  String get privateFeatureAccessDescription => '이 계정만 설정을 변경할 수 있습니다. 다른 관리자는 온라인에서 자신의 수첩만 사용할 수 있습니다.';
+
+  @override
+  String get privateFeatureAccessSaveFailed => '권한 설정을 저장하지 못했습니다. 다시 시도해 주세요.';
 
   @override
   String get stock => '재고';

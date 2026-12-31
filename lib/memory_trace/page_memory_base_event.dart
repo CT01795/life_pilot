@@ -133,10 +133,15 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
     );
   }
 
-  Widget _buildSearchPanel() {
+  Widget _buildSearchPanel(double maxFilterHeight) {
     final controller = _controller;
     return WidgetsMemorySearchPanel(
       onToggle: _appBarHandler.toggleSearchPanel,
+      maxFilterHeight: maxFilterHeight,
+      cities: controller.memoryCityCounts.keys,
+      selectedCity: controller.memoryCity,
+      onSelectedCity: _selectCity,
+      onClear: controller.clearSearchFilters,
       state: controller.memorySearchPanel(() {
         final scope = capturePersonalDataRouteScope(widget.auth);
         return (
@@ -149,6 +154,10 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
       }),
     );
   }
+
+  void _selectCity(String? city) => setState(
+    () => _memoryBrowse.selectCity(city, _controller.selectMemoryCity),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -185,6 +194,9 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
         controller.hasLoadedEventsSuccessfully,
       ),
     );
+    final usageRefreshFailed = context.select<ControllerEvent, bool>(
+      (controller) => controller.memoryUsageRefreshFailed,
+    );
 
     return Scaffold(
       appBar: WidgetsMemoryToolbar(
@@ -210,89 +222,90 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
         showMap: _memoryBrowse.showMap,
         onToggleMap: () => setState(_memoryBrowse.toggleMap),
       ),
-      body: Column(
-        children: [
-          const SubscriptionUsageBanner(resource: 'memory_trace'),
-          if (context.select<ControllerEvent, bool>(
-            (controller) => controller.memoryUsageRefreshFailed,
-          ))
-            ListTile(
-              title: Text(loc.subscriptionLoadFailed),
-              trailing: TextButton(
-                onPressed: _controller.retryMemoryUsage,
-                child: Text(loc.retry),
-              ),
-            ),
-          AnimatedBuilder(
-            animation: _appBarHandler,
-            builder: (_, _) => Selector<ControllerEvent, int>(
-              selector: (_, controller) => controller.filterRevision,
-              builder: (_, _, _) => _buildSearchPanel(),
-            ),
-          ),
-          Expanded(
-            child:
-                Selector<
-                  ControllerEvent,
-                  (
-                    List<EventItem>,
-                    Map<String, int>,
-                    int,
-                    String?,
-                    bool,
-                    (String, DateTime?, DateTime?),
-                  )
-                >(
-                  selector: (_, c) => (
-                    c.memoryBrowserEvents,
-                    c.memoryCityCounts,
-                    c.memoryMatchCount,
-                    c.memoryCity,
-                    c.memoryPaging.hasMore,
-                    (
-                      c.modelEvent.searchFilter.keywords,
-                      c.modelEvent.searchFilter.startDate,
-                      c.modelEvent.searchFilter.endDate,
-                    ),
-                  ),
-                  builder: (_, result, _) {
-                    final (events, counts, total, city, hasMore, filter) =
-                        result;
-                    return WidgetsMemoryResults(
-                      key: ValueKey(accountScope),
-                      counts: counts,
-                      total: total,
-                      selectedCity: city,
-                      onSelectedCity: (city) => setState(
-                        () => _memoryBrowse.selectCity(
-                          city,
-                          _controller.selectMemoryCity,
-                        ),
-                      ),
-                      scrollScope: (accountScope, filter, city),
-                      hasSnapshot: loadState.$3,
-                      loading: !_hasLoaded || loadState.$1,
-                      failed: loadState.$2,
-                      onRetry: _controller.refreshMemory,
-                      empty: events.isEmpty && !hasMore,
-                      showMap: _memoryBrowse.showMap,
-                      onClear:
-                          city != null || _controller.hasActiveSearchFilters
-                          ? _controller.clearSearchFilters
-                          : null,
-                      onAdd: loadState.$1
-                          ? null
-                          : () => _openNewMemory(context),
-                      list: WidgetsMemoryList(
-                        filteredEvents: events,
-                        auth: widget.auth,
-                        controllerEvent: _controller,
-                      ),
-                    );
-                  },
+      body: LayoutBuilder(
+        builder: (_, constraints) => Column(
+          children: [
+            const SubscriptionUsageBanner(resource: 'memory_trace'),
+            if (usageRefreshFailed)
+              ListTile(
+                title: Text(loc.subscriptionLoadFailed),
+                trailing: TextButton(
+                  onPressed: _controller.retryMemoryUsage,
+                  child: Text(loc.retry),
                 ),
-          ),
-        ],
+              ),
+            AnimatedBuilder(
+              animation: _appBarHandler,
+              builder: (_, _) =>
+                  Selector<ControllerEvent, (int, String?, Map<String, int>)>(
+                    selector: (_, controller) => (
+                      controller.filterRevision,
+                      controller.memoryCity,
+                      controller.memoryCityCounts,
+                    ),
+                    builder: (_, _, _) =>
+                        _buildSearchPanel(constraints.maxHeight * .45),
+                  ),
+            ),
+            Expanded(
+              child:
+                  Selector<
+                    ControllerEvent,
+                    (
+                      List<EventItem>,
+                      Map<String, int>,
+                      int,
+                      String?,
+                      bool,
+                      (String, DateTime?, DateTime?),
+                    )
+                  >(
+                    selector: (_, c) => (
+                      c.memoryBrowserEvents,
+                      c.memoryCityCounts,
+                      c.memoryMatchCount,
+                      c.memoryCity,
+                      c.memoryPaging.hasMore,
+                      (
+                        c.modelEvent.searchFilter.keywords,
+                        c.modelEvent.searchFilter.startDate,
+                        c.modelEvent.searchFilter.endDate,
+                      ),
+                    ),
+                    builder: (_, result, _) {
+                      final (events, counts, total, city, hasMore, filter) =
+                          result;
+                      return WidgetsMemoryResults(
+                        key: ValueKey(accountScope),
+                        counts: counts,
+                        total: total,
+                        selectedCity: city,
+                        onSelectedCity: _selectCity,
+                        scrollScope: (accountScope, filter, city),
+                        hasSnapshot: loadState.$3,
+                        loading: !_hasLoaded || loadState.$1,
+                        failed: loadState.$2,
+                        onRetry: _controller.refreshMemory,
+                        empty: events.isEmpty && !hasMore,
+                        showMap: _memoryBrowse.showMap,
+                        onClear:
+                            city != null || _controller.hasActiveSearchFilters
+                            ? _controller.clearSearchFilters
+                            : null,
+                        onAdd: loadState.$1
+                            ? null
+                            : () => _openNewMemory(context),
+                        list: WidgetsMemoryList(
+                          filteredEvents: events,
+                          auth: widget.auth,
+                          controllerEvent: _controller,
+                        ),
+                      );
+                    },
+                  ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -13,59 +13,63 @@ Widget buildEventSearchPanel({
   required TextEditingController textController,
   required bool showDate,
   bool compactDates = false,
+  Widget? beforeKeywords,
+  String? keywordHint,
   required ValueChanged<String> onChanged,
   required ValueChanged<String?> onSubmitted,
   required ValueChanged<String> onRemoveTag,
   required ValueChanged<DateTime?> onStart,
   required ValueChanged<DateTime?> onEnd,
 }) {
+  final keywordsLast = beforeKeywords != null;
+  final keywords = [
+    ValueListenableBuilder<TextEditingValue>(
+      valueListenable: textController,
+      builder: (context, value, _) => TextField(
+        controller: textController,
+        textInputAction: TextInputAction.search,
+        decoration: InputDecoration(
+          hintText: keywordHint ?? loc.searchKeywords,
+          prefixIcon: const Icon(Icons.search),
+          suffixIcon: value.text.isEmpty
+              ? null
+              : IconButton(
+                  icon: const Icon(Icons.clear),
+                  tooltip: loc.clear,
+                  onPressed: () => onSubmitted(null),
+                ),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+        onChanged: (text) => onChanged(text.trim()),
+        onSubmitted: (text) => onSubmitted(text.trim()),
+      ),
+    ),
+    if (filter.tags.isNotEmpty) ...[
+      Gaps.h8,
+      Align(
+        alignment: Alignment.topLeft, // 整個 Wrap 靠左上對齊
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: filter.tags.map((tag) {
+            return Chip(
+              label: Text(tag),
+              onDeleted: () => onRemoveTag(tag),
+              deleteIcon: const Icon(Icons.close, size: 18),
+              deleteButtonTooltipMessage: loc.clear,
+            );
+          }).toList(),
+        ),
+      ),
+    ],
+  ];
   return Padding(
     padding: Insets.all12,
     child: Column(
       children: [
-        ValueListenableBuilder<TextEditingValue>(
-          valueListenable: textController,
-          builder: (context, value, _) => TextField(
-            controller: textController,
-            textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              hintText: loc.searchKeywords,
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: value.text.isEmpty
-                  ? null
-                  : IconButton(
-                      icon: const Icon(Icons.clear),
-                      tooltip: loc.clear,
-                      onPressed: () => onSubmitted(null),
-                    ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-            onChanged: (text) => onChanged(text.trim()),
-            onSubmitted: (text) => onSubmitted(text.trim()),
-          ),
-        ),
-        if (filter.tags.isNotEmpty) ...[
-          Gaps.h8,
-          Align(
-            alignment: Alignment.topLeft, // 整個 Wrap 靠左上對齊
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: filter.tags.map((tag) {
-                return Chip(
-                  label: Text(tag),
-                  onDeleted: () => onRemoveTag(tag),
-                  deleteIcon: const Icon(Icons.close, size: 18),
-                  deleteButtonTooltipMessage: loc.clear,
-                );
-              }).toList(),
-            ),
-          ),
-        ],
+        if (!keywordsLast) ...keywords,
         if (showDate) ...[
-          Gaps.h8,
+          if (!keywordsLast) Gaps.h8,
           LayoutBuilder(
             builder: (context, constraints) {
               final startDate = _SearchDateButton(
@@ -95,6 +99,8 @@ Widget buildEventSearchPanel({
             },
           ),
         ],
+        ?beforeKeywords,
+        if (keywordsLast) ...[Gaps.h8, ...keywords],
       ],
     ),
   );

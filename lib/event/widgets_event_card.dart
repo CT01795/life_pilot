@@ -21,6 +21,7 @@ import 'package:provider/provider.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/utils/text_normalization.dart';
 import 'package:life_pilot/utils/widgets/notebook_palette.dart';
+import 'package:life_pilot/event/model_recommendation_quick_filters.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 class WidgetsEventCard extends StatelessWidget {
@@ -39,6 +40,7 @@ class WidgetsEventCard extends StatelessWidget {
   final bool showSubEvents;
   final bool browse;
   final bool recommendationDetail;
+  final RecommendationUnmarkedFields unmarkedFilterFields;
 
   const WidgetsEventCard({
     super.key,
@@ -57,6 +59,7 @@ class WidgetsEventCard extends StatelessWidget {
     this.showSubEvents = true,
     this.browse = false,
     this.recommendationDetail = false,
+    this.unmarkedFilterFields = noRecommendationUnmarkedFields,
   });
 
   @override
@@ -77,6 +80,7 @@ class WidgetsEventCard extends StatelessWidget {
       showSubEvents: showSubEvents,
       browse: browse,
       recommendationDetail: recommendationDetail,
+      unmarkedFilterFields: unmarkedFilterFields,
     );
   }
 
@@ -143,6 +147,7 @@ class _WidgetsEventCardBody extends StatefulWidget {
   final bool showSubEvents;
   final bool browse;
   final bool recommendationDetail;
+  final RecommendationUnmarkedFields unmarkedFilterFields;
 
   const _WidgetsEventCardBody({
     required this.controllerEvent,
@@ -160,6 +165,7 @@ class _WidgetsEventCardBody extends StatefulWidget {
     this.showSubEvents = true,
     required this.browse,
     required this.recommendationDetail,
+    required this.unmarkedFilterFields,
   });
 
   @override
@@ -708,6 +714,46 @@ class _WidgetsEventCardBodyState extends State<_WidgetsEventCardBody> {
           ],
           buildHeader(),
           if (isRecommendedSubmission) reviewStatus(),
+          if (widget.browse &&
+              (widget.unmarkedFilterFields.price ||
+                  widget.unmarkedFilterFields.venue ||
+                  widget.unmarkedFilterFields.age))
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  for (final label in [
+                    if (widget.unmarkedFilterFields.price)
+                      loc.recommendationPriceUnmarked,
+                    if (widget.unmarkedFilterFields.venue)
+                      loc.recommendationVenueUnmarked,
+                    if (widget.unmarkedFilterFields.age)
+                      loc.recommendationAgeUnmarked,
+                  ])
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: DashboardNotebookTone.honey.paperTint(context),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        label,
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(
+                              color: DashboardNotebookTone.honey.accent(
+                                context,
+                              ),
+                            ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           Gaps.h8,
           if (!browseActivity && date.isNotEmpty) dateBanner(date),
           if (discoveryHighlights.isNotEmpty)

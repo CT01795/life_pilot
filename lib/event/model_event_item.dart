@@ -152,6 +152,12 @@ class EventItem implements EventBase {
   bool preexistingRecommendation;
   bool reclassifyRecommendation = false;
 
+  /// Matches the facts-only draft required by the database transition guard.
+  bool get isFactsOnlyRecommendation =>
+      description.trim().isEmpty &&
+      masterGraphUrl?.trim().isNotEmpty != true &&
+      subEvents.isEmpty;
+
   bool get requiresReuseReview {
     // A reuse credit is display text, not evidence of the current review path.
     if (source?.trim().isNotEmpty == true) return true;

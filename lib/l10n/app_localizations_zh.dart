@@ -1006,6 +1006,59 @@ class AppLocalizationsZh extends AppLocalizations {
   String get searchKeywords => '關鍵字搜尋(逗點分隔)';
 
   @override
+  String get recommendationEasySearchHint => '搜尋名稱或關鍵字';
+
+  @override
+  String get recommendationAnyDate => '不限日期';
+
+  @override
+  String get recommendationClearDiscovery => '清除全部';
+
+  @override
+  String get recommendationSearchAndFilters => '搜尋與篩選';
+
+  @override
+  String get recommendationViewResults => '查看結果';
+
+  @override
+  String get recommendationMoreFilters => '更多篩選';
+
+  @override
+  String get recommendationCitySearch => '搜尋城市或縣市';
+
+  @override
+  String get recommendationNoMatchingCities => '目前載入的城市沒有符合項目。';
+
+  @override
+  String get recommendationUnmarkedFilterHint => '未標示費用、場地或年齡的項目仍會顯示，不代表符合篩選。出發前請查看原站。';
+
+  @override
+  String get recommendationChooseAge => '適合年齡';
+
+  @override
+  String get recommendationAnyAge => '不限年齡';
+
+  @override
+  String recommendationAgeRange(int min, int max) {
+    return '$min–$max 歲';
+  }
+
+  @override
+  String get recommendationAgeUnmarked => '適合年齡未標示';
+
+  @override
+  String get recommendationPriceUnmarked => '費用未標示';
+
+  @override
+  String get recommendationVenueUnmarked => '室內／戶外未標示';
+
+  @override
+  String get recommendationLoadedNoMatches => '目前載入的推薦沒有符合的結果。可查看更多，或調整篩選。';
+
+  @override
+  String get recommendationCustomDates => '自選日期';
+
+  @override
   String get secondaryCategoryLabel => '次分類';
 
   @override
@@ -3943,6 +3996,21 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get vendorViewPlans => '查看方案';
+
+  @override
+  String get privateFeatureAccessTitle => '私人功能權限';
+
+  @override
+  String get privateFeatureStockForAdmins => '也開放其他管理員使用股票';
+
+  @override
+  String get privateFeatureHandbookForAdmins => '也開放其他管理員使用 Mina 手冊';
+
+  @override
+  String get privateFeatureAccessDescription => '只有此帳號可調整。其他管理員僅能在線上使用自己的手冊，不能查看你的手冊。';
+
+  @override
+  String get privateFeatureAccessSaveFailed => '權限未能確認已儲存，請重試。';
 
   @override
   String get stock => '股票';

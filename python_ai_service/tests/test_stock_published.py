@@ -28,6 +28,9 @@ class PublishedStockTest(unittest.TestCase):
         app.dependency_overrides[require_supabase_user] = lambda: {
             "id": "admin", "app_metadata": {"role": "admin"},
         }
+        grant = patch("security.supabase_auth._stock_access_granted", return_value=True)
+        grant.start()
+        self.addCleanup(grant.stop)
 
     def test_requires_authenticated_admin(self):
         body = {"date": "2026-12-02", "target": "published"}

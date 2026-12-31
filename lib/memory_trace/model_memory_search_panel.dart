@@ -14,6 +14,7 @@ final class MemorySearchPanel {
     required this.removeTag,
     required this.updateStart,
     required this.updateEnd,
+    required this.updateRange,
   });
 
   final bool visible;
@@ -23,6 +24,7 @@ final class MemorySearchPanel {
   final ValueChanged<String> changeKeywords, removeTag;
   final ValueChanged<String?> submitKeywords;
   final ValueChanged<DateTime?> updateStart, updateEnd;
+  final void Function(DateTime?, DateTime?) updateRange;
 
   static RouteViewScope dateScope({
     required RouteViewScope parent,

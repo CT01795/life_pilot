@@ -1799,51 +1799,59 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
         );
       });
       final filter = search.filter;
-      return Column(
-        children: [
-          WidgetsMemorySearchPanel(
-            state: search,
-            onToggle: _memory.toggleSearch,
-          ),
-          Expanded(
-            child: WidgetsMemoryResults(
-              key: ValueKey(widget.profile),
-              counts: _memory.cityCounts,
-              total: _memory.totalMatches,
+      return LayoutBuilder(
+        builder: (_, constraints) => Column(
+          children: [
+            WidgetsMemorySearchPanel(
+              state: search,
+              onToggle: _memory.toggleSearch,
+              maxFilterHeight: constraints.maxHeight * .45,
               selectedCity: _memory.selectedCity,
-              onSelectedCity: (city) => setState(
-                () => _memoryBrowse.selectCity(city, _memory.selectCity),
-              ),
-              scrollScope: (
-                widget.profile,
-                filter.keywords,
-                filter.startDate,
-                filter.endDate,
-                _memory.selectedCity,
-              ),
-              hasSnapshot: _memory.hasSnapshot,
-              loading: _memory.loading,
-              failed: _memory.error != null,
-              onRetry: _memory.refresh,
-              empty: _memory.events.isEmpty && !_memory.paging.hasMore,
-              showMap: _memoryBrowse.showMap,
-              onClear: _memory.hasFilters ? _memory.clear : null,
-              onAdd: _memory.loading ? null : () => _editMemory(null),
-              list: WidgetsMemoryTimelineList(
-                key: const PageStorageKey('offline-memory-timeline'),
-                events: _memory.events,
-                footer: WidgetsMemoryPaging(
-                  state: _memory.paging,
-                  onLoadMore: _memory.loadMore,
+              cities: _memory.cityCounts.keys,
+              onSelectedCity: _selectMemoryCity,
+              onClear: _memory.clear,
+            ),
+            Expanded(
+              child: WidgetsMemoryResults(
+                key: ValueKey(widget.profile),
+                counts: _memory.cityCounts,
+                total: _memory.totalMatches,
+                selectedCity: _memory.selectedCity,
+                onSelectedCity: _selectMemoryCity,
+                scrollScope: (
+                  widget.profile,
+                  filter.keywords,
+                  filter.startDate,
+                  filter.endDate,
+                  _memory.selectedCity,
                 ),
-                cardBuilder: (_, event) => _memoryCard(loc, event),
+                hasSnapshot: _memory.hasSnapshot,
+                loading: _memory.loading,
+                failed: _memory.error != null,
+                onRetry: _memory.refresh,
+                empty: _memory.events.isEmpty && !_memory.paging.hasMore,
+                showMap: _memoryBrowse.showMap,
+                onClear: _memory.hasFilters ? _memory.clear : null,
+                onAdd: _memory.loading ? null : () => _editMemory(null),
+                list: WidgetsMemoryTimelineList(
+                  key: const PageStorageKey('offline-memory-timeline'),
+                  events: _memory.events,
+                  footer: WidgetsMemoryPaging(
+                    state: _memory.paging,
+                    onLoadMore: _memory.loadMore,
+                  ),
+                  cardBuilder: (_, event) => _memoryCard(loc, event),
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       );
     },
   );
+
+  void _selectMemoryCity(String? city) =>
+      setState(() => _memoryBrowse.selectCity(city, _memory.selectCity));
 
   Widget _ledgerTotals(OfflineRecordKind kind, Map<String, dynamic> row) {
     final points = kind == OfflineRecordKind.points;

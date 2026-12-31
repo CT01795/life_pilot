@@ -2043,6 +2043,108 @@ abstract class AppLocalizations {
   /// **'Keyword (comma separated)'**
   String get searchKeywords;
 
+  /// Recommendation discovery search controls
+  ///
+  /// In en, this message translates to:
+  /// **'Search by name or keyword'**
+  String get recommendationEasySearchHint;
+
+  /// Recommendation discovery search controls
+  ///
+  /// In en, this message translates to:
+  /// **'Any date'**
+  String get recommendationAnyDate;
+
+  /// Clear discovery filters without changing submission view
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all'**
+  String get recommendationClearDiscovery;
+
+  /// Title of the collapsible discovery search panel
+  ///
+  /// In en, this message translates to:
+  /// **'Search and filters'**
+  String get recommendationSearchAndFilters;
+
+  /// Collapse the recommendation filters without changing them
+  ///
+  /// In en, this message translates to:
+  /// **'View results'**
+  String get recommendationViewResults;
+
+  /// Expand the additional price, venue and age filters
+  ///
+  /// In en, this message translates to:
+  /// **'More filters'**
+  String get recommendationMoreFilters;
+
+  /// Search field label in the recommendation city picker
+  ///
+  /// In en, this message translates to:
+  /// **'Search cities'**
+  String get recommendationCitySearch;
+
+  /// Empty result in the recommendation city picker, which searches only loaded cities
+  ///
+  /// In en, this message translates to:
+  /// **'No matches in the currently loaded cities.'**
+  String get recommendationNoMatchingCities;
+
+  /// Unknown prices and venue types remain visible when quick filters are active
+  ///
+  /// In en, this message translates to:
+  /// **'Listings with unmarked prices, venue types, or ages still appear. Check the original site before you go.'**
+  String get recommendationUnmarkedFilterHint;
+
+  /// Open the family discovery age filter
+  ///
+  /// In en, this message translates to:
+  /// **'Ages'**
+  String get recommendationChooseAge;
+
+  /// Remove the age restriction for discovery
+  ///
+  /// In en, this message translates to:
+  /// **'Any age'**
+  String get recommendationAnyAge;
+
+  /// Age band for the discovery filter
+  ///
+  /// In en, this message translates to:
+  /// **'Ages {min}–{max}'**
+  String recommendationAgeRange(int min, int max);
+
+  /// Recommendation badge when suitable ages are not specified
+  ///
+  /// In en, this message translates to:
+  /// **'Age not listed'**
+  String get recommendationAgeUnmarked;
+
+  /// Recommendation card badge when price is unmarked
+  ///
+  /// In en, this message translates to:
+  /// **'Price not listed'**
+  String get recommendationPriceUnmarked;
+
+  /// Recommendation card badge when venue type is unmarked
+  ///
+  /// In en, this message translates to:
+  /// **'Indoor or outdoor not listed'**
+  String get recommendationVenueUnmarked;
+
+  /// No loaded recommendations match while more pages are available
+  ///
+  /// In en, this message translates to:
+  /// **'No matches in the recommendations loaded so far. Load more or change your filters.'**
+  String get recommendationLoadedNoMatches;
+
+  /// Recommendation discovery search controls
+  ///
+  /// In en, this message translates to:
+  /// **'Choose dates'**
+  String get recommendationCustomDates;
+
   /// Label for secondaryCategoryLabel
   ///
   /// In en, this message translates to:
@@ -7496,6 +7598,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'View plans'**
   String get vendorViewPlans;
+
+  /// Private feature administration: privateFeatureAccessTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Private feature access'**
+  String get privateFeatureAccessTitle;
+
+  /// Private feature administration: privateFeatureStockForAdmins
+  ///
+  /// In en, this message translates to:
+  /// **'Also allow other administrators to use Stock'**
+  String get privateFeatureStockForAdmins;
+
+  /// Private feature administration: privateFeatureHandbookForAdmins
+  ///
+  /// In en, this message translates to:
+  /// **'Also allow other administrators to use Mina Handbook'**
+  String get privateFeatureHandbookForAdmins;
+
+  /// Private feature administration: privateFeatureAccessDescription
+  ///
+  /// In en, this message translates to:
+  /// **'Only this account can change access. Other administrators can use their own handbook online; they cannot access yours.'**
+  String get privateFeatureAccessDescription;
+
+  /// Private feature administration: privateFeatureAccessSaveFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save access. Please try again.'**
+  String get privateFeatureAccessSaveFailed;
 
   /// Label for stock
   ///

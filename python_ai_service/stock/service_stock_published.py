@@ -1,10 +1,10 @@
 """Mac-hosted replacement for the stock publishing operations on Render."""
 from fastapi import APIRouter, Depends, HTTPException
-from security.supabase_auth import require_supabase_admin
+from security.supabase_auth import require_private_stock_access
 from stock import service_stock as stock
 from stock.published_database import published_database
 
-router = APIRouter(prefix="/published/stock", dependencies=[Depends(require_supabase_admin)])
+router = APIRouter(prefix="/published/stock", dependencies=[Depends(require_private_stock_access)])
 
 
 def _run(operation, payload):

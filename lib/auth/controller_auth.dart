@@ -25,6 +25,8 @@ import 'package:life_pilot/apps/config_app.dart';
 import 'package:life_pilot/auth/controller_offline_access.dart';
 import 'package:life_pilot/auth/model_offline_profile.dart';
 import 'package:life_pilot/auth/model_family_handbook_access.dart';
+import 'package:life_pilot/auth/model_private_feature_access.dart';
+import 'package:life_pilot/auth/repository_private_feature_access.dart';
 import 'package:life_pilot/auth/repository_offline_profiles.dart';
 import 'package:life_pilot/auth/offline_network_boundary.dart';
 
@@ -120,11 +122,16 @@ class ControllerAuth extends SafeChangeNotifier {
       !subscriptionConfigurationMissing &&
       (hasLocalFreePlan || hasActiveLocalSubscription);
 
+  bool get _canUseOfflineHandbook =>
+      canOpenFamilyHandbook &&
+      isSysAdmin &&
+      FamilyHandbookAccess.matchesAccount(currentAccount);
+
   bool get canUseOfflinePin =>
-      canEnrollOffline || (canConfigureOfflinePin && canOpenFamilyHandbook);
+      canEnrollOffline || (canConfigureOfflinePin && _canUseOfflineHandbook);
 
   DateTime? _offlinePinExpiry() =>
-      !canEnrollOffline && canOpenFamilyHandbook ? null : _offlinePlanEnd();
+      !canEnrollOffline && _canUseOfflineHandbook ? null : _offlinePlanEnd();
 
   Future<void> enrollOffline(String pin) async {
     final user = supabase.auth.currentUser;
@@ -171,12 +178,11 @@ class ControllerAuth extends SafeChangeNotifier {
   Future<Map<String, DateTime?>> _loadOfflineGrants(String actor) async =>
       isSysAdmin
       ? {
-          if (FamilyHandbookAccess.matchesAccount(actor))
-            OfflineProfile.familyHandbook: null,
+          if (_canUseOfflineHandbook) OfflineProfile.familyHandbook: null,
           if (canEnrollOffline) ...{
             'pointsRecord': null,
             'game': null,
-          } else if (FamilyHandbookAccess.matchesAccount(actor))
+          } else if (_canUseOfflineHandbook)
             OfflineProfile.familyHandbookOnly: null,
         }
       : ServiceModule().loadOfflineGrants(
@@ -449,12 +455,86 @@ class ControllerAuth extends SafeChangeNotifier {
       dateCleanupRevisionFor(module);
   bool get isSysAdmin =>
       supabase.auth.currentUser?.appMetadata['role'] == AuthConstants.adminRole;
-  bool get canOpenFamilyHandbook =>
-      FamilyHandbookAccess.matchesAccount(currentAccount) &&
-      isLoggedIn &&
-      isSysAdmin &&
-      !isAnonymous &&
-      !accountVerificationBlocked;
+  PrivateFeatureAccess _privateFeatures = const PrivateFeatureAccess();
+  ({int revision, String? userId})? _privateFeatureScope;
+  int _privateFeatureRequest = 0;
+  ({int revision, String? userId})? _privateFeatureSaveScope;
+
+  ({int revision, String? userId}) get _activePrivateFeatureScope => (
+    revision: _accountValidationScope,
+    userId: supabase.auth.currentUser?.id,
+  );
+
+  PrivateFeatureAccess get privateFeatures =>
+      _privateFeatureScope != null &&
+          isLoggedIn &&
+          !isAnonymous &&
+          !isOfflineUnlocked &&
+          !accountVerificationBlocked &&
+          _privateFeatureScope == _activePrivateFeatureScope
+      ? _privateFeatures
+      : const PrivateFeatureAccess();
+
+  bool get canOpenFamilyHandbook => privateFeatures.handbook;
+  bool get canOpenStock => privateFeatures.stock;
+
+  // Keep the response tied to the verified Auth session. An older read may
+  // not replace a newer settings write.
+  Future<bool> _refreshPrivateFeatures() async {
+    final scope = _activePrivateFeatureScope;
+    if (_privateFeatureSaveScope == scope) return false;
+    final request = ++_privateFeatureRequest;
+    var access = const PrivateFeatureAccess();
+    try {
+      access = await RepositoryPrivateFeatureAccess(supabase).read();
+    } catch (_) {
+      // No feature is granted when the server cannot verify access.
+    }
+    if (notifierDisposed ||
+        request != _privateFeatureRequest ||
+        scope != _activePrivateFeatureScope) {
+      return false;
+    }
+    _privateFeatures = access;
+    _privateFeatureScope = scope;
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> confirmDelegatedHandbookAccess() async {
+    if (!canOpenFamilyHandbook ||
+        !await _refreshPrivateFeatures() ||
+        !canOpenFamilyHandbook) {
+      throw StateError('private_handbook_access_required');
+    }
+  }
+
+  Future<void> setPrivateFeatureAdminAccess(
+    PrivateFeature feature,
+    bool enabled,
+  ) async {
+    if (!privateFeatures.canManage) return;
+    final scope = _activePrivateFeatureScope;
+    if (_privateFeatureSaveScope == scope) return;
+    final request = ++_privateFeatureRequest;
+    _privateFeatureSaveScope = scope;
+    try {
+      final access = await RepositoryPrivateFeatureAccess(
+        supabase,
+      ).save(feature, enabled);
+      if (notifierDisposed ||
+          request != _privateFeatureRequest ||
+          scope != _activePrivateFeatureScope) {
+        return;
+      }
+      _privateFeatures = access;
+      _privateFeatureScope = scope;
+      notifyListeners();
+    } finally {
+      if (_privateFeatureSaveScope == scope) _privateFeatureSaveScope = null;
+    }
+  }
+
   AuthPage get currentPage => _currentPage;
 
   Future<void> refreshSubscriptionUsage({bool notify = true}) async {
@@ -1185,7 +1265,9 @@ class ControllerAuth extends SafeChangeNotifier {
         !notifierDisposed &&
         scope == _accountValidationScope &&
         userId == supabase.auth.currentUser?.id;
-    final validation = _validateCurrentAccountRemotely(current).then((result) {
+    final validation = _validateCurrentAccountRemotely(current).then((
+      result,
+    ) async {
       if (result != AccountValidationResult.signedOut && !current()) {
         return AccountValidationResult.unavailable;
       }
@@ -1208,6 +1290,9 @@ class ControllerAuth extends SafeChangeNotifier {
         final changed = _lastAccountValidationResult != result;
         _lastAccountValidationResult = result;
         if (changed) notifyListeners();
+        if (result == AccountValidationResult.valid) {
+          await _refreshPrivateFeatures();
+        }
       }
       return result;
     });

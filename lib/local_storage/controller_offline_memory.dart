@@ -80,6 +80,7 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
         removeTag: removeTag,
         updateStart: updateStart,
         updateEnd: updateEnd,
+        updateRange: updateRange,
       );
 
   void selectCity(String? city) {
@@ -140,6 +141,14 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
 
   void updateEnd(DateTime? value) {
     if (search.updateEndDate(value)) unawaited(refresh());
+  }
+
+  void updateRange(DateTime? start, DateTime? end) {
+    final filter = search.searchFilter;
+    if (filter.startDate == start && filter.endDate == end) return;
+    search.updateStartDate(start);
+    search.updateEndDate(end);
+    unawaited(refresh());
   }
 
   void clear() {

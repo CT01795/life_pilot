@@ -24,6 +24,8 @@ class _Auth extends ControllerAuth {
   @override
   bool get isSysAdmin => admin;
   @override
+  bool get canOpenFamilyHandbook => FamilyHandbookAccess.matchesAccount(email);
+  @override
   bool get isVendor => false;
   @override
   DataStorageLocation get preferredStorage => storage;

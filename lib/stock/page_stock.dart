@@ -20,6 +20,12 @@ class PageStock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (service == null &&
+        !context.select<ControllerAuth?, bool>(
+          (auth) => auth?.canOpenStock == true,
+        )) {
+      return const SizedBox.shrink();
+    }
     return ChangeNotifierProvider(
       create: (_) => ControllerStock(service ?? ServiceStock())..load(),
       child:
@@ -118,7 +124,7 @@ class PageStock extends StatelessWidget {
 
 Widget _buildRunDateButton(BuildContext context, ControllerStock controller) {
   if (!context.select<ControllerAuth?, bool>(
-    (auth) => auth?.isSysAdmin == true,
+    (auth) => auth?.canOpenStock == true,
   )) {
     return const SizedBox.shrink();
   }

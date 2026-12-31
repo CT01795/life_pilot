@@ -1,7 +1,7 @@
 import 'package:life_pilot/utils/widgets/widgets_load_more.dart';
-import 'package:flutter/foundation.dart';
+import 'package:life_pilot/utils/widgets/widgets_collapsible_search_panel.dart';
+import 'package:life_pilot/event/widgets_event_date_shortcuts.dart';
 import 'package:flutter/material.dart';
-import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 import 'package:life_pilot/event/controller_appbar_actions.dart';
 import 'package:life_pilot/apps/controller_page_main.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
@@ -10,6 +10,9 @@ import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/event/model_event_item.dart';
 import 'package:life_pilot/event/model_event_projection.dart';
+import 'package:life_pilot/event/model_recommendation_quick_filters.dart';
+import 'package:life_pilot/event/widgets_recommendation_city_picker.dart';
+import 'package:life_pilot/event/widgets_recommendation_filter_tray.dart';
 import 'package:life_pilot/event/model_event_regions.dart';
 import 'package:life_pilot/event/widgets_public_event_refresh_results.dart';
 import 'package:life_pilot/utils/widgets/widgets_search_panel.dart';
@@ -57,7 +60,7 @@ class GenericEventPage extends StatefulWidget {
 class _GenericEventPageState extends State<GenericEventPage> {
   String? _selectedCity;
   bool _showMap = false;
-  final ScrollController _cityScrollController = ScrollController();
+  final _filtersExpanded = ValueNotifier(false);
   bool _hasLoaded = false; // ✅ 避免重複觸發 loadEvents()
   bool _isBackfillingCoordinates = false;
   int _coordinateBackfillOffset = 0;
@@ -70,9 +73,9 @@ class _GenericEventPageState extends State<GenericEventPage> {
 
   @override
   void dispose() {
+    _filtersExpanded.dispose();
     _regions.clear();
     _appBarHandler.dispose();
-    _cityScrollController.dispose();
     super.dispose();
   }
 
@@ -119,35 +122,49 @@ class _GenericEventPageState extends State<GenericEventPage> {
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (_cityScrollController.hasClients) {
-        _cityScrollController.jumpTo(0);
-      }
       if (_controller.scrollController.hasClients) {
         _controller.scrollController.jumpTo(0);
       }
     });
   }
 
-  Widget _buildSearchPanel(AppLocalizations loc) {
-    if (!_controller.showSearchPanel) {
-      return const SizedBox.shrink();
-    }
-
+  Widget _buildSearchPanel(
+    AppLocalizations loc, {
+    required Widget cityPicker,
+    required Widget quickFilters,
+  }) {
     return buildEventSearchPanel(
       loc: loc,
+      keywordHint: loc.recommendationEasySearchHint,
+      compactDates: true,
+      beforeKeywords: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [cityPicker, quickFilters],
+      ),
       captureDateScope: () {
         final scope = capturePersonalDataRouteScope(widget.auth);
         return (
-          changes: Listenable.merge([scope.changes, _controller]),
+          changes: Listenable.merge([
+            scope.changes,
+            _controller,
+            _filtersExpanded,
+          ]),
           isCurrent: () =>
-              mounted && _controller.showSearchPanel && scope.isCurrent(),
+              mounted &&
+              _filtersExpanded.value &&
+              _controller.showSearchPanel &&
+              scope.isCurrent(),
         );
       },
-      showDate: _controller.fromTableName != TableNames.recommendPlaces,
+      showDate: _supportsDateSearch && _controller.showSearchPanel,
       filter: _controller.modelEvent.searchFilter,
       textController: _controller.searchController,
       onChanged: _controller.updateKeywordsDebounced,
-      onSubmitted: _controller.updateKeywords,
+      onSubmitted: (keyword) {
+        _controller.updateKeywords(keyword);
+        // The suffix clear button uses null; only keyboard Search closes.
+        if (keyword != null) _toggleFilters();
+      },
       onRemoveTag: _controller.removeKeywordTag,
       onStart: _controller.updateStartDate,
       onEnd: _controller.updateEndDate,
@@ -319,13 +336,22 @@ class _GenericEventPageState extends State<GenericEventPage> {
                         ),
                         builder: (_, state, _) {
                           final filteredEvents = state.$1;
+                          final quick = _controller.quickFilters;
+                          final ownerMatches = widget.eventPredicate;
                           final pageEvents = _projection.select(
                             events: filteredEvents,
-                            predicate: widget.eventPredicate,
-                            cacheKey: widget.eventPredicateKey,
+                            predicate: quick.isActive
+                                ? (event) =>
+                                      quick.matches(event) &&
+                                      (ownerMatches?.call(event) ?? true)
+                                : ownerMatches,
+                            cacheKey:
+                                ownerMatches != null &&
+                                    widget.eventPredicateKey == null
+                                ? null
+                                : (widget.eventPredicateKey, quick),
                           );
                           final regionData = _regions.select(pageEvents);
-                          final cityCounts = regionData.counts;
                           // A city may exist on a page that has not been fetched yet.
                           final effectiveCity = _selectedCity;
                           final displayedCities = regionData.regionsWithFirst(
@@ -334,72 +360,65 @@ class _GenericEventPageState extends State<GenericEventPage> {
                           final visibleEvents = effectiveCity == null
                               ? pageEvents
                               : regionData.eventsFor(effectiveCity);
-                          return Column(
-                            children: [
-                              _filterSheet(
-                                loc,
-                                pageState.loading,
-                                cities: displayedCities.isEmpty
-                                    ? null
-                                    : SizedBox(
-                                        height: kIsWeb ? 58 : 54,
-                                        child: _buildCityScroller(
-                                          children: [
-                                            _cityChip(
-                                              label:
-                                                  '${loc.allCities} (${pageEvents.length})',
-                                              selected: effectiveCity == null,
-                                              onSelected: () =>
-                                                  _showCityList(null),
+                          final canBrowseMore =
+                              widget.eventPredicate == null &&
+                              (_controller.hasActiveSearchFilters ||
+                                  effectiveCity != null) &&
+                              _controller.hasMoreEvents;
+                          return LayoutBuilder(
+                            builder: (_, constraints) => Column(
+                              children: [
+                                _filterSheet(
+                                  loc,
+                                  pageState.loading,
+                                  cities: displayedCities,
+                                  city: effectiveCity,
+                                  maxFilterHeight: constraints.maxHeight * .5,
+                                ),
+                                Expanded(
+                                  child: AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 180),
+                                    switchInCurve: Curves.easeOut,
+                                    switchOutCurve: Curves.easeOut,
+                                    child: _showMap && visibleEvents.isNotEmpty
+                                        ? KeyedSubtree(
+                                            key: const ValueKey('map'),
+                                            child: WidgetsEventMap(
+                                              counts: regionData.counts,
+                                              onCitySelected: _showCityList,
                                             ),
-                                            ...displayedCities.map(
-                                              (city) => _cityChip(
-                                                label:
-                                                    '$city (${cityCounts[city] ?? 0})',
-                                                selected: effectiveCity == city,
-                                                onSelected: () =>
-                                                    _showCityList(city),
+                                          )
+                                        : KeyedSubtree(
+                                            key: const ValueKey('list'),
+                                            child: PaginationScope(
+                                              value: (
+                                                _selectedCity,
+                                                widget.eventPredicateKey,
+                                                quick,
+                                              ),
+                                              child: WidgetsEventList(
+                                                filteredEvents: visibleEvents,
+                                                scrollController: _controller
+                                                    .scrollController,
+                                                controllerEvent: _controller,
+                                                auth: widget.auth,
+                                                showPaginationWhenEmpty:
+                                                    canBrowseMore,
+                                                emptyState:
+                                                    visibleEvents.isEmpty
+                                                    ? _buildEmptyState(
+                                                        loc,
+                                                        canBrowseMore:
+                                                            canBrowseMore,
+                                                      )
+                                                    : null,
                                               ),
                                             ),
-                                          ],
-                                        ),
-                                      ),
-                              ),
-                              Expanded(
-                                child: AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 180),
-                                  switchInCurve: Curves.easeOut,
-                                  switchOutCurve: Curves.easeOut,
-                                  child: _showMap && visibleEvents.isNotEmpty
-                                      ? KeyedSubtree(
-                                          key: const ValueKey('map'),
-                                          child: WidgetsEventMap(
-                                            counts: regionData.counts,
-                                            onCitySelected: _showCityList,
                                           ),
-                                        )
-                                      : KeyedSubtree(
-                                          key: const ValueKey('list'),
-                                          child: PaginationScope(
-                                            value: (
-                                              _selectedCity,
-                                              widget.eventPredicateKey,
-                                            ),
-                                            child: WidgetsEventList(
-                                              filteredEvents: visibleEvents,
-                                              scrollController:
-                                                  _controller.scrollController,
-                                              controllerEvent: _controller,
-                                              auth: widget.auth,
-                                              emptyState: visibleEvents.isEmpty
-                                                  ? _buildEmptyState(loc)
-                                                  : null,
-                                            ),
-                                          ),
-                                        ),
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           );
                         },
                       ),
@@ -409,125 +428,139 @@ class _GenericEventPageState extends State<GenericEventPage> {
     );
   }
 
-  Widget _buildCityScroller({required List<Widget> children}) {
-    final cityList = ListView(
-      controller: _cityScrollController,
-      padding: kIsWeb
-          ? const EdgeInsets.fromLTRB(12, 6, 12, 12)
-          : const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      scrollDirection: Axis.horizontal,
-      children: children,
-    );
-    if (!kIsWeb) return cityList;
-    return Scrollbar(
-      controller: _cityScrollController,
-      thumbVisibility: true,
-      interactive: true,
-      scrollbarOrientation: ScrollbarOrientation.bottom,
-      child: cityList,
-    );
-  }
+  bool get _supportsDateSearch =>
+      _controller.fromTableName != TableNames.recommendPlaces;
 
-  Widget _cityChip({
-    required String label,
-    required bool selected,
-    required VoidCallback onSelected,
-  }) {
-    final chrome = NotebookChrome.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ChoiceChip(
-        selected: selected,
-        onSelected: (_) => onSelected(),
-        avatar: selected ? const Icon(Icons.place_rounded, size: 16) : null,
-        label: Text(label),
-        showCheckmark: false,
-        selectedColor: chrome.selected,
-        side: BorderSide(
-          color: selected
-              ? chrome.selectedInk.withValues(alpha: .5)
-              : chrome.line,
-        ),
-        labelStyle: TextStyle(
-          color: selected ? chrome.selectedInk : chrome.mutedInk,
-          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-        ),
-      ),
+  Widget _dateShortcuts() {
+    final filter = _controller.modelEvent.searchFilter;
+    return WidgetsEventDateShortcuts(
+      start: filter.startDate,
+      end: filter.endDate,
+      customExpanded: _controller.showSearchPanel,
+      onToggleCustom: _appBarHandler.toggleSearchPanel,
+      onChanged: _controller.updateDateRange,
     );
   }
 
   Widget _filterSheet(
     AppLocalizations loc,
     bool loading, {
-    required Widget? cities,
+    required List<String> cities,
+    required String? city,
+    required double maxFilterHeight,
   }) {
-    final chrome = NotebookChrome.of(context);
-    return Card(
-      margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-      color: notebookPaper(context),
-      surfaceTintColor: Colors.transparent,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: chrome.line),
-      ),
-      child: AnimatedBuilder(
-        animation: _appBarHandler,
-        builder: (_, _) => Column(
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: ListTile(
-                    dense: true,
-                    leading: Icon(
-                      Icons.manage_search_rounded,
-                      color: chrome.selectedInk,
-                    ),
-                    title: Text(loc.search),
-                    trailing: Icon(
-                      _controller.showSearchPanel
-                          ? Icons.expand_less
-                          : Icons.expand_more,
-                    ),
-                    onTap: _appBarHandler.toggleSearchPanel,
-                  ),
-                ),
-                IconButton(
-                  tooltip: MaterialLocalizations.of(
-                    context,
-                  ).refreshIndicatorSemanticLabel,
-                  onPressed: loading
-                      ? null
-                      : () => _controller.loadEvents(force: true),
-                  icon: const Icon(Icons.refresh_rounded),
-                ),
-                const SizedBox(width: 6),
-              ],
-            ),
-            _buildSearchPanel(loc),
-            ?cities,
-          ],
-        ),
+    final filter = _controller.modelEvent.searchFilter;
+    final quick = _controller.quickFilters;
+    final dates = MaterialLocalizations.of(context);
+    final dateLabel = switch ((filter.startDate, filter.endDate)) {
+      (final DateTime start, final DateTime end) =>
+        '${dates.formatCompactDate(start)} – ${dates.formatCompactDate(end)}',
+      (final DateTime start, null) =>
+        '${loc.startDate}: ${dates.formatCompactDate(start)}',
+      (null, final DateTime end) =>
+        '${loc.endDate}: ${dates.formatCompactDate(end)}',
+      _ => '',
+    };
+    final summary = [
+      if (filter.keywords.isNotEmpty) filter.keywords,
+      ?city,
+      if (_supportsDateSearch && dateLabel.isNotEmpty) dateLabel,
+      if (quick.freeOnly) loc.free,
+      if (quick.outdoor != null) quick.outdoor! ? loc.outdoor : loc.indoor,
+      if (quick.age != RecommendationAgeBand.any)
+        loc.recommendationAgeRange(quick.age.min!, quick.age.max!),
+    ].join(' · ');
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        _filtersExpanded,
+        _controller.searchController,
+      ]),
+      builder: (_, _) => WidgetsCollapsibleSearchPanel(
+        title: loc.recommendationSearchAndFilters,
+        summary: summary,
+        expanded: _filtersExpanded.value,
+        onToggle: _toggleFilters,
+        buildFilters: (_) =>
+            _buildFilterControls(loc, cities: cities, city: city),
+        maxFilterHeight: maxFilterHeight,
+        clearLabel: loc.recommendationClearDiscovery,
+        collapseLabel: loc.recommendationViewResults,
+        onClear:
+            city != null ||
+                _controller.hasActiveSearchFilters ||
+                _controller.searchController.text.isNotEmpty
+            ? _clearDiscovery
+            : null,
+        showRefresh: true,
+        onRefresh: loading ? null : () => _controller.loadEvents(force: true),
       ),
     );
   }
 
-  Widget _buildEmptyState(AppLocalizations loc) {
+  void _toggleFilters() {
+    if (_filtersExpanded.value) FocusScope.of(context).unfocus();
+    _filtersExpanded.value = !_filtersExpanded.value;
+  }
+
+  Widget _buildFilterControls(
+    AppLocalizations loc, {
+    required List<String> cities,
+    required String? city,
+  }) {
+    return AnimatedBuilder(
+      animation: _appBarHandler,
+      builder: (_, _) => Column(
+        children: [
+          if (_supportsDateSearch) _dateShortcuts(),
+          _buildSearchPanel(
+            loc,
+            cityPicker: WidgetsEventCityPickerButton(
+              selectedCity: city,
+              cities: cities,
+              captureScope: () {
+                final current = _controller.captureDataScope();
+                return (
+                  changes: Listenable.merge([
+                    _controller,
+                    widget.auth,
+                    _filtersExpanded,
+                  ]),
+                  isCurrent: () =>
+                      mounted && _filtersExpanded.value && current(),
+                );
+              },
+              onChanged: _showCityList,
+            ),
+            quickFilters: WidgetsRecommendationFilterTray(
+              filters: _controller.quickFilters,
+              onToggle: _controller.toggleRecommendationQuickFilter,
+              onAgeSelected: _controller.selectRecommendationAge,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _clearDiscovery() {
+    if (_selectedCity != null) _showCityList(null);
+    _controller.clearSearchFilters();
+  }
+
+  Widget _buildEmptyState(AppLocalizations loc, {required bool canBrowseMore}) {
     final canClear =
         _controller.hasActiveSearchFilters ||
         _selectedCity != null ||
         widget.onClearPredicate != null;
     return WidgetsEventEmptyState(
-      message: canClear || widget.eventPredicate != null
+      message: canBrowseMore
+          ? loc.recommendationLoadedNoMatches
+          : canClear || widget.eventPredicate != null
           ? loc.recommendationNoMatches
           : widget.emptyText,
       onClear: canClear
           ? () {
-              if (_selectedCity != null) _showCityList(null);
-              if (_controller.hasActiveSearchFilters) {
-                _controller.clearSearchFilters();
-              }
+              _clearDiscovery();
               widget.onClearPredicate?.call();
             }
           : null,

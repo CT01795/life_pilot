@@ -7,6 +7,7 @@ import 'package:life_pilot/event/controller_event.dart';
 import 'package:life_pilot/event/controller_event_ui.dart';
 import 'package:life_pilot/event/event_copy_flow.dart';
 import 'package:life_pilot/event/model_event_item.dart';
+import 'package:life_pilot/event/model_recommendation_quick_filters.dart';
 import 'package:life_pilot/event/widgets_event_card.dart';
 import 'package:life_pilot/event/widgets_event_dialog.dart';
 import 'package:life_pilot/event/widgets_event_trailing.dart';
@@ -19,6 +20,7 @@ class WidgetsEventList extends StatelessWidget {
   final ScrollController scrollController;
   final ControllerEvent controllerEvent;
   final Widget? emptyState;
+  final bool showPaginationWhenEmpty;
 
   const WidgetsEventList({
     super.key,
@@ -27,13 +29,15 @@ class WidgetsEventList extends StatelessWidget {
     required this.scrollController,
     required this.controllerEvent,
     this.emptyState,
+    this.showPaginationWhenEmpty = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
 
-    final showFooter = filteredEvents.isNotEmpty;
+    final showFooter = filteredEvents.isNotEmpty || showPaginationWhenEmpty;
+    final emptyRow = filteredEvents.isEmpty && emptyState != null ? 1 : 0;
     return RefreshIndicator(
       onRefresh: controllerEvent.isLoadingEvents
           ? () async {}
@@ -44,14 +48,12 @@ class WidgetsEventList extends StatelessWidget {
         physics: const AlwaysScrollableScrollPhysics(),
         scrollCacheExtent: const ScrollCacheExtent.pixels(180),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        itemCount: showFooter
-            ? filteredEvents.length + 1
-            : (emptyState == null ? 0 : 1),
+        itemCount: filteredEvents.length + emptyRow + (showFooter ? 1 : 0),
         addAutomaticKeepAlives: false,
         addRepaintBoundaries: true,
         addSemanticIndexes: false,
         itemBuilder: (context, index) {
-          if (!showFooter) return emptyState!;
+          if (emptyRow == 1 && index == 0) return emptyState!;
           if (index >= filteredEvents.length) {
             return WidgetsLoadMore(
               owner: controllerEvent,
@@ -127,6 +129,9 @@ class WidgetsEventList extends StatelessWidget {
             ),
             showSubEvents: false,
             browse: true,
+            unmarkedFilterFields: controllerEvent.quickFilters.unmarkedFields(
+              eventViewModel.event,
+            ),
           );
         },
       ),

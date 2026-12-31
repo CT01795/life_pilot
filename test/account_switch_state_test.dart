@@ -47,6 +47,7 @@ class _FakeAuth extends ControllerAuth {
 
   String? account;
   bool admin;
+  bool stockAccess = false;
   DataStorageLocation storage;
 
   @override
@@ -54,6 +55,9 @@ class _FakeAuth extends ControllerAuth {
 
   @override
   bool get isSysAdmin => admin;
+
+  @override
+  bool get canOpenStock => stockAccess;
 
   @override
   DataStorageLocation get preferredStorage => storage;
@@ -249,8 +253,9 @@ void main() {
     expect(controller.isLoading, isFalse);
   });
 
-  test('account switch resets an admin-only selected page to home', () {
-    final auth = _FakeAuth('admin@example.com', admin: true);
+  test('account switch resets a private selected page to home', () {
+    final auth = _FakeAuth('admin@example.com', admin: true)
+      ..stockAccess = true;
     final controller = ControllerPageMain(
       auth: auth,
       loc: lookupAppLocalizations(const Locale('zh')),
@@ -263,7 +268,8 @@ void main() {
 
     auth
       ..account = 'member@example.com'
-      ..admin = false;
+      ..admin = false
+      ..stockAccess = false;
     controller.updateLocalization(
       lookupAppLocalizations(const Locale('zh')),
       const Locale('zh'),
@@ -273,6 +279,27 @@ void main() {
     expect(controller.selectedPage, PageType.home);
     expect(controller.availablePages, isNot(contains(PageType.stock)));
     controller.dispose();
+  });
+
+  test('stock grant removal returns an unchanged admin session to home', () {
+    final auth = _FakeAuth('admin@example.com', admin: true);
+    final loc = lookupAppLocalizations(const Locale('en'));
+    final controller = ControllerPageMain(
+      auth: auth,
+      loc: loc,
+      initialLocale: const Locale('en'),
+      serviceModule: _FakeModuleService(),
+    );
+    expect(controller.availablePages, isNot(contains(PageType.stock)));
+    auth.stockAccess = true;
+    controller.updateLocalization(loc, const Locale('en'), auth);
+    controller.changePage(PageType.stock);
+    expect(controller.selectedPage, PageType.stock);
+    auth.stockAccess = false;
+    controller.updateLocalization(loc, const Locale('en'), auth);
+    expect(controller.selectedPage, PageType.home);
+    controller.dispose();
+    auth.dispose();
   });
 
   test('normal users only see granted optional modules', () async {

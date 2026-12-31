@@ -120,6 +120,22 @@ String eventRegionKey(String city) {
   return eventRegionPositions.containsKey(normalized) ? normalized : rawCity;
 }
 
+/// Search the displayed labels without changing their keys or order.
+List<String> matchingEventRegions(Iterable<String> regions, String query) {
+  String normalize(String value) =>
+      value.trim().toLowerCase().replaceAll('臺', '台');
+
+  final term = normalize(query);
+  final shortTerm = term.length > 1
+      ? term.replaceFirst(RegExp(r'[市縣]$'), '')
+      : term;
+  return [
+    for (final region in regions)
+      if (normalize(region).contains(term) || normalize(region) == shortTerm)
+        region,
+  ];
+}
+
 /// One projection per page owner. Replace the source list after editing its
 /// events, or clear explicitly if the same list is mutated in place.
 class ModelEventRegions {

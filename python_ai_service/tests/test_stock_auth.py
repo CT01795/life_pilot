@@ -20,6 +20,12 @@ class StockAuthorizationTest(unittest.TestCase):
     def setUp(self):
         app.dependency_overrides.clear()
         self.client = TestClient(app)
+        grant = patch("security.supabase_auth._stock_access_granted")
+        self.stock_grant = grant.start()
+        self.addCleanup(grant.stop)
+        self.stock_grant.side_effect = lambda _: (
+            app.dependency_overrides[require_supabase_user]()["app_metadata"]["role"] == "admin"
+        )
 
     def tearDown(self):
         app.dependency_overrides.clear()
@@ -46,7 +52,7 @@ class StockAuthorizationTest(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertEqual(
             response.json()["detail"],
-            "Administrator access required",
+            "Stock access required",
         )
 
     def test_allows_authenticated_admin_user(self):
@@ -59,6 +65,15 @@ class StockAuthorizationTest(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["status"], "idle")
+
+    def test_denies_administrator_after_owner_revokes_grant(self):
+        app.dependency_overrides[require_supabase_user] = lambda: {
+            "id": "admin-user-id",
+            "app_metadata": {"role": "admin"},
+        }
+        self.stock_grant.side_effect = [True, False]
+        self.assertEqual(self.client.get("/stock/model_training_status").status_code, 200)
+        self.assertEqual(self.client.get("/stock/model_training_status").status_code, 403)
 
     def test_retired_routes_are_not_registered(self):
         paths = app.openapi()["paths"]
