@@ -44,6 +44,10 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
   static const _maxMonthSnapshots = 3;
   final _dayRequests = ControllerCalendarDayRequest();
   bool loading = false;
+  bool _eventsPending = false;
+  bool _eventsRetrying = false;
+  bool get visibleEventsLoading => loading && _eventsPending;
+  bool get retryingVisibleEvents => visibleEventsLoading && _eventsRetrying;
   Object? error;
   Locale _locale = const Locale('zh');
 
@@ -67,6 +71,8 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
   }
 
   void _clearSnapshots() {
+    _dayRequests.invalidate();
+    _monthNavigationRevision++;
     _revision++;
     _visibleRead = null;
     _visibleEventsReady = null;
@@ -204,17 +210,22 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
       if (notifierDisposed || !canAdd || loading || revision != _revision) {
         return;
       }
-      await _startVisibleRead(target, eventsOnly: true);
+      await _startVisibleRead(target, eventsOnly: true, retrying: true);
     };
   }
 
-  Future<void> _startVisibleRead(DateTime target, {bool eventsOnly = false}) {
+  Future<void> _startVisibleRead(
+    DateTime target, {
+    bool eventsOnly = false,
+    bool retrying = false,
+  }) {
     final revision = _revision + 1;
     final events = Completer<void>();
     final read = _loadVisibleMonth(
       target,
       eventsOnly: eventsOnly,
       eventsReady: events,
+      retrying: retrying,
     );
     if (_revision == revision) {
       _visibleRead = read;
@@ -236,16 +247,34 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
         _locale,
       );
 
-  Future<void> retryVisibleHolidays() async {
+  Future<void> Function()? get visibleHolidayRetry {
     if (notifierDisposed ||
         !canAdd ||
         loading ||
         !visibleHolidaysUnavailable ||
         retryingVisibleHolidays) {
-      return;
+      return null;
     }
     final target = month;
     final revision = _revision;
+    return () async {
+      if (notifierDisposed ||
+          !canAdd ||
+          target != month ||
+          revision != _revision ||
+          loading ||
+          !visibleHolidaysUnavailable ||
+          retryingVisibleHolidays) {
+        return;
+      }
+      await _retryHolidays(target, revision);
+    };
+  }
+
+  Future<void> retryVisibleHolidays() async =>
+      await visibleHolidayRetry?.call();
+
+  Future<void> _retryHolidays(DateTime target, int revision) async {
     final retry = Object();
     _holidayRetry = retry;
     notifyListeners();
@@ -280,6 +309,7 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     DateTime month, {
     required bool eventsOnly,
     required Completer<void> eventsReady,
+    required bool retrying,
   }) async {
     if (notifierDisposed || !canAdd) {
       eventsReady.complete();
@@ -290,9 +320,12 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     final key = month.toMonthKey();
     final mutation = _monthMutationRevisions[key];
     final hadSnapshot = grid.hasMonthSnapshot(key);
+    final holidaysWereMissing = _missingHolidays.contains(key);
     bool current() => !notifierDisposed && canAdd && revision == _revision;
     if (grid.hasMonthSnapshot(key)) _touchMonth(key);
     loading = true;
+    _eventsPending = true;
+    _eventsRetrying = retrying;
     error = null;
     notifyListeners();
     try {
@@ -313,20 +346,35 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
             ]),
             holidaysAvailable: hadSnapshot && !_missingHolidays.contains(key),
           ));
+          if (!eventsOnly && !holidaysWereMissing) _missingHolidays.remove(key);
           published = true;
+          _eventsPending = false;
           notifyListeners();
           if (!eventsReady.isCompleted) eventsReady.complete();
         }),
         if (!eventsOnly)
-          Future.sync(() => _readHolidays(start, end)).then((result) {
-            holidays = result;
+          Future<void>.sync(() async {
+            try {
+              holidays = await _readHolidays(start, end);
+            } catch (e, stack) {
+              if (current()) {
+                logger.w(
+                  'Device holidays unavailable',
+                  error: e,
+                  stackTrace: stack,
+                );
+              }
+              holidays = (available: false, events: []);
+            }
           }),
       ], eagerError: true);
       final result = holidays;
       if (current() && published && result != null) {
         // Never replay the earlier event rows: a save or delete can finish
         // while the independently loaded holidays are still pending.
-        grid.replaceMonthHolidays(month, result.events);
+        if (result.available || result.events.isNotEmpty) {
+          grid.replaceMonthHolidays(month, result.events);
+        }
         if (result.available) {
           _missingHolidays.remove(key);
         } else {
@@ -344,6 +392,7 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
       if (!eventsReady.isCompleted) eventsReady.complete();
       if (!notifierDisposed && revision == _revision) {
         loading = false;
+        _eventsPending = false;
         notifyListeners();
       }
     }
@@ -396,19 +445,36 @@ class ControllerOfflineCalendar extends SafeChangeNotifier {
     final cached = grid.cachedEventsOfDay(day);
     if (cached != null) return cached;
     final selectedMonth = month;
+    final navigation = _monthNavigationRevision;
+    bool sameVisit() =>
+        active() &&
+        month == selectedMonth &&
+        _monthNavigationRevision == navigation;
     final inFlight = _visibleEventsReady;
     if (inFlight != null) await inFlight;
-    if (!active() || month != selectedMonth) return null;
+    if (!sameVisit()) return null;
     final loaded = grid.cachedEventsOfDay(day);
     if (loaded != null) return loaded;
     if (inFlight != null && error != null) throw error!;
     final target = DateTime(day.year, day.month);
     if (target == selectedMonth) {
-      final refresh = goTo(target);
+      final refresh = _startVisibleRead(target, eventsOnly: true);
       await (_visibleEventsReady ?? refresh);
-      if (!active() || month != selectedMonth) return null;
+      if (!sameVisit()) return null;
       if (error != null) throw error!;
-      return grid.cachedEventsOfDay(day);
+      final events =
+          grid.cachedEventsOfDay(day) ??
+          (throw StateError('Calendar day not loaded'));
+      final weeks = grid.getWeeks(target);
+      unawaited(
+        _fillDayMonthHolidays(
+          target,
+          weeks.first.first,
+          weeks.last.last,
+          _revision,
+        ),
+      );
+      return events;
     }
     final revision = _revision;
     final targetKey = target.toMonthKey();

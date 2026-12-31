@@ -1875,6 +1875,25 @@ class AppLocalizationsKo extends AppLocalizations {
   String get calendarHolidaysUnavailable => '일부 공휴일 정보를 확인할 수 없습니다.';
 
   @override
+  String get calendarLoadingEvents => '이번 달 일정을 불러오는 중…';
+
+  @override
+  String calendarDayReading(String date) {
+    return '$date 일정을 불러오는 중…';
+  }
+
+  @override
+  String calendarDayReadFailed(String date) {
+    return '$date 일정을 불러오지 못했어요.';
+  }
+
+  @override
+  String get calendarRefreshingEvents => '이번 달 일정을 새로고침하는 중…';
+
+  @override
+  String get calendarShowingPreviousEvents => '새로고침에 실패하여 마지막으로 불러온 일정을 표시합니다.';
+
+  @override
   String get dataStorageLocalWarning => '로컬 데이터는 이 기기, 브라우저 및 현재 브라우저 프로필에서만 볼 수 있습니다. 다른 기기, 브라우저 또는 프로필에는 자동으로 나타나지 않습니다. 앱을 삭제하거나 사이트 또는 브라우저 데이터를 지우면 영구적으로 사라질 수 있습니다. 요금제 한도 내에서는 클라우드로 다시 이동할 수 있습니다.';
 
   @override
@@ -4504,6 +4523,18 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get ledgerFilterDates => '날짜로 필터링';
+
+  @override
+  String get ledgerClearDates => '날짜 지우기';
+
+  @override
+  String get ledgerApplyDates => '적용';
+
+  @override
+  String get ledgerLoadMore => '더 불러오기';
+
+  @override
+  String get ledgerNextPageFailed => '다음 페이지를 불러오지 못했어요';
 
   @override
   String get ledgerClearFilters => '필터 모두 지우기';

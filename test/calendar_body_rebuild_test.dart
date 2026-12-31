@@ -63,6 +63,47 @@ class _Calendar extends ControllerCalendar {
 }
 
 void main() {
+  testWidgets('month feedback keeps the events retry in place', (tester) async {
+    final loc = lookupAppLocalizations(const Locale('en'));
+    var requests = 0;
+    Future<void> show({
+      bool loading = false,
+      bool failed = false,
+      bool retrying = false,
+      bool hasSnapshot = false,
+    }) => tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: CalendarViewport(
+            weekdayHeader: const Text('Weekdays'),
+            monthView: Text(hasSnapshot ? 'Cached event' : 'Month grid'),
+            loading: loading,
+            hasSnapshot: hasSnapshot,
+            eventsFailed: failed,
+            retryingEvents: retrying,
+            onRetry: failed ? () => requests++ : null,
+          ),
+        ),
+      ),
+    );
+    await show(loading: true);
+    expect(find.text(loc.calendarLoadingEvents), findsOneWidget);
+    expect(find.text(loc.retry), findsNothing);
+    await show(failed: true, hasSnapshot: true);
+    expect(find.text('Cached event'), findsOneWidget);
+    expect(find.text(loc.calendarShowingPreviousEvents), findsOneWidget);
+    final retry = find.widgetWithText(TextButton, loc.retry);
+    final position = tester.getRect(retry);
+    await tester.tap(retry);
+    await show(loading: true, retrying: true, hasSnapshot: true);
+    expect(tester.getRect(retry), position);
+    expect(tester.widget<TextButton>(retry).onPressed, isNull);
+    expect(find.text('Cached event'), findsOneWidget);
+    expect(requests, 1);
+  });
+
   testWidgets('month picker keeps draft and reads only the confirmed month', (
     tester,
   ) async {
@@ -261,13 +302,13 @@ void main() {
       controller.status = (loading: true, failed: false);
       controller.signal();
       await tester.pump();
-      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
       expect(find.text('Original'), findsOneWidget);
       controller.status = (loading: false, failed: true);
       controller.signal();
       await tester.pump();
       final loc = lookupAppLocalizations(const Locale('en'));
-      expect(find.text(loc.dashboardLoadFailed), findsOneWidget);
+      expect(find.text(loc.calendarShowingPreviousEvents), findsOneWidget);
       await tester.tap(find.text(loc.retry));
       expect(controller.retries, 1);
       controller.status = (loading: false, failed: false);

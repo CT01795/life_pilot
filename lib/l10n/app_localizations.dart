@@ -3711,6 +3711,36 @@ abstract class AppLocalizations {
   /// **'Some holiday information is unavailable.'**
   String get calendarHolidaysUnavailable;
 
+  /// First read of the month’s calendar events
+  ///
+  /// In en, this message translates to:
+  /// **'Loading this month’s events…'**
+  String get calendarLoadingEvents;
+
+  /// Loading a selected calendar day
+  ///
+  /// In en, this message translates to:
+  /// **'Loading events for {date}…'**
+  String calendarDayReading(String date);
+
+  /// Could not load a selected calendar day
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t load events for {date}.'**
+  String calendarDayReadFailed(String date);
+
+  /// Refreshing a month without hiding cached calendar events
+  ///
+  /// In en, this message translates to:
+  /// **'Refreshing this month’s events…'**
+  String get calendarRefreshingEvents;
+
+  /// Calendar refresh failed and previous events remain visible
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t refresh. Showing the last loaded events.'**
+  String get calendarShowingPreviousEvents;
+
   /// Label for dataStorageLocalWarning
   ///
   /// In en, this message translates to:
@@ -8558,6 +8588,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Filter by date'**
   String get ledgerFilterDates;
+
+  /// Clear only the date range draft in ledger filters
+  ///
+  /// In en, this message translates to:
+  /// **'Clear dates'**
+  String get ledgerClearDates;
+
+  /// Apply the date range in ledger filters
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get ledgerApplyDates;
+
+  /// Load the next page of ledger accounts or records
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get ledgerLoadMore;
+
+  /// Next page of ledger accounts or records could not be loaded
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t load the next page'**
+  String get ledgerNextPageFailed;
 
   /// Ledger detail filters and results
   ///

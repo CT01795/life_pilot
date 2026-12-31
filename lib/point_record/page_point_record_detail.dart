@@ -291,8 +291,22 @@ class _PagePointRecordDetailViewState
       onDatesSelected: (start, end) =>
           _filters.selectDates(start, end, _applyExplorer),
       onClearAll: () => _filters.clearAll(_applyExplorer),
-      captureScope: () =>
-          capturePersonalDataRouteScope(context.read<ControllerAuth>()),
+      captureScope: () {
+        final account = widget.account.id;
+        final session = capturePersonalDataRouteScope(
+          context.read<ControllerAuth>(),
+        );
+        final controller = context.read<ControllerPointRecordDetail>();
+        final current = controller.captureWriteScope();
+        return (
+          changes: Listenable.merge([session.changes, controller]),
+          isCurrent: () =>
+              mounted &&
+              widget.account.id == account &&
+              session.isCurrent() &&
+              current(),
+        );
+      },
       onDirectionSelected: (value) =>
           _filters.selectDirection(value, _applyExplorer),
       onSearchChanged: _changeExplorerKeyword,

@@ -1875,6 +1875,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarHolidaysUnavailable => '部分假日資料未取得。';
 
   @override
+  String get calendarLoadingEvents => '正在讀取本月行程…';
+
+  @override
+  String calendarDayReading(String date) {
+    return '正在讀取 $date 的行程…';
+  }
+
+  @override
+  String calendarDayReadFailed(String date) {
+    return '無法讀取 $date 的行程。';
+  }
+
+  @override
+  String get calendarRefreshingEvents => '正在更新本月行程…';
+
+  @override
+  String get calendarShowingPreviousEvents => '更新失敗，顯示上次讀到的行程。';
+
+  @override
   String get dataStorageLocalWarning => '本機資料只有這台裝置、這個瀏覽器及目前的瀏覽器使用者設定檔看得到。換裝置、換瀏覽器或換瀏覽器設定檔時不會自動出現；解除安裝 App、清除網站或瀏覽器資料可能永久遺失。資料在方案額度內時可移回雲端。';
 
   @override
@@ -4504,6 +4523,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get ledgerFilterDates => '篩選日期';
+
+  @override
+  String get ledgerClearDates => '清除日期';
+
+  @override
+  String get ledgerApplyDates => '套用';
+
+  @override
+  String get ledgerLoadMore => '載入更多';
+
+  @override
+  String get ledgerNextPageFailed => '下一頁未載入';
 
   @override
   String get ledgerClearFilters => '清除全部篩選';

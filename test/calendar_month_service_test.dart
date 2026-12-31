@@ -73,14 +73,20 @@ void main() {
             },
           );
           final previews = <List<EventItem>>[];
-          await expectLater(
-            loader.loadMonth(_query(null), onEventsReady: previews.add),
-            throwsStateError,
+          final status = <bool>[];
+          final pending = loader.loadMonth(
+            _query(null),
+            onEventsReady: previews.add,
+            onHolidayStatus: status.add,
           );
           expect(source.calls, 1);
           expect(holidayCalls, 1);
-          expect(source.active!(), isFalse);
+          final event = EventItem(id: 'event', name: 'event');
+          final problem = eventFails || lateFailure
+              ? expectLater(pending, throwsStateError)
+              : null;
           if (eventFails) {
+            await problem;
             if (lateFailure) {
               holiday.completeError(StateError('late holiday'));
             } else {
@@ -89,10 +95,17 @@ void main() {
           } else if (lateFailure) {
             source.response.completeError(StateError('late events'));
           } else {
-            source.response.complete([EventItem(id: 'late', name: 'late')]);
+            source.response.complete([event]);
           }
-          await Future<void>.delayed(Duration.zero);
-          expect(previews, isEmpty);
+          if (problem == null) {
+            expect(await pending, [event]);
+            expect(previews.single, [event]);
+            expect(status, [false]);
+          } else {
+            await problem;
+            expect(previews, isEmpty);
+          }
+          expect(source.active!(), isFalse);
         },
       );
     }
@@ -306,33 +319,23 @@ void main() {
     expect(await pending, [holiday]);
   });
 
-  for (final eventFails in [false, true]) {
-    test(
-      '${eventFails ? 'event' : 'holiday'} failure returns without waiting for the other response',
-      () async {
-        final previews = <List<EventItem>>[];
-        final pending = service.loadMonth(
-          _query(null),
-          onEventsReady: previews.add,
-        );
-        final checked = expectLater(pending, throwsStateError);
-        if (eventFails) {
-          events.response.completeError(StateError('events'));
-        } else {
-          holidays.completeError(StateError('holidays'));
-        }
-        await checked;
-        expect(events.active!(), isFalse);
-        if (eventFails) {
-          holidays.completeError(StateError('late holiday failure'));
-        } else {
-          events.response.complete([EventItem(id: 'late', name: 'late')]);
-        }
-        await Future<void>.delayed(Duration.zero);
-        expect(previews, isEmpty);
-      },
-    );
-  }
+  test(
+    'event failure returns without waiting for the holiday response',
+    () async {
+      final previews = <List<EventItem>>[];
+      final pending = service.loadMonth(
+        _query(null),
+        onEventsReady: previews.add,
+      );
+      final checked = expectLater(pending, throwsStateError);
+      events.response.completeError(StateError('events'));
+      await checked;
+      expect(events.active!(), isFalse);
+      holidays.completeError(StateError('late holiday failure'));
+      await Future<void>.delayed(Duration.zero);
+      expect(previews, isEmpty);
+    },
+  );
 
   test(
     'successful completion also closes the service read predicate',
@@ -347,20 +350,22 @@ void main() {
   );
 
   test(
-    'a preview published before holiday failure stays a preview, not success',
+    'a holiday failure does not invalidate the events already published',
     () async {
       final previews = <List<EventItem>>[];
+      final status = <bool>[];
       final pending = service.loadMonth(
         _query(null),
         onEventsReady: previews.add,
+        onHolidayStatus: status.add,
       );
-      final checked = expectLater(pending, throwsStateError);
       final event = EventItem(id: 'preview', name: 'preview');
       events.response.complete([event]);
       await Future<void>.delayed(Duration.zero);
       expect(previews.single, [event]);
       holidays.completeError(StateError('holidays'));
-      await checked;
+      expect(await pending, [event]);
+      expect(status, [false]);
       expect(events.active!(), isFalse);
       expect(previews.length, 1);
     },

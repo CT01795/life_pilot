@@ -869,9 +869,19 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
       throughDay: _filters.throughDay,
       onDatesSelected: (start, end) => _filters.selectDates(start, end, apply),
       onClearAll: () => _filters.clearAll(apply),
-      captureScope: () => _ledgerRouteScope(
-        () => !_atHome && _kind == kind && _parent?['id'] == parentId,
-      ),
+      captureScope: () {
+        final scope = _ledgerRouteScope(
+          () => !_atHome && _kind == kind && _parent?['id'] == parentId,
+        );
+        return (
+          changes: Listenable.merge([
+            scope.changes,
+            _ledgerBrowse,
+            _ledgerPages,
+          ]),
+          isCurrent: scope.isCurrent,
+        );
+      },
       onDirectionSelected: (value) =>
           _filters.selectDirection(value, () => unawaited(_loadLedger())),
       onSearchChanged: _searchLedger,

@@ -113,11 +113,11 @@ Future<void> editCalendarReminderSettings({
 
 Future<void> runCalendarDayOpen({
   required BuildContext context,
+  required DateTime date,
   required bool Function() Function() begin,
   required Listenable changes,
   required Future<List<EventItem>?> Function() read,
-  required Future<void> Function() onEmpty,
-  required Future<void> Function(List<EventItem>) onEvents,
+  required Future<void> Function(List<EventItem>) onOpened,
 }) async {
   if (!context.mounted) return;
   final sourceIsCurrent = CalendarDayReadFeedback.captureSource(context);
@@ -125,36 +125,29 @@ Future<void> runCalendarDayOpen({
   final request = begin();
   bool isCurrent() => sourceIsCurrent() && request();
   if (!isCurrent()) return;
-  List<EventItem>? events;
-  try {
-    events = await read();
-  } catch (_) {
-    if (!isCurrent()) return;
-    CalendarDayReadFeedback.show(
-      context,
-      scope: (changes: changes, isCurrent: isCurrent),
-      retry: () {
-        if (!isCurrent()) return;
-        unawaited(
-          runCalendarDayOpen(
-            context: context,
-            begin: begin,
-            changes: changes,
-            read: read,
-            onEmpty: onEmpty,
-            onEvents: onEvents,
-          ),
-        );
-      },
-    );
-    return;
+  final feedback = CalendarDayReadFeedback.track(
+    context,
+    date: date,
+    scope: (changes: changes, isCurrent: isCurrent),
+  );
+  Future<void> readAndOpen() async {
+    if (!isCurrent()) return feedback.finish();
+    List<EventItem>? events;
+    try {
+      events = await read();
+    } catch (_) {
+      if (isCurrent()) {
+        feedback.fail(readAndOpen);
+      } else {
+        feedback.finish();
+      }
+      return;
+    }
+    feedback.finish();
+    if (isCurrent() && events != null) await onOpened(events);
   }
-  if (!context.mounted || !isCurrent() || events == null) return;
-  if (events.isEmpty) {
-    await onEmpty();
-  } else {
-    await onEvents(events);
-  }
+
+  await readAndOpen();
 }
 
 Future<void> openDayDialog(
@@ -175,12 +168,12 @@ Future<void> openDayDialog(
 
   await runCalendarDayOpen(
     context: context,
+    date: dateOnly,
     begin: controller.beginDayOpen,
     changes: Listenable.merge([controller, controller.auth]),
     read: () => controller.readDayForOpen(dateOnly),
-    onEmpty: showDay,
-    onEvents: (events) async {
-      unawaited(controller.preloadWeatherForDay(events));
+    onOpened: (events) async {
+      if (events.isNotEmpty) unawaited(controller.preloadWeatherForDay(events));
       await showDay();
     },
   );

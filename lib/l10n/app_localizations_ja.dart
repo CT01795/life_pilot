@@ -1875,6 +1875,25 @@ class AppLocalizationsJa extends AppLocalizations {
   String get calendarHolidaysUnavailable => '一部の祝日情報を取得できませんでした。';
 
   @override
+  String get calendarLoadingEvents => '今月の予定を読み込んでいます…';
+
+  @override
+  String calendarDayReading(String date) {
+    return '$dateの予定を読み込んでいます…';
+  }
+
+  @override
+  String calendarDayReadFailed(String date) {
+    return '$dateの予定を読み込めませんでした。';
+  }
+
+  @override
+  String get calendarRefreshingEvents => '今月の予定を更新しています…';
+
+  @override
+  String get calendarShowingPreviousEvents => '更新できなかったため、前回読み込んだ予定を表示しています。';
+
+  @override
   String get dataStorageLocalWarning => 'ローカルデータは、このデバイス、ブラウザ、現在のブラウザプロファイルでのみ表示できます。別のデバイス、ブラウザ、プロファイルには自動表示されません。アプリの削除やサイト／ブラウザデータの消去で永久に失われる可能性があります。プラン上限内であればクラウドへ戻せます。';
 
   @override
@@ -4504,6 +4523,18 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get ledgerFilterDates => '日付で絞り込む';
+
+  @override
+  String get ledgerClearDates => '日付をクリア';
+
+  @override
+  String get ledgerApplyDates => '適用';
+
+  @override
+  String get ledgerLoadMore => 'さらに読み込む';
+
+  @override
+  String get ledgerNextPageFailed => '次のページを読み込めませんでした';
 
   @override
   String get ledgerClearFilters => '絞り込みをすべて解除';

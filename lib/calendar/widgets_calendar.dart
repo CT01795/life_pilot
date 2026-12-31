@@ -2,7 +2,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
-import 'package:life_pilot/utils/widgets/widgets_load_error.dart';
 import 'package:life_pilot/auth/controller_auth.dart';
 import 'package:life_pilot/calendar/controller_calendar.dart';
 import 'package:life_pilot/calendar/calendar_day_rollover.dart';
@@ -183,15 +182,21 @@ class CalendarBody extends StatelessWidget {
       ({
         bool loading,
         bool failed,
+        bool hasSnapshot,
+        bool retryingEvents,
         bool holidaysUnavailable,
         bool retryingHolidays,
+        DateTime month,
       })
     >(
       selector: (_, controller) => (
-        loading: controller.visibleMonthLoad.loading,
+        loading: controller.visibleEventsLoading,
         failed: controller.visibleMonthLoad.failed,
+        hasSnapshot: controller.visibleMonthSnapshot != null,
+        retryingEvents: controller.retryingVisibleEvents,
         holidaysUnavailable: controller.visibleHolidaysUnavailable,
         retryingHolidays: controller.retryingVisibleHolidays,
+        month: controller.currentMonth,
       ),
       builder: (_, status, pager) => CalendarViewport(
         weekdayHeader: Selector<ControllerCalendar, DateTime>(
@@ -199,10 +204,13 @@ class CalendarBody extends StatelessWidget {
           builder: (_, month, _) => WeekDayHeader(month: month),
         ),
         loading: status.loading,
+        eventsFailed: status.failed,
+        hasSnapshot: status.hasSnapshot,
+        retryingEvents: status.retryingEvents,
         holidaysUnavailable: status.holidaysUnavailable,
         retryingHolidays: status.retryingHolidays,
-        onRetryHolidays: controllerCalendar.retryVisibleHolidays,
-        onRetry: status.failed ? controllerCalendar.visibleMonthRetry : null,
+        onRetryHolidays: controllerCalendar.visibleHolidayRetry,
+        onRetry: controllerCalendar.visibleMonthRetry,
         monthView: pager!,
       ),
       child: CalendarMonthPager(
@@ -287,6 +295,9 @@ class CalendarViewport extends StatelessWidget {
     required this.weekdayHeader,
     required this.monthView,
     this.loading = false,
+    this.eventsFailed = false,
+    this.hasSnapshot = false,
+    this.retryingEvents = false,
     this.onRetry,
     this.holidaysUnavailable = false,
     this.retryingHolidays = false,
@@ -294,47 +305,120 @@ class CalendarViewport extends StatelessWidget {
   });
   final Widget weekdayHeader;
   final Widget monthView;
-  final bool loading;
+  final bool loading, eventsFailed, hasSnapshot, retryingEvents;
   final VoidCallback? onRetry;
   final bool holidaysUnavailable, retryingHolidays;
   final VoidCallback? onRetryHolidays;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-    child: Column(
-      children: [
-        weekdayHeader,
-        if (loading) const LinearProgressIndicator(),
-        if (onRetry case final retry?) WidgetsLoadError(onRetry: retry),
-        if (holidaysUnavailable || retryingHolidays)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Wrap(
-              spacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
+  Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context)!;
+    final eventsWarning = eventsFailed || retryingEvents;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      child: Column(
+        children: [
+          weekdayHeader,
+          if (loading || eventsWarning)
+            _CalendarReadNotice(
+              message: eventsWarning
+                  ? (hasSnapshot
+                        ? loc.calendarShowingPreviousEvents
+                        : loc.dashboardLoadFailed)
+                  : (hasSnapshot
+                        ? loc.calendarRefreshingEvents
+                        : loc.calendarLoadingEvents),
+              warning: eventsWarning,
+              busy: loading,
+              keepRetry: eventsWarning,
+              onRetry: onRetry,
+              icon: Icons.event_note_outlined,
+            ),
+          if (holidaysUnavailable || retryingHolidays)
+            _CalendarReadNotice(
+              message: loc.calendarHolidaysUnavailable,
+              warning: true,
+              busy: retryingHolidays,
+              keepRetry: true,
+              onRetry: loading ? null : onRetryHolidays,
+              icon: Icons.event_available_outlined,
+            ),
+          Expanded(child: monthView),
+        ],
+      ),
+    );
+  }
+}
+
+class _CalendarReadNotice extends StatelessWidget {
+  const _CalendarReadNotice({
+    required this.message,
+    required this.warning,
+    required this.busy,
+    required this.keepRetry,
+    required this.onRetry,
+    required this.icon,
+  });
+
+  final String message;
+  final bool warning, busy, keepRetry;
+  final VoidCallback? onRetry;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context)!;
+    final chrome = NotebookChrome.of(context);
+    final ink = warning
+        ? DashboardNotebookTone.honey.accent(context)
+        : chrome.ink;
+    final indicator = SizedBox.square(
+      dimension: 16,
+      child: CircularProgressIndicator(
+        strokeWidth: 2,
+        color: ink,
+        semanticsLabel: loc.loading,
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+      child: Semantics(
+        liveRegion: true,
+        child: Material(
+          color: warning
+              ? DashboardNotebookTone.honey.paperTint(context)
+              : notebookPaper(context),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(color: chrome.line),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            child: Row(
               children: [
-                Text(AppLocalizations.of(context)!.calendarHolidaysUnavailable),
-                if (onRetryHolidays != null || retryingHolidays)
+                Icon(icon, size: 18, color: ink),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(message, style: TextStyle(color: ink)),
+                ),
+                if (keepRetry)
                   TextButton.icon(
-                    onPressed: loading || retryingHolidays
-                        ? null
-                        : onRetryHolidays,
-                    icon: SizedBox.square(
-                      dimension: 16,
-                      child: retryingHolidays
-                          ? const CircularProgressIndicator(strokeWidth: 2)
-                          : const Icon(Icons.refresh, size: 16),
-                    ),
-                    label: Text(AppLocalizations.of(context)!.retry),
-                  ),
+                    onPressed: busy ? null : onRetry,
+                    style: TextButton.styleFrom(foregroundColor: ink),
+                    icon: busy
+                        ? indicator
+                        : const Icon(Icons.refresh, size: 16),
+                    label: Text(loc.retry),
+                  )
+                else if (busy)
+                  Padding(padding: const EdgeInsets.all(8), child: indicator),
               ],
             ),
           ),
-        Expanded(child: monthView),
-      ],
-    ),
-  );
+        ),
+      ),
+    );
+  }
 }
 
 class WeekDayHeader extends StatelessWidget {

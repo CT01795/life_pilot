@@ -93,9 +93,21 @@ class ServiceCalendarMonth {
         }),
         Future<List<EventItem>>.sync(() async {
           if (!isActive()) return [];
-          final snapshot = await loadHolidays(query);
-          if (isActive()) onHolidayStatus?.call(snapshot.available);
-          return snapshot.events;
+          try {
+            final snapshot = await loadHolidays(query);
+            if (isActive()) onHolidayStatus?.call(snapshot.available);
+            return snapshot.events;
+          } catch (error, stack) {
+            if (isActive()) {
+              logger.w(
+                'Calendar holidays unavailable',
+                error: error,
+                stackTrace: stack,
+              );
+              onHolidayStatus?.call(false);
+            }
+            return [];
+          }
         }),
       ], eagerError: true);
       if (shouldContinue?.call() == false) return [];

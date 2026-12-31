@@ -30,6 +30,7 @@ void main() {
                 builder: (context) => TextButton(
                   onPressed: () => runCalendarDayOpen(
                     context: context,
+                    date: DateTime(2026, 9, 15),
                     begin: begin,
                     changes: const AlwaysStoppedAnimation(true),
                     read: () {
@@ -37,8 +38,9 @@ void main() {
                       reads.add(request);
                       return request.future;
                     },
-                    onEmpty: () async => outcomes.add('empty'),
-                    onEvents: (events) async => outcomes.add(events.single.id),
+                    onOpened: (events) async => outcomes.add(
+                      events.isEmpty ? 'empty' : events.single.id,
+                    ),
                   ),
                   child: const Text('Open day'),
                 ),
@@ -49,12 +51,24 @@ void main() {
       );
       await tester.tap(find.text('Open day'));
       await tester.tap(find.text('Open day'));
+      await tester.pump(const Duration(milliseconds: 130));
+      final loc = lookupAppLocalizations(const Locale('en'));
+      final date = MaterialLocalizations.of(
+        tester.element(find.text('Open day')),
+      ).formatMediumDate(DateTime(2026, 9, 15));
+      expect(find.text(loc.calendarDayReading(date)), findsOneWidget);
       reads[0].complete([]);
       reads[1].completeError(StateError('read failed'));
       await tester.pumpAndSettle();
       expect(outcomes, isEmpty);
-      await tester.tap(find.text('Retry'));
+      final retry = find.widgetWithText(TextButton, 'Retry');
+      final position = tester.getRect(retry);
+      await tester.tap(retry);
+      await tester.tap(retry);
       expect(reads, hasLength(3));
+      await tester.pump();
+      expect(tester.getRect(retry), position);
+      expect(tester.widget<TextButton>(retry).onPressed, isNull);
       reads[2].complete([EventItem(id: 'latest', name: 'Latest')]);
       await tester.pumpAndSettle();
       expect(outcomes, ['latest']);
@@ -65,7 +79,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Retry'), findsOneWidget);
       await tester.tap(find.text('Open day'));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 150));
       expect(find.text('Retry'), findsNothing);
       reads.last.completeError(StateError('second date failed'));
       await tester.pumpAndSettle();

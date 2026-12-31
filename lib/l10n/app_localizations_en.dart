@@ -1875,6 +1875,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get calendarHolidaysUnavailable => 'Some holiday information is unavailable.';
 
   @override
+  String get calendarLoadingEvents => 'Loading this month’s events…';
+
+  @override
+  String calendarDayReading(String date) {
+    return 'Loading events for $date…';
+  }
+
+  @override
+  String calendarDayReadFailed(String date) {
+    return 'Couldn’t load events for $date.';
+  }
+
+  @override
+  String get calendarRefreshingEvents => 'Refreshing this month’s events…';
+
+  @override
+  String get calendarShowingPreviousEvents => 'Couldn’t refresh. Showing the last loaded events.';
+
+  @override
   String get dataStorageLocalWarning => 'Local data is visible only on this device, browser, and browser profile. It will not automatically appear on another device, browser, or profile. Removing the app or clearing site or browser data may permanently delete it. It can be moved to the cloud when it fits your plan limits.';
 
   @override
@@ -4504,6 +4523,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ledgerFilterDates => 'Filter by date';
+
+  @override
+  String get ledgerClearDates => 'Clear dates';
+
+  @override
+  String get ledgerApplyDates => 'Apply';
+
+  @override
+  String get ledgerLoadMore => 'Load more';
+
+  @override
+  String get ledgerNextPageFailed => 'Couldn’t load the next page';
 
   @override
   String get ledgerClearFilters => 'Clear filters';

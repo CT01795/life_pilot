@@ -445,7 +445,7 @@ void main() {
     expect(find.text('Current month'), findsOneWidget);
     await mount(false, loadingMonth: true);
     expect(tester.widget<TextButton>(retry).onPressed, isNull);
-    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
   });
 
   test(

@@ -101,11 +101,11 @@ void main() {
       expect(built, isNot(contains(299)));
 
       await tester.scrollUntilVisible(
-        find.text(loc.clickHereToSeeMore),
+        find.text(loc.ledgerLoadMore),
         350,
         maxScrolls: 40,
       );
-      await tester.tap(find.text(loc.clickHereToSeeMore));
+      await tester.tap(find.text(loc.ledgerLoadMore));
       expect(built, contains(299));
       expect(pageRequests, 1);
     },

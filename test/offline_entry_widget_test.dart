@@ -598,6 +598,14 @@ void main() {
 
       await controller.goTo(DateTime(2027, 9));
       expect(controller.visibleHolidaysUnavailable, isTrue);
+      final stale = controller.visibleHolidayRetry!;
+      await controller.goTo(day);
+      await controller.goTo(DateTime(2027, 9));
+      final readsBeforeStale = store.calendarReads;
+      await stale();
+      expect(controller.visibleHolidaysUnavailable, isTrue);
+      expect(controller.retryingVisibleHolidays, isFalse);
+      expect(store.calendarReads, readsBeforeStale);
       final late = controller.retryVisibleHolidays();
       access.lock();
       await late;

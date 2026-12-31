@@ -86,6 +86,46 @@ void main() {
   List<EventItem> rows() => [
     EventItem(id: 'old', name: 'Old', startDate: DateTime(2026, 10, 1)),
   ];
+
+  test(
+    'day taps share the pending month events including filler dates',
+    () async {
+      final month = DateTime(2026, 10);
+      final filler = DateTime(2026, 9, 30);
+      model.currentMonth = month;
+      final fullRead = controller.reloadEvents();
+      final first = controller.readDayForOpen(month);
+      final second = controller.readDayForOpen(filler);
+      expect(model.requests, hasLength(1));
+      expect(model.eventRetries, isEmpty);
+      final event = EventItem(id: 'filler', name: 'Filler', startDate: filler);
+      model.previews.single!([event]);
+      expect(await first, isEmpty);
+      expect(await second, [event]);
+      expect(model.requests.single.isCompleted, isFalse);
+      model.requests.single.complete([event]);
+      await fullRead;
+      expect(model.eventRetries, isEmpty);
+    },
+  );
+
+  test('a failed shared month read does not become an empty day', () async {
+    final month = DateTime(2026, 10);
+    model.currentMonth = month;
+    final failure = expectLater(controller.reloadEvents(), throwsStateError);
+    final dayFailure = expectLater(
+      controller.readDayForOpen(month),
+      throwsStateError,
+    );
+    model.requests.single.completeError(StateError('read failed'));
+    await Future.wait([failure, dayFailure]);
+    expect(model.eventRetries, isEmpty);
+    expect(await controller.readDayForOpen(month), isEmpty);
+    expect(model.eventRetries, [month]);
+    for (final request in model.holidayReads) {
+      request.complete((available: true, events: <EventItem>[]));
+    }
+  });
   setUp(() {
     model = _Model();
     locale = ProviderLocale(locale: const Locale('en'));
@@ -278,6 +318,7 @@ void main() {
           id: 'holiday',
           name: 'Holiday',
           startDate: DateTime(2026, 10, 2),
+          isHoliday: true,
         ),
       ]);
       await pending;
@@ -286,20 +327,34 @@ void main() {
   );
 
   test(
-    'failed provisional month is retried instead of treated as complete cache',
+    'published month stays usable and never replays a deleted event when holidays finish',
     () async {
       final month = DateTime(2026, 10);
       model.currentMonth = month;
+      model.cacheMonthEvents(month, rows());
       final pending = controller.reloadEvents(month: month);
-      model.previews.single!(rows());
-      final failed = expectLater(pending, throwsStateError);
-      model.requests.single.completeError(StateError('holidays failed'));
-      await failed;
-      final retry = controller.goToMonth(month: month);
-      expect(model.requests.length, 2);
-      controller.dispose();
-      model.requests.last.complete([]);
-      await retry;
+      final updated = EventItem(
+        id: 'updated',
+        name: 'Updated',
+        startDate: month,
+      );
+      model.previews.single!([updated]);
+      expect(controller.visibleEventsLoading, isFalse);
+      expect(controller.visibleMonthSnapshot, [updated]);
+      expect(await controller.readDayForOpen(month), [updated]);
+      model.removeEvent(updated);
+      controller.publishCompletedEvent('already-deleted', start: month);
+      final holiday = EventItem(
+        id: 'holiday',
+        name: 'Holiday',
+        startDate: month,
+        isHoliday: true,
+      );
+      model.requests.single.complete([updated, holiday]);
+      await pending;
+      expect(controller.visibleMonthSnapshot, [holiday]);
+      expect(model.requests, hasLength(1));
+      expect(model.eventRetries, isEmpty);
     },
   );
 
@@ -412,7 +467,6 @@ void main() {
       expect(controller.visibleMonthLoad, (loading: true, failed: false));
       await controller.reloadEvents(month: month, notify: false);
       expect(model.requests, hasLength(1));
-      model.previews.single!([]);
       expect(controller.visibleMonthSnapshot!.single.id, 'old');
       model.requests.first.completeError(StateError('load failed'));
       await failure;
@@ -477,6 +531,41 @@ void main() {
     await request;
     expect(model.cachedEventsOfDay(model.currentMonth), isNull);
     expect(controller.visibleMonthSnapshot ?? const [], isEmpty);
+  });
+
+  test('holiday retry stays bound to the month visit and data scope', () async {
+    final month = DateTime(2026, 10);
+    model.currentMonth = month;
+    final initial = controller.reloadEvents();
+    model.holidayStatus.single!(false);
+    model.requests.single.complete(rows());
+    await initial;
+    final oldRetry = controller.visibleHolidayRetry!;
+    for (final cached in [
+      DateTime(2026, 9),
+      DateTime(2026, 11),
+      DateTime(2026, 12),
+    ]) {
+      model.cacheMonthEvents(cached, []);
+    }
+    await controller.goToMonth(month: DateTime(2026, 11));
+    await controller.goToMonth(month: month);
+    await oldRetry();
+    expect(model.holidayReads, isEmpty);
+    final retry = controller.visibleHolidayRetry!();
+    expect(model.holidayReads, hasLength(1));
+    await controller.goToMonth(month: DateTime(2026, 11));
+    model.holidayReads.single.complete((
+      available: true,
+      events: <EventItem>[],
+    ));
+    await retry;
+    await controller.goToMonth(month: month);
+    expect(controller.visibleHolidaysUnavailable, isTrue);
+    final oldScope = controller.visibleHolidayRetry!;
+    controller.clearAll(notify: false);
+    await oldScope();
+    expect(model.holidayReads, hasLength(1));
   });
 
   test('superseded same-month response is ignored before cache work', () async {

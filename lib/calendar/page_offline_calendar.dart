@@ -118,14 +118,14 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
     if (!isCurrent()) return;
     await runCalendarDayOpen(
       context: source,
+      date: day,
       changes: Listenable.merge([controller, access]),
       begin: () {
         final request = controller.beginDayOpen();
         return () => isCurrent() && request();
       },
       read: () => controller.readDayForOpen(day),
-      onEmpty: () => _showDay(day, isCurrent),
-      onEvents: (_) => _showDay(day, isCurrent),
+      onOpened: (_) => _showDay(day, isCurrent),
     );
   }
 
@@ -245,12 +245,13 @@ class _PageOfflineCalendarState extends State<PageOfflineCalendar> {
               child: CalendarDayReadFeedback(
                 child: CalendarViewport(
                   weekdayHeader: WeekDayHeader(month: month),
-                  loading: _controller.loading,
+                  loading: _controller.visibleEventsLoading,
+                  eventsFailed: _controller.error != null,
+                  hasSnapshot: _controller.grid.monthSnapshot(month) != null,
+                  retryingEvents: _controller.retryingVisibleEvents,
                   holidaysUnavailable: _controller.visibleHolidaysUnavailable,
                   retryingHolidays: _controller.retryingVisibleHolidays,
-                  onRetryHolidays: _controller.canAdd
-                      ? _controller.retryVisibleHolidays
-                      : null,
+                  onRetryHolidays: _controller.visibleHolidayRetry,
                   onRetry: _controller.visibleMonthRetry,
                   monthView: CalendarMonthPager(
                     controller: _pager,

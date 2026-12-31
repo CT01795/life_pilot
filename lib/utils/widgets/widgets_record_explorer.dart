@@ -5,6 +5,7 @@ import 'package:life_pilot/record_statistics/model_ledger_explorer_page.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/record_categories.dart';
 import 'package:life_pilot/utils/widgets/notebook_palette.dart';
+import 'package:life_pilot/utils/widgets/widgets_ledger_date_range_dialog.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
 /// Shared ledger presentation; querying and paging stay with the caller.
@@ -38,27 +39,22 @@ class WidgetsLedgerRecordFilters extends StatelessWidget {
   final RouteViewScope Function()? captureScope;
 
   Future<void> _pickDates(BuildContext context) async {
-    final scope = captureScope?.call() ?? WidgetsRouteScope.maybeOf(context);
-    if (scope?.isCurrent() == false) return;
-    final now = DateTime.now();
-    final selection = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(1900),
-      lastDate: DateTime(now.year + 100, 12, 31),
-      initialDateRange: fromDay == null || throughDay == null
-          ? null
-          : DateTimeRange(start: fromDay!, end: throughDay!),
-      builder: (context, child) => scope == null
-          ? child!
-          : WidgetsRouteScope(
-              changes: scope.changes,
-              isCurrent: scope.isCurrent,
-              child: child!,
-            ),
+    final scope = inheritRouteViewScope(
+      context,
+      captureScope?.call() ??
+          (changes: Listenable.merge([]), isCurrent: () => true),
     );
-    if (context.mounted && scope?.isCurrent() != false && selection != null) {
-      onDatesSelected(selection.start, selection.end);
-    }
+    await runWithSourceRouteScope(context, scope, (source) async {
+      final selection = await showLedgerDateRangeDialog(
+        context: context,
+        scope: source,
+        start: fromDay,
+        end: throughDay,
+      );
+      if (source.isCurrent() && selection != null) {
+        onDatesSelected(selection.start, selection.end);
+      }
+    });
   }
 
   @override
