@@ -182,6 +182,7 @@ class _DelayedEventService extends ServiceEvent {
     DateTime? from,
     DateTime? to,
     String? city,
+    Set<String>? cities,
     required int limit,
     required int offset,
   }) async => (

@@ -3,6 +3,7 @@ import 'package:life_pilot/event/model_search_filter.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/const.dart';
 import 'package:life_pilot/utils/extension.dart';
+import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 import 'package:life_pilot/utils/widgets/widgets_adaptive_button.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
 
@@ -14,7 +15,6 @@ Widget buildEventSearchPanel({
   required bool showDate,
   bool compactDates = false,
   Widget? beforeKeywords,
-  String? keywordHint,
   required ValueChanged<String> onChanged,
   required ValueChanged<String?> onSubmitted,
   required ValueChanged<String> onRemoveTag,
@@ -25,24 +25,41 @@ Widget buildEventSearchPanel({
   final keywords = [
     ValueListenableBuilder<TextEditingValue>(
       valueListenable: textController,
-      builder: (context, value, _) => TextField(
-        controller: textController,
-        textInputAction: TextInputAction.search,
-        decoration: InputDecoration(
-          hintText: keywordHint ?? loc.searchKeywords,
-          prefixIcon: const Icon(Icons.search),
-          suffixIcon: value.text.isEmpty
-              ? null
-              : IconButton(
-                  icon: const Icon(Icons.clear),
-                  tooltip: loc.clear,
-                  onPressed: () => onSubmitted(null),
-                ),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-        ),
-        onChanged: (text) => onChanged(text.trim()),
-        onSubmitted: (text) => onSubmitted(text.trim()),
-      ),
+      builder: (context, value, _) {
+        final chrome = NotebookChrome.of(context);
+        final outline = OutlineInputBorder(
+          borderRadius: BorderRadius.circular(22),
+          borderSide: BorderSide(color: chrome.line),
+        );
+        return TextField(
+          controller: textController,
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            hintText: loc.searchKeywords,
+            hintStyle: TextStyle(color: chrome.mutedInk),
+            filled: true,
+            fillColor: Theme.of(context).colorScheme.surfaceContainerLow,
+            prefixIcon: Icon(Icons.search_rounded, color: chrome.mutedInk),
+            suffixIcon: value.text.isEmpty
+                ? null
+                : IconButton(
+                    icon: const Icon(Icons.clear),
+                    tooltip: loc.clear,
+                    onPressed: () => onSubmitted(null),
+                  ),
+            border: outline,
+            enabledBorder: outline,
+            focusedBorder: outline.copyWith(
+              borderSide: BorderSide(
+                color: Theme.of(context).colorScheme.primary,
+                width: 2,
+              ),
+            ),
+          ),
+          onChanged: (text) => onChanged(text.trim()),
+          onSubmitted: (text) => onSubmitted(text.trim()),
+        );
+      },
     ),
     if (filter.tags.isNotEmpty) ...[
       Gaps.h8,

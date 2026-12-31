@@ -236,12 +236,15 @@ abstract final class RepositoryLocalOfflineRecordIndex {
     required int offset,
     required int limit,
     String? city,
+    Set<String>? cities,
     required bool includeCounts,
   }) async {
     final counts = <String, int>{};
     var total = 0;
+    final selected = cities ?? {?city};
     bool matchesCity(Map row) =>
-        city == null || ModelOfflineMemorySearch.cityOf(row) == city;
+        selected.isEmpty ||
+        selected.contains(ModelOfflineMemorySearch.cityOf(row));
     final rows = await read(
       db,
       records: records,
@@ -261,7 +264,7 @@ abstract final class RepositoryLocalOfflineRecordIndex {
               }
             }
           : null,
-      includeInPage: includeCounts && city != null ? matchesCity : null,
+      includeInPage: includeCounts && selected.isNotEmpty ? matchesCity : null,
     );
     return (
       rows: rows,

@@ -2,6 +2,6 @@ typedef MemoryBrowseSelection = ({
   String keywords,
   DateTime? startDate,
   DateTime? endDate,
-  String? city,
+  Set<String> cities,
   bool showSearch,
 });

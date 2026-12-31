@@ -139,8 +139,11 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
       onToggle: _appBarHandler.toggleSearchPanel,
       maxFilterHeight: maxFilterHeight,
       cities: controller.memoryCityCounts.keys,
-      selectedCity: controller.memoryCity,
-      onSelectedCity: _selectCity,
+      selectedCities: controller.memoryCities,
+      onSelectedCities: (cities) => setState(() {
+        _memoryBrowse.reset();
+        controller.selectMemoryCities(cities);
+      }),
       onClear: controller.clearSearchFilters,
       state: controller.memorySearchPanel(() {
         final scope = capturePersonalDataRouteScope(widget.auth);
@@ -237,10 +240,13 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
             AnimatedBuilder(
               animation: _appBarHandler,
               builder: (_, _) =>
-                  Selector<ControllerEvent, (int, String?, Map<String, int>)>(
+                  Selector<
+                    ControllerEvent,
+                    (int, Set<String>, Map<String, int>)
+                  >(
                     selector: (_, controller) => (
                       controller.filterRevision,
-                      controller.memoryCity,
+                      controller.memoryCities,
                       controller.memoryCityCounts,
                     ),
                     builder: (_, _, _) =>
@@ -255,7 +261,7 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
                       List<EventItem>,
                       Map<String, int>,
                       int,
-                      String?,
+                      Set<String>,
                       bool,
                       (String, DateTime?, DateTime?),
                     )
@@ -264,7 +270,7 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
                       c.memoryBrowserEvents,
                       c.memoryCityCounts,
                       c.memoryMatchCount,
-                      c.memoryCity,
+                      c.memoryCities,
                       c.memoryPaging.hasMore,
                       (
                         c.modelEvent.searchFilter.keywords,
@@ -273,15 +279,15 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
                       ),
                     ),
                     builder: (_, result, _) {
-                      final (events, counts, total, city, hasMore, filter) =
+                      final (events, counts, total, cities, hasMore, filter) =
                           result;
                       return WidgetsMemoryResults(
                         key: ValueKey(accountScope),
                         counts: counts,
                         total: total,
-                        selectedCity: city,
+                        selectedCity: cities.length == 1 ? cities.first : null,
                         onSelectedCity: _selectCity,
-                        scrollScope: (accountScope, filter, city),
+                        scrollScope: (accountScope, filter, cities),
                         hasSnapshot: loadState.$3,
                         loading: !_hasLoaded || loadState.$1,
                         failed: loadState.$2,
@@ -289,7 +295,8 @@ class _MemoryGenericEventPageState extends State<MemoryGenericEventPage> {
                         empty: events.isEmpty && !hasMore,
                         showMap: _memoryBrowse.showMap,
                         onClear:
-                            city != null || _controller.hasActiveSearchFilters
+                            cities.isNotEmpty ||
+                                _controller.hasActiveSearchFilters
                             ? _controller.clearSearchFilters
                             : null,
                         onAdd: loadState.$1

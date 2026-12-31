@@ -21,7 +21,7 @@ typedef _MemoryScope = ({
   String keywords,
   DateTime? start,
   DateTime? end,
-  String? city,
+  Set<String> cities,
   EventSearchLabels? labels,
 });
 
@@ -56,13 +56,16 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
   List<EventItem> events = const [];
   Map<String, int> cityCounts = const {};
   int totalMatches = 0;
-  String? selectedCity;
+  Set<String> _selectedCities = const {};
+  Set<String> get selectedCities => _selectedCities;
+  String? get selectedCity =>
+      _selectedCities.length == 1 ? _selectedCities.first : null;
 
   bool get hasFilters =>
       search.searchFilter.tags.isNotEmpty ||
       search.searchFilter.startDate != null ||
       search.searchFilter.endDate != null ||
-      selectedCity != null;
+      _selectedCities.isNotEmpty;
 
   MemorySearchPanel memorySearchPanel(RouteViewScope Function() parent) =>
       MemorySearchPanel(
@@ -83,9 +86,14 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
         updateRange: updateRange,
       );
 
-  void selectCity(String? city) {
-    if (selectedCity == city) return;
-    selectedCity = city;
+  void selectCity(String? city) => selectCities({?city});
+
+  void selectCities(Set<String> cities) {
+    if (_selectedCities.length == cities.length &&
+        _selectedCities.containsAll(cities)) {
+      return;
+    }
+    _selectedCities = Set.unmodifiable(cities);
     unawaited(refresh());
   }
 
@@ -155,7 +163,7 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
     _debounce?.cancel();
     textController.clear();
     search.clearSearchAll();
-    selectedCity = null;
+    _selectedCities = const {};
     unawaited(refresh());
   }
 
@@ -163,19 +171,19 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
 
   EditorSaveResult memoryEditorFeedback(EventItem saved) {
     final scope = captureDataScope();
-    (String, DateTime?, DateTime?, String?, EventSearchLabels?) filters() {
+    (String, DateTime?, DateTime?, Set<String>, EventSearchLabels?) filters() {
       final filter = search.searchFilter;
       return (
         filter.keywords,
         filter.startDate,
         filter.endDate,
-        selectedCity,
+        _selectedCities,
         _labels,
       );
     }
 
-    final (keywords, from, to, city, labels) = filters();
-    final captured = (keywords, from, to, city, labels);
+    final (keywords, from, to, cities, labels) = filters();
+    final captured = (keywords, from, to, cities, labels);
     final lookup = ModelOfflineMemorySearch(
       keywords: keywords,
       start: from,
@@ -184,7 +192,7 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
     );
     return EditorSaveResult(
       isCurrent: () => scope() && filters() == captured,
-      outsideFilter: !lookup.matchesSavedMemory(saved, city: city),
+      outsideFilter: !lookup.matchesSavedMemory(saved, cities: cities),
       issues: () async {
         final issue = await editorSaveReadIssue(
           isCurrent: () => scope() && filters() == captured,
@@ -265,7 +273,7 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
     textController.clear();
     search.clearSearchAll();
     search.setSearchPanelVisible(false);
-    selectedCity = null;
+    _selectedCities = const {};
     _started = false;
     _clearSnapshot();
     loading = _loadingMore = false;
@@ -286,7 +294,7 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
       keywords: filter.keywords,
       start: filter.startDate,
       end: filter.endDate,
-      city: selectedCity,
+      cities: _selectedCities,
       labels: filter.keywords.isEmpty ? null : labels,
     );
     const pageSize = ControllerOfflineRecords.pageSize;
@@ -317,7 +325,8 @@ class ControllerOfflineMemory extends SafeChangeNotifier {
       final page = await records.readMemoryPage(
         lookup,
         offset: append ? _offset : 0,
-        city: scope.city,
+        city: scope.cities.length == 1 ? scope.cities.first : null,
+        cities: scope.cities.length > 1 ? scope.cities : null,
         includeCounts: !append,
         limit: limit + 1,
       );

@@ -391,6 +391,7 @@ final class ControllerOfflineRecords {
     required int offset,
     required bool includeCounts,
     String? city,
+    Set<String>? cities,
     int limit = pageSize + 1,
   }) async {
     await access.confirmActive(profile);
@@ -400,6 +401,7 @@ final class ControllerOfflineRecords {
       offset: offset,
       limit: limit,
       city: city,
+      cities: cities,
       includeCounts: includeCounts,
     );
     await access.confirmActive(profile);

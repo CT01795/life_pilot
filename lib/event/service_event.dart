@@ -41,6 +41,7 @@ class ServiceEvent {
     DateTime? from,
     DateTime? to,
     String? city,
+    Set<String>? cities,
     required int limit,
     required int offset,
   }) async {
@@ -57,6 +58,7 @@ class ServiceEvent {
         offset: offset,
         limit: limit + 1,
         city: city,
+        cities: cities,
         includeCounts: offset == 0,
       );
       return (
@@ -69,7 +71,9 @@ class ServiceEvent {
       );
     }
     final result = await supabase.rpc(
-      'get_my_memory_browser_thumbnail_page',
+      cities == null
+          ? 'get_my_memory_browser_thumbnail_page'
+          : 'get_my_memory_browser_thumbnail_page_for_cities',
       params: {
         'p_expected_email': owner,
         'p_terms': ModelEventSearchQuery(keywords).databaseTerms,
@@ -81,7 +85,7 @@ class ServiceEvent {
         },
         'p_from': from?.formatDateString(),
         'p_to': to?.formatDateString(),
-        'p_city': city,
+        if (cities == null) 'p_city': city else 'p_cities': cities.toList(),
         'p_limit': limit,
         'p_offset': offset,
       },

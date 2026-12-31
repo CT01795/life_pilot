@@ -25,9 +25,9 @@ void main() {
             onToggle: () => opens++,
             onClear: () => clears++,
             maxFilterHeight: 320,
-            selectedCity: 'Taipei',
+            selectedCities: const {'Taipei'},
             cities: const ['Taipei'],
-            onSelectedCity: (_) {},
+            onSelectedCities: (_) {},
             state: MemorySearchPanel(
               visible: false,
               filter: SearchFilter(
@@ -102,9 +102,9 @@ void main() {
               onToggle: () => collapses++,
               onClear: () {},
               maxFilterHeight: 420,
-              selectedCity: null,
+              selectedCities: const {},
               cities: const ['Taipei'],
-              onSelectedCity: (_) {},
+              onSelectedCities: (_) {},
             ),
           ),
         ),

@@ -3,37 +3,38 @@ import 'package:life_pilot/event/model_event_regions.dart';
 import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/widgets/notebook_palette.dart';
 import 'package:life_pilot/utils/widgets/widgets_route_scope.dart';
+import 'package:life_pilot/utils/widgets/widgets_search_scroll.dart';
 
 class WidgetsEventCityPickerButton extends StatelessWidget {
   const WidgetsEventCityPickerButton({
     super.key,
-    required this.selectedCity,
+    required this.selectedCities,
     required this.cities,
     required this.captureScope,
     required this.onChanged,
   });
 
-  final String? selectedCity;
+  final Set<String> selectedCities;
   final Iterable<String> cities;
   final RouteViewScope Function() captureScope;
-  final ValueChanged<String?> onChanged;
+  final ValueChanged<Set<String>> onChanged;
 
   @override
   Widget build(BuildContext context) {
     final chrome = NotebookChrome.of(context);
     final loc = AppLocalizations.of(context)!;
     return OutlinedButton(
-      style: selectedCity == null
+      style: selectedCities.isEmpty
           ? null
           : OutlinedButton.styleFrom(
               foregroundColor: chrome.selectedInk,
               backgroundColor: chrome.selected,
             ),
-      onPressed: () => pickRecommendationCity(
+      onPressed: () => pickEventCities(
         context: context,
         sourceScope: inheritRouteViewScope(context, captureScope()),
-        selectedCity: selectedCity,
-        cities: {?selectedCity, ...cities}.toList(),
+        selectedCities: selectedCities,
+        cities: {...selectedCities, ...cities}.toList(),
         onChanged: onChanged,
       ),
       child: Row(
@@ -42,7 +43,9 @@ class WidgetsEventCityPickerButton extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              selectedCity ?? loc.allCities,
+              selectedCities.isEmpty
+                  ? loc.allCities
+                  : selectedCities.join(' · '),
               overflow: TextOverflow.ellipsis,
             ),
           ),
@@ -53,28 +56,31 @@ class WidgetsEventCityPickerButton extends StatelessWidget {
   }
 }
 
-Future<void> pickRecommendationCity({
+Future<void> pickEventCities({
   required BuildContext context,
   required RouteViewScope sourceScope,
-  required String? selectedCity,
+  required Set<String> selectedCities,
   required List<String> cities,
-  required ValueChanged<String?> onChanged,
+  required ValueChanged<Set<String>> onChanged,
 }) => runWithSourceRouteScope(context, sourceScope, (scope) async {
-  final choice = await showProtectedDialog<({String? city})>(
+  final choice = await showProtectedDialog<Set<String>>(
     context: context,
     scope: scope,
-    builder: (_) => _CityPicker(cities: cities, selectedCity: selectedCity),
+    builder: (_) => _CityPicker(cities: cities, selectedCities: selectedCities),
   );
-  if (scope.isCurrent() && choice != null && choice.city != selectedCity) {
-    onChanged(choice.city);
+  if (scope.isCurrent() &&
+      choice != null &&
+      (choice.length != selectedCities.length ||
+          !selectedCities.containsAll(choice))) {
+    onChanged(Set.unmodifiable(choice));
   }
 });
 
 class _CityPicker extends StatefulWidget {
-  const _CityPicker({required this.cities, required this.selectedCity});
+  const _CityPicker({required this.cities, required this.selectedCities});
 
   final List<String> cities;
-  final String? selectedCity;
+  final Set<String> selectedCities;
 
   @override
   State<_CityPicker> createState() => _CityPickerState();
@@ -82,6 +88,7 @@ class _CityPicker extends StatefulWidget {
 
 class _CityPickerState extends State<_CityPicker> {
   String _query = '';
+  late final _draft = {...widget.selectedCities};
 
   @override
   Widget build(BuildContext context) {
@@ -90,18 +97,22 @@ class _CityPickerState extends State<_CityPicker> {
     final matching = matchingEventRegions(widget.cities, _query);
 
     Widget option(String? city) {
-      final selected = city == widget.selectedCity;
-      return ListTile(
+      final selected = city == null ? _draft.isEmpty : _draft.contains(city);
+      return CheckboxListTile(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         selected: selected,
         selectedTileColor: chrome.selected,
-        selectedColor: chrome.selectedInk,
-        leading: Icon(
-          city == null ? Icons.public_rounded : Icons.place_outlined,
-        ),
+        value: selected,
         title: Text(city ?? loc.allCities),
-        trailing: selected ? const Icon(Icons.check_rounded) : null,
-        onTap: () => Navigator.of(context).pop((city: city)),
+        onChanged: (checked) => setState(() {
+          if (city == null) {
+            _draft.clear();
+          } else if (checked == true) {
+            _draft.add(city);
+          } else {
+            _draft.remove(city);
+          }
+        }),
       );
     }
 
@@ -112,45 +123,63 @@ class _CityPickerState extends State<_CityPicker> {
         width: 400,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxHeight: 440),
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.all(16),
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      loc.selectCity,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
+              Flexible(
+                child: WidgetsSearchScroll(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              loc.selectCity,
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: loc.cancel,
+                            onPressed: () => Navigator.of(context).pop(),
+                            icon: const Icon(Icons.close),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        onChanged: (value) => setState(() => _query = value),
+                        decoration: InputDecoration(
+                          labelText: loc.recommendationCitySearch,
+                          prefixIcon: const Icon(Icons.search),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      option(null),
+                      if (matching.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Text(
+                            loc.recommendationNoMatchingCities,
+                            style: TextStyle(color: chrome.mutedInk),
+                          ),
+                        ),
+                      for (final city in matching) option(city),
+                    ],
                   ),
-                  IconButton(
-                    tooltip: loc.cancel,
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                onChanged: (value) => setState(() => _query = value),
-                decoration: InputDecoration(
-                  labelText: loc.recommendationCitySearch,
-                  prefixIcon: const Icon(Icons.search),
                 ),
               ),
-              const SizedBox(height: 8),
-              option(null),
-              if (matching.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text(
-                    loc.recommendationNoMatchingCities,
-                    style: TextStyle(color: chrome.mutedInk),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: () =>
+                        Navigator.of(context).pop(Set<String>.of(_draft)),
+                    child: Text(loc.applyEventCities),
                   ),
                 ),
-              for (final city in matching) option(city),
+              ),
             ],
           ),
         ),

@@ -1691,6 +1691,7 @@ class LocalDataStore {
     required int offset,
     required int limit,
     String? city,
+    Set<String>? cities,
     required bool includeCounts,
   }) async {
     profile.requireResource(TableNames.memoryTrace);
@@ -1700,6 +1701,7 @@ class LocalDataStore {
       offset: offset,
       limit: limit,
       city: city,
+      cities: cities,
       includeCounts: includeCounts,
     );
   }
@@ -1806,6 +1808,7 @@ class LocalDataStore {
     required int offset,
     required int limit,
     required String? city,
+    Set<String>? cities,
     required bool includeCounts,
   }) async => RepositoryLocalOfflineRecordIndex.readMemoryPage(
     await _db,
@@ -1815,6 +1818,7 @@ class LocalDataStore {
     offset: offset,
     limit: limit,
     city: city,
+    cities: cities,
     includeCounts: includeCounts,
   );
 

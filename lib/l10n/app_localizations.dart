@@ -2073,6 +2073,12 @@ abstract class AppLocalizations {
   /// **'View results'**
   String get recommendationViewResults;
 
+  /// Header action to collapse the expanded search panel
+  ///
+  /// In en, this message translates to:
+  /// **'Hide filters'**
+  String get recommendationCollapseFilters;
+
   /// Expand the additional price, venue and age filters
   ///
   /// In en, this message translates to:
@@ -2084,6 +2090,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Search cities'**
   String get recommendationCitySearch;
+
+  /// Apply the selected cities to the result list
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get applyEventCities;
 
   /// Empty result in the recommendation city picker, which searches only loaded cities
   ///

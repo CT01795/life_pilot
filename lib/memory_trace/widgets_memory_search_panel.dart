@@ -13,18 +13,18 @@ class WidgetsMemorySearchPanel extends StatefulWidget {
     super.key,
     required this.state,
     required this.onToggle,
-    required this.selectedCity,
+    required this.selectedCities,
     required this.cities,
-    required this.onSelectedCity,
+    required this.onSelectedCities,
     required this.onClear,
     required this.maxFilterHeight,
   });
 
   final MemorySearchPanel state;
   final VoidCallback onToggle;
-  final String? selectedCity;
+  final Set<String> selectedCities;
   final Iterable<String> cities;
-  final ValueChanged<String?> onSelectedCity;
+  final ValueChanged<Set<String>> onSelectedCities;
   final VoidCallback onClear;
   final double maxFilterHeight;
 
@@ -56,19 +56,31 @@ class _WidgetsMemorySearchPanelState extends State<WidgetsMemorySearchPanel> {
     final loc = AppLocalizations.of(context)!;
     final dates = DateFormat.yMMMd(loc.localeName);
     final filter = state.filter;
-    final summary = [
+    final activeFilters = <SearchFilterChip>[
       if (filter.startDate case final date?)
-        '${loc.startDate} · ${dates.format(date)}',
+        (
+          label: '${loc.startDate} · ${dates.format(date)}',
+          remove: () => state.updateStart(null),
+        ),
       if (filter.endDate case final date?)
-        '${loc.endDate} · ${dates.format(date)}',
-      ?widget.selectedCity,
-      if (filter.keywords.isNotEmpty) filter.keywords,
+        (
+          label: '${loc.endDate} · ${dates.format(date)}',
+          remove: () => state.updateEnd(null),
+        ),
+      for (final city in widget.selectedCities)
+        (
+          label: city,
+          remove: () =>
+              widget.onSelectedCities({...widget.selectedCities}..remove(city)),
+        ),
+      if (filter.keywords.isNotEmpty)
+        (label: filter.keywords, remove: () => state.submitKeywords(null)),
     ];
     return ValueListenableBuilder(
       valueListenable: state.text,
       builder: (_, value, _) => WidgetsCollapsibleSearchPanel(
         title: loc.recommendationSearchAndFilters,
-        summary: summary.join(' · '),
+        activeFilters: activeFilters,
         expanded: state.visible,
         onToggle: () {
           if (state.visible) FocusScope.of(context).unfocus();
@@ -76,8 +88,9 @@ class _WidgetsMemorySearchPanelState extends State<WidgetsMemorySearchPanel> {
         },
         maxFilterHeight: widget.maxFilterHeight,
         clearLabel: loc.recommendationClearDiscovery,
+        collapseHeaderLabel: loc.recommendationCollapseFilters,
         collapseLabel: loc.recommendationViewResults,
-        onClear: summary.isNotEmpty || value.text.isNotEmpty
+        onClear: activeFilters.isNotEmpty || value.text.isNotEmpty
             ? widget.onClear
             : null,
         buildFilters: (_) => ValueListenableBuilder(
@@ -101,10 +114,10 @@ class _WidgetsMemorySearchPanelState extends State<WidgetsMemorySearchPanel> {
                 beforeKeywords: Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: WidgetsEventCityPickerButton(
-                    selectedCity: widget.selectedCity,
+                    selectedCities: widget.selectedCities,
                     cities: widget.cities,
                     captureScope: state.captureDateScope,
-                    onChanged: widget.onSelectedCity,
+                    onChanged: widget.onSelectedCities,
                   ),
                 ),
                 onChanged: state.changeKeywords,

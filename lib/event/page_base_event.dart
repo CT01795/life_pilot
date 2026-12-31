@@ -58,7 +58,7 @@ class GenericEventPage extends StatefulWidget {
 }
 
 class _GenericEventPageState extends State<GenericEventPage> {
-  String? _selectedCity;
+  Set<String> _selectedCities = const {};
   bool _showMap = false;
   final _filtersExpanded = ValueNotifier(false);
   bool _hasLoaded = false; // ✅ 避免重複觸發 loadEvents()
@@ -89,7 +89,8 @@ class _GenericEventPageState extends State<GenericEventPage> {
         ? PageType.recommendEvent
         : null;
     if (page != null) {
-      _selectedCity = context.read<ControllerPageMain>().takePendingCity(page);
+      final city = context.read<ControllerPageMain>().takePendingCity(page);
+      if (city != null) _selectedCities = {city};
     }
     _appBarHandler = ControllerAppBarActions(
       auth: widget.auth,
@@ -115,9 +116,9 @@ class _GenericEventPageState extends State<GenericEventPage> {
     );
   }
 
-  void _showCityList(String? city) {
+  void _showCityList(Set<String> cities) {
     setState(() {
-      _selectedCity = city;
+      _selectedCities = Set.unmodifiable(cities);
       _showMap = false;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -135,7 +136,6 @@ class _GenericEventPageState extends State<GenericEventPage> {
   }) {
     return buildEventSearchPanel(
       loc: loc,
-      keywordHint: loc.recommendationEasySearchHint,
       compactDates: true,
       beforeKeywords: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -353,17 +353,19 @@ class _GenericEventPageState extends State<GenericEventPage> {
                           );
                           final regionData = _regions.select(pageEvents);
                           // A city may exist on a page that has not been fetched yet.
-                          final effectiveCity = _selectedCity;
-                          final displayedCities = regionData.regionsWithFirst(
-                            effectiveCity,
-                          );
-                          final visibleEvents = effectiveCity == null
+                          final visibleEvents = _selectedCities.isEmpty
                               ? pageEvents
-                              : regionData.eventsFor(effectiveCity);
+                              : pageEvents
+                                    .where(
+                                      (event) => _selectedCities.contains(
+                                        eventRegionKey(event.city),
+                                      ),
+                                    )
+                                    .toList();
                           final canBrowseMore =
                               widget.eventPredicate == null &&
                               (_controller.hasActiveSearchFilters ||
-                                  effectiveCity != null) &&
+                                  _selectedCities.isNotEmpty) &&
                               _controller.hasMoreEvents;
                           return LayoutBuilder(
                             builder: (_, constraints) => Column(
@@ -371,8 +373,7 @@ class _GenericEventPageState extends State<GenericEventPage> {
                                 _filterSheet(
                                   loc,
                                   pageState.loading,
-                                  cities: displayedCities,
-                                  city: effectiveCity,
+                                  cities: regionData.sortedRegions,
                                   maxFilterHeight: constraints.maxHeight * .5,
                                 ),
                                 Expanded(
@@ -385,14 +386,15 @@ class _GenericEventPageState extends State<GenericEventPage> {
                                             key: const ValueKey('map'),
                                             child: WidgetsEventMap(
                                               counts: regionData.counts,
-                                              onCitySelected: _showCityList,
+                                              onCitySelected: (city) =>
+                                                  _showCityList({city}),
                                             ),
                                           )
                                         : KeyedSubtree(
                                             key: const ValueKey('list'),
                                             child: PaginationScope(
                                               value: (
-                                                _selectedCity,
+                                                _selectedCities,
                                                 widget.eventPredicateKey,
                                                 quick,
                                               ),
@@ -446,7 +448,6 @@ class _GenericEventPageState extends State<GenericEventPage> {
     AppLocalizations loc,
     bool loading, {
     required List<String> cities,
-    required String? city,
     required double maxFilterHeight,
   }) {
     final filter = _controller.modelEvent.searchFilter;
@@ -461,15 +462,39 @@ class _GenericEventPageState extends State<GenericEventPage> {
         '${loc.endDate}: ${dates.formatCompactDate(end)}',
       _ => '',
     };
-    final summary = [
-      if (filter.keywords.isNotEmpty) filter.keywords,
-      ?city,
-      if (_supportsDateSearch && dateLabel.isNotEmpty) dateLabel,
-      if (quick.freeOnly) loc.free,
-      if (quick.outdoor != null) quick.outdoor! ? loc.outdoor : loc.indoor,
+    final activeFilters = <SearchFilterChip>[
+      if (_supportsDateSearch && dateLabel.isNotEmpty)
+        (
+          label: dateLabel,
+          remove: () => _controller.updateDateRange(null, null),
+        ),
+      for (final city in _selectedCities)
+        (
+          label: city,
+          remove: () => _showCityList({..._selectedCities}..remove(city)),
+        ),
+      for (final (kind, label) in [
+        (RecommendationQuickFilter.free, loc.free),
+        (RecommendationQuickFilter.indoor, loc.indoor),
+        (RecommendationQuickFilter.outdoor, loc.outdoor),
+      ])
+        if (quick.includes(kind))
+          (
+            label: label,
+            remove: () => _controller.toggleRecommendationQuickFilter(kind),
+          ),
       if (quick.age != RecommendationAgeBand.any)
-        loc.recommendationAgeRange(quick.age.min!, quick.age.max!),
-    ].join(' · ');
+        (
+          label: loc.recommendationAgeRange(quick.age.min!, quick.age.max!),
+          remove: () =>
+              _controller.selectRecommendationAge(RecommendationAgeBand.any),
+        ),
+      if (filter.keywords.isNotEmpty)
+        (
+          label: filter.keywords,
+          remove: () => _controller.updateKeywords(null),
+        ),
+    ];
     return ListenableBuilder(
       listenable: Listenable.merge([
         _filtersExpanded,
@@ -477,16 +502,16 @@ class _GenericEventPageState extends State<GenericEventPage> {
       ]),
       builder: (_, _) => WidgetsCollapsibleSearchPanel(
         title: loc.recommendationSearchAndFilters,
-        summary: summary,
+        activeFilters: activeFilters,
         expanded: _filtersExpanded.value,
         onToggle: _toggleFilters,
-        buildFilters: (_) =>
-            _buildFilterControls(loc, cities: cities, city: city),
+        buildFilters: (_) => _buildFilterControls(loc, cities: cities),
         maxFilterHeight: maxFilterHeight,
         clearLabel: loc.recommendationClearDiscovery,
+        collapseHeaderLabel: loc.recommendationCollapseFilters,
         collapseLabel: loc.recommendationViewResults,
         onClear:
-            city != null ||
+            _selectedCities.isNotEmpty ||
                 _controller.hasActiveSearchFilters ||
                 _controller.searchController.text.isNotEmpty
             ? _clearDiscovery
@@ -505,7 +530,6 @@ class _GenericEventPageState extends State<GenericEventPage> {
   Widget _buildFilterControls(
     AppLocalizations loc, {
     required List<String> cities,
-    required String? city,
   }) {
     return AnimatedBuilder(
       animation: _appBarHandler,
@@ -515,7 +539,7 @@ class _GenericEventPageState extends State<GenericEventPage> {
           _buildSearchPanel(
             loc,
             cityPicker: WidgetsEventCityPickerButton(
-              selectedCity: city,
+              selectedCities: _selectedCities,
               cities: cities,
               captureScope: () {
                 final current = _controller.captureDataScope();
@@ -543,14 +567,14 @@ class _GenericEventPageState extends State<GenericEventPage> {
   }
 
   void _clearDiscovery() {
-    if (_selectedCity != null) _showCityList(null);
+    if (_selectedCities.isNotEmpty) _showCityList(const {});
     _controller.clearSearchFilters();
   }
 
   Widget _buildEmptyState(AppLocalizations loc, {required bool canBrowseMore}) {
     final canClear =
         _controller.hasActiveSearchFilters ||
-        _selectedCity != null ||
+        _selectedCities.isNotEmpty ||
         widget.onClearPredicate != null;
     return WidgetsEventEmptyState(
       message: canBrowseMore

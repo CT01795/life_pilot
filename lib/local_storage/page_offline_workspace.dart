@@ -1806,9 +1806,12 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
               state: search,
               onToggle: _memory.toggleSearch,
               maxFilterHeight: constraints.maxHeight * .45,
-              selectedCity: _memory.selectedCity,
+              selectedCities: _memory.selectedCities,
               cities: _memory.cityCounts.keys,
-              onSelectedCity: _selectMemoryCity,
+              onSelectedCities: (cities) => setState(() {
+                _memoryBrowse.reset();
+                _memory.selectCities(cities);
+              }),
               onClear: _memory.clear,
             ),
             Expanded(
@@ -1823,7 +1826,7 @@ class _PageOfflineWorkspaceState extends State<PageOfflineWorkspace> {
                   filter.keywords,
                   filter.startDate,
                   filter.endDate,
-                  _memory.selectedCity,
+                  _memory.selectedCities,
                 ),
                 hasSnapshot: _memory.hasSnapshot,
                 loading: _memory.loading,

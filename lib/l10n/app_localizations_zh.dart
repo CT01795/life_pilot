@@ -1021,10 +1021,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recommendationViewResults => '查看結果';
 
   @override
+  String get recommendationCollapseFilters => '收起篩選';
+
+  @override
   String get recommendationMoreFilters => '更多篩選';
 
   @override
   String get recommendationCitySearch => '搜尋城市或縣市';
+
+  @override
+  String get applyEventCities => '套用';
 
   @override
   String get recommendationNoMatchingCities => '目前載入的城市沒有符合項目。';

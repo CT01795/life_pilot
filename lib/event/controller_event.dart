@@ -98,17 +98,19 @@ class ControllerEvent extends SafeChangeNotifier {
   Object? _memoryLoadMoreError;
   bool _hasMoreMemory = true;
   EventSearchLabels? _memoryBrowserLabels;
-  String? _memoryCity;
+  Set<String> _memoryCities = const {};
   Map<String, int> _memoryCityCounts = const {};
   int _memoryMatchCount = 0;
-  String? get memoryCity => _memoryCity;
+  Set<String> get memoryCities => _memoryCities;
+  String? get memoryCity =>
+      _memoryCities.length == 1 ? _memoryCities.first : null;
   MemoryBrowseSelection get memoryBrowseSelection => (
     keywords: _searchDebounce?.isActive == true
         ? _searchController.text.trim()
         : _modelEvent.searchFilter.keywords,
     startDate: _modelEvent.searchFilter.startDate,
     endDate: _modelEvent.searchFilter.endDate,
-    city: _memoryCity,
+    cities: _memoryCities,
     showSearch: _modelEvent.showSearchPanel,
   );
 
@@ -118,7 +120,7 @@ class ControllerEvent extends SafeChangeNotifier {
     _modelEvent.updateSearchKeywords(selection.keywords);
     _modelEvent.setSearchPanelVisible(selection.showSearch);
     _searchController.text = selection.keywords;
-    _memoryCity = selection.city;
+    _memoryCities = Set.unmodifiable(selection.cities);
   }
 
   Map<String, int> get memoryCityCounts => _memoryCityCounts;
@@ -233,7 +235,7 @@ class ControllerEvent extends SafeChangeNotifier {
     _recommendedPageFailed = false;
     _hasLoadedEventsSuccessfully = false;
     _loadEventsError = null;
-    _memoryCity = null;
+    _memoryCities = const {};
     _memoryCityCounts = const {};
     _memoryMatchCount = 0;
     _hasMoreMemory = true;
@@ -763,7 +765,7 @@ class ControllerEvent extends SafeChangeNotifier {
     _quickFilters = noRecommendationQuickFilters;
     _searchController.clear();
     _filterRevision++;
-    _memoryCity = null;
+    _memoryCities = const {};
     _reloadMemoryFilters();
     if (!_disposed) notifyListeners();
   }
@@ -869,9 +871,15 @@ class ControllerEvent extends SafeChangeNotifier {
     }
   }
 
-  void selectMemoryCity(String? city) {
-    if (_tableName != TableNames.memoryTrace || _memoryCity == city) return;
-    _memoryCity = city;
+  void selectMemoryCity(String? city) => selectMemoryCities({?city});
+
+  void selectMemoryCities(Set<String> cities) {
+    if (_tableName != TableNames.memoryTrace ||
+        (_memoryCities.length == cities.length &&
+            _memoryCities.containsAll(cities))) {
+      return;
+    }
+    _memoryCities = Set.unmodifiable(cities);
     _reloadMemoryFilters();
   }
 
@@ -909,7 +917,8 @@ class ControllerEvent extends SafeChangeNotifier {
       keywords: filter.keywords,
       from: filter.startDate,
       to: filter.endDate,
-      city: _memoryCity,
+      city: memoryCity,
+      cities: _memoryCities.length > 1 ? _memoryCities : null,
       limit: limit ?? _cloudPageSize,
       offset: offset,
     );
@@ -920,19 +929,19 @@ class ControllerEvent extends SafeChangeNotifier {
   EditorSaveResult memoryEditorFeedback(EventItem saved, {String? originalId}) {
     if (originalId != null) _invalidateViewModel(originalId);
     final scope = captureDataScope();
-    (String, DateTime?, DateTime?, String?, EventSearchLabels?) filters() {
+    (String, DateTime?, DateTime?, Set<String>, EventSearchLabels?) filters() {
       final filter = _modelEvent.searchFilter;
       return (
         filter.keywords,
         filter.startDate,
         filter.endDate,
-        _memoryCity,
+        _memoryCities,
         _memoryBrowserLabels,
       );
     }
 
-    final (keywords, from, to, city, labels) = filters();
-    final captured = (keywords, from, to, city, labels);
+    final (keywords, from, to, cities, labels) = filters();
+    final captured = (keywords, from, to, cities, labels);
     final lookup = ModelOfflineMemorySearch(
       keywords: keywords,
       start: from,
@@ -941,7 +950,7 @@ class ControllerEvent extends SafeChangeNotifier {
     );
     return EditorSaveResult(
       isCurrent: () => scope() && filters() == captured,
-      outsideFilter: !lookup.matchesSavedMemory(saved, city: city),
+      outsideFilter: !lookup.matchesSavedMemory(saved, cities: cities),
       issues: () async {
         final issue = await editorSaveReadIssue(
           isCurrent: () => scope() && filters() == captured,

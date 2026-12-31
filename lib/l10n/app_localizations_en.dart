@@ -1021,10 +1021,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recommendationViewResults => 'View results';
 
   @override
+  String get recommendationCollapseFilters => 'Hide filters';
+
+  @override
   String get recommendationMoreFilters => 'More filters';
 
   @override
   String get recommendationCitySearch => 'Search cities';
+
+  @override
+  String get applyEventCities => 'Apply';
 
   @override
   String get recommendationNoMatchingCities => 'No matches in the currently loaded cities.';

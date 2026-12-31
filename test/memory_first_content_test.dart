@@ -92,6 +92,7 @@ class _Service extends ServiceEvent {
     DateTime? from,
     DateTime? to,
     String? city,
+    Set<String>? cities,
     required int limit,
     required int offset,
   }) {
@@ -253,7 +254,7 @@ void main() {
       keywords: 'museum',
       startDate: from,
       endDate: to,
-      city: null,
+      cities: const {},
       showSearch: false,
     ));
     await tester.pumpWidget(
@@ -280,7 +281,7 @@ void main() {
       hasMore: false,
     ));
     await tester.pumpAndSettle();
-      await tester.tap(find.byType(PopupMenuButton<VoidCallback>));
+    await tester.tap(find.byType(PopupMenuButton<VoidCallback>));
     await tester.pumpAndSettle();
     await tester.tap(find.text(loc.switchToMap));
     await tester.pumpAndSettle();
@@ -480,7 +481,7 @@ void main() {
         keywords: 'trip',
         startDate: now,
         endDate: now.add(const Duration(days: 1)),
-        city: '台中',
+        cities: const {'台中'},
         showSearch: true,
       );
       main.rememberMemoryBrowse(originalScope, filter);
@@ -490,7 +491,11 @@ void main() {
       expect(controller.searchController.text, 'trip');
       service.browserReads.single.result.complete(page([]));
       await load;
-      expect(controller.memoryBrowseSelection, filter);
+      expect(controller.memoryBrowseSelection.cities, filter.cities);
+      expect(controller.memoryBrowseSelection.keywords, filter.keywords);
+      expect(controller.memoryBrowseSelection.startDate, filter.startDate);
+      expect(controller.memoryBrowseSelection.endDate, filter.endDate);
+      expect(controller.memoryBrowseSelection.showSearch, filter.showSearch);
       expect(controller.memoryBrowserEvents, isEmpty);
       expect(service.browserReads, hasLength(1));
 

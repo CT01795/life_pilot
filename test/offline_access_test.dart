@@ -3601,6 +3601,7 @@ class _MemoryReadStore extends LocalDataStore {
     required int offset,
     required bool includeCounts,
     String? city,
+    Set<String>? cities,
     required int limit,
   }) async {
     reads++;
@@ -3614,6 +3615,7 @@ class _MemoryReadStore extends LocalDataStore {
       offset: offset,
       includeCounts: includeCounts,
       city: city,
+      cities: cities,
       limit: limit,
     );
     final pause = afterRead;

@@ -1,17 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/l10n/app_localizations.dart';
 import 'package:life_pilot/utils/widgets/notebook_palette.dart';
+import 'package:life_pilot/utils/widgets/widgets_search_scroll.dart';
+
+typedef SearchFilterChip = ({String label, VoidCallback remove});
 
 /// Presentation only: the caller owns the filters and their lifetime.
 class WidgetsCollapsibleSearchPanel extends StatelessWidget {
   const WidgetsCollapsibleSearchPanel({
     super.key,
     required this.title,
-    required this.summary,
+    required this.activeFilters,
     required this.expanded,
     required this.onToggle,
     required this.buildFilters,
     required this.maxFilterHeight,
     required this.clearLabel,
+    this.collapseHeaderLabel,
     this.collapseLabel,
     this.onClear,
     this.onRefresh,
@@ -19,12 +24,13 @@ class WidgetsCollapsibleSearchPanel extends StatelessWidget {
   });
 
   final String title;
-  final String summary;
+  final List<SearchFilterChip> activeFilters;
   final bool expanded;
   final VoidCallback onToggle;
   final WidgetBuilder buildFilters;
   final double maxFilterHeight;
   final String clearLabel;
+  final String? collapseHeaderLabel;
   final String? collapseLabel;
   final VoidCallback? onClear;
   final VoidCallback? onRefresh;
@@ -34,6 +40,7 @@ class WidgetsCollapsibleSearchPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final chrome = NotebookChrome.of(context);
+    final loc = AppLocalizations.of(context)!;
     final showCollapseAction = collapseLabel != null && maxFilterHeight >= 120;
     return Card(
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
@@ -71,7 +78,7 @@ class WidgetsCollapsibleSearchPanel extends StatelessWidget {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                title,
+                                expanded ? collapseHeaderLabel ?? title : title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.labelLarge?.copyWith(
@@ -101,22 +108,38 @@ class WidgetsCollapsibleSearchPanel extends StatelessWidget {
                 ),
             ],
           ),
-          if (!expanded && summary.isNotEmpty)
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 12, 8),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Tooltip(
-                  message: summary,
-                  excludeFromSemantics: true,
-                  child: Text(
-                    summary,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: chrome.mutedInk,
-                    ),
-                  ),
+          if (!expanded && activeFilters.isNotEmpty)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: SingleChildScrollView(
+                primary: false,
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(
+                  spacing: 6,
+                  children: [
+                    for (final filter in activeFilters)
+                      InputChip(
+                        label: Tooltip(
+                          message: filter.label,
+                          excludeFromSemantics: true,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 175),
+                            child: Text(
+                              filter.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                        labelStyle: TextStyle(color: chrome.selectedInk),
+                        backgroundColor: chrome.selected,
+                        deleteIconColor: chrome.selectedInk,
+                        deleteButtonTooltipMessage:
+                            '${loc.clear}: ${filter.label}',
+                        onDeleted: filter.remove,
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -125,12 +148,7 @@ class WidgetsCollapsibleSearchPanel extends StatelessWidget {
               constraints: BoxConstraints(
                 maxHeight: maxFilterHeight - (showCollapseAction ? 56 : 0),
               ),
-              child: SingleChildScrollView(
-                primary: false,
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                child: buildFilters(context),
-              ),
+              child: WidgetsSearchScroll(child: buildFilters(context)),
             ),
           if (expanded && showCollapseAction)
             Padding(

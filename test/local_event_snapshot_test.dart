@@ -96,6 +96,38 @@ void main() {
     );
   });
 
+  test('memory multi-city selection filters before pagination', () async {
+    for (final (id, city, date) in [
+      ('one', '臺北市', '2026-12-08'),
+      ('two', '新北市', '2026-12-07'),
+      ('outside', '台中市', '2026-12-09'),
+    ]) {
+      await store.put(
+        owner: owner,
+        resource: resource,
+        id: id,
+        data: {'id': id, 'name': id, 'city': city, 'start_date': date},
+      );
+    }
+    Future<OfflineMemoryPage> page(int offset) => store.readMemoryBrowserPage(
+      owner: owner,
+      search: ModelOfflineMemorySearch(
+        keywords: '',
+        labels: (free: '', pay: '', indoor: '', outdoor: ''),
+      ),
+      offset: offset,
+      limit: 1,
+      city: null,
+      cities: const {'台北', '新北'},
+      includeCounts: offset == 0,
+    );
+    final first = await page(0);
+    expect(first.rows.single['id'], 'one');
+    expect(first.cityCounts, {'台北': 1, '新北': 1, '台中': 1});
+    expect((await page(1)).rows.single['id'], 'two');
+    expect((await page(2)).rows, isEmpty);
+  });
+
   test(
     'reuses the same read-only snapshot without cloning every row',
     () async {

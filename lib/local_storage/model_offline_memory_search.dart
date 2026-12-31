@@ -41,8 +41,8 @@ class ModelOfflineMemorySearch {
     return _matchesEventKeywords(event);
   }
 
-  bool matchesSavedMemory(EventItem event, {String? city}) =>
-      (city == null || city == eventRegionKey(event.city)) &&
+  bool matchesSavedMemory(EventItem event, {required Set<String> cities}) =>
+      (cities.isEmpty || cities.contains(eventRegionKey(event.city))) &&
       _dates.matches(event) &&
       _matchesEventKeywords(event);
 

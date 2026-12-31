@@ -22,8 +22,8 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final current = ValueNotifier(true);
       addTearDown(current.dispose);
-      String? selected = '台中';
-      final changes = <String?>[];
+      Set<String> selected = {'台中'};
+      final changes = <Set<String>>[];
 
       await tester.pumpWidget(
         MaterialApp(
@@ -33,13 +33,13 @@ void main() {
           home: Scaffold(
             body: Builder(
               builder: (context) => TextButton(
-                onPressed: () => pickRecommendationCity(
+                onPressed: () => pickEventCities(
                   context: context,
                   sourceScope: (
                     changes: current,
                     isCurrent: () => current.value,
                   ),
-                  selectedCity: selected,
+                  selectedCities: selected,
                   cities: const ['台中', '台北', '宜蘭'],
                   onChanged: (city) {
                     selected = city;
@@ -60,7 +60,11 @@ void main() {
 
       await open();
       expect(
-        tester.widget<ListTile>(find.widgetWithText(ListTile, '台中')).selected,
+        tester
+            .widget<CheckboxListTile>(
+              find.widgetWithText(CheckboxListTile, '台中'),
+            )
+            .value,
         isTrue,
       );
       await tester.enterText(find.byType(TextField), '臺北市');
@@ -68,27 +72,39 @@ void main() {
       expect(find.text('宜蘭'), findsNothing);
       await tester.tap(find.text('台北'));
       await tester.pumpAndSettle();
-      expect(changes, ['台北']);
+      expect(changes, isEmpty);
+      await tester.tap(find.text('套用'));
+      await tester.pumpAndSettle();
+      expect(changes, [
+        {'台中', '台北'},
+      ]);
 
       await open();
       await tester.enterText(find.byType(TextField), '無相符');
       await tester.pumpAndSettle();
       expect(find.text('目前載入的城市沒有符合項目。'), findsOneWidget);
-      await tester.tap(find.byType(ListTile));
+      await tester.tap(find.byType(CheckboxListTile));
       await tester.pumpAndSettle();
-      expect(changes, ['台北', null]);
+      expect(changes, hasLength(1));
+      await tester.tap(find.text('套用'));
+      await tester.pumpAndSettle();
+      expect(changes, [
+        {'台中', '台北'},
+        <String>{},
+      ]);
 
       await open();
+      await tester.tap(find.text('宜蘭'));
       await tester.tapAt(const Offset(4, 4));
       await tester.pumpAndSettle();
       expect(find.byType(Dialog), findsNothing);
-      expect(changes, ['台北', null]);
+      expect(changes, hasLength(2));
 
       await open();
       current.value = false;
       await tester.pumpAndSettle();
       expect(find.byType(Dialog), findsNothing);
-      expect(changes, ['台北', null]);
+      expect(changes, hasLength(2));
     },
   );
 }

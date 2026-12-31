@@ -1021,10 +1021,16 @@ class AppLocalizationsKo extends AppLocalizations {
   String get recommendationViewResults => '결과 보기';
 
   @override
+  String get recommendationCollapseFilters => '필터 접기';
+
+  @override
   String get recommendationMoreFilters => '필터 더 보기';
 
   @override
   String get recommendationCitySearch => '도시 또는 지역 검색';
+
+  @override
+  String get applyEventCities => '적용';
 
   @override
   String get recommendationNoMatchingCities => '불러온 도시 중 일치하는 항목이 없습니다.';

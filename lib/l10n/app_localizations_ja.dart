@@ -1021,10 +1021,16 @@ class AppLocalizationsJa extends AppLocalizations {
   String get recommendationViewResults => '結果を見る';
 
   @override
+  String get recommendationCollapseFilters => '絞り込みを閉じる';
+
+  @override
   String get recommendationMoreFilters => '詳細フィルター';
 
   @override
   String get recommendationCitySearch => '都市・地域を検索';
+
+  @override
+  String get applyEventCities => '適用';
 
   @override
   String get recommendationNoMatchingCities => '読み込んだ都市に一致する項目がありません。';
