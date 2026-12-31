@@ -2831,7 +2831,46 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vendorContentMixTitle => 'Content overview';
 
   @override
-  String get vendorCreateAccountAction => 'Create a free account and submit';
+  String get vendorCreateAccountAction => 'Create an organizer account';
+
+  @override
+  String get vendorRecruitmentHeadline => 'Put your event on attendees’ calendars';
+
+  @override
+  String get vendorRecruitmentBenefit => 'Attendees can save it, plan their day and register on your site. Keep your existing registration system.';
+
+  @override
+  String get vendorRecruitmentReview => 'Submitting for review does not publish your event. Review checks completeness; it does not grant permission to use materials.';
+
+  @override
+  String get vendorRecruitmentAfterApproval => 'Once your account is approved, sign in and visit the Submission Center to add your first event.';
+
+  @override
+  String get vendorListingExampleAction => 'Preview a sample listing';
+
+  @override
+  String get vendorExampleActivity => 'Sample event · Weekend Makers’ Market';
+
+  @override
+  String get vendorExampleNotice => 'This sample requires no sign-in. It won’t save anything, change your calendar or open a registration site.';
+
+  @override
+  String get vendorExampleSave => 'Save the event';
+
+  @override
+  String get vendorExampleSaveHint => 'Keep an event you’re interested in for later.';
+
+  @override
+  String get vendorExampleCalendarHint => 'Put the event’s date and time on your own calendar.';
+
+  @override
+  String get vendorExampleOriginalSite => 'Register on the organizer’s site';
+
+  @override
+  String get vendorExampleOriginalSiteHint => 'Use the organizer’s link to register on their site.';
+
+  @override
+  String get vendorOpenSubmissionCenter => 'Go to the Submission Center';
 
   @override
   String get vendorCreateAccountDescription => 'Create an account so people can add your activities and attractions to their calendar, navigate, save them and follow your external registration link. You can keep details current and measure engagement.';

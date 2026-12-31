@@ -5376,8 +5376,86 @@ abstract class AppLocalizations {
   /// Label for vendor create account action
   ///
   /// In en, this message translates to:
-  /// **'Create a free account and submit'**
+  /// **'Create an organizer account'**
   String get vendorCreateAccountAction;
+
+  /// Organizer recruitment and sample listing
+  ///
+  /// In en, this message translates to:
+  /// **'Put your event on attendees’ calendars'**
+  String get vendorRecruitmentHeadline;
+
+  /// Organizer recruitment and sample listing
+  ///
+  /// In en, this message translates to:
+  /// **'Attendees can save it, plan their day and register on your site. Keep your existing registration system.'**
+  String get vendorRecruitmentBenefit;
+
+  /// Organizer recruitment and sample listing
+  ///
+  /// In en, this message translates to:
+  /// **'Submitting for review does not publish your event. Review checks completeness; it does not grant permission to use materials.'**
+  String get vendorRecruitmentReview;
+
+  /// Organizer recruitment and sample listing
+  ///
+  /// In en, this message translates to:
+  /// **'Once your account is approved, sign in and visit the Submission Center to add your first event.'**
+  String get vendorRecruitmentAfterApproval;
+
+  /// Organizer recruitment and sample listing
+  ///
+  /// In en, this message translates to:
+  /// **'Preview a sample listing'**
+  String get vendorListingExampleAction;
+
+  /// Organizer recruitment and sample listing
+  ///
+  /// In en, this message translates to:
+  /// **'Sample event · Weekend Makers’ Market'**
+  String get vendorExampleActivity;
+
+  /// Organizer recruitment and sample listing
+  ///
+  /// In en, this message translates to:
+  /// **'This sample requires no sign-in. It won’t save anything, change your calendar or open a registration site.'**
+  String get vendorExampleNotice;
+
+  /// Organizer recruitment and sample listing
+  ///
+  /// In en, this message translates to:
+  /// **'Save the event'**
+  String get vendorExampleSave;
+
+  /// Organizer recruitment and sample listing
+  ///
+  /// In en, this message translates to:
+  /// **'Keep an event you’re interested in for later.'**
+  String get vendorExampleSaveHint;
+
+  /// Organizer recruitment and sample listing
+  ///
+  /// In en, this message translates to:
+  /// **'Put the event’s date and time on your own calendar.'**
+  String get vendorExampleCalendarHint;
+
+  /// Organizer recruitment and sample listing
+  ///
+  /// In en, this message translates to:
+  /// **'Register on the organizer’s site'**
+  String get vendorExampleOriginalSite;
+
+  /// Organizer recruitment and sample listing
+  ///
+  /// In en, this message translates to:
+  /// **'Use the organizer’s link to register on their site.'**
+  String get vendorExampleOriginalSiteHint;
+
+  /// Organizer recruitment and sample listing
+  ///
+  /// In en, this message translates to:
+  /// **'Go to the Submission Center'**
+  String get vendorOpenSubmissionCenter;
 
   /// Label for vendor create account description
   ///

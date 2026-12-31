@@ -2831,7 +2831,46 @@ class AppLocalizationsJa extends AppLocalizations {
   String get vendorContentMixTitle => 'コンテンツ概要';
 
   @override
-  String get vendorCreateAccountAction => '無料アカウントを作成して投稿';
+  String get vendorCreateAccountAction => '主催者アカウントを作成';
+
+  @override
+  String get vendorRecruitmentHeadline => 'あなたのイベントを参加者のカレンダーへ';
+
+  @override
+  String get vendorRecruitmentBenefit => 'イベントを保存し、予定に追加して、主催者サイトで申し込めます。今の申込システムをそのまま使えます。';
+
+  @override
+  String get vendorRecruitmentReview => '審査への提出だけでは公開されません。審査は情報の完全性を確認するもので、素材の利用許可を与えるものではありません。';
+
+  @override
+  String get vendorRecruitmentAfterApproval => 'アカウント承認後は、ログインして投稿センターから最初のイベントを追加できます。';
+
+  @override
+  String get vendorListingExampleAction => '掲載サンプルを見る';
+
+  @override
+  String get vendorExampleActivity => '掲載例｜週末ハンドメイドマーケット';
+
+  @override
+  String get vendorExampleNotice => 'ログイン不要のサンプルです。保存、カレンダーへの追加、申込サイトへの移動は行いません。';
+
+  @override
+  String get vendorExampleSave => 'イベントを保存';
+
+  @override
+  String get vendorExampleSaveHint => '気になるイベントを後で見返せます。';
+
+  @override
+  String get vendorExampleCalendarHint => '日時を自分のカレンダーに追加できます。';
+
+  @override
+  String get vendorExampleOriginalSite => '主催者サイトで申し込む';
+
+  @override
+  String get vendorExampleOriginalSiteHint => '主催者のリンクから元のサイトで申し込めます。';
+
+  @override
+  String get vendorOpenSubmissionCenter => '投稿センターへ';
 
   @override
   String get vendorCreateAccountDescription => 'アカウントを作成すると、ユーザーはイベントやスポットをカレンダーに追加し、ナビを開き、保存して、掲載した外部申込リンクへ進めます。情報の更新や反応の確認もできます。';

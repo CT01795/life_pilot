@@ -552,6 +552,8 @@ class _PageVendorDashboardState extends State<PageVendorDashboard> {
 
   Widget _nextStep(AppLocalizations loc, ModelVendorDashboard data) {
     final metrics = data.metrics;
+    final needsFirstSubmission =
+        metrics.activeEvents == 0 && metrics.activeAttractions == 0;
     final engagement = data.metrics.performance.totals;
     final (icon, title, message) = switch ((
       metrics.activeEvents + metrics.activeAttractions,
@@ -615,7 +617,11 @@ class _PageVendorDashboardState extends State<PageVendorDashboard> {
                   TextButton.icon(
                     onPressed: _openActivities,
                     icon: const Icon(Icons.arrow_forward),
-                    label: AdaptiveButtonLabel(loc.vendorManageActivities),
+                    label: AdaptiveButtonLabel(
+                      needsFirstSubmission
+                          ? loc.vendorOpenSubmissionCenter
+                          : loc.vendorManageActivities,
+                    ),
                   ),
                 ],
               ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/auth/widgets_vendor_recruitment_card.dart';
 import 'package:life_pilot/auth/model_auth_view.dart';
 import 'package:life_pilot/auth/service_account_security.dart';
 import 'package:life_pilot/auth/controller_account_mail_request.dart';
@@ -128,6 +129,9 @@ class _PageRegisterState extends State<PageRegister> {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
+    final isVendor = context.select<ModelAuthView, bool>(
+      (view) => view.registrationAccountType == 'vendor',
+    );
     return Scaffold(
       appBar: AppBar(
         title: Text(loc.appTitle),
@@ -146,55 +150,21 @@ class _PageRegisterState extends State<PageRegister> {
                 autovalidateMode: AutovalidateMode.onUserInteraction,
                 child: Column(
                   children: [
-                    if (_authView.registrationAccountType == 'vendor') ...[
-                      Card(
-                        elevation: 0,
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.secondaryContainer.withValues(alpha: 0.6),
-                        child: Padding(
-                          padding: const EdgeInsets.all(14),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  const Icon(Icons.storefront_outlined),
-                                  Gaps.w8,
-                                  Expanded(
-                                    child: Text(
-                                      loc.vendorRegistrationTitle,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w900,
-                                          ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              Gaps.h4,
-                              Text(loc.vendorRegistrationDescription),
-                              Gaps.h12,
-                              _vendorRegistrationBenefit(
-                                Icons.rocket_launch_outlined,
-                                loc.vendorRegistrationFreeStart,
-                              ),
-                              _vendorRegistrationBenefit(
-                                Icons.fact_check_outlined,
-                                loc.vendorSubmissionBenefitReview,
-                              ),
-                              _vendorRegistrationBenefit(
-                                Icons.insights_outlined,
-                                loc.vendorRegistrationAnalytics,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      Gaps.h12,
-                    ],
+                    VendorRecruitmentCard(
+                      applying: isVendor,
+                      onCreateAccount: _isSubmitting
+                          ? null
+                          : () {
+                              if (!isVendor) {
+                                _authView.goToRegister(
+                                  _emailController.text.trim(),
+                                  accountType: 'vendor',
+                                );
+                              }
+                              _emailFocusNode.requestFocus();
+                            },
+                    ),
+                    const SizedBox(height: 12),
                     TextFormField(
                       controller: _emailController,
                       focusNode: _emailFocusNode,
@@ -218,7 +188,7 @@ class _PageRegisterState extends State<PageRegister> {
                     ),
                     Gaps.h16,
                     Text(loc.registrationAdminApprovalDescription),
-                    if (_authView.registrationAccountType != 'vendor') ...[
+                    if (!isVendor) ...[
                       Gaps.h8,
                       Text(loc.registrationStorageExplanation),
                     ],
@@ -343,15 +313,4 @@ class _PageRegisterState extends State<PageRegister> {
       ),
     );
   }
-
-  Widget _vendorRegistrationBenefit(IconData icon, String text) => Padding(
-    padding: const EdgeInsets.only(top: 6),
-    child: Row(
-      children: [
-        Icon(icon, size: 18),
-        Gaps.w8,
-        Expanded(child: Text(text)),
-      ],
-    ),
-  );
 }

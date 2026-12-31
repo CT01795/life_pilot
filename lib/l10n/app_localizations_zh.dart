@@ -2831,7 +2831,46 @@ class AppLocalizationsZh extends AppLocalizations {
   String get vendorContentMixTitle => '內容概況';
 
   @override
-  String get vendorCreateAccountAction => '免費建帳號並投稿';
+  String get vendorCreateAccountAction => '建立主辦單位帳號';
+
+  @override
+  String get vendorRecruitmentHeadline => '讓你的活動走進參加者的行事曆';
+
+  @override
+  String get vendorRecruitmentBenefit => '讓參加者收藏、排進行程，再到你的原站報名。不用更換現有報名系統。';
+
+  @override
+  String get vendorRecruitmentReview => '送審不等於公開；審核確認資料是否完整，不代表取得素材授權。';
+
+  @override
+  String get vendorRecruitmentAfterApproval => '帳號核准後，登入並到投稿中心新增第一筆活動。';
+
+  @override
+  String get vendorListingExampleAction => '先看刊登範例';
+
+  @override
+  String get vendorExampleActivity => '範例活動｜週末手作市集';
+
+  @override
+  String get vendorExampleNotice => '這是示意活動，免登入。不會收藏、寫入行事曆或開啟報名網站。';
+
+  @override
+  String get vendorExampleSave => '收藏活動';
+
+  @override
+  String get vendorExampleSaveHint => '先把感興趣的活動存起來。';
+
+  @override
+  String get vendorExampleCalendarHint => '把活動日期和時間排進自己的行程。';
+
+  @override
+  String get vendorExampleOriginalSite => '前往原站報名';
+
+  @override
+  String get vendorExampleOriginalSiteHint => '使用你提供的連結，回到原站完成報名。';
+
+  @override
+  String get vendorOpenSubmissionCenter => '前往投稿中心';
 
   @override
   String get vendorCreateAccountDescription => '建立帳號後，活動與景點可被使用者加入行事曆、開啟導航、收藏，並透過您提供的外部連結前往報名；您也能持續更新資訊與查看互動成效。';

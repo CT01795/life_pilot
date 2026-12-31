@@ -2831,7 +2831,46 @@ class AppLocalizationsKo extends AppLocalizations {
   String get vendorContentMixTitle => '콘텐츠 현황';
 
   @override
-  String get vendorCreateAccountAction => '무료 계정 만들고 등록';
+  String get vendorCreateAccountAction => '주최자 계정 만들기';
+
+  @override
+  String get vendorRecruitmentHeadline => '참가자의 캘린더에 내 행사를 담아보세요';
+
+  @override
+  String get vendorRecruitmentBenefit => '참가자는 관심 행사를 저장하고 일정에 추가한 뒤 주최자 사이트에서 신청할 수 있어요. 기존 신청 시스템을 그대로 사용하세요.';
+
+  @override
+  String get vendorRecruitmentReview => '심사를 요청한다고 공개되는 것은 아니에요. 심사는 정보의 완전성을 확인하며 자료 사용 권한을 부여하지 않아요.';
+
+  @override
+  String get vendorRecruitmentAfterApproval => '계정 승인 후 로그인하고 제출 센터에서 첫 행사를 추가하세요.';
+
+  @override
+  String get vendorListingExampleAction => '등록 예시 보기';
+
+  @override
+  String get vendorExampleActivity => '행사 예시 | 주말 수공예 마켓';
+
+  @override
+  String get vendorExampleNotice => '로그인 없이 보는 예시예요. 저장하거나 일정에 추가하거나 신청 사이트를 열지 않아요.';
+
+  @override
+  String get vendorExampleSave => '행사 저장';
+
+  @override
+  String get vendorExampleSaveHint => '관심 있는 행사를 나중에 다시 볼 수 있어요.';
+
+  @override
+  String get vendorExampleCalendarHint => '행사 날짜와 시간을 내 일정에 추가할 수 있어요.';
+
+  @override
+  String get vendorExampleOriginalSite => '주최자 사이트에서 신청';
+
+  @override
+  String get vendorExampleOriginalSiteHint => '주최자가 제공한 링크를 통해 원래 사이트에서 신청할 수 있어요.';
+
+  @override
+  String get vendorOpenSubmissionCenter => '제출 센터로 이동';
 
   @override
   String get vendorCreateAccountDescription => '계정을 만들면 사용자가 행사와 명소를 캘린더에 추가하고, 길찾기를 열고, 저장한 뒤 제공된 외부 신청 링크로 이동할 수 있습니다. 정보 수정과 반응 확인도 가능합니다.';

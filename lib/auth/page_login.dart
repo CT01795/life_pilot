@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_pilot/auth/widgets_vendor_recruitment_card.dart';
 import 'package:life_pilot/auth/widgets_offline_access.dart';
 import 'package:life_pilot/apps/controller_page_main.dart';
 import 'package:life_pilot/utils/app_navigator.dart';
@@ -289,70 +290,10 @@ class _PageLoginState extends State<PageLogin> {
                       ),
                     ),
                     Gaps.h16,
-                    Card(
-                      elevation: 0,
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.secondaryContainer.withValues(alpha: 0.6),
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Icon(Icons.storefront_outlined),
-                            Gaps.w12,
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    loc.vendorCreateAccountTitle,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  Gaps.h4,
-                                  Text(loc.vendorCreateAccountDescription),
-                                  Gaps.h8,
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 6,
-                                    children: [
-                                      _vendorBenefit(
-                                        Icons.savings_outlined,
-                                        loc.vendorRegistrationFreeStart,
-                                      ),
-                                      _vendorBenefit(
-                                        Icons.campaign_outlined,
-                                        loc.vendorSubmissionBenefitReach,
-                                      ),
-                                      _vendorBenefit(
-                                        Icons.edit_note_outlined,
-                                        loc.vendorSubmissionBenefitManage,
-                                      ),
-                                      _vendorBenefit(
-                                        Icons.query_stats_outlined,
-                                        loc.vendorAnalyticsTitle,
-                                      ),
-                                    ],
-                                  ),
-                                  Gaps.h12,
-                                  FilledButton.icon(
-                                    onPressed:
-                                        _isSubmitting || _isSendingResetEmail
-                                        ? null
-                                        : _navigateToVendorRegister,
-                                    icon: const Icon(Icons.campaign_outlined),
-                                    label: AdaptiveButtonLabel(
-                                      loc.vendorCreateAccountAction,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                    VendorRecruitmentCard(
+                      onCreateAccount: _isSubmitting || _isSendingResetEmail
+                          ? null
+                          : _navigateToVendorRegister,
                     ),
                     Gaps.h16,
                   ],
@@ -360,36 +301,6 @@ class _PageLoginState extends State<PageLogin> {
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _vendorBenefit(IconData icon, String label) {
-    final maxWidth = (MediaQuery.sizeOf(context).width - 80)
-        .clamp(160.0, 360.0)
-        .toDouble();
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: maxWidth),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.72),
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 16),
-            Gaps.w8,
-            Flexible(
-              child: Text(
-                label,
-                style: Theme.of(context).textTheme.labelMedium,
-                softWrap: true,
-              ),
-            ),
-          ],
         ),
       ),
     );
